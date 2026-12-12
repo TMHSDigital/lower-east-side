@@ -150,6 +150,10 @@ func _process(_delta: float) -> void:
 		var t = nearest_interactable()
 		hud.set_prompt("" if frozen or t == null else t.prompt(self))
 
+func face_yaw(yaw: float) -> void:
+	# Turn the camera (and so the walking direction) to this yaw, in radians.
+	_pivot.rotation.y = yaw
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not frozen:
 		var t = nearest_interactable()

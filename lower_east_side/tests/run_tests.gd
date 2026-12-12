@@ -5,6 +5,7 @@ extends SceneTree
 
 const GameStateScript := preload("res://scripts/game_state.gd")
 const MapData := preload("res://scripts/map_data.gd")
+const RoadGrid := preload("res://scripts/road_grid.gd")
 
 const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "road_grid", "glitches", "gamepad", "cop_spot"]
 
@@ -145,34 +146,33 @@ func _t_for(hud, x: float) -> float:
 
 func _test_road_grid() -> void:
 	# The spatial grid (#3) must give exactly the same answers as scanning every segment.
-	var main: Node3D = load("res://scripts/main.gd").new()
+	var roads = RoadGrid.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
 	for i in 300:
 		var a := Vector2(rng.randf_range(-200, 200), rng.randf_range(-200, 200))
 		var b := a + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(0.5, 60.0)
-		main.road_segs.append([a, b, rng.randf_range(1.0, 8.0)])
-	main._build_road_grid()
+		roads.segs.append([a, b, rng.randf_range(1.0, 8.0)])
+	roads.build()
 	var mismatches := 0
 	for i in 3000:
 		var p := Vector2(rng.randf_range(-230, 230), rng.randf_range(-230, 230))
 		var m: float = [0.0, 0.4, 0.5, 0.6, 2.0, 3.0][i % 6]
 		var brute := false
-		for r in main.road_segs:
+		for r in roads.segs:
 			if Geometry2D.get_closest_point_to_segment(p, r[0], r[1]).distance_to(p) < r[2] + m:
 				brute = true
 				break
-		if main._on_road(p, m) != brute:
+		if roads.on_road(p, m) != brute:
 			mismatches += 1
-	_check(mismatches == 0, "_on_road with the grid matches a full scan (%d mismatches)" % mismatches)
+	_check(mismatches == 0, "on_road with the grid matches a full scan (%d mismatches)" % mismatches)
 	var rects: Array[Rect2] = []
 	for i in 300:
 		rects.append(Rect2(Vector2(rng.randf_range(-230, 230), rng.randf_range(-230, 230)), Vector2(rng.randf_range(2, 40), rng.randf_range(2, 40))))
-	var with_grid := rects.map(func(r): return main._street_crosses(r))
-	main._road_grid.clear()  # no grid: _street_crosses scans every segment
-	var full_scan := rects.map(func(r): return main._street_crosses(r))
-	_check(with_grid == full_scan, "_street_crosses with the grid matches a full scan")
-	main.free()
+	var with_grid := rects.map(func(r): return roads.street_crosses(r))
+	roads.drop_grid()  # no grid: street_crosses scans every segment
+	var full_scan := rects.map(func(r): return roads.street_crosses(r))
+	_check(with_grid == full_scan, "street_crosses with the grid matches a full scan")
 	_finished.append("road_grid")
 
 func _test_glitches() -> void:
@@ -231,31 +231,31 @@ func _test_gamepad() -> void:
 func _test_cop_spot() -> void:
 	# #16: pick from samples already in the ring, so a tick never misses them.
 	var sub := GDScript.new()
-	sub.source_code = "extends \"res://scripts/main.gd\"\n" \
+	sub.source_code = "extends \"res://scripts/cop_director.gd\"\n" \
 		+ "var open_points := []\n" \
 		+ "var seen_points := []\n" \
 		+ "func _is_open(p: Vector2) -> bool:\n\treturn p in open_points\n" \
 		+ "func _can_see(p: Vector2, to: Vector3) -> bool:\n\treturn p in seen_points\n"
 	sub.reload()
-	var main: Node3D = sub.new()
+	var director: Node = sub.new()
 	var near := Vector2(5, 0)
 	var a := Vector2(20, 0)
 	var b := Vector2(30, 0)
 	var far := Vector2(80, 0)
-	main.street_samples = [{"p": near}, {"p": a}, {"p": b}, {"p": far}]
-	main.open_points = [near, a, b, far]
-	main.seen_points = [b]
-	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == b,
+	var samples := [{"p": near}, {"p": a}, {"p": b}, {"p": far}]
+	director.open_points = [near, a, b, far]
+	director.seen_points = [b]
+	_check(director._cop_spot_in(Vector2.ZERO, Vector3.ZERO, samples) == b,
 		"a visible sample in the ring is chosen")
-	main.seen_points = []
-	var spot = main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples)
+	director.seen_points = []
+	var spot = director._cop_spot_in(Vector2.ZERO, Vector3.ZERO, samples)
 	_check(spot == a or spot == b, "without line of sight, any sample in the ring is chosen")
-	main.street_samples = [{"p": near}, {"p": far}]
-	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == far,
+	samples = [{"p": near}, {"p": far}]
+	_check(director._cop_spot_in(Vector2.ZERO, Vector3.ZERO, samples) == far,
 		"with an empty ring the nearest open sample beyond 18 m is used")
-	main.open_points = [near]
-	main.street_samples = [{"p": near}, {"p": a}]
-	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == null,
+	director.open_points = [near]
+	samples = [{"p": near}, {"p": a}]
+	_check(director._cop_spot_in(Vector2.ZERO, Vector3.ZERO, samples) == null,
 		"no open sample beyond 18 m means no spawn")
-	main.free()
+	director.free()
 	_finished.append("cop_spot")

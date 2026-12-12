@@ -60,13 +60,18 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_t = 0.0
 	_apply()
 
-func _seg_ends() -> Array:
+func distance_along() -> float:
+	# Metres travelled along the current segment.
+	return _t
+
+func seg_ends() -> Array:
+	# [start, end] of the current segment, in driving order.
 	var a := path[_seg]
 	var b := path[_seg + 1]
 	return [a, b] if _dir == 1 else [b, a]
 
 func _apply() -> void:
-	var e := _seg_ends()
+	var e := seg_ends()
 	var a: Vector2 = e[0]
 	var b: Vector2 = e[1]
 	var fwd := (b - a).normalized()
@@ -79,7 +84,7 @@ func _apply() -> void:
 	rotation.y = lerp_angle(rotation.y, want, 0.25)
 
 func _blocked() -> bool:
-	var e := _seg_ends()
+	var e := seg_ends()
 	var d2: Vector2 = (e[1] - e[0]).normalized()
 	var fwd := Vector3(d2.x, 0, d2.y)
 	var here := global_position
@@ -103,7 +108,7 @@ func _next_street() -> void:
 	# At the end of this OSM way: carry on along another street that starts here,
 	# preferring not to double back. U-turn only at a real dead end.
 	var end_p: Vector2 = path[path.size() - 1] if _dir == 1 else path[0]
-	var e := _seg_ends()
+	var e := seg_ends()
 	var heading: Vector2 = (e[1] - e[0]).normalized()
 	var opts := []
 	for st in network:
@@ -133,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	var target := 0.0 if _blocked() else CRUISE
 	_speed = move_toward(_speed, target, (14.0 if target < _speed else 3.0) * delta)
 	_t += _speed * delta
-	var e := _seg_ends()
+	var e := seg_ends()
 	var seg_len: float = e[0].distance_to(e[1])
 	while _t > seg_len:
 		_t -= seg_len
@@ -142,7 +147,7 @@ func _physics_process(delta: float) -> void:
 			_next_street()
 		else:
 			_seg = next
-		e = _seg_ends()
+		e = seg_ends()
 		seg_len = e[0].distance_to(e[1])
 	var here := Vector2(global_position.x, global_position.z)
 	if bounds.has_area() and not bounds.has_point(here) and _t > 1.0:

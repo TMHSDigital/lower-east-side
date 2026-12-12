@@ -204,6 +204,20 @@ func start_timing(cb: Callable) -> void:
 func needle_x() -> float:
 	return (sin(_t * _speed * PI - PI / 2) * 0.5 + 0.5) * 496.0
 
+func set_needle_time(t: float) -> void:
+	_t = t
+
+func force_needle_to_perfect() -> void:
+	# Debug and autotest helper: move the needle onto the yellow band.
+	var target_x: float = _zone.position.x + _perfect.position.x + 6
+	var best_t := 0.0
+	for i in 2000:
+		_t = i * 0.001
+		if absf(needle_x() - target_x) < 3.0:
+			best_t = _t
+			break
+	_t = best_t
+
 func resolve_timing() -> void:
 	if not _timing:
 		return
