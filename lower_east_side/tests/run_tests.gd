@@ -6,7 +6,7 @@ extends SceneTree
 const GameStateScript := preload("res://scripts/game_state.gd")
 const MapData := preload("res://scripts/map_data.gd")
 
-const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "road_grid", "glitches", "gamepad"]
+const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "road_grid", "glitches", "gamepad", "cop_spot"]
 
 var _failed := 0
 var _passed := 0
@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_road_grid()
 	await _test_glitches()
 	_test_gamepad()
+	_test_cop_spot()
 	# A script error aborts a test function without failing a check; catch that here.
 	for g in GROUPS:
 		_check(g in _finished, "test group '%s' ran to the end" % g)
@@ -226,3 +227,35 @@ func _test_gamepad() -> void:
 	stick.axis_value = -1.0
 	_check(InputMap.event_is_action(stick, "move_forward"), "left stick up moves forward")
 	_finished.append("gamepad")
+
+func _test_cop_spot() -> void:
+	# #16: pick from samples already in the ring, so a tick never misses them.
+	var sub := GDScript.new()
+	sub.source_code = "extends \"res://scripts/main.gd\"\n" \
+		+ "var open_points := []\n" \
+		+ "var seen_points := []\n" \
+		+ "func _is_open(p: Vector2) -> bool:\n\treturn p in open_points\n" \
+		+ "func _can_see(p: Vector2, to: Vector3) -> bool:\n\treturn p in seen_points\n"
+	sub.reload()
+	var main: Node3D = sub.new()
+	var near := Vector2(5, 0)
+	var a := Vector2(20, 0)
+	var b := Vector2(30, 0)
+	var far := Vector2(80, 0)
+	main.street_samples = [{"p": near}, {"p": a}, {"p": b}, {"p": far}]
+	main.open_points = [near, a, b, far]
+	main.seen_points = [b]
+	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == b,
+		"a visible sample in the ring is chosen")
+	main.seen_points = []
+	var spot = main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples)
+	_check(spot == a or spot == b, "without line of sight, any sample in the ring is chosen")
+	main.street_samples = [{"p": near}, {"p": far}]
+	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == far,
+		"with an empty ring the nearest open sample beyond 18 m is used")
+	main.open_points = [near]
+	main.street_samples = [{"p": near}, {"p": a}]
+	_check(main._cop_spot_in(Vector2.ZERO, Vector3.ZERO, main.street_samples) == null,
+		"no open sample beyond 18 m means no spawn")
+	main.free()
+	_finished.append("cop_spot")

@@ -785,22 +785,7 @@ func _process_cops() -> void:
 			cops[i].queue_free()
 	elif cops.size() < want and not street_samples.is_empty():
 		var pp := Vector2(_player.global_position.x, _player.global_position.z)
-		# First choice: a spot 18-45 m away with a clear line of sight, so the cop
-		# walks into view down your street. Fall back to anywhere nearby.
-		var spot = null
-		for tries in 60:
-			var s = street_samples[randi() % street_samples.size()]
-			var d: float = s.p.distance_to(pp)
-			if d > 18 and d < 45 and _is_open(s.p) and _can_see(s.p, _player.global_position):
-				spot = s.p
-				break
-		if spot == null:
-			for tries in 30:
-				var s = street_samples[randi() % street_samples.size()]
-				var d: float = s.p.distance_to(pp)
-				if d > 25 and d < 70 and _is_open(s.p):
-					spot = s.p
-					break
+		var spot = _cop_spot_in(pp, _player.global_position, street_samples)
 		if spot != null:
 			var cop := Cop.new()
 			cop.target = _player
@@ -809,6 +794,33 @@ func _process_cops() -> void:
 			GameState.toast.emit("Police on the block.")
 			if _debug.has("--autotest"):
 				print("cop spawn dist=%.1f" % spot.distance_to(pp))
+
+func _cop_spot_in(pp: Vector2, player_pos: Vector3, samples: Array) -> Variant:
+	# Filter by distance once instead of guessing random samples: only a few
+	# percent of the street points sit in the ring, so repeated draws could
+	# miss it for seconds. Prefer points with a clear line of sight, then any
+	# open point in the 18-70 m ring, then the nearest open point beyond 18 m.
+	var ring: Array = []
+	var visible: Array = []
+	var nearest = null
+	var nearest_d := INF
+	for s in samples:
+		var p: Vector2 = s.p
+		if not _is_open(p):
+			continue
+		var d: float = p.distance_to(pp)
+		if d > 18.0 and d < 70.0:
+			ring.append(p)
+			if _can_see(p, player_pos):
+				visible.append(p)
+		elif d > 18.0 and d < nearest_d:
+			nearest = p
+			nearest_d = d
+	if not visible.is_empty():
+		return visible[randi() % visible.size()]
+	if not ring.is_empty():
+		return ring[randi() % ring.size()]
+	return nearest
 
 func _can_see(from: Vector2, to: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(from.x, 1.5, from.y), to + Vector3(0, 0.5, 0))
@@ -900,16 +912,14 @@ func _autotest() -> void:
 	log.call("card game (forced perfect)")
 	_check(GameState.cash == cash_cards + 90, "a perfect card game pays $90")
 	GameState.add_heat(60)
-	await get_tree().create_timer(1.5).timeout
-	log.call("heat level %d, cops %d" % [GameState.heat_level(), get_tree().get_nodes_in_group("cops").size()])
-	# Cop spawns sample random street points, so the first one can take a few
-	# director ticks; wait up to 10 s rather than a fixed time.
+	# #16: spawn points are filtered by distance, so the first director tick
+	# should bring a cop. Allow 1.5 s for the tick, but no longer.
 	var waited := 0.0
-	while get_tree().get_nodes_in_group("cops").is_empty() and waited < 10.0:
-		await get_tree().create_timer(0.5).timeout
-		waited += 0.5
-	log.call("after %.1fs, cops %d" % [waited, get_tree().get_nodes_in_group("cops").size()])
-	_check(get_tree().get_nodes_in_group("cops").size() > 0, "cops come when heat is above 50")
+	while get_tree().get_nodes_in_group("cops").is_empty() and waited < 1.5:
+		await get_tree().create_timer(0.1).timeout
+		waited += 0.1
+	log.call("after %.1fs, heat level %d, cops %d" % [waited, GameState.heat_level(), get_tree().get_nodes_in_group("cops").size()])
+	_check(get_tree().get_nodes_in_group("cops").size() > 0, "cops come within 1.5 s when heat is above 50")
 	# Clear the chase first, so a bust can't change the cash checks below.
 	_calm_down()
 	GameState.add_cash(600 - GameState.cash if GameState.cash < 600 else 0)
