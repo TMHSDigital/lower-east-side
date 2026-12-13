@@ -3,7 +3,7 @@ extends Node
 ##   --autotest           play through the loop headless and exit 1 on any failure
 ##   --continue-check     buy the bodega, save, restart the scene from the save and
 ##                        check the bodega comes back in the same place (exit 1 if not)
-##   --pose=edge|traffic|cards   stand somewhere useful for a screenshot
+##   --pose=edge|traffic|cards|dice   stand somewhere useful for a screenshot
 ##   --screenshot=out.png save a frame and quit
 ##   SIGNPROBE=<n> (env)  stand in front of shop sign n
 ## main.gd adds this node only when read_switches() finds something, and
@@ -85,6 +85,22 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 		_autotest()
 	if switches.has("--continue-check"):
 		_continue_check()
+	if switches.get("--pose") == "dice" and placed.has("dice"):
+		GameState.add_cash(180)
+		var dts: Vector2 = placed.dice.get_meta("to_street")
+		var dp: Vector3 = placed.dice.global_position
+		var dalong := Vector3(-dts.y, 0, dts.x)
+		player.global_position = dp + Vector3(dts.x, 0, dts.y) * 1.6 + dalong * 0.9 + Vector3(0, 0.5, 0)
+		var dlook := dp - player.global_position
+		player.face_yaw(atan2(-dlook.x, -dlook.z) - 0.35)
+		await get_tree().create_timer(0.3).timeout
+		placed.dice.roller.forced = [[6, 2]]
+		placed.dice.use(player)
+		await placed.dice.roll()
+		await get_tree().create_timer(0.3).timeout
+		if switches.has("--screenshot"):
+			get_viewport().get_texture().get_image().save_png(switches["--screenshot"])
+			get_tree().quit()
 	if switches.get("--pose") == "cards" and placed.has("cards"):
 		GameState.add_cash(410)
 		GameState.add_heat(30)
@@ -101,6 +117,44 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 		if switches.has("--screenshot"):
 			get_viewport().get_texture().get_image().save_png(switches["--screenshot"])
 			get_tree().quit()
+
+func _autotest_dice(p, log: Callable) -> void:
+	var dice = _placed.get("dice")
+	if dice == null:
+		return
+	_calm_down()
+	GameState.add_cash(maxi(200 - GameState.cash, 0))
+	dice.tumble_secs = 0.1
+	p.global_position = dice.global_position + Vector3(0, 0.5, 0)
+	await get_tree().create_timer(0.3).timeout
+	log.call("dice prompt: " + dice.prompt(p))
+	# Come-out 7 on a $50 stake: an even-money win.
+	dice.roller.forced = [[3, 4]]
+	var cash0 := GameState.cash
+	var heat0 := GameState.heat
+	dice.use(p)
+	_check(dice.state() == "bet" and p.frozen, "shooting dice opens the stake picker and holds the player")
+	dice.choose_stake(1)
+	_check(dice.stake() == 50, "the stake picker moves to $50")
+	await dice.roll()
+	log.call("dice come-out 7")
+	_check(GameState.cash == cash0 + 50 and not p.frozen, "a come-out 7 pays the stake and frees the player")
+	_check(GameState.heat > heat0, "a dice round raises heat")
+	_check(not dice.can_start(), "the dice game has a cooldown after a round")
+	await get_tree().create_timer(dice.COOLDOWN + 0.2).timeout
+	_calm_down()
+	# Point 6, then a 9, then seven out: lose the stake.
+	dice.roller.forced = [[2, 4], [4, 5], [6, 1]]
+	var cash1 := GameState.cash
+	dice.use(p)
+	await dice.roll()
+	_check(dice.state() == "point", "a come-out 6 sets the point")
+	await dice.roll()
+	_check(dice.state() == "point" and GameState.cash == cash1, "a 9 with the point on 6 rolls again")
+	await dice.roll()
+	log.call("dice point 6, seven out")
+	_check(GameState.cash == cash1 - dice.stake() and dice.state() == "off" and not p.frozen, "seven out loses the stake and frees the player")
+	_calm_down()
 
 ## main.gd calls this when the map can't be loaded or downloaded: the autotest and
 ## the continue check fail straight away, with the reason, rather than hang.
@@ -197,7 +251,7 @@ func _autotest() -> void:
 	var tcars := get_tree().get_nodes_in_group("traffic")
 	var t0 := tcars.map(func(c): return c.global_position)
 	var turns0 := tcars.map(func(c): return c.path)
-	for key in ["bodega", "laundromat", "cards", "fence"]:
+	for key in ["bodega", "laundromat", "cards", "dice", "fence"]:
 		_check(_placed.has(key), "%s was placed" % key)
 		if not _placed.has(key):
 			_finish_autotest()
@@ -245,6 +299,7 @@ func _autotest() -> void:
 	hud.resolve_timing()
 	log.call("card game (forced perfect)")
 	_check(GameState.cash == cash_cards + 90, "a perfect card game pays $90")
+	await _autotest_dice(p, log)
 	GameState.add_heat(60)
 	# #16: spawn points are filtered by distance, so the first director tick
 	# should bring a cop. Allow 1.5 s for the tick, but no longer.

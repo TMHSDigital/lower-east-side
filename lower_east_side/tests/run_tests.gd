@@ -8,8 +8,9 @@ const MapData := preload("res://scripts/map_data.gd")
 const RoadGrid := preload("res://scripts/road_grid.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
+const DiceRules := preload("res://scripts/dice_rules.gd")
 
-const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "road_grid", "glitches", "gamepad", "cop_spot", "settings", "pause", "save", "waypoint", "results", "card_assist", "controls", "ui_scale", "hud_fit", "info", "city_builder", "traffic", "map_failed"]
+const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "road_grid", "glitches", "gamepad", "cop_spot", "settings", "pause", "save", "waypoint", "results", "card_assist", "controls", "ui_scale", "hud_fit", "info", "city_builder", "traffic", "map_failed", "dice_rules"]
 
 var _failed := 0
 var _passed := 0
@@ -40,6 +41,7 @@ func _initialize() -> void:
 	_test_city_builder()
 	await _test_traffic()
 	_test_map_failed()
+	_test_dice_rules()
 	# A script error aborts a test function without failing a check; catch that here.
 	for g in GROUPS:
 		_check(g in _finished, "test group '%s' ran to the end" % g)
@@ -777,3 +779,31 @@ func _test_map_failed() -> void:
 	main._loading_label.free()
 	main.free()
 	_finished.append("map_failed")
+
+func _test_dice_rules() -> void:
+	var R := DiceRules
+	for t in [7, 11]:
+		_check(R.resolve(0, t).result == R.WIN, "come-out %d wins" % t)
+	for t in [2, 3, 12]:
+		_check(R.resolve(0, t).result == R.LOSE, "come-out %d loses" % t)
+	for t in [4, 5, 6, 8, 9, 10]:
+		var r := R.resolve(0, t)
+		_check(r.result == R.POINT and r.point == t, "come-out %d sets the point" % t)
+	_check(R.resolve(6, 6).result == R.WIN and R.resolve(6, 6).point == 0, "making the point wins and ends the round")
+	_check(R.resolve(6, 7).result == R.LOSE, "a 7 after the point loses")
+	for t in [2, 3, 11, 12, 9]:
+		var r := R.resolve(6, t)
+		_check(r.result == R.AGAIN and r.point == 6, "%d with the point on 6 rolls again" % t)
+	for s in R.STAKES:
+		_check(R.payout(s, R.WIN) == s and R.payout(s, R.LOSE) == -s, "a $%d stake pays even money" % s)
+	_check(R.payout(50, R.POINT) == 0, "setting a point moves no money")
+	_check(R.affordable(10).is_empty() and R.affordable(60) == [25, 50] and R.affordable(500) == [25, 50, 100],
+		"only stakes the player can cover are offered")
+	var roller := R.Roller.new()
+	roller.forced = [[1, 2], [6, 6]]
+	_check(roller.roll() == [1, 2] and roller.roll() == [6, 6], "forced rolls come out in order")
+	var free := roller.roll()
+	_check(free.size() == 2 and free[0] >= 1 and free[0] <= 6 and free[1] >= 1 and free[1] <= 6, "a free roll is two dice from 1 to 6")
+	_check(R.describe(0, 7, R.resolve(0, 7)) == "Winner, 7" and R.describe(6, 7, R.resolve(6, 7)) == "Seven out",
+		"the HUD line names the result")
+	_finished.append("dice_rules")

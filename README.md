@@ -65,6 +65,7 @@ You start with nothing. **Own a business and bank $2,000 to win.**
 | **Car break-ins** | Walk up to a parked car and press E. You come away with a stereo, a laptop bag, a phone, a GPS unit or a sunglasses case. The car is back 75 seconds later. | Loot to sell |
 | **The fence** | Sell whatever you're carrying, no questions asked. He's a long walk from where you start. | $60 to $220 an item |
 | **Find the Queen** | A street card game with a timing bar. Green wins, yellow wins big, anything else loses. The dealer won't play while the cops are after you. | $55, or $90 on yellow |
+| **Street dice** | A crew shooting craps on a piece of cardboard. Pick a $25, $50 or $100 stake and roll: 7 or 11 wins, 2, 3 or 12 loses, anything else is your point, and you roll until you hit it again or throw a 7. Every round draws a little heat, more for a $100 win or a winning streak, and the crew won't roll while the cops are after you. | Even money |
 | **The bodega** | Buy it for $600. The register fills by $25 every 5 seconds, up to $400. Come back and collect. | Steady income |
 | **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $40 every 5 seconds, up to $600. | Bigger income |
 
@@ -125,6 +126,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`game_state.gd`](lower_east_side/scripts/game_state.gd) | Cash, heat, busts and the goal |
 | [`player.gd`](lower_east_side/scripts/player.gd) | Movement, camera and controller bindings |
 | [`hud.gd`](lower_east_side/scripts/hud.gd) | Cash, heat, prompts and the card game's timing bar |
+| [`dice_game.gd`](lower_east_side/scripts/dice_game.gd), [`dice_rules.gd`](lower_east_side/scripts/dice_rules.gd) | Street dice: the game on the sidewalk, its panel, and the craps rules |
 | [`waypoint.gd`](lower_east_side/scripts/waypoint.gd) | The arrow to the fence, a business or a car to break into |
 | [`pause_menu.gd`](lower_east_side/scripts/pause_menu.gd) | Pause menu and settings |
 | [`settings.gd`](lower_east_side/scripts/settings.gd) | Settings and the best time, kept in `settings.cfg` |
@@ -170,7 +172,7 @@ There are more debug switches, such as screenshot poses, in [`lower_east_side/RE
 - [x] Save and continue a run
 - [x] A waypoint to the fence and the bodega
 - [x] Results screen and new run
-- [ ] Street dice
+- [x] Street dice
 - [x] A second business: the laundromat
 - [ ] More businesses to own
 

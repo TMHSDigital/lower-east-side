@@ -232,6 +232,63 @@ static func card_table() -> Node3D:
 	_box(n, Vector3(0.5, 0.45, 0.4), Vector3(0.75, 0.225, -0.3), Color(0.55, 0.42, 0.26), 0.95)
 	return n
 
+static func dice_spot() -> Node3D:
+	## A flattened cardboard box on the sidewalk with two dice on it and a few bills
+	## under a stone. The dice are in the "dice" meta, for dice_game.gd to roll.
+	var n := Node3D.new()
+	var board := _box(n, Vector3(1.1, 0.012, 0.8), Vector3(0, 0.006, 0), Color(0.56, 0.43, 0.27), 0.95)
+	board.rotation.y = 0.12
+	for i in 3:
+		var bill := _box(n, Vector3(0.15, 0.004, 0.07), Vector3(-0.38 + i * 0.03, 0.015 + i * 0.002, 0.22), Color(0.45, 0.55, 0.4), 0.9)
+		bill.rotation.y = i * 0.35
+	_box(n, Vector3(0.09, 0.05, 0.07), Vector3(-0.36, 0.04, 0.22), Color(0.4, 0.4, 0.38), 0.95)
+	var dice := []
+	for i in 2:
+		var d := die()
+		d.position = Vector3(-0.08 + i * 0.16, 0.012 + 0.03, 0.02 + i * 0.05)
+		show_die(d, [5, 2][i])
+		n.add_child(d)
+		dice.append(d)
+	n.set_meta("dice", dice)
+	return n
+
+static func die(edge := 0.075) -> Node3D:
+	## A white die with dark pips. Face values: +Y 1, -Y 6, +X 2, -X 5, +Z 3, -Z 4.
+	var d := Node3D.new()
+	_box(d, Vector3.ONE * edge, Vector3.ZERO, Color(0.95, 0.94, 0.9), 0.4)
+	var h := edge * 0.5 + 0.0015
+	var o := edge * 0.25
+	var faces := {
+		1: [Vector3.UP, Vector3.RIGHT, Vector3.BACK],
+		6: [Vector3.DOWN, Vector3.RIGHT, Vector3.BACK],
+		2: [Vector3.RIGHT, Vector3.UP, Vector3.BACK],
+		5: [Vector3.LEFT, Vector3.UP, Vector3.BACK],
+		3: [Vector3.BACK, Vector3.RIGHT, Vector3.UP],
+		4: [Vector3.FORWARD, Vector3.RIGHT, Vector3.UP],
+	}
+	var layout := {
+		1: [Vector2(0, 0)],
+		2: [Vector2(-1, -1), Vector2(1, 1)],
+		3: [Vector2(-1, -1), Vector2(0, 0), Vector2(1, 1)],
+		4: [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)],
+		5: [Vector2(-1, -1), Vector2(1, -1), Vector2(0, 0), Vector2(-1, 1), Vector2(1, 1)],
+		6: [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 1), Vector2(1, 1)],
+	}
+	for v in faces:
+		var nrm: Vector3 = faces[v][0]
+		var a: Vector3 = faces[v][1]
+		var b: Vector3 = faces[v][2]
+		for q in layout[v]:
+			var pip := Vector3(0.012, 0.012, 0.012) - nrm.abs() * 0.0105
+			_box(d, pip, nrm * h + a * q.x * o + b * q.y * o, Color(0.06, 0.06, 0.08), 0.6)
+	return d
+
+static func show_die(d: Node3D, value: int) -> void:
+	## Turns a die so value faces up, with a random spin about the vertical.
+	var tilt := {1: Vector3.ZERO, 6: Vector3(PI, 0, 0), 2: Vector3(0, 0, PI / 2), 5: Vector3(0, 0, -PI / 2),
+		3: Vector3(-PI / 2, 0, 0), 4: Vector3(PI / 2, 0, 0)}
+	d.basis = Basis.from_euler(Vector3(0, randf() * TAU, 0)) * Basis.from_euler(tilt.get(value, Vector3.ZERO))
+
 static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board := Color(0.45, 0.06, 0.06), stand := true) -> Node3D:
 	var n := Node3D.new()
 	# Awning, a lit sign board, a glass door, and a fruit stand on the sidewalk.

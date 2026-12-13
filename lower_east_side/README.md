@@ -18,6 +18,7 @@ From that data the game generates:
 - Break into parked cars (E) to grab goods, then carry them to the PAWN & GOLD fence to sell. Each break-in raises heat.
 - An arrow at the top of the screen points to the fence while you carry goods, and to the bodega when you can buy it or its register holds $100 or more, then to the laundromat the same way once the bodega is yours. Otherwise, while you are short of the bodega's price, it points to the nearest car you can break into. It hides when the place is on screen and within 40 m.
 - Run the FIND THE QUEEN card game: press E when the card is in the green zone; the yellow band between the white ticks pays more. You can't run it while cops are around. Esc > Card game assist slows the card and widens the zone.
+- Shoot STREET DICE: press E, pick a $25, $50 or $100 stake with A/D (d-pad on a controller), and press E to roll. 7 or 11 wins on the first roll, 2, 3 or 12 loses, anything else is your point: keep rolling until you make it (win) or throw a 7 (lose). Even money, a little heat every round, and no game while cops are around.
 - Buy the BODEGA for $600. Its register fills while you're out; come back and collect.
 - Then buy the LAUNDROMAT for $1,500: $40 every 5 seconds, up to $600 in the register.
 - Heat: Noticed at 25, cops on foot at 50, more cops at 75. It cools off a few seconds after your last crime. Get caught and you lose half your cash.
@@ -29,7 +30,7 @@ From that data the game generates:
 
 - `godot --path . -- --autotest` runs a scripted pass through the whole loop, checks each step, and exits with code 1 if any check fails. Unit tests: `godot --headless --path . --script res://tests/run_tests.gd`.
 - `godot --path . -- --continue-check` buys the bodega, saves to a scratch file, restarts the scene from that save and checks the bodega, the laundromat, their registers, cash, carried goods and heat come back the same. CI runs it after the autotest.
-- `godot --path . -- --screenshot=out.png` saves a frame and quits. Add `--pose=cards` to frame the card game, `--pose=traffic` to frame a moving car, or `--pose=edge` to look out over the east map edge.
+- `godot --path . -- --screenshot=out.png` saves a frame and quits. Add `--pose=cards` to frame the card game, `--pose=dice` to frame a dice roll, `--pose=traffic` to frame a moving car, or `--pose=edge` to look out over the east map edge.
 - Set the environment variable `SIGNPROBE=<n>` to spawn facing shop sign number n.
 
 These switches only work in debug builds (running from the Godot editor binary, or a debug export). Release exports ignore them.
