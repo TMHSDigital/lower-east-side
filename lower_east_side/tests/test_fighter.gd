@@ -191,6 +191,59 @@ static func run(t: SceneTree) -> void:
 	gunman.free()
 	victim.free()
 
+	# --- More triggers: coming close while it squares up, seen while alert, the target down. ---
+	var b8 := base + Vector3(300, 0, 0)
+	var close_man := _dummy(t, b8 + Vector3(0, 0, 3))
+	var squarer := _fighter(t, b8, close_man, {"hostile": true})
+	_run(squarer, 0.5)
+	t._check(squarer.state == S.FIGHT, "hostile with the target 3 m off (inside 4): fights before the 1.5 s threat is up (%s)" % squarer.state_name())
+	squarer.free()
+	close_man.free()
+	var seen_man := _dummy(t, b8 + Vector3(20, 0, 10))
+	var looker := _fighter(t, b8 + Vector3(20, 0, 0), seen_man)
+	looker.on_gunfire(looker.global_position, 60.0)  # look right here: it stays put, facing the target
+	t._check(looker.state == S.ALERT, "a shot sends it to look (%s)" % looker.state_name())
+	looker.hostile_to_player = true
+	_run(looker, 0.25)
+	t._check(looker.state == S.FIGHT, "alert, hostile and sees the target: fights on the next look (%s)" % looker.state_name())
+	seen_man.health.take(500.0, Damage.MELEE, null)
+	_run(looker, 0.25)
+	t._check(looker.state == S.IDLE, "the target goes down: the fight is over, back to idle (%s)" % looker.state_name())
+	looker.free()
+	seen_man.free()
+
+	# --- A fleeing fighter despawns: past 60 m whatever, past 35 m out of the player's sight. ---
+	var b7 := base + Vector3(0, 0, 600)
+	var cases := [[Vector3(0, 0, 0), 61.0, false, true, "61 m off (past 60): gone"],
+		[Vector3(100, 0, 0), 40.0, true, true, "40 m off behind a wall (past 35, out of sight): gone"],
+		[Vector3(200, 0, 0), 40.0, false, false, "40 m off in plain view: still running"]]
+	var walls7 := []
+	var chasers := []
+	for c in cases:
+		var at: Vector3 = b7 + c[0]
+		var chaser := Node3D.new()  # a stand-in player with no body: only walls block the view
+		t.root.add_child(chaser)
+		chaser.global_position = at + Vector3(0, 0, c[1])
+		chasers.append(chaser)
+		if c[2]:
+			walls7.append(_wall(t, at + Vector3(0, 1.5, c[1] * 0.5), Vector3(6, 3, 0.3)))
+	await t.physics_frame
+	await t.physics_frame
+	for i in cases.size():
+		var c = cases[i]
+		var runner := _fighter(t, b7 + c[0], chasers[i], {"hostile": true})
+		runner.provoke()
+		runner.health.take(50.0, Damage.MELEE, null)  # 10 of 60 left, nobody near: flees
+		t._check(runner.state == S.FLEE, "badly hurt with the target far off: flees (%s)" % runner.state_name())
+		var left := [false]
+		runner.gone.connect(func(): left[0] = true)
+		_run(runner, 0.25)
+		t._check(left[0] == c[3], "a fleeing fighter %s" % c[4])
+		if is_instance_valid(runner):
+			runner.free()
+	for m in walls7 + chasers:
+		m.free()
+
 	# --- Down: knocked out gets up after 15 s and walks off; killed fades after 20 s. ---
 	var b6 := base + Vector3(0, 0, 500)
 	var p6 := _dummy(t, b6 + Vector3(0, 0, 3))
