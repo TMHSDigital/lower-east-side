@@ -55,7 +55,7 @@ Milestone 1 proved every system on a few blocks: driving, fighting, jobs, turf, 
 
 - `city_builder.gd` merges all 969 buildings into one mesh with one trimesh collider, and all streets into another. The M1 logs show the city build at about 0.3 to 0.64 s, not counting signs, lamps and places, which come after.
 - The map area is a latitude/longitude rectangle (`BBOX`), about 0.89 by 0.77 km. **Every map coordinate is measured from its centre**, including the saved player position and tags, so changing the box moves them all.
-- Turf zones are cut from the street grid in scan order and named `z01`, `z02` and so on, so a bigger map renames them all. The M1 map gives 74 blocks in 24 zones; the Vesper Boys start with four.
+- Turf zones are cut from the street grid in scan order and named `z00`, `z01` and so on, so a bigger map renames them all. The M1 map gives 74 blocks in 24 zones; the Vesper Boys start with four.
 - Places are drawn from the list of street points near the start. New map data changes that list, so existing places could move.
 - Traffic is 8 cars started on the 12 longest streets of the whole map. They don't stay near the player.
 - `--balance`: hustles average $138 a minute, jobs $330 to $360. Three fully upgraded businesses make $1,872. Each held zone pays up to $90.
