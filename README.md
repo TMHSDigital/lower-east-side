@@ -49,7 +49,7 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
     </td>
     <td width="50%" valign="top">
       <img src=".github/assets/signs.jpg" alt="Storefronts with painted sign bands reading FISH MARKET and NAIL SALON" width="100%" />
-      <sub><b>Storefronts.</b> Over 900 shop signs, placed only on walls that face a street.</sub>
+      <sub><b>Storefronts.</b> Over 1,500 shop signs, placed only on walls that face a street.</sub>
     </td>
   </tr>
 </table>
@@ -120,9 +120,9 @@ The run saves every 30 seconds and when you quit, and picks up where you left of
 
 ## How it works
 
-There are no hand-built levels. At startup the game reads an OpenStreetMap export of a few blocks around Delancey, Rivington, Stanton, Orchard, Ludlow and Essex, and builds the neighborhood from it:
+There are no hand-built levels. At startup the game reads an OpenStreetMap export of the streets from East Houston Street down past Grand Street, and from Eldridge Street east to Pitt Street, around Delancey, Rivington, Orchard, Ludlow, Essex and Clinton (about 890 m by 780 m), and builds the neighborhood from it:
 
-- **591 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
+- **969 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
 - **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map.
 - **Gameplay is placed by searching the map**, not by hand. The bodega, laundromat, pizzeria, card table, dice stoop, fence and courier go on open sidewalk at the building line, cars park at the curb, and corner signs go where there's room for the plate.
 - **Rain showers** roll in every few minutes and last a minute or two. The sky goes grey, the streets turn wet and glossy and reflect the street lamps and shop windows, rings spread on the puddles, and the rain hisses. The sky greys a little before a shower and clears a little after. Walkers hurry, and about half of them put up an umbrella. It's only atmosphere: nothing about the game changes in the rain.
@@ -168,7 +168,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`art.gd`](lower_east_side/scripts/art.gd), [`controls.gd`](lower_east_side/scripts/controls.gd) | Shared materials, models, fonts and sounds; the key and button names shown in prompts |
 | [`quiet_run.gd`](lower_east_side/scripts/quiet_run.gd) | Keeps test, screenshot and bench runs muted, unfocused and off-screen |
 
-To play a different part of the city, change `BBOX` at the top of `city_builder.gd`, then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`).
+To play a different part of the city, change `BBOX` at the top of `city_builder.gd` (and `START_AT`, the player's start, to a point inside it), then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`).
 
 <a id="tests"></a>
 

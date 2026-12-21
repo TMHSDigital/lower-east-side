@@ -4,7 +4,12 @@ extends RefCounted
 ## from the map: street segments, street samples, storefront walls, corner sign
 ## spots and drivable paths.
 
-const BBOX := {"south": 40.7175, "west": -73.9925, "north": 40.7225, "east": -73.9850}
+## The mapped area: East Houston St south to past Grand St, Eldridge St east to Pitt St.
+## About twice the first map, so a rival crew's turf and a car chase fit.
+const BBOX := {"south": 40.7155, "west": -73.9925, "north": 40.7225, "east": -73.9820}
+## Where the player starts: the busy first blocks around Delancey, Rivington and
+## Orchard (the first map's middle), not the middle of the bigger box.
+const START_AT := {"lat": 40.7200, "lon": -73.98875}
 const LEVEL_HEIGHT := 3.3
 const M_PER_LAT := 110540.0
 
@@ -36,6 +41,10 @@ var _lat0 := (BBOX.south + BBOX.north) * 0.5
 var _lon0 := (BBOX.west + BBOX.east) * 0.5
 var _m_per_lon := 111320.0 * cos(deg_to_rad((BBOX.south + BBOX.north) * 0.5))
 var _city: Node3D
+
+## The player's start area (START_AT) in map metres; places.gd's "start" is found near it.
+func start_anchor() -> Vector2:
+	return to_local_xz(START_AT.lat, START_AT.lon)
 
 func to_local_xz(lat: float, lon: float) -> Vector2:
 	# x = east, y here = z in 3D (south is +z, so north is "forward" -z).

@@ -11,7 +11,7 @@ extends RefCounted
 ##   count     cars only: how many to park, each its own place "car_<i>"
 
 const ALL: Array[Dictionary] = [
-	# The start is near the map's middle, then moved to a roomy sidewalk within 40 m.
+	# The start is near the first blocks (city_builder.gd START_AT), then moved to a roomy sidewalk within 40 m.
 	{"id": "start", "kind": "start", "min_d": 0.0, "max_d": 90.0, "spacing": 0.0, "gap": 2.2, "min_free": 6},
 	# Storefronts sit against the building line; the card table and dice need open sidewalk.
 	{"id": "bodega", "kind": "business", "min_d": 15.0, "max_d": 80.0, "spacing": 15.0, "gap": 0.5, "min_free": 3},

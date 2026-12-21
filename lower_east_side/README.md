@@ -4,7 +4,7 @@ This folder is the Godot project. Open `project.godot` in Godot 4.5 or later (Fo
 
 ## How the city is built
 
-The map comes from `data/les.json`, an OpenStreetMap export of a few blocks around Delancey, Rivington, Stanton, Orchard, Ludlow and Essex. If the file is missing, the game downloads the same area from OpenStreetMap on first run and caches it in the user data folder. To change the area, edit `BBOX` at the top of `scripts/city_builder.gd`, then delete `data/les.json` and the cache (Project > Open User Data Folder > `les_cache.json`).
+The map comes from `data/les.json`, an OpenStreetMap export of the streets from East Houston Street down past Grand Street, and from Eldridge Street east to Pitt Street, around Delancey, Rivington, Orchard, Ludlow, Essex and Clinton (about 890 m by 780 m). The player starts on the busy blocks around Delancey, Rivington and Orchard (`START_AT` in `scripts/city_builder.gd`). If the file is missing, the game downloads the same area from OpenStreetMap on first run and caches it in the user data folder. To change the area, edit `BBOX` (and `START_AT`) at the top of `scripts/city_builder.gd`, then delete `data/les.json` and the cache (Project > Open User Data Folder > `les_cache.json`).
 
 From that data the game generates:
 

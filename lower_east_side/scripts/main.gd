@@ -281,6 +281,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_download()
 
 func build_city(text: String) -> void:
+	var t0 := Time.get_ticks_msec()
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY or not data.has("elements"):
 		_loading_label.text = "Map data was not valid OSM JSON."
@@ -300,20 +301,23 @@ func build_city(text: String) -> void:
 		weather.forced = _rain_switch
 		add_child(weather)
 	_cops.places = _places
-	_place_player(_builder.spawn_candidates)
+	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
 	hud.set_info("Lower East Side, NYC. Goal: own a business and bank $%d.\n{controls}\nMap data (c) OpenStreetMap contributors. Character: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH)
 	_spawn_gameplay.call_deferred()
 	var stats: Dictionary = _builder.stats
-	print("CITY_BUILT buildings=%d roads=%d skipped=%d" % [stats.buildings, stats.roads, stats.skipped])
+	# ms: parsing the map and building the city, so a bigger map's load time shows in every log.
+	print("CITY_BUILT buildings=%d roads=%d skipped=%d ms=%d" % [stats.buildings, stats.roads, stats.skipped,
+		Time.get_ticks_msec() - t0])
 
-## Puts the player at the "start" place: a street point near the middle of the map,
-## drawn from the start's own generator, so it is the same every run.
-func _place_player(candidates: Array[Vector2]) -> void:
+## Puts the player at the "start" place: a street point within the start's max_d of
+## the start anchor (the first blocks, city_builder.gd's START_AT), drawn from the
+## start's own generator, so it is the same every run.
+func _place_player(candidates: Array[Vector2], anchor: Vector2) -> void:
 	var spec := PlaceCatalog.by_id("start")
 	_start_rng = World.rng_for("start")
-	var near := candidates.filter(func(p): return p.length() < spec.max_d)
+	var near := candidates.filter(func(p): return p.distance_to(anchor) < spec.max_d)
 	if near.is_empty():
 		near = candidates
 	var best: Vector2 = near[_start_rng.randi() % near.size()] if not near.is_empty() else Vector2.ZERO
