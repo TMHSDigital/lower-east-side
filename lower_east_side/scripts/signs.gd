@@ -8,6 +8,12 @@ const SHOP_NAMES := ["DELI", "LAUNDROMAT", "NAIL SALON", "99c STORE", "CHECK CAS
 	"SHOE REPAIR", "WINES", "COFFEE SHOP", "TRAVEL AGENCY", "FURNITURE", "PAWN", "GROCERY"]
 
 const PLATE := Color(0.05, 0.4, 0.22)
+## Far-off signs are a few pixels tall but still cost a draw call each (two for an
+## outlined shop name), and a long view down a street sees hundreds of them through the
+## blocks: past these distances they fade out over FADE metres (#91).
+const SHOP_SIGN_RANGE := 90.0
+const STREET_SIGN_RANGE := 160.0
+const FADE := 20.0
 const NIGHT_PLATE := 0.3  # the plates are unshaded, so day_night.gd dims them by hand
 ## One material for every street name plate, so night can dim them all at once.
 static var plate_mat: StandardMaterial3D
@@ -21,6 +27,12 @@ static func plate_material() -> StandardMaterial3D:
 		plate_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		plate_mat.render_priority = 0
 	return plate_mat
+
+## Hides a far sign: fades it out between `dist` and `dist` + FADE metres from the camera.
+static func fade_beyond(g: GeometryInstance3D, dist: float) -> void:
+	g.visibility_range_end = dist
+	g.visibility_range_end_margin = FADE
+	g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 ## Dims the street name plates and their lettering for a darkness from 0 (day) to 1 (night).
 ## They are unshaded, so without this they glow full bright all night.
@@ -74,6 +86,7 @@ static func add_street_signs(city: Node3D, places, sign_spots: Array) -> void:
 		cyl.material = pm
 		pole.mesh = cyl
 		pole.position = Vector3(spot.x, (3.6 + lift) * 0.5, spot.y)
+		fade_beyond(pole, STREET_SIGN_RANGE)
 		city.add_child(pole)
 		var l := Label3D.new()
 		l.text = plate_text
@@ -90,6 +103,8 @@ static func add_street_signs(city: Node3D, places, sign_spots: Array) -> void:
 		q.material = plate_material()
 		bg.mesh = q
 		bg.position = Vector3(spot.x, 3.75 + lift, spot.y)
+		fade_beyond(bg, STREET_SIGN_RANGE)
+		fade_beyond(l, STREET_SIGN_RANGE)
 		city.add_child(bg)
 		l.render_priority = 2
 		var df := Art.display_font()
@@ -158,6 +173,7 @@ static func add_shop_signs(city: Node3D, roads, shop_edges: Array) -> Node3D:
 			l.outline_modulate = Color(0.06, 0.05, 0.04)
 			l.double_sided = false
 			l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fade_beyond(l, SHOP_SIGN_RANGE)
 			holder.add_child(l)
 			l.global_position = Vector3(p.x, 2.84, p.y) + Vector3(n2.x, 0, n2.y) * 0.05
 			l.rotation.y = atan2(n2.x, n2.y)
