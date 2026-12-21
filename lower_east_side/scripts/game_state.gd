@@ -478,6 +478,13 @@ func reset() -> void:
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
 
+## Drops a notice the last run left for the HUD (a dropped job, the old-save one), so
+## a brand-new run doesn't open with it. Not part of reset(): main.gd resets after
+## SaveGame.read() may have queued the old-save notice for the run it starts.
+func forget_notices() -> void:
+	queued_toast = ""
+	dropped_job = ""
+
 ## Starts a fresh run, straight into play: the save is kept as the backup file first,
 ## the same safe way the title's New Empire does it (SaveGame.back_up()), then the city
 ## is rebuilt. If no backup can be made nothing changes and this returns false.
@@ -486,6 +493,7 @@ func new_run(restart := true) -> bool:
 	if not SaveGame.back_up():
 		return false
 	reset()
+	forget_notices()
 	start_mode = &"play"
 	if restart:
 		get_tree().paused = false

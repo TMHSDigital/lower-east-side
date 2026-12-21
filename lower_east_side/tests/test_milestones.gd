@@ -343,7 +343,11 @@ static func _pause_new_run(t: SceneTree) -> void:
 	var gs: Node = load("res://scripts/game_state.gd").new()
 	SaveGame.write({"cash": 777})
 	gs.cash = 777
+	gs.queued_toast = gs.JOB_DROPPED_NOTICE  # left by loading a save that was mid-job
+	gs.dropped_job = "beat_down"
 	t._check(gs.new_run(false), "New run goes through when the backup can be made")
+	t._check(gs.queued_toast == "" and gs.dropped_job == "",
+		"the new run doesn't open with the old run's job-dropped notice (%s)" % gs.queued_toast)
 	var kept = JSON.parse_string(FileAccess.get_file_as_string(backup)) if FileAccess.file_exists(backup) else null
 	t._check(typeof(kept) == TYPE_DICTIONARY and int(kept.get("cash", 0)) == 777 and not SaveGame.exists(),
 		"the old run is in the backup file and the save is cleared")

@@ -701,6 +701,7 @@ func _on_new_empire(had_save: bool) -> void:
 	if not had_save:
 		begin_play()
 		return
+	GameState.forget_notices()  # the set-aside run's "job dropped" isn't the new run's
 	GameState.start_mode = &"play"
 	get_tree().reload_current_scene()
 
