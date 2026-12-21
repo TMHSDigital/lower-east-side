@@ -64,7 +64,8 @@ func _first_pass(dt: Node, biz) -> void:
 	player.inventory.add_ammo("handgun", 20)
 	var cr = placed.get("courier")
 	if cr:
-		cr.use(player)  # a package run on the clock
+		cr.use(player)  # talk...
+		cr.use(player)  # ...and take a package run: on when saved, dropped when loaded
 	var spots: Array = placed.get("tags", [])
 	var tag_at = null
 	if not spots.is_empty():
@@ -103,7 +104,7 @@ func _first_pass(dt: Node, biz) -> void:
 			and dt.get_parent().can_stand_at(Vector2(stood_at.x, stood_at.z)),
 			"saved at the wheel: the save holds a spot to stand beside the car (%s, car at %s)" % [stood_at, car_at])
 	expect = {"stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
-		"package": GameState.package.duplicate(), "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
+		"job": GameState.job.get("id", ""), "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
 	dt._check(biz.owned and FileAccess.file_exists(SaveGame.path), "the run with an owned bodega was saved")
@@ -156,15 +157,12 @@ func _second_pass(dt: Node, biz) -> void:
 		and dt.get_viewport().get_camera_3d() == player._cam, "saved at the wheel, the run comes back on foot with no car")
 	dt._check(player.carrying == "phone", "the carried goods are restored (%s)" % player.carrying)
 	dt._check(GameState.heat > 0.0 and GameState.heat <= want.heat, "the heat is restored (%.1f, saved %.1f)" % [GameState.heat, want.heat])
-	var pkg: Dictionary = want.package
-	var cr2 = placed.get("courier")
-	dt._check(not pkg.is_empty() and cr2 != null, "a package run was saved")
-	if not pkg.is_empty() and cr2 != null:
-		var now: Dictionary = GameState.package
-		dt._check(not now.is_empty() and is_equal_approx(now.x, pkg.x) and is_equal_approx(now.z, pkg.z) and now.pay == pkg.pay
-			and now.left <= pkg.left + 0.01 and now.left > pkg.left - 10.0, "the package run is restored (%s, saved %s)" % [now, pkg])
-		dt._check(cr2.drop.visible and Vector2(cr2.drop.global_position.x, cr2.drop.global_position.z).is_equal_approx(Vector2(pkg.x, pkg.z)),
-			"the drop-off is back where it was")
+	# A job on when the run was saved is not resumed: it is dropped, with a notice.
+	dt._check(want.job == "delivery", "a package run was on when the run was saved (%s)" % want.job)
+	var jobs2 = placed.get("jobs")
+	dt._check(GameState.job.is_empty() and jobs2 != null and not jobs2.active() and not jobs2.marker.visible and GameState.dropped_job == want.job,
+		"the saved job is dropped on load (%s, dropped %s)" % [GameState.job, GameState.dropped_job])
+	dt._check(hud != null and hud.toast_log.has(GameState.JOB_DROPPED_NOTICE), "a toast says the job was dropped")
 	var cars2: Array = placed.get("cars", [])
 	dt._check(want.cars > 0 and cars2.size() == want.cars, "the parked cars come back (%d, saved %d)" % [cars2.size(), want.cars])
 	if want.cars > 1 and cars2.size() == want.cars:

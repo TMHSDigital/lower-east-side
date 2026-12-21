@@ -1,10 +1,10 @@
 extends Control
 ## HUD arrow at the top of the screen that points to where the loop goes next:
-## the drop-off while a package run is on, the fence while you carry goods, the bodega when you can buy it or its
+## the next step of the job on (jobs/job_runner.gd), the fence while you carry goods, the bodega when you can buy it or its
 ## register is worth collecting, then the laundromat the same way once the bodega
 ## is yours, then the pizzeria once the laundromat is, otherwise the nearest car to break into while money is short,
 ## and failing all that the nearest gate left to tag. A rival push on your turf comes
-## before everything but a package run; a protection point worth collecting comes after
+## before everything, even a job; a protection point worth collecting comes after
 ## the businesses, before a car or a tag. Hidden when the target is on screen and close,
 ## where its floating title takes over.
 
@@ -24,7 +24,7 @@ var places := {}  # main.gd's placed objects: "fence", "bodega", "laundromat", "
 
 var _arrow: Polygon2D
 var _label: Label
-var target := ""  # "drop", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
+var target := ""  # "job", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
 
 ## Which place the player should head for next, or "" for none. car_ready says
 ## there is a car left to break into; it is the fallback while money is short.
@@ -53,6 +53,18 @@ static func choose(carrying: String, cash: int, businesses: Array, car_ready := 
 	if tag_ready:
 		return "tag"
 	return ""
+
+## The target over choose()'s: an active push first, then the job on, then a protection
+## point worth collecting (protect_ready) when choose() has nothing better than a car,
+## a tag or nothing; otherwise base, choose()'s answer.
+static func overlay(base: String, protect_ready: bool, job_on: bool, push_on: bool) -> String:
+	if push_on:
+		return "push"
+	if job_on:
+		return "job"
+	if protect_ready and base in ["", "car", "tag"]:
+		return "protect"
+	return base
 
 ## The closest tag spot that isn't tagged yet, or null.
 static func nearest_tag(spots: Array, from: Vector3) -> Node3D:
@@ -138,18 +150,18 @@ func _process(delta: float) -> void:
 	target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
 	var node = car if target == "car" else (tag if target == "tag" else places.get(target))
 	var pushes = places.get("pushes")
-	if pushes != null and target in ["", "car", "tag"]:
-		var pp = pushes.fullest_point(COLLECT_AT)
-		if pp != null:
-			target = "protect"
+	var pp = pushes.fullest_point(COLLECT_AT) if pushes != null else null
+	var jobs = places.get("jobs")
+	var push_on: bool = pushes != null and not pushes.active.is_empty() and pushes.marker != null
+	var job_on: bool = jobs != null and jobs.active() and jobs.step_place() != null
+	target = overlay(target, pp != null, job_on, push_on)
+	match target:
+		"protect":
 			node = pp
-	if pushes != null and not pushes.active.is_empty() and pushes.marker != null:
-		target = "push"  # hold your turf before anything but a package on the clock
-		node = pushes.marker
-	var courier = places.get("courier")
-	if courier and not GameState.package.is_empty():  # a package on the clock comes first
-		target = "drop"
-		node = courier.drop
+		"push":
+			node = pushes.marker
+		"job":
+			node = jobs.marker
 	var cam := get_viewport().get_camera_3d()
 	if node == null or cam == null:
 		visible = false
@@ -162,8 +174,8 @@ func _process(delta: float) -> void:
 		return
 	_arrow.rotation = bearing(cam.global_transform, pos)
 	var what := "BREAK INTO A CAR"
-	if target == "drop":
-		what = "DELIVER THE PACKAGE"
+	if target == "job":
+		what = jobs.objective().to_upper()
 	elif target == "push":
 		var secs := ceili(pushes.time_left())
 		what = "HOLD YOUR TURF %d:%02d" % [floori(secs / 60.0), secs % 60]

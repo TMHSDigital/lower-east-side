@@ -609,51 +609,79 @@ func _night() -> void:
 	await _tree.process_frame
 	dt._check(is_equal_approx(sun.light_energy, day_sun) and GameState.heat_scale == 1.0, "back in daylight the light and heat are normal")
 
-## Package runs: take one from the courier, follow the arrow, deliver for the pay.
+## Package runs, through the job framework: talk to the courier, take the delivery
+## job, follow the arrow, reach the drop-off for the pay.
 func _courier() -> void:
 	var p := _p
 	var hud = dt.hud
 	var courier = dt._placed.get("courier")
-	dt._check(courier != null, "courier was placed")
-	if courier:
+	var jobs = dt._placed.get("jobs")
+	dt._check(courier != null and jobs != null, "the courier and the job runner were placed")
+	if courier and jobs:
 		var cxz := Vector2(courier.global_position.x, courier.global_position.z)
 		dt._check(dt._places.is_open(cxz) and not dt._places.on_road(cxz, 0.0), "courier sits on open sidewalk")
 		dt._calm_down()
-		GameState.courier_wait = 0.0
+		GameState.job_wait = {}
 		p.global_position = courier.global_position + Vector3(0, 0.5, 0)
 		await _tree.create_timer(0.3).timeout
 		_log("courier prompt: " + courier.prompt(p))
+		dt._check(p.nearest_interactable() == courier, "standing at the courier, E talks to him")
+		courier.use(p)
+		_log("courier offer: " + courier.prompt(p))
+		dt._check(GameState.contacts_met.has("lenny") and GameState.job.is_empty(), "talking to him meets him and offers the run")
 		var heat_pkg := GameState.heat
 		courier.use(p)
-		var pkg: Dictionary = GameState.package
-		dt._check(not pkg.is_empty(), "the courier hands over a package")
-		if not pkg.is_empty():
-			var dxz := Vector2(pkg.x, pkg.z)
+		var job: Dictionary = GameState.job
+		dt._check(job.get("id") == "delivery", "taking it starts the delivery job (%s)" % job.get("id", "none"))
+		if not job.is_empty():
+			var dxz: Vector2 = jobs.step_place()
 			var dist := dxz.distance_to(cxz)
-			_log("package to %.0f m away, %.0f s, $%d" % [dist, pkg.left, pkg.pay])
+			_log("package to %.0f m away, %.0f s, $%d" % [dist, job.left, job.pay])
 			dt._check(dist >= courier.MIN_DIST and dist <= courier.MAX_DIST, "the drop-off is 120 to 300 m away (%.0f m)" % dist)
 			dt._check(dt._places.is_open(dxz) and not dt._places.on_road(dxz, 0.0), "the drop-off is on open sidewalk")
 			dt._check(GameState.heat > heat_pkg and GameState.heat <= heat_pkg + courier.PICKUP_HEAT, "a pickup adds a little heat")
 			await _tree.process_frame
 			await _tree.process_frame
 			var dwp := _tree.get_first_node_in_group("waypoint")
-			dt._check(dwp != null and dwp.target == "drop", "the waypoint points to the drop-off while a package is on")
-			dt._check(hud.package_label.visible, "the HUD shows the package's time left: " + hud.package_label.text)
-			p.global_position = courier.drop.global_position + Vector3(0, 0.5, 0)
-			await _tree.create_timer(0.3).timeout
-			_log("drop-off prompt: " + courier.drop.prompt(p))
+			dt._check(dwp != null and dwp.target == "job", "the waypoint points to the drop-off while the job is on")
+			dt._check(hud.job_label.visible and ":" in hud.job_label.text, "the HUD shows the objective and time left: " + hud.job_label.text)
 			var cash_pkg := GameState.cash
-			var pay: int = pkg.pay
-			var near = p.nearest_interactable()
-			dt._check(near == courier.drop, "standing at the drop-off, E hands the package over")
-			if near:
-				near.use(p)
-			dt._check(GameState.cash == cash_pkg + pay and pay >= courier.MIN_PAY and pay <= courier.MAX_PAY and GameState.deliveries == 1,
-				"delivering the package pays $%d" % pay)
+			var pay: int = job.pay
+			var finished: Array = []
+			var note := func(id: String) -> void: finished.append(id)
+			jobs.done.connect(note)
+			p.global_position = jobs.marker.global_position + Vector3(0, 0.5, 0)
+			await _tree.create_timer(0.3).timeout
+			jobs.done.disconnect(note)
+			dt._check(GameState.cash == cash_pkg + pay and pay >= courier.MIN_PAY and pay <= courier.MAX_PAY and GameState.deliveries == 1
+				and finished == ["delivery"] and GameState.jobs_done.has("delivery"),
+				"reaching the drop-off finishes the job and pays $%d once (%s)" % [pay, finished])
 			await _tree.process_frame  # process_frame fires before _process, so wait two
 			await _tree.process_frame
-			dt._check(GameState.package.is_empty() and not hud.package_label.visible, "the run ends and the timer goes")
+			dt._check(GameState.job.is_empty() and not hud.job_label.visible and not jobs.marker.visible, "the job ends and its line goes")
+			dt._check("come back" in courier.prompt(p).to_lower(), "the courier waits out a cooldown before the next run")
 		dt._calm_down()
+	await _contacts()
+
+## Contact 2: placed outside the crew's turf, not about until rep level 2.
+func _contacts() -> void:
+	var dot = dt._placed.get("dot")
+	dt._check(dot != null, "the second contact was placed")
+	if dot == null:
+		return
+	var turf = dt.get_parent().turf
+	var zone: String = turf.zone_at(Vector2(dot.global_position.x, dot.global_position.z))
+	dt._check(not CrewCatalog.ALL.any(func(c): return turf.owner_of(zone) == c.id) and not zone in ["z23", "z15", "z14", "z19"],
+		"the second contact stands outside the crew's turf (%s)" % zone)
+	var rep0 := GameState.rep
+	GameState.rep = 0
+	GameState.rep_changed.emit(GameState.rep)
+	dt._check(not dot.visible and dot.prompt(_p) == "", "below rep level 2 the second contact isn't about")
+	GameState.rep = GameState.RepCatalog.LEVELS[2]
+	GameState.rep_changed.emit(GameState.rep)
+	dt._check(dot.visible and dot.prompt(_p) != "", "at rep level 2 they are: " + dot.prompt(_p))
+	GameState.rep = rep0
+	GameState.rep_changed.emit(GameState.rep)
 
 ## Pickpocketing: from behind a walker, E lifts a wallet; from in front it doesn't.
 func _pickpocket() -> void:
@@ -718,6 +746,7 @@ func _witnesses() -> void:
 		p.carry("")
 		wcar.alarm = false
 		wcar.looted = false
+		var parked: Transform3D = wcar.global_transform
 		wcar.global_position = walker.global_position + Vector3(3, 0, 0)
 		p.global_position = wcar.global_position + Vector3(0, 0.5, 0)
 		var w0 := walker.global_position
@@ -739,6 +768,9 @@ func _witnesses() -> void:
 		dt._check(off_street.is_empty(), "nobody runs into a building %s" % str(off_street))
 		await _tree.create_timer(walker.FLEE_TIME).timeout
 		dt._check(not walker.fleeing(), "the witness goes back to strolling")
+		# Back to its parking spot: left beside the walker, maybe on a sidewalk, the
+		# driving section could pick it with a "street ahead" that starts off the street.
+		wcar.global_transform = parked
 		p.carry("")
 		dt._calm_down()
 
@@ -1027,8 +1059,7 @@ func _pushes() -> void:
 	dt._check(made.all(func(g): return g.hostile_to_player and Vector2(g.global_position.x, g.global_position.z).distance_to(at) < 4.0),
 		"hostile, at the zone's middle")
 	var wp = _tree.get_first_node_in_group("waypoint")
-	if GameState.package.is_empty():
-		dt._check(wp != null and wp.target == "push", "the arrow points to the push (%s)" % (wp.target if wp else "none"))
+	dt._check(wp != null and wp.target == "push", "the arrow points to the push, over anything else (%s)" % (wp.target if wp else "none"))
 	for g in made:
 		g.health.take(1000.0, Damage.MELEE, p)
 	await _tree.create_timer(0.6).timeout

@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Builds the HUD in code: cash, heat, a package run's time left, prompts, toasts,
+## Builds the HUD in code: cash, heat, the job's objective and time left, prompts, toasts,
 ## the card-game timing bar and the bar for spraying a tag.
 
 const Settings := preload("res://scripts/settings.gd")
@@ -26,7 +26,7 @@ static func info_width(view_width: float) -> float:
 var cash_label: Label
 var heat_bar: ProgressBar
 var heat_label: Label
-var package_label: Label
+var job_label: Label  # the job's objective, and its clock when it has one
 var spray_bar: ProgressBar
 var tags_label: Label
 var stash_label: Label  # money banked in the stash, under the cash, while there is any
@@ -115,10 +115,12 @@ func _ready() -> void:
 	_anchor(heat_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 102), Vector2(HEAT_LABEL_W, 24))
 	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	heat_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	package_label = _label(24, Color(1, 0.85, 0.45))  # a package run's time left
-	_anchor(package_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 128), Vector2(240, 30))
-	package_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	package_label.visible = false
+	job_label = _label(20, Color(1, 0.85, 0.45))
+	# As wide as the heat label, growing leftward, so a long objective stays on screen.
+	_anchor(job_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 128), Vector2(HEAT_LABEL_W, 30))
+	job_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	job_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	job_label.visible = false
 	stash_label = _label(16, Color(0.75, 0.9, 1.0))
 	_anchor(stash_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 62), Vector2(240, 20))
 	stash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -340,18 +342,39 @@ func _show_tags(n: Vector2i) -> void:
 	if tags_label.visible:
 		tags_label.text = "%s TAGS  %d/%d" % [Graffiti.CREW, n.x, n.y]
 
-## Stacks the right-hand column under the heat: the goal, a package run's clock, then
+## Stacks the right-hand column under the heat: the goal, the job's objective, then
 ## the tags, each only while it has something to say.
 func _layout_column() -> void:
 	var top := 128.0
-	for l in [goal_label, package_label, tags_label]:
+	for l in [goal_label, job_label, tags_label]:
 		if not l.visible:
 			continue
 		if l.offset_top != top:
 			var h: float = l.offset_bottom - l.offset_top
 			l.offset_top = top
 			l.offset_bottom = top + h
-		top += 30.0 if l == package_label else 26.0
+		top += 30.0 if l == job_label else 26.0
+
+## The job's line: its objective (from the runner), with the clock for a timed job.
+func _show_job() -> void:
+	var job: Dictionary = GameState.job
+	job_label.visible = not job.is_empty()
+	if not job_label.visible:
+		return
+	var runner = get_tree().get_first_node_in_group("job_runner") if is_inside_tree() else null
+	var left := float(job.get("left", -1.0))
+	job_label.text = job_text(runner.objective() if runner != null else "", left)
+	# Red for the last 10 seconds.
+	job_label.add_theme_color_override("font_color", Color(1, 0.35, 0.25) if left >= 0.0 and left < 10.0 else Color(1, 0.85, 0.45))
+
+## The objective line: "GET THE PACKAGE TO THE DROP-OFF  0:42", or with no clock just
+## the objective (or "JOB" when there is none to show).
+static func job_text(objective: String, left: float) -> String:
+	var what := objective.to_upper() if objective != "" else "JOB"
+	if left < 0.0:
+		return what
+	var secs := maxi(int(left), 0)
+	return "%s  %d:%02d" % [what, secs / 60, secs % 60]
 
 ## Shows how far a tag has got, 0 to 1, or hides the bar for anything below 0.
 func set_spray(frac: float) -> void:
@@ -359,6 +382,7 @@ func set_spray(frac: float) -> void:
 	spray_bar.value = clampf(frac, 0.0, 1.0)
 
 const MAX_TOASTS := 4
+var toast_log: Array[String] = []  # the last 20 toasts shown, for checks that a notice came up
 var _last_toast := ""
 var _last_toast_t := -10.0
 
@@ -369,6 +393,9 @@ func show_toast(text: String) -> void:
 		return
 	_last_toast = text
 	_last_toast_t = now
+	toast_log.append(text)
+	if toast_log.size() > 20:
+		toast_log.pop_front()
 	var l := Label.new()
 	l.text = text
 	var sb := StyleBoxFlat.new()
@@ -538,13 +565,7 @@ func _process(delta: float) -> void:
 	if health != null and is_instance_valid(health):
 		health_bar.max_value = health.max_hp
 		health_bar.value = health.hp
-	var pkg: Dictionary = GameState.package
-	package_label.visible = not pkg.is_empty()
-	if package_label.visible:
-		var secs := maxi(int(pkg.left), 0)
-		package_label.text = "PACKAGE  %d:%02d" % [secs / 60, secs % 60]
-		# Red for the last 10 seconds.
-		package_label.add_theme_color_override("font_color", Color(1, 0.35, 0.25) if pkg.left < 10.0 else Color(1, 0.85, 0.45))
+	_show_job()
 	_show_tags(Graffiti.tally(get_tree()))
 	goal_label.visible = not GameState.goal_done
 	if goal_label.visible:

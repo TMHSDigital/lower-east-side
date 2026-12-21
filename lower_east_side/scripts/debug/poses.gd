@@ -167,7 +167,8 @@ func run(dt: Node) -> void:
 		player.face_yaw(atan2(-look.x, -look.z) - 0.35)
 		if pose == "package":
 			await dt.get_tree().create_timer(0.3).timeout
-			placed.courier.use(player)
+			placed.courier.use(player)  # talk
+			placed.courier.use(player)  # take the run
 	if pose == "witness" and not placed.cars.is_empty():
 		await _pose_witness(dt)
 	if pose == "cards" and placed.has("cards"):

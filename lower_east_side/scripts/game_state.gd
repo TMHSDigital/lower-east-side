@@ -42,11 +42,14 @@ var cars_hit := 0
 var goods_sold := 0
 var hands_won := 0
 var hands_lost := 0
-# The package run in progress (courier.gd): the drop-off's x and z, the seconds
-# left and the pay, or {} for none. Kept here so it saves with the run.
-var package := {}
-var courier_wait := 0.0  # seconds before the courier has another package
-var deliveries := 0
+## The job on (jobs/job_runner.gd), or {} for none: {"id", "step", "left" (seconds,
+## -1 untimed), "places" ([x, z] per step), "pay", "held", "downs", "package"}. It is
+## saved, but a job is never resumed: loading drops it and says so (JOB_DROPPED_NOTICE).
+var job := {}
+var job_wait := {}  # job id -> seconds before its contact offers it again
+var dropped_job := ""  # the id of the job a loaded save was on, which loading dropped
+const JOB_DROPPED_NOTICE := "The job you were on when the game was saved is off. The contact will offer it again."
+var deliveries := 0  # package runs delivered (the job "delivery"), for the results screen
 var wallets := 0  # wallets lifted (pickpocket.gd)
 var tags: Array[Vector2] = []  # where the crew's tags are up (graffiti.gd's spots), saved with the run
 var heat_scale := 1.0  # share of a crime's heat that counts; day_night.gd lowers it at night
@@ -252,7 +255,7 @@ func to_save() -> Dictionary:
 	return {"cash": cash, "owned": owned.keys(), "goal_done": goal_done,
 		"elapsed": elapsed, "busts": busts, "seed": run_seed, "heat": heat,
 		"cars_hit": cars_hit, "goods_sold": goods_sold, "hands_won": hands_won, "hands_lost": hands_lost,
-		"package": package, "courier_wait": courier_wait, "deliveries": deliveries, "wallets": wallets,
+		"job": job, "job_wait": job_wait, "deliveries": deliveries, "wallets": wallets,
 		"tags": tags.map(func(p: Vector2): return [p.x, p.y]),
 			"stash": stash, "rep": rep, "crews": crews, "turf": turf, "weapons": weapons, "ammo": ammo,
 			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels,
@@ -307,9 +310,14 @@ func load_save(d: Dictionary) -> void:
 	protection = saved_counts(d.get("protection"))
 	var calm = d.get("since_defense")
 	since_defense = maxf(float(calm), 0.0) if typeof(calm) in [TYPE_INT, TYPE_FLOAT] else CALM_DEFAULT
-	package = saved_package(d.get("package"))
-	var wait = d.get("courier_wait")
-	courier_wait = maxf(float(wait), 0.0) if typeof(wait) in [TYPE_INT, TYPE_FLOAT] else 0.0
+	job_wait = saved_waits(d.get("job_wait"))
+	# A job on when the run was saved is not resumed (its people and cars are gone);
+	# a package run from a save before jobs counts as one.
+	dropped_job = saved_job_id(d.get("job"))
+	if dropped_job == "" and typeof(d.get("package")) == TYPE_DICTIONARY and not d.package.is_empty():
+		dropped_job = "delivery"
+	if dropped_job != "":
+		queued_toast = JOB_DROPPED_NOTICE if queued_toast == "" else queued_toast + "\n" + JOB_DROPPED_NOTICE
 	# Heat comes back too, so quitting isn't a way to shake the cops. It waits the
 	# usual delay before cooling, as if the last crime had just happened.
 	var h = d.get("heat")
@@ -369,16 +377,20 @@ static func saved_pos(p) -> Array:
 		return [float(p[0]), float(p[1]), float(p[2])]
 	return []
 
-## A package run from a save, or {} if there is none or it doesn't make sense.
-static func saved_package(p) -> Dictionary:
-	if typeof(p) != TYPE_DICTIONARY:
-		return {}
-	for key in ["x", "z", "left", "pay"]:
-		if not typeof(p.get(key)) in [TYPE_INT, TYPE_FLOAT]:
-			return {}
-	if p.left <= 0.0:
-		return {}
-	return {"x": float(p.x), "z": float(p.z), "left": float(p.left), "pay": int(p.pay)}
+## The id of the job a save was on, or "" for none (or nothing that makes sense).
+static func saved_job_id(j) -> String:
+	if typeof(j) != TYPE_DICTIONARY or typeof(j.get("id")) != TYPE_STRING:
+		return ""
+	return j.id
+
+## Job cooldowns from a save: job id -> seconds > 0; bad entries are skipped.
+static func saved_waits(d) -> Dictionary:
+	var out := {}
+	if typeof(d) == TYPE_DICTIONARY:
+		for k in d:
+			if typeof(k) == TYPE_STRING and typeof(d[k]) in [TYPE_INT, TYPE_FLOAT] and d[k] > 0.0:
+				out[k] = float(d[k])
+	return out
 
 ## Back to a fresh run: no cash, no heat, nothing owned.
 func reset() -> void:
@@ -393,8 +405,9 @@ func reset() -> void:
 	goods_sold = 0
 	hands_won = 0
 	hands_lost = 0
-	package = {}
-	courier_wait = 0.0
+	job = {}
+	job_wait = {}
+	dropped_job = ""
 	deliveries = 0
 	wallets = 0
 	tags.clear()

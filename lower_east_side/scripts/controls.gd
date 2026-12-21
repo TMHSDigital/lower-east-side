@@ -65,6 +65,14 @@ static func drive_key() -> String:
 static func handbrake_key() -> String:
 	return "A" if using_pad else KeyBindings.key_name("handbrake")
 
+## A contact's prompt before talking: use to hear what they have.
+static func talk_prompt(who: String) -> String:
+	return "%s: Talk to %s" % [use_key(), who]
+
+## A contact's prompt with a job on offer: use again to take it; walking off passes.
+static func take_job_prompt(title: String, pay: String) -> String:
+	return "%s: Take the job: %s (%s). Walk away to pass." % [use_key(), title, pay]
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:

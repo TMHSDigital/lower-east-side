@@ -11,6 +11,8 @@ extends Node3D
 ##   signs.gd         street-corner and shop signs
 ##   cop_director.gd  cops on foot by heat level, and the patrol car
 ##   vehicles/        driving: drivable_car.gd, car_camera.gd, enter_exit.gd
+##   jobs/           contacts (contact.gd) and the job runner (job_runner.gd);
+##                    catalog/ holds the contacts and jobs as data
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
 ##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
 ##                    on your zones and the protection points they pay into
@@ -38,6 +40,7 @@ var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
 var turf: Node  # world/turf.gd, once the map is built
 var pushes: Node  # world/pushes.gd: pushes on your zones and their protection points, once gameplay is spawned
+var jobs: Node  # jobs/job_runner.gd: the job on, once gameplay is spawned
 var _debug_tools: Node  # debug_tools.gd, only when debug switches are given
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
@@ -57,6 +60,9 @@ const StreetDice := preload("res://scripts/street_dice.gd")
 const Business := preload("res://scripts/business.gd")
 const SafeSpot := preload("res://scripts/world/safe_spot.gd")
 const Courier := preload("res://scripts/courier.gd")
+const Contact := preload("res://scripts/jobs/contact.gd")
+const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
+const JobRunner := preload("res://scripts/jobs/job_runner.gd")
 const Graffiti := preload("res://scripts/graffiti.gd")
 const HUD := preload("res://scripts/hud.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
@@ -450,6 +456,14 @@ func _spawn_gameplay() -> void:
 	_restore_position()
 	var used: Array = [_spawn_xz]
 	var placed := {}
+	jobs = JobRunner.new()
+	jobs.name = "Jobs"
+	jobs.player = _player
+	jobs.turf = turf
+	jobs.resolve = _resolve_job_place
+	jobs.walk = func(a: Vector2, b: Vector2) -> float: return Courier.walk_length(a, b, Courier.streets)
+	jobs.done.connect(func(_id): save_run())  # autosave after each job
+	add_child(jobs)
 	Signs.add_street_signs(_city, _places, _builder.sign_spots)
 	# Every place in the catalog, in order, each from its own generator (world.gd),
 	# kept clear of the ones before it.
@@ -485,6 +499,7 @@ func _spawn_gameplay() -> void:
 	var courier = placed.get("courier")
 	if courier:
 		print("COURIER drop-off spots=%d" % courier.drops.size())
+	_log_contacts(placed)
 	# Alarms come from their own generator, so they move nothing placed above.
 	var alarms := CarTarget.alarms_for(GameState.run_seed, cars.size())
 	for i in cars.size():
@@ -513,6 +528,7 @@ func _spawn_gameplay() -> void:
 	add_child(pushes)
 	pushes.start(turf, _player, _builder.sign_spots)
 	placed["pushes"] = pushes
+	placed["jobs"] = jobs
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)
 	_spawn_street_lights()
@@ -528,6 +544,16 @@ func _make_place(spec: Dictionary) -> Node3D:
 		var biz := Business.new()
 		biz.configure(spec.id)
 		return biz
+	if spec.kind == "contact" and not ContactCatalog.at_place(spec.id).is_empty():
+		var c: Node3D
+		if spec.id == "courier":
+			c = Courier.new()
+			c.drops = Courier.drop_spots(_places, _builder.street_samples)
+		else:
+			c = Contact.new()
+		c.configure(ContactCatalog.at_place(spec.id).id)
+		c.runner = jobs
+		return c
 	match spec.id:
 		"cards":
 			return CardTable.new()
@@ -537,12 +563,34 @@ func _make_place(spec: Dictionary) -> Node3D:
 			return Fence.new()
 		"safe_spot":
 			return SafeSpot.new()
-		"courier":
-			var courier := Courier.new()
-			courier.drops = Courier.drop_spots(_places, _builder.street_samples)
-			return courier
 	push_error("No script for place %s" % spec.id)
 	return null
+
+## A job step's place on the ground (jobs/job_runner.gd's resolver): a placed thing's
+## spot for a places.gd id; for "@drop" a sidewalk drop-off 120 to 300 m from `from`,
+## the courier's kind of run; null when there is none.
+func _resolve_job_place(place: String, _job: Dictionary, from: Vector2):
+	if place == "@drop":
+		var courier = _placed.get("courier")
+		return courier.next_drop(from) if courier != null else null
+	var node = _placed.get(place)
+	if node is Node3D:
+		return Vector2(node.global_position.x, node.global_position.z)
+	return null
+
+## One CONTACTS log line: where each contact stands, its zone and who holds it, so a
+## contact that must stand outside the crew's turf can be checked from any run's log.
+func _log_contacts(placed: Dictionary) -> void:
+	var parts := []
+	for c in ContactCatalog.ALL:
+		var node = placed.get(c.place)
+		if node == null:
+			parts.append("%s=missing" % c.id)
+			continue
+		var xz := Vector2(node.global_position.x, node.global_position.z)
+		var zone: String = turf.zone_at(xz) if turf != null else ""
+		parts.append("%s=%s zone=%s owner=%s rep=%d" % [c.id, _xz_text(xz), zone, turf.owner_of(zone) if turf != null else "", c.rep])
+	print("CONTACTS " + " ".join(parts))
 
 ## A ground position rounded to whole metres, for the PLACES log line.
 static func _xz_text(p: Vector2) -> String:

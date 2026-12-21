@@ -1611,87 +1611,119 @@ func _test_courier() -> void:
 		all_mid = all_mid and Courier.pick_drop(Vector2.ZERO, spots, rng) == Vector2(0, 150)
 	_check(all_mid, "the drop-off is always 120 to 300 m from the contact")
 	_check(Courier.pick_drop(Vector2.ZERO, [Vector2(10, 0)], rng) == null, "no drop-off in range: no run")
-	# The run in progress and the delivery count are saved, and bad saves load as no run.
+	# A package run is the job "delivery": saved mid-run it is dropped on load, with a
+	# notice; the cooldown and the deliveries come back.
 	var gs := _state()
-	gs.package = {"x": 12.5, "z": -40.0, "left": 33.0, "pay": 150}
-	gs.courier_wait = 20.0
+	gs.job = {"id": "delivery", "step": 0, "left": 33.0, "places": [[12.5, -40.0]], "pay": 150, "held": 0.0, "downs": 0, "package": true}
+	gs.job_wait = {"delivery": 20.0}
 	gs.deliveries = 4
 	var gs2 := _state()
 	gs2.load_save(JSON.parse_string(JSON.stringify(gs.to_save())))
-	_check(gs2.package == {"x": 12.5, "z": -40.0, "left": 33.0, "pay": 150} and gs2.deliveries == 4 and gs2.courier_wait == 20.0,
-		"the package run, the cooldown and the deliveries come back after a restart")
-	gs2.load_save({"package": {"x": "here", "left": 5}, "deliveries": "lots"})
-	_check(gs2.package.is_empty() and gs2.deliveries == 0, "a bad package in a save loads as no run")
-	gs2.load_save({"package": {"x": 1, "z": 2, "left": -3, "pay": 150}})
-	_check(gs2.package.is_empty(), "a package already out of time loads as no run")
+	_check(gs2.job.is_empty() and gs2.dropped_job == "delivery" and gs2.queued_toast == gs2.JOB_DROPPED_NOTICE
+		and gs2.deliveries == 4 and gs2.job_wait == {"delivery": 20.0},
+		"a run saved mid-job comes back with no job and the notice; the cooldown and deliveries come back")
+	gs2.queued_toast = ""
+	gs2.load_save({"package": {"x": 1, "z": 2, "left": 5, "pay": 150}, "deliveries": "lots"})
+	_check(gs2.job.is_empty() and gs2.dropped_job == "delivery" and gs2.deliveries == 0, "a package run in a save from before jobs is dropped the same way")
+	gs2.queued_toast = ""
+	gs2.load_save({"job": "nonsense", "job_wait": {"delivery": "soon", "other": -3}})
+	_check(gs2.job.is_empty() and gs2.dropped_job == "" and gs2.queued_toast == "" and gs2.job_wait.is_empty(), "bad job fields in a save load as none")
 	gs2.load_save(gs.to_save())
 	gs2.reset()
-	_check(gs2.package.is_empty() and gs2.deliveries == 0 and gs2.courier_wait == 0.0, "a new run starts with no package")
+	_check(gs2.job.is_empty() and gs2.deliveries == 0 and gs2.job_wait.is_empty() and gs2.dropped_job == "", "a new run starts with no job")
 	gs.free()
 	gs2.free()
-	# The contact itself, on the real GameState.
+	# The contact and the job runner, on the real GameState.
 	var state: Node = root.get_node("GameState")
-	var saved := [state.cash, state.heat, state.package, state.deliveries, state.courier_wait, state.heat_scale, state.busts]
+	var saved := [state.cash, state.heat, state.job, state.deliveries, state.job_wait, state.heat_scale, state.busts, state.contacts_met.duplicate(), state.jobs_done.duplicate(), state.rep]
 	state.cash = 0
 	state.heat = 0.0
-	state.package = {}
+	state.job = {}
 	state.deliveries = 0
-	state.courier_wait = 0.0
+	state.job_wait = {}
 	state.heat_scale = 1.0
+	state.contacts_met = []
 	var fake := GDScript.new()
 	fake.source_code = "extends Node3D\nvar carrying := \"\"\n"
 	fake.reload()
 	var player: Node3D = fake.new()
+	player.add_to_group("player")
 	root.add_child(player)
 	var courier: Node3D = Courier.new()
 	courier.drops = [Vector2(0, 200)]
+	var runner: Node = load("res://scripts/jobs/job_runner.gd").new()
+	runner.resolve = func(place: String, _job: Dictionary, from: Vector2):
+		return courier.next_drop(from) if place == "@drop" else Vector2(courier.global_position.x, courier.global_position.z)
+	courier.runner = runner
+	root.add_child(runner)
 	root.add_child(courier)
 	await process_frame
 	var told: Array[String] = []
 	var listen := func(t: String): told.append(t)
 	state.toast.connect(listen)
-	_check("package" in courier.prompt(player).to_lower(), "the contact offers a package run")
+	var away := Vector3(0, 0, 50)  # where the player stands between checks, nowhere near the drop-off
+	_check("talk to lenny" in courier.prompt(player).to_lower(), "the courier is a contact you talk to: " + courier.prompt(player))
+	courier.use(player)
+	_check(state.job.is_empty() and told.any(func(t): return t.begins_with("Lenny")) and state.contacts_met.has("lenny"),
+		"talking greets you, adds Lenny to the contacts met and starts nothing yet")
+	_check("take the job" in courier.prompt(player).to_lower() and "$120 to $200" in courier.prompt(player), "then he offers the package run: " + courier.prompt(player))
 	courier.use(player)
 	var pay: int = Courier.pay_for(200.0)
-	_check(state.package.get("pay") == pay and is_equal_approx(state.package.get("left"), Courier.time_for(200.0)),
-		"taking a package starts a run to the drop-off, with its pay and time")
+	_check(state.job.get("id") == "delivery" and state.job.get("pay") == pay and is_equal_approx(state.job.get("left"), Courier.time_for(200.0)),
+		"taking it starts the delivery job to the drop-off, with the run's pay and time")
 	_check(state.heat > 0.0 and state.heat <= Courier.PICKUP_HEAT, "a pickup adds a little heat (%.1f)" % state.heat)
-	_check(courier.drop.visible and Vector2(courier.drop.global_position.x, courier.drop.global_position.z).is_equal_approx(Vector2(0, 200)),
+	_check(runner.marker.visible and Vector2(runner.marker.global_position.x, runner.marker.global_position.z).is_equal_approx(Vector2(0, 200)),
 		"the drop-off shows up where the run says")
 	_check(told.any(func(t): return "200 m" in t), "a toast names how far the drop-off is")
-	var first: Dictionary = state.package.duplicate()
+	var first: Dictionary = state.job.duplicate()
 	courier.use(player)
-	_check(state.package == first, "one run at a time")
-	_check("hand over" in courier.drop.prompt(player).to_lower(), "the drop-off asks for the package")
-	courier.drop.use(player)
-	_check(state.cash == pay and state.deliveries == 1 and state.package.is_empty() and not courier.drop.visible,
-		"delivering pays $%d, counts the delivery and ends the run" % pay)
-	_check(courier.drop.prompt(player) == "", "with no run the drop-off has nothing to say")
 	courier.use(player)
-	_check(state.package.is_empty() and "come back" in courier.prompt(player).to_lower(), "the contact waits out a cooldown between runs")
-	courier._process(Courier.COOLDOWN + 0.1)
+	_check(state.job == first, "one run at a time")
+	_check("s left" in courier.prompt(player), "while it's on, the courier says what's left: " + courier.prompt(player))
+	runner.tick(0.0, away, false)
+	_check(not state.job.is_empty(), "away from the drop-off the run goes on")
+	runner.tick(0.0, Vector3(1, 0, 199), false)
+	_check(state.cash == pay and state.deliveries == 1 and state.job.is_empty() and not runner.marker.visible and state.jobs_done.has("delivery"),
+		"reaching the drop-off pays $%d, counts the delivery and ends the run" % pay)
+	runner.tick(0.0, Vector3(1, 0, 199), false)
+	runner._finish()
+	_check(state.cash == pay and state.deliveries == 1, "paid once")
 	courier.use(player)
-	_check(not state.package.is_empty(), "after the cooldown there is another run")
-	courier._process(Courier.time_for(200.0) + 0.1)
-	_check(state.package.is_empty() and state.cash == pay and state.deliveries == 1, "running out of time loses the package, with no pay")
-	state.courier_wait = 0.0
+	courier.use(player)
+	_check(state.job.is_empty() and "come back" in courier.prompt(player).to_lower(), "the contact waits out a cooldown between runs")
+	runner.tick(Courier.COOLDOWN + 0.1, away, false)
+	courier.use(player)
+	courier.use(player)
+	_check(not state.job.is_empty(), "after the cooldown there is another run (repeatable, though done once)")
+	runner.tick(Courier.time_for(200.0) + 0.1, away, false)
+	_check(state.job.is_empty() and state.cash == pay and state.deliveries == 1 and told.any(func(t): return t.begins_with("Too slow")),
+		"running out of time loses the package, with no pay")
+	state.job_wait = {}
+	courier.use(player)
 	courier.use(player)
 	state.bust()
-	_check(state.package.is_empty() and state.deliveries == 1, "a bust loses the package")
+	_check(state.job.is_empty() and state.deliveries == 1 and told.has("The cops took the package."), "a bust loses the package")
 	state._bust_grace = 0.0
-	state.courier_wait = 0.0
+	state.job_wait = {}
+	courier.use(player)
+	courier.body_exited.emit(player)
+	courier.use(player)
+	_check(state.job.is_empty() and courier.offered == "delivery", "walking away passes on the offer; the next talk offers it again")
+	courier.decline()
 	state.heat = 60.0
 	courier.use(player)
-	_check(state.package.is_empty() and "cops" in courier.prompt(player).to_lower(), "no package for someone the cops are after")
+	courier.use(player)
+	_check(state.job.is_empty() and "cops" in courier.prompt(player).to_lower(), "no package for someone the cops are after")
 	state.heat = 0.0
-	# The HUD shows the time left, and the results count deliveries.
+	# The HUD shows the objective and the time left, and the results count deliveries.
 	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
 	root.add_child(hud)
 	hud._process(0.0)
-	_check(not hud.package_label.visible, "no run: no package timer")
-	state.package = {"x": 0.0, "z": 200.0, "left": 42.4, "pay": pay}
+	_check(not hud.job_label.visible, "no job: no objective line")
+	state.job = {"id": "delivery", "step": 0, "left": 42.4, "places": [[0.0, 200.0]], "pay": pay, "held": 0.0, "downs": 0, "package": true}
 	hud._process(0.0)
-	_check(hud.package_label.visible and "0:42" in hud.package_label.text, "the HUD shows the package's time left (%s)" % hud.package_label.text)
+	_check(hud.job_label.visible and "0:42" in hud.job_label.text and "DELIVER" in hud.job_label.text, "the HUD shows the objective and the time left (%s)" % hud.job_label.text)
+	state.job = {}
 	hud.free()
 	state.deliveries = 3
 	var results: CanvasLayer = load("res://scripts/results.gd").new()
@@ -1702,12 +1734,16 @@ func _test_courier() -> void:
 	state.toast.disconnect(listen)
 	state.cash = saved[0]
 	state.heat = saved[1]
-	state.package = saved[2]
+	state.job = saved[2]
 	state.deliveries = saved[3]
-	state.courier_wait = saved[4]
+	state.job_wait = saved[4]
 	state.heat_scale = saved[5]
 	state.busts = saved[6]
+	state.contacts_met = saved[7]
+	state.jobs_done = saved[8]
+	state.rep = saved[9]
 	courier.free()
+	runner.free()
 	player.free()
 	_finished.append("courier")
 

@@ -52,7 +52,8 @@ static func run(t: SceneTree) -> void:
 	# The lockup is a place of its own, appended so no other place moves.
 	var spec: Dictionary = Places.by_id("safe_spot")
 	t._check(not spec.is_empty() and spec.kind == "safe" and spec.max_d <= 150.0, "the lockup is a place within 150 m of the start")
-	t._check(Places.ALL[Places.ALL.size() - 1].id == "safe_spot", "the lockup is the last place, so none of the others move")
+	var ids: Array = Places.ALL.map(func(p): return p.id)
+	t._check(ids.has("safe_spot") and ids.find("safe_spot") > ids.find("courier"), "the lockup is a place, after the ones before it, so none of them move")
 
 	var Player = load("res://scripts/player.gd")
 	var SafeSpot = load("res://scripts/world/safe_spot.gd")

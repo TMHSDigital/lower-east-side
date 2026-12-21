@@ -24,6 +24,9 @@ const ALL: Array[Dictionary] = [
 	{"id": "courier", "kind": "contact", "min_d": 20.0, "max_d": 140.0, "spacing": 20.0, "gap": 0.8, "min_free": 3},
 	# The one fixed place to stash cash before you own a business; after the rest, so none of them move.
 	{"id": "safe_spot", "kind": "safe", "min_d": 20.0, "max_d": 150.0, "spacing": 20.0, "gap": 0.5, "min_free": 3},
+	# Contact 2 (contacts.gd), who shows up at rep level 2; after the lockup, so nothing
+	# placed before moves. Stands outside the crew's turf (main.gd logs the zone: CONTACTS).
+	{"id": "dot", "kind": "contact", "min_d": 40.0, "max_d": 160.0, "spacing": 20.0, "gap": 0.8, "min_free": 3},
 ]
 
 ## The entry for an id, or {} if there is none.
