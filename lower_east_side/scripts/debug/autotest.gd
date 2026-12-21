@@ -18,6 +18,9 @@ const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 ## A walker punched in _bystanders stands at least this far from every business, so the
 ## player behind it is out of the business's use area (2.2 m) and isn't laying low.
 const BUSINESS_CLEAR := 6.0
+## ...and at least this far from every other walker, so none is within a punch's reach
+## (fists 1.4 m, plus the 0.8 m turn-to) of where the player stands behind it.
+const WALKER_CLEAR := 5.0
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -571,17 +574,30 @@ func _bystanders() -> void:
 	# Not by a business: standing in one you own is laying low (4.8 heat a second), which
 	# would eat into the assault's heat between the first punch and this check. The
 	# player comes here from beside the laundromat, so its walkers are often close.
+	# Nor beside another walker: a passer-by stepping in front takes a punch meant for
+	# this one, which needs a third punch and costs a second assault's heat and rep.
 	var businesses := _tree.get_nodes_in_group("businesses")
+	var peds := _tree.get_nodes_in_group("pedestrians")
 	var walker: Node3D = null
-	for ped in _tree.get_nodes_in_group("pedestrians"):
-		if businesses.any(func(b): return b.global_position.distance_to(ped.global_position) < BUSINESS_CLEAR):
-			continue
-		if walker == null or ped.global_position.distance_to(p.global_position) < walker.global_position.distance_to(p.global_position):
-			walker = ped
-	dt._check(walker != null, "a walker to punch, away from the businesses")
+	for apart in [WALKER_CLEAR, 0.0]:  # apart from the others if any walker is, else any
+		for ped in peds:
+			if businesses.any(func(b): return b.global_position.distance_to(ped.global_position) < BUSINESS_CLEAR):
+				continue
+			if peds.any(func(o): return o != ped and o.global_position.distance_to(ped.global_position) < apart):
+				continue
+			if walker == null or ped.global_position.distance_to(p.global_position) < walker.global_position.distance_to(p.global_position):
+				walker = ped
+		if walker != null:
+			break
+	dt._check(walker != null, "a walker to punch, away from the businesses (and the other walkers)")
 	if walker == null:
 		return
-	walker.set_physics_process(false)  # stands for the punches; the get-up below runs it again
+	# Every walker stands still for the punches, so none walks into the swing; the get-up
+	# below runs them again.
+	var held := peds.filter(func(o): return o.is_physics_processing())
+	for o in held:
+		o.set_physics_process(false)
+	var paid_before := peds.filter(func(o): return o._assaulted)
 	var along: Vector2 = walker.segment_dir()  # stand behind it on the sidewalk, facing it
 	var dir := Vector3(along.x, 0, along.y)
 	p.global_position = walker.global_position - dir * 1.1 + Vector3(0, 0.5, 0)
@@ -606,6 +622,11 @@ func _bystanders() -> void:
 	dt._check(absf(raised - assault) < 0.5, "the assault adds its heat once (+%.1f, expected %.1f)" % [raised, assault])
 	dt._check(GameState.rep == maxi(rep_before + GameState.RepCatalog.GAINS[&"civilian"], 0), "and costs the civilian rep (%d)" % GameState.rep)
 	dt._check(p.health.hp == p.health.max_hp, "the walker never hit back")
+	var others_hit := peds.filter(func(o): return o != walker and is_instance_valid(o) and o._assaulted and not paid_before.has(o))
+	dt._check(others_hit.is_empty(), "no other walker took a punch (%d did)" % others_hit.size())
+	for o in held:
+		if is_instance_valid(o):
+			o.set_physics_process(true)
 	walker.set_physics_process(true)
 	await _tree.create_timer(walker.KO_GET_UP + 1.0).timeout
 	_log("bystander up=%s fleeing=%s" % [not walker.is_down(), walker.fleeing()])
@@ -645,7 +666,16 @@ func _cops_fight() -> void:
 	_log("manhunt: %d cops sent after %.1f s, guns %s" % [sent.size(), waited, sent.map(func(c): return c.loadout.gun)])
 	dt._check(not sent.is_empty() and sent.all(func(c): return c.loadout.gun == "handgun"),
 		"the cops sent in a Manhunt carry handguns (%d sent)" % sent.size())
-	dt._check(cop.loadout.gun == "handgun" and cop.state == cop.State.FIGHT, "the cop you hit draws its own and fights (%s)" % cop.state_name())
+	# The cop you hit arms at its next look (fighter.gd's think, every THINK_EVERY s, at
+	# its own phase). The director's 1 s tick can send the others first, as soon as 0.1 s
+	# after the hit, so give the hit cop its next look before asking.
+	var armed_after := waited
+	while cop.loadout.gun != "handgun" and armed_after < waited + cop.THINK_EVERY * 2.0 + 0.1:
+		await _tree.create_timer(0.05).timeout
+		armed_after += 0.05
+	_log("the cop you hit: gun %s after %.2f s, %s" % [cop.loadout.gun, armed_after, cop.state_name()])
+	dt._check(cop.loadout.gun == "handgun" and cop.state == cop.State.FIGHT,
+		"the cop you hit draws its own at its next look and fights (%s, %.2f s)" % [cop.state_name(), armed_after])
 	var director: Node = dt.get_parent().get("_cops")
 	if director:
 		director.set_physics_process(false)
