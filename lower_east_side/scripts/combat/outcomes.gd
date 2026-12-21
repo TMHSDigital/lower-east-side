@@ -50,7 +50,7 @@ static func apply(kind: StringName, by: StringName) -> Dictionary:
 ## The toast for an outcome and what it cost.
 static func banner(kind: StringName, cost: Dictionary) -> String:
 	if kind == &"killed":
-		return "YOU DIED\nYou lost everything on you"
+		return "FLATLINED\nEverything on you is gone"
 	var s := "KNOCKED OUT\nThey took $%d" % cost.cash_lost
 	return s + (" and the goods" if cost.goods_lost else "")
 

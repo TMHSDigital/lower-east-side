@@ -93,6 +93,8 @@ static func run(t: SceneTree) -> void:
 	rival.free()
 	cop.free()
 
+	# The game's own words for a death (final review, finding 7: no lines from other games).
+	t._check(Outcomes.banner(&"killed", {}).begins_with("FLATLINED\n"), "a death's banner is the game's own (%s)" % Outcomes.banner(&"killed", {}))
 	gs.player_downed.disconnect(on_down)
 	gs.cash = saved[0]
 	gs.stash = saved[1]
