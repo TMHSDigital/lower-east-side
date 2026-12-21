@@ -8,16 +8,23 @@ Some of these come with conditions you must keep if you redistribute the game or
 
 The CC0 assets (textures, sky, vehicles, sound effects, animations) need no attribution; they are listed so it is clear where each file came from.
 
-| Folder | Source | Licence |
+Every file bundled in `assets/`:
+
+| File | Source | Licence |
 |---|---|---|
 | fonts/LeagueGothic.ttf | League Gothic, The League of Moveable Type (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-LeagueGothic.txt) |
-| fonts/AtkinsonHyperlegible-*.ttf | Atkinson Hyperlegible, Braille Institute (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-AtkinsonHyperlegible.txt) |
-| tex/ | ambientCG (ambientcg.com) | CC0 |
-| sky/ | Poly Haven (polyhaven.com) | CC0 |
-| cars/ | Kenney, vehicle-truck models from Starter Kit Racing (github.com/KenneyNL/Starter-Kit-Racing) | CC0 |
-| sfx/ | Kenney starter kits on GitHub: City Builder (click, goal, ambience), Platformer (cash, walking), Racing (break_in, engine), FPS (alert, bust) (github.com/KenneyNL) | CC0 |
-| anims/actions.res | Quaternius, Universal Animation Library (Standard, free) (quaternius.com, quaternius.itch.io/universal-animation-library; glTF mirror github.com/J-Ponzo/gltf-universal-animation-library). Retargeted onto the mannequin by anims/retarget_anims.gd; punch_3 is the mannequin's own fight_punch | CC0 |
+| fonts/AtkinsonHyperlegible-Regular.ttf, fonts/AtkinsonHyperlegible-Bold.ttf | Atkinson Hyperlegible, Braille Institute (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-AtkinsonHyperlegible.txt) |
+| tex/asphalt_color.jpg, tex/brick_color.jpg, tex/brick_normal.jpg, tex/concrete_color.jpg | ambientCG (ambientcg.com) | CC0 |
+| sky/sky.hdr | Poly Haven (polyhaven.com) | CC0 |
+| cars/vehicle-truck-green.glb, -purple, -red, -yellow, cars/Textures/colormap.png | Kenney, vehicle-truck models from Starter Kit Racing (github.com/KenneyNL/Starter-Kit-Racing) | CC0 |
+| sfx/click.ogg, sfx/goal.ogg, sfx/ambience.ogg | Kenney, City Builder starter kit on GitHub (github.com/KenneyNL) | CC0 |
+| sfx/cash.ogg, sfx/walking.ogg | Kenney, Platformer starter kit on GitHub (github.com/KenneyNL) | CC0 |
+| sfx/break_in.ogg, sfx/engine.ogg | Kenney, Racing starter kit on GitHub (github.com/KenneyNL) | CC0 |
+| sfx/alert.ogg, sfx/bust.ogg | Kenney, FPS starter kit on GitHub (github.com/KenneyNL) | CC0 |
+| anims/actions.res | Quaternius, Universal Animation Library (Standard, free) (quaternius.com, quaternius.itch.io/universal-animation-library; glTF mirror github.com/J-Ponzo/gltf-universal-animation-library). Retargeted onto the mannequin by anims/retarget_anims.gd (this project's own script); punch_3 is the mannequin's own fight_punch | CC0 |
 | chars/mannequiny.glb | GDQuest Open 3D Mannequin (github.com/gdquest-demos/godot-3d-mannequin). Credit: GDQuest and contributors (https://www.gdquest.com/) | CC-BY 4.0 (attribution required) |
+
+The other sounds (punches and swings, gunshots, the car horn, tyre skids, the spray can, rain, pigeon wings) are generated in code and use no files.
 
 Map data (c) OpenStreetMap contributors, ODbL.
 
