@@ -15,13 +15,20 @@ const Damage := preload("res://scripts/combat/damage.gd")
 
 static func run(t: SceneTree) -> void:
 	var gs: Node = t.root.get_node("GameState")
-	var saved := [gs.cash, gs.stash]
+	var saved := [gs.cash, gs.stash, gs.rep, gs.crews.duplicate(true), gs.weapons.duplicate(), gs.ammo.duplicate()]
 	_shop(t, gs)
 	_pickup(t)
 	_drops(t)
+	_downed_player(t)
+	_hold_doesnt_take(t, gs)
 	gs.cash = saved[0]
 	gs.stash = saved[1]
+	gs.rep = saved[2]
+	gs.crews = saved[3]
+	gs.weapons = saved[4]
+	gs.ammo = saved[5]
 	gs.cash_changed.emit(gs.cash)
+	gs.rep_changed.emit(gs.rep)
 	t._finished.append(GROUP)
 
 static func _shop(t: SceneTree, gs: Node) -> void:
@@ -102,3 +109,82 @@ static func _drops(t: SceneTree) -> void:
 	picks = holder.get_children().filter(func(n): return n.is_in_group("gun_pickups"))
 	t._check(picks.size() == 1, "a downed cop leaves nothing")
 	holder.free()
+
+## Fix round 1: a player lying down (knocked out or killed, weapons just stripped) standing
+## on a pickup gets nothing; up again, they do. A pickup keeps the weapon in hand.
+static func _downed_player(t: SceneTree) -> void:
+	var player: Node3D = load("res://scripts/player.gd").new()
+	t.root.add_child(player)
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.inventory.strip_all()
+	var pick: Node3D = Pickup.new()
+	t.root.add_child(pick)
+	pick.set_physics_process(false)
+	player.global_position = pick.global_position
+	player.health.down_kind = Damage.GUN
+	player.health.hp = 0.0
+	t._check(player.health.is_down(), "the player is down")
+	pick.step(0.1, player)
+	t._check(player.inventory.gun == "" and not pick.is_queued_for_deletion(), "a downed player on a pickup gets nothing; it stays")
+	player.health.revive(1.0)
+	player.frozen = true
+	pick.step(0.1, player)
+	t._check(player.inventory.gun == "", "nor a frozen one")
+	player.frozen = false
+	player.inventory.give("bat")
+	pick.step(0.1, player)
+	t._check(player.inventory.gun == "handgun" and player.inventory.current == "bat" and pick.is_queued_for_deletion(),
+		"up and on foot they pick it up, and keep the bat in hand")
+	player.free()
+	if is_instance_valid(pick):
+		pick.free()
+
+## A stand-in job runner that only records what is started.
+class StubRunner extends Node:
+	var jobs: Array = load("res://scripts/catalog/jobs.gd").ALL
+	var started: Array = []
+	func active() -> bool: return false
+	func wait_for(_id: String) -> float: return 0.0
+	func blocked_line(_def: Dictionary) -> String: return ""
+	func start(id: String) -> bool:
+		started.append(id)
+		return true
+
+## Fix round 1: holding use to buy goes through the player's real press, tick and release,
+## with a job already on offer: the hold buys, and never also takes the job (Dot's
+## beat-down would turn the crew for good). A plain tap still takes it.
+static func _hold_doesnt_take(t: SceneTree, gs: Node) -> void:
+	gs.rep = gs.RepCatalog.LEVELS[2]
+	gs.rep_changed.emit(gs.rep)
+	gs.cash = 5000
+	gs.heat = 0.0
+	var hostile0: bool = gs.crews.get("vesper", {}).get("hostile", false)
+	var player: Node3D = load("res://scripts/player.gd").new()
+	t.root.add_child(player)
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.inventory.strip_all()
+	player.inventory.give("handgun")
+	var dot: Area3D = load("res://scripts/jobs/contact.gd").new()
+	dot.configure("dot")
+	var runner := StubRunner.new()
+	t.root.add_child(runner)
+	dot.runner = runner
+	t.root.add_child(dot)
+	player.set_nearby(dot, true)  # in reach (no physics frame runs here)
+	dot.use(player)  # a first tap: Dot greets and offers her job
+	t._check(dot.offered == "beat_down" and dot.can_hold_use(), "Dot has the beat-down on offer, and rounds for sale")
+	var rounds0: int = int(player.inventory.ammo.handgun)
+	player.use_press(dot)
+	t._check(runner.started.is_empty(), "pressing use with a hold on offer does nothing yet")
+	player.use_tick(player.HOLD_TO_USE + 0.1)
+	player.use_release()
+	t._check(runner.started.is_empty() and gs.crews.get("vesper", {}).get("hostile", false) == hostile0,
+		"press, hold past the hold time, release: no job taken, the crew no more hostile than before")
+	t._check(int(player.inventory.ammo.handgun) == rounds0 + 12 and gs.cash == 5000 - Arms.AMMO_PRICE, "and the hold bought the rounds")
+	player.use_press(dot)
+	player.use_release()
+	t._check(runner.started == ["beat_down"], "a quick tap still takes the job on offer (%s)" % [runner.started])
+	for n in [dot, runner, player]:
+		n.free()

@@ -47,15 +47,23 @@ func step(delta: float, player: Node3D) -> void:
 	if age >= LIFETIME:
 		queue_free()
 		return
-	if player == null or not ("inventory" in player):
-		return
-	if player.get("vehicle") != null:
+	if not can_take(player):
 		return
 	var d := Vector2(player.global_position.x - global_position.x, player.global_position.z - global_position.z)
 	if d.length() > REACH:
 		return
 	if take(player.inventory) != "":
 		queue_free()
+
+## Only a player who is up, free to move and on foot picks it up: never one lying down
+## (knocked out or killed: their weapons were just stripped), frozen or at the wheel.
+static func can_take(player) -> bool:
+	if player == null or not ("inventory" in player):
+		return false
+	if player.get("vehicle") != null or player.get("frozen") == true:
+		return false
+	var h = player.get("health")
+	return h == null or not h.is_down()
 
 ## Gives the inventory what this pickup holds. Returns a toast line, or "" when it had
 ## nothing to give (the gun held and its rounds full): then it stays where it is.
@@ -64,7 +72,11 @@ func take(inv) -> String:
 	var mag := int(w.get("mag", 0))
 	var line := ""
 	if inv.gun != gun:
-		inv.give(gun)  # comes with a full magazine
+		var was: String = inv.current
+		inv.give(gun)  # comes with a full magazine, and into your hand...
+		if was != "fists":
+			inv.current = was  # ...unless you had something better than fists out
+			inv.changed.emit()
 		line = "Picked up a %s." % String(w.name).to_lower()
 	var rounds: int = inv.add_ammo(gun, mag)
 	if line == "" and rounds <= 0:

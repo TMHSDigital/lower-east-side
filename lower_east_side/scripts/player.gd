@@ -288,14 +288,27 @@ func stash_tick(delta: float) -> void:
 			GameState.withdraw(n)
 			GameState.toast.emit("Took $%d out of the stash." % n)
 
-## The use key went down on `t`: a tap uses it at once (as always); if it offered a
-## hold action before that use (can_hold_use, so buying a business doesn't roll on into
-## upgrading it), keeping the key down HOLD_TO_USE seconds does that too.
+## The use key went down on `t`. With no hold action (can_hold_use, asked now, so buying
+## a business doesn't roll on into upgrading it) the tap uses it at once. With one, the
+## tap waits for the release: let go before HOLD_TO_USE and it's a tap (use_release), keep
+## it down and only the hold action runs (use_tick), so a hold that buys from a contact
+## never also takes the job they offered.
 func use_press(t) -> void:
 	var can_hold: bool = t.has_method("can_hold_use") and t.can_hold_use()
-	t.use(self)
+	if not can_hold:
+		t.use(self)
 	_use_hold = 0.0001 if can_hold else 0.0
 	_use_target = t if can_hold else null
+
+## The use key came up: a hold that hasn't fired yet was a tap, so the thing is used now.
+func use_release() -> void:
+	if _use_hold <= 0.0:
+		return
+	_use_hold = 0.0
+	var t = _use_target
+	_use_target = null
+	if t != null and is_instance_valid(t) and not frozen:
+		t.use(self)
 
 ## Counts the use hold; at HOLD_TO_USE the thing's hold action runs once, if it is
 ## still in reach.
@@ -667,8 +680,7 @@ func sync_held_actions() -> void:
 		_stash_hold = 0.0
 		_stash_done = false
 	if _use_hold > 0.0 and not Input.is_action_pressed("interact"):
-		_use_hold = 0.0
-		_use_target = null
+		use_release()
 
 ## Keeps a lock honest each frame (a target that went down, ran out of range or behind
 ## a wall is let go for the next nearest), turns the view onto it, and keeps the gun up
@@ -900,6 +912,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("weapon_prev") and not frozen:
 		inventory.prev()
+		return
+	if event.is_action_released("interact"):
+		use_release()
 		return
 	if event.is_action_pressed("interact") and not frozen:
 		var t = nearest_interactable()

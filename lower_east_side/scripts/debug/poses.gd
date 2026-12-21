@@ -264,7 +264,7 @@ func _pose_chase(dt: Node) -> void:
 	if car == null:
 		return
 	car.scripted = func(_c, _dl): return [0.0, 0.0, true]
-	GameState.heat = 60.0
+	GameState.heat = 80.0
 	GameState.heat_changed.emit(GameState.heat)
 	var patrol := await _wait_for_patrol(dt)
 	if patrol == null:

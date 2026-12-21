@@ -265,17 +265,24 @@ func _bodega_upgrade(bodega) -> void:
 	var income0: int = bodega.income
 	var cash0 := GameState.cash
 	var stash0 := GameState.stash
-	var takings: int = bodega.register  # the tap collects whatever is in the register
+	var takings: int = bodega.register  # a tap collects whatever is in the register
 	var rep0 := GameState.rep
 	_log("upgrade prompt: " + bodega.prompt(p).replace("\n", " / "))
 	dt._check("Upgrade to level 2 for $%d" % cost in bodega.prompt(p), "the bodega's prompt offers level 2 for $%d" % cost)
-	# A tap collects; the hold (timed by the player) upgrades. Ticked by hand: the
-	# autotest holds no real key, and the player's frame would see the key up.
+	# The hold (timed by the player) upgrades, and the tap it began as doesn't also
+	# collect (Task 28 fix round 1); a tap collects. Ticked by hand: the autotest holds no
+	# real key, and the player's frame would see the key up.
 	p.use_press(bodega)
 	p.use_tick(p.HOLD_TO_USE)
+	p.use_release()
 	_log("upgraded bodega to level %d: cap $%d, income $%d" % [bodega.level, bodega.register_cap, bodega.income])
 	dt._check(bodega.level == 2 and GameState.business_levels.get("bodega") == 2, "holding use at the bodega buys level 2")
-	dt._check(GameState.cash + GameState.stash == cash0 + stash0 + takings - cost, "the upgrade costs half the bodega's price ($%d)" % cost)
+	dt._check(GameState.cash + GameState.stash == cash0 + stash0 - cost, "the upgrade costs half the bodega's price ($%d), and the hold collects nothing" % cost)
+	var reg: int = bodega.register
+	p.use_press(bodega)
+	p.use_release()
+	dt._check(GameState.cash + GameState.stash == cash0 + stash0 - cost + reg and bodega.register == 0,
+		"a tap still collects the register ($%d; $%d when the upgrade began)" % [reg, takings])
 	dt._check(bodega.register_cap == roundi(cap0 * 1.5) and bodega.income == roundi(income0 * 1.25),
 		"level 2 raises the register cap ($%d -> $%d) and income ($%d -> $%d)" % [cap0, bodega.register_cap, income0, bodega.income])
 	dt._check(GameState.rep == rep0 + int(GameState.RepCatalog.GAINS[&"business"]), "an upgrade is a business milestone for rep")
@@ -768,7 +775,7 @@ func _courier() -> void:
 			dt._check("come back" in courier.prompt(p).to_lower(), "the courier waits out a cooldown before the next run")
 		dt._calm_down()
 	await _contacts()
-	_arms()
+	await _arms()
 
 ## Buying weapons: knuckles from Lenny at rep 0, then (rep set to level 2) the handgun from
 ## Dot, each by holding use, paid from the cash on you. The run's weapons, cash and rep
@@ -780,6 +787,7 @@ func _arms() -> void:
 	if lenny == null or dot == null:
 		return
 	var p := _p
+	dt._calm_down()
 	var kept: Dictionary = p.inventory.to_save()
 	var cash0 := GameState.cash
 	var rep0 := GameState.rep
@@ -787,25 +795,59 @@ func _arms() -> void:
 	GameState.rep = 0
 	GameState.rep_changed.emit(GameState.rep)
 	GameState.add_cash(1000 - GameState.cash)
-	p.global_position = lenny.global_position + Vector3(1.2, 0.5, 0)
+	await _stand_at(lenny)
 	dt._check("Buy KNUCKLES" in lenny.prompt(p) and lenny.can_hold_use(), "Lenny offers knuckles: " + lenny.prompt(p).replace("\n", " / "))
-	lenny.hold_use(p)
+	_hold_use(lenny)
 	dt._check(p.inventory.melee == "knuckles" and GameState.cash == 1000 - 80 and GameState.weapons.has("knuckles"),
 		"holding use buys them: knuckles in hand, $80 paid, the save's weapons follow (%s)" % [GameState.weapons])
 	dt._check(not ("Buy" in lenny.prompt(p)), "at rep 0 he has nothing more to sell")
 	GameState.rep = GameState.RepCatalog.LEVELS[2]
 	GameState.rep_changed.emit(GameState.rep)
-	p.global_position = dot.global_position + Vector3(1.2, 0.5, 0)
+	await _stand_at(dot)
 	dt._check("Buy HANDGUN" in dot.prompt(p), "at rep 2 Dot offers the handgun: " + dot.prompt(p).replace("\n", " / "))
-	dot.hold_use(p)
+	var hostile0: bool = GameState.crews.get("vesper", {}).get("hostile", false)
+	dot.use(p)  # a tap: she offers her job first
+	dt._check(dot.offered != "", "Dot has a job on offer (%s)" % dot.offered)
+	_hold_use(dot)
 	dt._check(p.inventory.gun == "handgun" and p.inventory.in_mag() == 12 and GameState.cash == 1000 - 80 - 600
 		and int(GameState.ammo.get("handgun", 0)) == 12, "the handgun is bought with a full magazine (%s)" % [GameState.ammo])
+	dt._check(GameState.job.is_empty() and GameState.crews.get("vesper", {}).get("hostile", false) == hostile0,
+		"buying with the job on offer took no job and turned no crew")
 	dt._check("rounds" in dot.prompt(p), "then she sells rounds: " + dot.prompt(p).replace("\n", " / "))
+	_hold_use(dot)
+	dt._check(GameState.job.is_empty() and int(GameState.ammo.get("handgun", 0)) == 24, "a second buy, the rounds, takes no job either")
+	dot.decline()
 	p.inventory.load_save(kept.get("weapons", []), kept.get("ammo", {}))
 	p.inventory.changed.emit()
 	GameState.add_cash(cash0 - GameState.cash)
 	GameState.rep = rep0
 	GameState.rep_changed.emit(GameState.rep)
+
+## Stands the player on the sidewalk in front of a contact, in its reach (its use area
+## has seen the player arrive, as player.gd's hold needs), with nothing else about: no
+## gun pickups left from earlier fights, up, unfrozen and on foot.
+func _stand_at(c: Node3D) -> void:
+	var p := _p
+	if p.in_vehicle():
+		p.exit_car(true)
+	for g in _tree.get_nodes_in_group("gun_pickups"):
+		g.queue_free()
+	if p.health.is_down():
+		p.health.revive(1.0)
+	p.frozen = false
+	var ts: Vector2 = c.get_meta("to_street", Vector2.ZERO)
+	p.global_position = c.global_position + Vector3(ts.x, 0, ts.y) * 1.6 + Vector3(0, 0.5, 0)
+	for i in 30:
+		await _tree.physics_frame
+		if p._nearby.has(c):
+			break
+	dt._check(p._nearby.has(c), "the player stands in reach of %s" % c.info.get("name", c.name))
+
+## Holding use on `t` through the player's own press, hold and release, as a held key does.
+func _hold_use(t) -> void:
+	_p.use_press(t)
+	_p.use_tick(_p.HOLD_TO_USE + 0.1)
+	_p.use_release()
 
 ## Contact 2: placed outside the crew's turf, not about until rep level 2.
 func _contacts() -> void:
