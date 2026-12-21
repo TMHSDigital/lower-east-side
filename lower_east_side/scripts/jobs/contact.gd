@@ -88,6 +88,9 @@ func prompt(_player) -> String:
 	var job := next_job()
 	if job == "":
 		return _line("done")
+	var held := blocked(job)
+	if held != "":
+		return held
 	if StreetRules.too_hot():
 		return "Not with the cops on you. Lose them first."
 	var wait: float = runner.wait_for(job) if runner != null else 0.0
@@ -105,11 +108,23 @@ static func pay_text(def: Dictionary) -> String:
 		return "$%d to $%d" % [Courier.MIN_PAY, Courier.MAX_PAY]
 	return "$%d" % def.pay
 
-## E: the first press greets and offers the job, the second takes it.
+## The contact's line when the job can't be offered yet (a job that needs a zone the
+## player doesn't hold), or "". Such a job isn't offered, so walking off isn't a pass.
+func blocked(job: String) -> String:
+	if runner == null or job == "":
+		return ""
+	var line: String = runner.blocked_line(JobCatalog.by_id(job, _jobs()))
+	return "%s: \"%s\"" % [info.get("name", ""), line] if line != "" else ""
+
+## E: the first press greets and offers the job, the second takes it. A blocked job
+## gets the contact's line instead, and no offer.
 func use(_player) -> void:
 	if prompt(_player) == "" or runner == null or runner.active():
 		return
 	var job := next_job()
+	if job != "" and blocked(job) != "":
+		GameState.toast.emit(blocked(job))
+		return
 	if job == "" or StreetRules.too_hot() or runner.wait_for(job) > 0.0:
 		return
 	if not GameState.contacts_met.has(contact_id):

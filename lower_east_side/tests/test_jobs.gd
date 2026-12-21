@@ -17,7 +17,7 @@ const FIXTURES: Array[Dictionary] = [
 			{"kind": &"steal_car", "place": "@contact", "seconds": 0.0, "count": 0},
 			{"kind": &"down", "place": "@contact", "seconds": 0.0, "count": 2},
 			{"kind": &"hold", "place": "bodega", "seconds": 5.0, "count": 0, "radius": 4.0}],
-		"spawn": [{"what": "fighter", "count": 2}]},
+		"spawn": [{"what": &"crew", "place": "@contact", "step": 4, "count": 2}]},
 	# A timed one, to fail.
 	{"id": "fx_timed", "contact": "dot", "type": &"collect", "title": "Quick", "brief": "Fast.",
 		"rep_req": 0, "pay": 100, "rep_gain": 10, "heat": 0.0, "zone": "", "seconds": 10.0,
@@ -74,7 +74,7 @@ static func _catalogs(t: SceneTree) -> void:
 		t._check(bad.is_empty(), "job %s validates %s" % [j.id, bad])
 	for j in FIXTURES + REPEAT_FIXTURES:
 		t._check(Jobs.problems(j).is_empty(), "fixture %s validates (tokens and places.gd ids both count) %s" % [j.id, Jobs.problems(j)])
-	t._check(Jobs.ALL.size() == 1 and Jobs.ALL[0].id == "delivery", "M1's one real job so far is the delivery (Task 24 adds the rest)")
+	t._check(Jobs.ALL[0].id == "delivery", "the delivery is the first job (test_jobs_content.gd checks the rest)")
 	var d: Dictionary = Jobs.by_id("delivery")
 	t._check(d.contact == "lenny" and d.rep_req == 0 and d.type == &"delivery" and d.get("repeat", false), "the delivery is Lenny's, at rep 0, and repeats")
 	t._check(is_equal_approx(d.start_heat, Courier.PICKUP_HEAT) and is_equal_approx(d.cooldown, Courier.COOLDOWN),

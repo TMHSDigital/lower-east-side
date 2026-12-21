@@ -3,7 +3,9 @@ extends RefCounted
 ## places them in this order, each from its own generator (world.gd), keeping
 ## `spacing` metres from everything placed before it.
 ##   kind      "start" (the player's first spot), "business" (businesses.gd has the
-##             rest of its data), "hustle", "contact", "safe" (the stash door) or "cars" (a row of parked cars)
+##             rest of its data), "hustle", "contact", "safe" (the stash door), "garage"
+##             (a body shop door), "parking" (one curbside parking spot, on the street,
+##             for a job's car) or "cars" (a row of parked cars)
 ##   min_d, max_d  metres from the player's start
 ##   spacing   metres from every place before it
 ##   gap       metres back from the building line (placement.gd's curb_spot)
@@ -27,6 +29,10 @@ const ALL: Array[Dictionary] = [
 	# Contact 2 (contacts.gd), who shows up at rep level 2; after the lockup, so nothing
 	# placed before moves. Stands outside the crew's turf (main.gd logs the zone: CONTACTS).
 	{"id": "dot", "kind": "contact", "min_d": 40.0, "max_d": 160.0, "spacing": 20.0, "gap": 0.8, "min_free": 3},
+	# Lenny's special order (jobs.gd steal_order): the body shop the truck goes to, then
+	# the curb the truck waits at. Last, so nothing placed before them moves.
+	{"id": "garage", "kind": "garage", "min_d": 120.0, "max_d": 260.0, "spacing": 25.0, "gap": 0.5, "min_free": 3},
+	{"id": "order_car", "kind": "parking", "min_d": 60.0, "max_d": 200.0, "spacing": 30.0, "gap": 0.0, "min_free": 0},
 ]
 
 ## The entry for an id, or {} if there is none.

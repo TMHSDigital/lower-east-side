@@ -57,15 +57,20 @@ func _first_pass(dt: Node, biz) -> void:
 		GameState.add_business(pz.id)
 		pz.register = 480
 	player.carry("phone")
-	GameState.rep = 140  # level 1, 140/300: both survive the restart
+	GameState.rep = 340  # level 2, 340/700: both survive the restart
+	GameState.rep_changed.emit(GameState.rep)
 	GameState.stash = 340  # banked money survives the restart too
 	player.inventory.give("bat")
 	player.inventory.give("handgun")
 	player.inventory.add_ammo("handgun", 20)
-	var cr = placed.get("courier")
-	if cr:
-		cr.use(player)  # talk...
-		cr.use(player)  # ...and take a package run: on when saved, dropped when loaded
+	# Review Focus 1 and 5: a job with people out (Dot's beat-down, its man in crew turf)
+	# is on when the run is saved; loading drops it, with nobody it brought left over.
+	var dot = placed.get("dot")
+	if dot:
+		dot.use(player)  # talk...
+		dot.use(player)  # ...and take the beat-down: on when saved, dropped when loaded
+	var job_people := dt.get_tree().get_nodes_in_group("job_spawn").size()
+	dt._check(GameState.job.get("id") == "beat_down" and job_people == 1, "the beat-down is on, its man out on the street (%d)" % job_people)
 	var spots: Array = placed.get("tags", [])
 	var tag_at = null
 	if not spots.is_empty():
@@ -104,7 +109,7 @@ func _first_pass(dt: Node, biz) -> void:
 			and dt.get_parent().can_stand_at(Vector2(stood_at.x, stood_at.z)),
 			"saved at the wheel: the save holds a spot to stand beside the car (%s, car at %s)" % [stood_at, car_at])
 	expect = {"stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
-		"job": GameState.job.get("id", ""), "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
+		"job": GameState.job.get("id", ""), "job_people": job_people, "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
 	dt._check(biz.owned and FileAccess.file_exists(SaveGame.path), "the run with an owned bodega was saved")
@@ -146,7 +151,7 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(GameState.stash == want.stash and want.stash > 0, "the stash is restored (%d, saved %d)" % [GameState.stash, want.stash])
 	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
 		"the bat and the handgun with 32 rounds are restored (%s)" % [player.inventory.to_save()])
-	dt._check(GameState.rep == want.rep and want.rep >= 140 and GameState.rep_level() == 1, "the rep is restored (%d, saved %d, level %d)" % [GameState.rep, want.rep, GameState.rep_level()])
+	dt._check(GameState.rep == want.rep and want.rep >= 340 and GameState.rep_level() == 2, "the rep is restored (%d, saved %d, level %d)" % [GameState.rep, want.rep, GameState.rep_level()])
 	var hud = dt.get_tree().get_first_node_in_group("hud")
 	dt._check(hud != null and hud.rep_label.text == GameState.RepCatalog.readout(want.rep), "the HUD rep readout shows the restored rep (%s)" % (hud.rep_label.text if hud else "no hud"))
 	dt._check(GameState.cash == want.cash, "the cash is restored (%d, saved %d)" % [GameState.cash, want.cash])
@@ -157,12 +162,20 @@ func _second_pass(dt: Node, biz) -> void:
 		and dt.get_viewport().get_camera_3d() == player._cam, "saved at the wheel, the run comes back on foot with no car")
 	dt._check(player.carrying == "phone", "the carried goods are restored (%s)" % player.carrying)
 	dt._check(GameState.heat > 0.0 and GameState.heat <= want.heat, "the heat is restored (%.1f, saved %.1f)" % [GameState.heat, want.heat])
-	# A job on when the run was saved is not resumed: it is dropped, with a notice.
-	dt._check(want.job == "delivery", "a package run was on when the run was saved (%s)" % want.job)
+	# A job on when the run was saved is not resumed: it is dropped, with a notice, and
+	# its contact offers it again (Review Focus 1).
+	dt._check(want.job == "beat_down" and want.job_people == 1, "the beat-down was on when the run was saved (%s)" % want.job)
 	var jobs2 = placed.get("jobs")
 	dt._check(GameState.job.is_empty() and jobs2 != null and not jobs2.active() and not jobs2.marker.visible and GameState.dropped_job == want.job,
 		"the saved job is dropped on load (%s, dropped %s)" % [GameState.job, GameState.dropped_job])
 	dt._check(hud != null and hud.toast_log.has(GameState.JOB_DROPPED_NOTICE), "a toast says the job was dropped")
+	dt._check(not GameState.jobs_done.has(want.job) and jobs2.wait_for(want.job) == 0.0, "it isn't done and has no wait on it")
+	var dot2 = placed.get("dot")
+	dt._check(dot2 != null and dot2.next_job() == want.job and "talk to" in dot2.prompt(player).to_lower(),
+		"Dot offers it again: %s" % (dot2.prompt(player) if dot2 else "no dot"))
+	dt._check(dt.get_tree().get_nodes_in_group("job_spawn").is_empty() and jobs2.spawned.is_empty()
+		and not dt.get_tree().get_nodes_in_group("crew_members").any(func(g): return g.has_meta("job_tag")),
+		"no one the job spawned is left in the world")
 	var cars2: Array = placed.get("cars", [])
 	dt._check(want.cars > 0 and cars2.size() == want.cars, "the parked cars come back (%d, saved %d)" % [cars2.size(), want.cars])
 	if want.cars > 1 and cars2.size() == want.cars:

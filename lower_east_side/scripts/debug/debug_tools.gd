@@ -4,7 +4,7 @@ extends Node
 ##   --continue-check     buy the businesses, save, restart the scene from the save and
 ##                        check the run comes back the same: businesses, registers, cash,
 ##                        goods, heat, tags and looted cars, and a job on dropped (exit 1 if not)
-##   --pose=edge|traffic|cards|courier|package|wall|witness|street|lamp|tag|tagged|
+##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
 ##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|anims|brawl|aim|
 ##          fight|street_fight|turf|push|drive   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street)

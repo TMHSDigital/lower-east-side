@@ -66,6 +66,7 @@ func run(debug_tools: Node) -> void:
 	await _pushes()
 	await _driving()
 	await _pursuit()
+	await _jobs()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -91,7 +92,10 @@ func _placement() -> bool:
 		var n: Node3D = dt._placed[key]
 		var xz := Vector2(n.global_position.x, n.global_position.z)
 		_log("placement %s open=%s free_dirs_1m=%d on_road=%s" % [key, dt._places.is_open(xz), dt._places.clearance(xz, 1.0), dt._places.on_road(xz, 0.0)])
-		dt._check(dt._places.is_open(xz) and not dt._places.on_road(xz, 0.0), "%s sits on open sidewalk" % key)
+		if PlaceCatalog.by_id(key).kind == "parking":
+			dt._check(dt._places.is_open(xz) and dt._places.on_road(xz, 0.0), "%s is a parking spot on the street" % key)
+		else:
+			dt._check(dt._places.is_open(xz) and not dt._places.on_road(xz, 0.0), "%s sits on open sidewalk" % key)
 	await _tree.process_frame  # process_frame fires before _process, so wait two
 	await _tree.process_frame
 	return true
@@ -1385,3 +1389,223 @@ func _route_len(r: PackedVector2Array) -> float:
 	for i in r.size() - 1:
 		n += r[i].distance_to(r[i + 1])
 	return n
+
+# ---------------------------------------------------------------- the slice jobs
+
+## Task 24: each of the five slice jobs (the delivery is _courier) taken from its contact
+## and completed with scripted moves. Rep is set for each contact's level; the zone the
+## turf section took is the one the defense holds. The player can't be put down here.
+func _jobs() -> void:
+	var p := _p
+	var jobs = dt._placed.get("jobs")
+	var lenny = dt._placed.get("courier")
+	var dot = dt._placed.get("dot")
+	dt._check(jobs != null and lenny != null and dot != null, "the job runner and both contacts are placed")
+	if jobs == null or lenny == null or dot == null:
+		return
+	if p.in_vehicle():
+		p.exit_car(true)
+	var saved_hp: float = p.health.max_hp
+	p.health.max_hp = 1e9
+	p.health.hp = 1e9
+	var rep0 := GameState.rep
+	dt.get_parent().pushes.cancel()
+	await _job_steal(jobs, lenny)
+	await _job_collect(jobs, lenny)
+	await _job_beat_down(jobs, dot)
+	await _job_defend(jobs, dot)
+	GameState.rep = maxi(GameState.rep, rep0)
+	GameState.rep_changed.emit(GameState.rep)
+	p.health.max_hp = saved_hp
+	p.health.revive(1.0)
+	dt._calm_down()
+
+## Sets the rep to `rep`, walks up to a contact and takes what they offer (talk, then
+## take). Returns the job id taken ("" if none).
+func _take_from(contact: Node3D, rep: int) -> String:
+	dt._calm_down()
+	GameState.job_wait = {}
+	GameState.rep = rep
+	GameState.rep_changed.emit(rep)
+	_p.global_position = contact.global_position + Vector3(0, 0.5, 0)
+	await _tree.create_timer(0.3).timeout
+	contact.use(_p)
+	contact.use(_p)
+	return str(GameState.job.get("id", ""))
+
+## The runner's done signal, collected, so a check can see a job paid exactly once.
+func _watch_done(jobs) -> Array:
+	var finished: Array = []
+	jobs.done.connect(func(id): finished.append(id))
+	return finished
+
+## Lenny's special order: steal the orange truck (car_theft heat), drive it to the body
+## shop. The drive itself is the driving section's: here the truck is put at the door.
+func _job_steal(jobs, lenny) -> void:
+	var p := _p
+	var id := await _take_from(lenny, GameState.RepCatalog.LEVELS[1])
+	_log("job %s from Lenny" % id)
+	dt._check(id == "steal_order", "at rep level 1 Lenny offers the special order (%s)" % id)
+	if id != "steal_order":
+		jobs.fail("stopped")
+		return
+	var car: Node3D = jobs.spawned[0] if not jobs.spawned.is_empty() else null
+	var spot = dt._placed.get("order_car")
+	dt._check(car != null and car.is_in_group("parked_cars") and car.get_meta("job_tag") == "steal_order"
+		and car.global_position.distance_to(spot.global_position) < 0.5 and not car.alarm,
+		"the order's truck waits at its curb, tagged for the job")
+	if car == null:
+		jobs.fail("stopped")
+		return
+	await _tree.process_frame
+	await _tree.process_frame
+	var wp = _tree.get_first_node_in_group("waypoint")
+	dt._check(wp != null and wp.target == "job" and jobs.marker.global_position.distance_to(car.global_position) < 0.5,
+		"the arrow shows the truck: " + jobs.objective())
+	var side: Vector3 = car.global_basis.x
+	p.global_position = car.global_position + side * 2.0 + Vector3(0, 0.5, 0)
+	if not dt._places.is_open(Vector2(p.global_position.x, p.global_position.z)):
+		p.global_position = car.global_position - side * 2.0 + Vector3(0, 0.5, 0)
+	await _tree.create_timer(0.3).timeout
+	var heat0 := GameState.heat
+	dt._check(p.nearest_car() == car and p.enter_car(car), "the player takes the truck")
+	dt._check(GameState.heat >= heat0 + StreetRules.HEAT_EVENTS[&"car_theft"].heat * GameState.heat_scale - 0.5,
+		"taking it is car theft, heat as ever (%.1f -> %.1f)" % [heat0, GameState.heat])
+	await _tree.process_frame
+	await _tree.process_frame
+	dt._check(GameState.job.get("step") == 1 and jobs.objective().contains("Brisk"), "in the truck, the next step is the body shop: " + jobs.objective())
+	var d = p.vehicle
+	var garage: Node3D = dt._placed.get("garage")
+	if d == null or garage == null:
+		jobs.fail("stopped")
+		return
+	var finished := _watch_done(jobs)
+	var cash0 := GameState.cash
+	var door := garage.global_position + garage.global_basis.z * 3.0
+	d.speed = 0.0
+	d.velocity = Vector3.ZERO
+	d.global_transform = Transform3D(garage.global_basis.rotated(Vector3.UP, PI / 2), Vector3(door.x, 0.02, door.z))
+	await _tree.create_timer(0.4).timeout
+	_log("order at the garage: %s" % [finished])
+	dt._check(finished == ["steal_order"] and GameState.cash == cash0 + 260 and GameState.jobs_done.has("steal_order"),
+		"at the body shop's door the order pays $%d once" % (GameState.cash - cash0))
+	await _tree.process_frame
+	dt._check(not is_instance_valid(car) and _tree.get_nodes_in_group("job_spawn").is_empty() and is_instance_valid(d) and p.in_vehicle(),
+		"the parked truck it spawned is gone; the stolen one is still the player's")
+	p.exit_car(true)
+	if is_instance_valid(d):
+		d.recycle()
+	dt._calm_down()
+
+## Lenny's back rent: stand at the shop front in crew turf till the owner pays, or till
+## the two he calls are down. Logs which way the fixed roll went.
+func _job_collect(jobs, lenny) -> void:
+	var p := _p
+	var id := await _take_from(lenny, GameState.RepCatalog.LEVELS[2])
+	_log("job %s from Lenny" % id)
+	dt._check(id == "collect", "at rep level 2 Lenny offers the back rent (%s)" % id)
+	if id != "collect":
+		jobs.fail("stopped")
+		return
+	var turf = dt.get_parent().turf
+	var shop: Vector2 = jobs.step_place()
+	var zone: String = turf.zone_at(shop)
+	var trouble: bool = GameState.job.flags.has("trouble")
+	_log("collect at %s zone %s trouble=%s" % [shop, zone, trouble])
+	dt._check(turf.crew_held(zone) and dt.get_parent().can_stand_at(shop), "the shop front is on a sidewalk in crew turf (%s)" % zone)
+	dt._check(CrewCatalog.provoked("vesper"), "a job against the crew turns it for good")
+	var c0: float = turf.control(zone)
+	var finished := _watch_done(jobs)
+	var cash0 := GameState.cash
+	var t := 0.0
+	while GameState.job.get("step", -1) == 0 and t < 8.0:
+		p.global_position = Vector3(shop.x, 0.6, shop.y)  # stays in the doorway, whoever shoves
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+	if trouble:
+		var friends: Array = jobs.spawned.duplicate()
+		dt._check(friends.size() == 2 and friends.all(func(g): return g.is_in_group("crew_members") and g.hostile_to_player),
+			"the owner made a call: two of the crew show up (%d)" % friends.size())
+		for g in friends:
+			g.health.take(1000.0, Damage.MELEE, p)
+		await _tree.create_timer(0.3).timeout
+		dt._check(GameState.job.get("step") == 2, "both down: back to the owner")
+		p.global_position = Vector3(shop.x, 0.6, shop.y)
+		await _tree.create_timer(0.3).timeout
+	_log("collect paid: %s after %.2f s" % [finished, t])
+	dt._check(finished == ["collect"] and GameState.cash == cash0 + 300, "the owner pays the $300 (%s)" % ("after a fight" if trouble else "outright"))
+	dt._check(turf.control(zone) >= c0 + Turf.GAINS[&"job"] - 0.01 or turf.owner_of(zone) == "player", "the job counts toward the zone (%.0f -> %.0f)" % [c0, turf.control(zone)])
+	await _tree.process_frame
+	dt._check(_tree.get_nodes_in_group("job_spawn").is_empty(), "nobody the job brought is left")
+	dt._calm_down()
+
+## Dot's beat-down: Wick Danner, in crew turf, knocked out with fists for the full pay.
+func _job_beat_down(jobs, dot) -> void:
+	var p := _p
+	var id := await _take_from(dot, GameState.RepCatalog.LEVELS[2])
+	_log("job %s from Dot" % id)
+	dt._check(id == "beat_down", "at rep level 2 Dot offers the beat-down (%s)" % id)
+	if id != "beat_down":
+		jobs.fail("stopped")
+		return
+	var wick: Node3D = jobs.spawned[0] if not jobs.spawned.is_empty() else null
+	var turf = dt.get_parent().turf
+	dt._check(wick != null and wick.get_meta("job_name", "") == "Wick Danner" and wick.hostile_to_player
+		and turf.crew_held(turf.zone_at(Vector2(wick.global_position.x, wick.global_position.z))),
+		"Wick Danner is out in crew turf, hostile")
+	if wick == null:
+		jobs.fail("stopped")
+		return
+	await _tree.process_frame
+	await _tree.process_frame
+	dt._check(jobs.marker.global_position.distance_to(wick.global_position) < 1.0, "the arrow points at him")
+	p.global_position = wick.global_position + Vector3(2.0, 0.5, 0)
+	var finished := _watch_done(jobs)
+	var cash0 := GameState.cash
+	var heat0 := GameState.heat
+	wick.health.take(1000.0, Damage.MELEE, p)
+	await _tree.create_timer(0.3).timeout
+	dt._check(finished == ["beat_down"] and GameState.cash == cash0 + 360 and GameState.heat < heat0 + 20.0,
+		"knocked out with fists: the full $%d, no kill heat (%.1f -> %.1f)" % [GameState.cash - cash0, heat0, GameState.heat])
+	await _tree.process_frame
+	dt._check(not is_instance_valid(wick) and _tree.get_nodes_in_group("job_spawn").is_empty(), "and he is taken off the street")
+	dt._calm_down()
+
+## Dot's defense, on the zone the turf section took: the crew comes in waves while the
+## player holds the spot. The first wave comes in real time; the rest of the minute is
+## run on with the runner's tick.
+func _job_defend(jobs, dot) -> void:
+	var p := _p
+	var turf = dt.get_parent().turf
+	dt._check(_taken_zone != "" and turf.owner_of(_taken_zone) == "player", "the player holds a zone to defend (%s)" % _taken_zone)
+	var id := await _take_from(dot, GameState.RepCatalog.LEVELS[3])
+	_log("job %s from Dot" % id)
+	dt._check(id == "defend", "at rep level 3 Dot offers the defense (%s)" % id)
+	if id != "defend":
+		jobs.fail("stopped")
+		return
+	var spot: Vector2 = jobs.step_place()
+	dt._check(turf.owner_of(turf.zone_at(spot)) == "player", "the spot is in the player's zone (%s)" % turf.zone_at(spot))
+	p.global_position = Vector3(spot.x, 0.6, spot.y)
+	var t := 0.0
+	while jobs.spawned.is_empty() and t < 6.0:
+		p.global_position = Vector3(spot.x, 0.6, spot.y)
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+	var first: Array = jobs.spawned.duplicate()
+	_log("defend first wave %d after %.2f s, step %s" % [first.size(), t, GameState.job.get("step")])
+	dt._check(GameState.job.get("step") == 1 and first.size() == 2 and first.all(func(g): return g.hostile_to_player and g.is_in_group("crew_members")),
+		"holding the spot, the first wave of two comes for the player")
+	var finished := _watch_done(jobs)
+	var cash0 := GameState.cash
+	var rep0 := GameState.rep
+	p.global_position = Vector3(spot.x, 0.6, spot.y)
+	jobs.tick(28.0, p.global_position, false)
+	dt._check(jobs.spawned.size() == 4, "half a minute in, the second wave (%d in all)" % jobs.spawned.size())
+	jobs.tick(30.0, p.global_position, false)
+	dt._check(finished == ["defend"] and GameState.cash == cash0 + 450
+		and GameState.rep == rep0 + int(GameState.RepCatalog.GAINS[&"job"]) + int(GameState.RepCatalog.GAINS[&"push_defended"]),
+		"a minute held: $%d, and the rep of a job and a push defended (+%d)" % [GameState.cash - cash0, GameState.rep - rep0])
+	await _tree.process_frame
+	dt._check(_tree.get_nodes_in_group("job_spawn").is_empty(), "the waves are gone")
+	dt._calm_down()

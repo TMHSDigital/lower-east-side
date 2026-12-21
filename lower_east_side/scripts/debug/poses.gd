@@ -169,6 +169,13 @@ func run(dt: Node) -> void:
 			await dt.get_tree().create_timer(0.3).timeout
 			placed.courier.use(player)  # talk
 			placed.courier.use(player)  # take the run
+	if pose == "order" and placed.has("courier"):
+		await _pose_order(dt)
+	if pose == "garage" and placed.has("garage"):
+		var g: Node3D = placed.garage
+		player.global_position = g.global_position + g.global_basis.z * 7.0 + g.global_basis.x * 2.0 + Vector3(0, 0.5, 0)
+		var look_g := g.global_position + Vector3(0, 1.5, 0) - player.global_position
+		player.face_yaw(atan2(-look_g.x, -look_g.z))
 	if pose == "witness" and not placed.cars.is_empty():
 		await _pose_witness(dt)
 	if pose == "cards" and placed.has("cards"):
@@ -651,3 +658,24 @@ func _pose_tag(dt: Node, done: bool) -> void:
 		spot.use(player)
 	await dt.get_tree().create_timer(0.8 if done else spot.SPRAY_TIME * 0.55).timeout
 	_shoot(dt)
+
+## Lenny's special order taken (rep level 1), standing on the sidewalk by the orange
+## truck it put at the curb, looking at it.
+func _pose_order(dt: Node) -> void:
+	var player: CharacterBody3D = dt.player
+	var placed: Dictionary = dt._placed
+	GameState.rep = GameState.RepCatalog.LEVELS[1]
+	GameState.rep_changed.emit(GameState.rep)
+	player.global_position = placed.courier.global_position + Vector3(0, 0.5, 0)
+	await dt.get_tree().create_timer(0.3).timeout
+	placed.courier.use(player)  # talk
+	placed.courier.use(player)  # take the special order
+	var jobs = placed.get("jobs")
+	if jobs == null or jobs.spawned.is_empty():
+		return
+	var car: Node3D = jobs.spawned[0]
+	var along: Vector3 = car.global_basis.z
+	var q: Vector2 = dt.get_parent().foot_spot_near(Vector2(car.global_position.x, car.global_position.z) + Vector2(along.x, along.z) * 8.0)
+	player.global_position = Vector3(q.x, 0.5, q.y)
+	var look := car.global_position - player.global_position
+	player.face_yaw(atan2(-look.x, -look.z))

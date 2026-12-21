@@ -44,6 +44,8 @@ var jobs: Node  # jobs/job_runner.gd: the job on, once gameplay is spawned
 var _debug_tools: Node  # debug_tools.gd, only when debug switches are given
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
+var _shop_signs: Node3D  # signs.gd's shop sign labels, for a job at a shop front
+var _job_spawns: RefCounted  # jobs/job_spawns.gd, kept here: the runner holds only its method
 var _can_retry := false
 var _saving := false  # off for the autotest and screenshot poses, which need a clean run
 var _saved_businesses := {}  # "bodega"/"laundromat" -> state from the save, applied once placed
@@ -63,6 +65,8 @@ const Courier := preload("res://scripts/courier.gd")
 const Contact := preload("res://scripts/jobs/contact.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const JobRunner := preload("res://scripts/jobs/job_runner.gd")
+const JobSpawns := preload("res://scripts/jobs/job_spawns.gd")
+const Garage := preload("res://scripts/world/garage.gd")
 const Graffiti := preload("res://scripts/graffiti.gd")
 const HUD := preload("res://scripts/hud.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
@@ -462,6 +466,14 @@ func _spawn_gameplay() -> void:
 	jobs.turf = turf
 	jobs.resolve = _resolve_job_place
 	jobs.walk = func(a: Vector2, b: Vector2) -> float: return Courier.walk_length(a, b, Courier.streets)
+	jobs.zone_of = func(at: Vector2) -> String: return turf.zone_at(at) if turf != null else ""
+	_job_spawns = JobSpawns.new()
+	_job_spawns.holder = _city
+	_job_spawns.player = _player
+	_job_spawns.turf = turf
+	_job_spawns.placed = placed
+	_job_spawns.can_stand = can_stand_at
+	jobs.spawner = _job_spawns.make
 	jobs.done.connect(func(_id): save_run())  # autosave after each job
 	add_child(jobs)
 	Signs.add_street_signs(_city, _places, _builder.sign_spots)
@@ -484,6 +496,17 @@ func _spawn_gameplay() -> void:
 					car.rotation.y = -atan2(k[1].y, k[1].x) + PI / 2  # length along the street
 					cars.append(car)
 					spots.append("%s=%s" % [PlaceCatalog.car_id(i), _xz_text(k[0])])
+			"parking":
+				# One curbside spot for a job's car: just the spot and the street's way.
+				var k = _places.pick_parking_for(spec.id, spec, used, 1.0)
+				if k == null:
+					continue
+				var spot := Node3D.new()
+				spot.name = spec.id
+				_place(spot, k[0])
+				spot.rotation.y = -atan2(k[1].y, k[1].x) + PI / 2
+				placed[spec.id] = spot
+				spots.append("%s=%s" % [spec.id, _xz_text(k[0])])
 			_:
 				var at = _places.pick_for(spec.id, spec, used)
 				if at == null:
@@ -517,6 +540,7 @@ func _spawn_gameplay() -> void:
 	waypoint.places = placed
 	hud.add_child(waypoint)
 	var shop_signs := Signs.add_shop_signs(_city, _builder.roads, _builder.shop_edges)
+	_shop_signs = shop_signs
 	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
 	placed["tags"] = _place_tags(shop_signs)
 	if _debug_tools:
@@ -529,6 +553,7 @@ func _spawn_gameplay() -> void:
 	pushes.start(turf, _player, _builder.sign_spots)
 	placed["pushes"] = pushes
 	placed["jobs"] = jobs
+	_log_job_spots()
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)
 	_spawn_street_lights()
@@ -563,20 +588,66 @@ func _make_place(spec: Dictionary) -> Node3D:
 			return Fence.new()
 		"safe_spot":
 			return SafeSpot.new()
+		"garage":
+			return Garage.new()
 	push_error("No script for place %s" % spec.id)
 	return null
 
 ## A job step's place on the ground (jobs/job_runner.gd's resolver): a placed thing's
 ## spot for a places.gd id; for "@drop" a sidewalk drop-off 120 to 300 m from `from`,
-## the courier's kind of run; null when there is none.
+## the courier's kind of run; for the crew and zone tokens (catalog/jobs.gd), a spot in
+## a crew's zone or the player's; null when there is none.
 func _resolve_job_place(place: String, _job: Dictionary, from: Vector2):
-	if place == "@drop":
-		var courier = _placed.get("courier")
-		return courier.next_drop(from) if courier != null else null
+	match place:
+		"@drop":
+			var courier = _placed.get("courier")
+			return courier.next_drop(from) if courier != null else null
+		"@crew_shop":
+			return crew_shop_spot()
+		"@crew_mark":
+			var crew: Array = turf.crew_zone_ids() if turf != null else []
+			if crew.is_empty() or pushes == null:
+				return null
+			return pushes.gather_point(crew[World.rng_for("crew_mark").randi() % crew.size()])
+		"@my_zone":
+			if turf == null or pushes == null or turf.zones == null:
+				return null
+			var best := ""
+			for z in turf.zones.zones:
+				if turf.owner_of(z.id) == "player" and (best == "" or z.center.distance_to(from) < turf.zones.by_id(best).center.distance_to(from)):
+					best = z.id
+			return pushes.gather_point(best) if best != "" else null
 	var node = _placed.get(place)
 	if node is Node3D:
 		return Vector2(node.global_position.x, node.global_position.z)
 	return null
+
+## The sidewalk in front of a shop in a zone a crew holds, for a job that leans on a
+## shop owner: one of the shop signs in crew turf, picked by the fixed world's
+## "crew_shop" generator (the same shop each time while the crew holds the same zones),
+## then the nearest spot to stand. null if no crew zone has a shop sign.
+func crew_shop_spot():
+	if turf == null or _shop_signs == null:
+		return null
+	var fronts := []
+	for l in _shop_signs.get_children():
+		var xz := Vector2(l.global_position.x, l.global_position.z)
+		if turf.crew_held(turf.zone_at(xz)):
+			fronts.append(xz)
+	if fronts.is_empty():
+		return null
+	var front: Vector2 = fronts[World.rng_for("crew_shop").randi() % fronts.size()]
+	var at := foot_spot_near(front)
+	return at if can_stand_at(at) else null
+
+## One JOB_SPOTS log line: where the jobs' crew-turf spots fall this run, so a job that
+## can't find one shows in any run's log.
+func _log_job_spots() -> void:
+	var parts := []
+	for place in ["@crew_shop", "@crew_mark"]:
+		var at = _resolve_job_place(place, {}, Vector2.ZERO)
+		parts.append("%s=%s%s" % [place.trim_prefix("@"), _xz_text(at) if at != null else "none", (" zone=" + turf.zone_at(at)) if at != null else ""])
+	print("JOB_SPOTS " + " ".join(parts))
 
 ## One CONTACTS log line: where each contact stands, its zone and who holds it, so a
 ## contact that must stand outside the crew's turf can be checked from any run's log.

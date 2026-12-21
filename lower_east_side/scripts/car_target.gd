@@ -114,6 +114,37 @@ func use(player) -> void:
 func model_copy() -> Node3D:
 	return _model.duplicate() as Node3D if _model else null
 
+## A one-off look for the car a job wants (jobs/job_spawns.gd): the body washed in
+## `body`, with two `stripe` stripes over the roof, so it stands out on a street of
+## parked cars. It rides on the model, so the drivable copy (model_copy) keeps it.
+func custom_paint(body: Color, stripe: Color) -> void:
+	if _model == null:
+		marker.mesh.material.albedo_color = body
+		return
+	var wash := StandardMaterial3D.new()
+	wash.albedo_color = Color(body, 0.7)
+	wash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wash.roughness = 0.35
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_overlay = wash
+	# The stripes live in the model's holder, in this car's own space.
+	var stripes := Node3D.new()
+	stripes.name = "Stripes"
+	stripes.transform = _model.transform.affine_inverse()
+	_model.add_child(stripes)
+	var top := Art.roof_point(_model, self)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = stripe
+	for x in [-0.22, 0.22]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.16, 0.03, 1.5)  # over the cab's roof
+		box.material = paint
+		mi.mesh = box
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(top.x + x, top.y + 0.01, top.z)
+		stripes.add_child(mi)
+
 ## Driven off: the car leaves the curb (hidden, not solid, no prompt) until release().
 func take() -> void:
 	taken = true

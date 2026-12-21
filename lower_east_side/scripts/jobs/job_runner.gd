@@ -1,8 +1,9 @@
 extends Node
-## Runs one job (catalog/jobs.gd) at a time: resolves its places when it starts, works
-## through its steps, keeps its clock, and pays out once at the end. A job fails when
-## its time runs out or the player goes down (knocked out, killed or busted); a failed
-## job pays nothing and can be taken again.
+## Runs one job (catalog/jobs.gd) at a time: resolves its places when it starts, puts
+## its people and cars in the world (through `spawner`), works through its steps, keeps
+## its clock, and pays out once at the end. A job fails when its time runs out, the
+## player goes down (knocked out, killed or busted) or the car it wants is wrecked; a
+## failed job pays nothing and can be taken again. Either way, what it spawned goes.
 ##
 ## The job in progress lives in GameState.job so the HUD, the waypoint and the save can
 ## see it, but a saved job is not resumed: loading drops it (game_state.gd).
@@ -15,12 +16,16 @@ signal failed(job_id: String, why: String)
 
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
+const CrewCatalog := preload("res://scripts/catalog/crews.gd")
+const World := preload("res://scripts/world/world.gd")
 const Courier := preload("res://scripts/courier.gd")
 const DRIVE_REACH := 6.0  # metres: a car stops less precisely than a pair of feet
 const FAIL_LINES := {"timeout": "Out of time. The job's off, and so is the pay.",
 	"busted": "The cops picked you up. The job's off.",
 	"downed": "You went down. The job's off.",
-	"none": "Nothing going out right now."}
+	"wrecked": "The car's wrecked.",
+	"none": "Nothing going out right now.",
+	"needs": "Not this one. Not yet."}
 ## The HUD objective for a step with no text of its own.
 const STEP_TEXT := {&"go": "Get to the spot", &"carry": "Get the package to the drop-off", &"drive_to": "Drive to the spot",
 	&"steal_car": "Get yourself a car", &"down": "Put them down (%d left)", &"hold": "Hold the spot (%d s)"}
@@ -37,6 +42,18 @@ var resolve := Callable()
 var walk := func(a: Vector2, b: Vector2) -> float: return a.distance_to(b)
 var jobs: Array = JobCatalog.ALL  # tests swap in fixtures
 var marker: Interactable  # stands at the current step's place while a job is on
+## entry (a jobs.gd spawn entry), at (Vector2), def (the job) -> the nodes it put in the
+## world (main.gd's job_spawns.gd). Unset (tests), a job spawns nothing.
+var spawner := Callable()
+## at (Vector2) -> the turf zone id there, for a job whose zone is "@here".
+var zone_of := func(_at: Vector2) -> String: return ""
+## Tests: true or false forces a job's roll to come out "trouble" or not; null rolls.
+var force_roll = null
+## What the job on has put in the world: its people and its car, removed when it ends.
+var spawned: Array = []
+
+var _car: Node  # the parked car the job wants (car_target.gd), while it is on
+var _drivable: Node  # that car once it is being driven (vehicles/drivable_car.gd)
 
 func _ready() -> void:
 	add_to_group("job_runner")
@@ -62,12 +79,25 @@ func current_step() -> Dictionary:
 	var i: int = GameState.job.step
 	return def.steps[i] if i < def.steps.size() else {}
 
-## Where the current step is, on the ground, or null.
+## Where the current step is, on the ground, or null. For a down step, the nearest of
+## the job's people still standing, so the arrow follows whoever is left to put down.
 func step_place():
 	if not active():
 		return null
 	var p: Array = GameState.job.places[GameState.job.step]
-	return Vector2(p[0], p[1])
+	var at := Vector2(p[0], p[1])
+	if current_step().get("kind") == &"down":
+		var best := INF
+		var found = null
+		for n in spawned:
+			if n is Node3D and n.has_meta("job_tag") and _standing(n):
+				var q := Vector2(n.global_position.x, n.global_position.z)
+				if q.distance_squared_to(at) < best:
+					best = q.distance_squared_to(at)
+					found = q
+		if found != null:
+			return found
+	return at
 
 ## Seconds left on the job's clock, or -1 for a job with no time limit (or none on).
 func time_left() -> float:
@@ -78,26 +108,54 @@ func objective() -> String:
 	var s := current_step()
 	if s.is_empty():
 		return ""
-	if s.has("text"):
-		return s.text
-	var t: String = STEP_TEXT.get(s.kind, "")
+	var t: String = s.get("text", STEP_TEXT.get(s.kind, ""))
+	if not "%d" in t:
+		return t
 	if s.kind == &"down":
-		return t % maxi(s.count - int(GameState.job.get("downs", 0)), 0)
+		return t % maxi(_downs_needed(GameState.job.step) - int(GameState.job.get("downs", 0)), 0)
 	if s.kind == &"hold":
 		return t % ceili(s.seconds - float(GameState.job.get("held", 0.0)))
-	return t
+	return t.replace("%d", "")
 
 ## Seconds before a job is offered again after it last ended; 0 when it can be taken.
 static func wait_for(job_id: String) -> float:
 	return float(GameState.job_wait.get(job_id, 0.0))
 
+## What stops a job being offered now, as the contact's line; "" when nothing does. A
+## job that `needs` a zone waits until the player holds one.
+func blocked_line(def: Dictionary) -> String:
+	if def.get("needs", "") == "zone" and not holds_a_zone():
+		return def.get("lines", {}).get("needs", FAIL_LINES.needs)
+	return ""
+
+## True while the player holds at least one turf zone.
+static func holds_a_zone() -> bool:
+	for st in GameState.turf.values():
+		if typeof(st) == TYPE_DICTIONARY and st.get("owner") == "player":
+			return true
+	return false
+
+## Whether a job's roll comes out "trouble": the job's own generator in the fixed world
+## (world.gd), mixed with how many jobs are done, so the same point in a run always
+## rolls the same. force_roll overrides it for tests.
+func rolls_trouble(def: Dictionary) -> bool:
+	if force_roll != null:
+		return bool(force_roll)
+	var rng := World.rng_for(str(def.roll))
+	rng.seed = hash([rng.seed, GameState.jobs_done.size()])
+	return rng.randf() < float(def.get("chance", 0.5))
+
 ## Starts a job. False, with nothing started, when another job is on, the job is
-## unknown, or one of its places can't be found right now (no drop-off in range).
+## unknown or blocked (blocked_line), or one of its places can't be found right now
+## (no drop-off in range).
 func start(job_id: String) -> bool:
 	if active():
 		return false
 	var def := JobCatalog.by_id(job_id, jobs)
 	if def.is_empty():
+		return false
+	if blocked_line(def) != "":
+		GameState.toast.emit(blocked_line(def))
 		return false
 	var contact := ContactCatalog.by_id(def.contact)
 	var from = _resolve(contact.get("place", ""), def, Vector2.ZERO)
@@ -110,6 +168,24 @@ func start(job_id: String) -> bool:
 			GameState.toast.emit(def.get("lines", {}).get("none", FAIL_LINES.none))
 			return false
 		places.append([at.x, at.y])
+	var spawn_at := []
+	for e in def.get("spawn", []):
+		var at = null
+		var i: int = def.steps.map(func(st): return st.place).find(e.place)
+		if i >= 0:
+			at = Vector2(places[i][0], places[i][1])  # the same spot as the step's
+		else:
+			at = from if e.place == "@contact" else _resolve(e.place, def, from)
+		if at == null:
+			GameState.toast.emit(def.get("lines", {}).get("none", FAIL_LINES.none))
+			return false
+		spawn_at.append([at.x, at.y])
+	var zone: String = def.zone
+	if zone == "@here":
+		zone = zone_of.call(Vector2(places[0][0], places[0][1]))
+	var flags := []
+	if str(def.get("roll", "")) != "" and rolls_trouble(def):
+		flags.append("trouble")
 	var pay: int = def.pay
 	var secs: float = def.seconds
 	var dist := 0.0
@@ -121,16 +197,19 @@ func start(job_id: String) -> bool:
 		pay = Courier.pay_for(dist)
 		secs = Courier.time_for(dist)
 	GameState.job = {"id": def.id, "step": 0, "left": secs if secs > 0.0 else -1.0, "places": places, "pay": pay,
-		"held": 0.0, "downs": 0, "package": def.steps.any(func(s): return s.kind == &"carry")}
+		"held": 0.0, "downs": 0, "package": def.steps.any(func(s): return s.kind == &"carry"),
+		"zone": zone, "flags": flags, "spawn_at": spawn_at, "spawned": [], "step_t": 0.0, "killed": false, "car": false}
 	if def.get("start_heat", 0.0) > 0.0:
 		GameState.add_heat(def.start_heat)
+	if def.has("against"):
+		CrewCatalog.provoke(str(def.against))  # a job against a crew turns it for good
 	if def.get("by_walk", false):
 		GameState.toast.emit("%s: %d m away by the streets. You've got %d s." % [def.title, roundi(dist), roundi(secs)])
 	elif secs > 0.0:
 		GameState.toast.emit("%s: you've got %d s." % [def.title, roundi(secs)])
 	else:
 		GameState.toast.emit("%s: %s." % [def.title, objective()])
-	_show_marker()
+	_enter_step()
 	return true
 
 func _resolve(place: String, def: Dictionary, from: Vector2):
@@ -143,12 +222,13 @@ func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		tick(delta, Vector3.INF, false)
 		return
-	tick(delta, player.global_position, player.has_method("in_vehicle") and player.in_vehicle())
+	var car = player.get("vehicle")
+	tick(delta, player.global_position, player.has_method("in_vehicle") and player.in_vehicle(), car if car is Node else null)
 
 ## One step of the clock, deterministic for tests: the cooldowns run down, the job's
-## clock runs down (failing it at 0), and the current step finishes if the player at
-## `at` (in a car or not) has done it.
-func tick(delta: float, at: Vector3, in_car: bool) -> void:
+## clock runs down (failing it at 0), its people come when they are due, and the
+## current step finishes if the player at `at` (in `car`, or on foot) has done it.
+func tick(delta: float, at: Vector3, in_car: bool, car: Node = null) -> void:
 	for k in GameState.job_wait.keys():
 		GameState.job_wait[k] = float(GameState.job_wait[k]) - delta
 		if GameState.job_wait[k] <= 0.0:
@@ -164,6 +244,15 @@ func tick(delta: float, at: Vector3, in_car: bool) -> void:
 	var s := current_step()
 	if s.is_empty():
 		return
+	job.step_t = float(job.get("step_t", 0.0)) + delta
+	_spawn_due()
+	if not active():
+		return
+	if car != null and _is_job_car(car):
+		_drivable = car
+	if _drivable != null and is_instance_valid(_drivable) and _drivable.has_method("is_wrecked") and _drivable.is_wrecked():
+		fail("wrecked")
+		return
 	var here := Vector2(at.x, at.z)
 	var dist: float = here.distance_to(step_place()) if at != Vector3.INF else INF
 	var finished := false
@@ -173,11 +262,11 @@ func tick(delta: float, at: Vector3, in_car: bool) -> void:
 		&"carry":
 			finished = job.package and dist <= JobCatalog.REACH
 		&"drive_to":
-			finished = in_car and dist <= DRIVE_REACH
+			finished = in_car and dist <= DRIVE_REACH and (not job.get("car", false) or _is_job_car(car))
 		&"steal_car":
-			finished = in_car
+			finished = in_car and (not job.get("car", false) or _is_job_car(car))
 		&"down":
-			finished = int(job.downs) >= int(s.count)
+			finished = int(job.downs) >= _downs_needed(int(job.step))
 		&"hold":
 			if dist <= float(s.get("radius", JobCatalog.HOLD_RADIUS)):
 				job.held = float(job.held) + delta
@@ -186,33 +275,126 @@ func tick(delta: float, at: Vector3, in_car: bool) -> void:
 			finished = job.held >= float(s.seconds)
 	if finished:
 		_next_step()
+	elif s.kind == &"down":
+		_show_marker()  # the arrow follows whoever is still standing
 
 func _next_step() -> void:
 	var i: int = GameState.job.step
 	GameState.job.step = i + 1
-	GameState.job.held = 0.0
-	GameState.job.downs = 0
 	step_done.emit(i)
-	if GameState.job.step >= current().steps.size():
-		_finish()
-	else:
-		_show_marker()
+	_enter_step()
 
-## Counts a fighter down for the job tagged `tag`, while a down step is on.
-func note_down(tag: String) -> void:
-	if not active() or tag != GameState.job.id or current_step().get("kind") != &"down":
+## Moves past any step the job's roll skips, then starts the step it lands on (its
+## clock, its people) or finishes the job past the last one.
+func _enter_step() -> void:
+	var def := current()
+	var job: Dictionary = GameState.job
+	while int(job.step) < def.steps.size() and _skipped(def.steps[job.step]):
+		job.step = int(job.step) + 1
+	job.held = 0.0
+	job.step_t = 0.0
+	if int(job.step) >= def.steps.size():
+		_finish()
+		return
+	var s: Dictionary = def.steps[job.step]
+	if s.has("only_if") and not job.get("told", false):
+		job.told = true
+		var line: String = def.get("lines", {}).get(s.only_if, "")
+		if line != "":
+			GameState.toast.emit(line)
+	_spawn_due()
+	_show_marker()
+
+func _skipped(s: Dictionary) -> bool:
+	return s.has("only_if") and not GameState.job.get("flags", []).has(s.only_if)
+
+## Downs the job needs by the end of step i: the counts of its down steps so far (the
+## skipped ones aside), since every down since the start counts.
+func _downs_needed(i: int) -> int:
+	var def := current()
+	var n := 0
+	for k in mini(i + 1, def.steps.size()):
+		var s: Dictionary = def.steps[k]
+		if s.kind == &"down" and not _skipped(s):
+			n += int(s.count)
+	return n
+
+## Counts a fighter tagged `tag` down for the job on, at any point while it is on: one
+## put down before its down step still counts. `outcome` &"killed" marks the job as a
+## killing (kill_pay).
+func note_down(tag: String, outcome: StringName = &"") -> void:
+	if not active() or tag != GameState.job.id:
 		return
 	GameState.job.downs = int(GameState.job.downs) + 1
+	if outcome == &"killed":
+		GameState.job.killed = true
 
 ## Marks a fighter as part of the job on, so downing it counts toward a down step.
-## The spawn hook for jobs that put people in the world (Task 24's spawn lists).
+## Done for every person the job spawns; each counts once, however often it goes down.
 func tag_fighter(f: Node) -> void:
 	if not active():
 		return
 	var tag: String = GameState.job.id
 	f.set_meta("job_tag", tag)
 	if f.has_signal("downed"):
-		f.downed.connect(func(_outcome): note_down(tag), CONNECT_ONE_SHOT)
+		f.downed.connect(func(outcome): note_down(tag, outcome), CONNECT_ONE_SHOT)
+
+## Puts out the spawn entries due on the current step: those whose delay has passed.
+func _spawn_due() -> void:
+	var def := current()
+	var job: Dictionary = GameState.job
+	var entries: Array = def.get("spawn", [])
+	for k in entries.size():
+		var e: Dictionary = entries[k]
+		if int(e.step) != int(job.step) or job.spawned.has(k) or float(job.step_t) < float(e.get("delay", 0.0)):
+			continue
+		job.spawned.append(k)
+		if not spawner.is_valid():
+			continue
+		var at := Vector2(job.spawn_at[k][0], job.spawn_at[k][1])
+		for n in spawner.call(e, at, def):
+			if n is Node:
+				_adopt(n, e)
+
+## Takes a node the spawner made into the job: the car the job wants, or a person tagged
+## for its down steps. Everything goes in group "job_spawn".
+func _adopt(n: Node, e: Dictionary) -> void:
+	spawned.append(n)
+	n.add_to_group("job_spawn")
+	if e.what == &"car":
+		n.set_meta("job_tag", GameState.job.id)
+		_car = n
+		GameState.job.car = true
+	else:
+		tag_fighter(n)
+
+## True for the car the job spawned, parked or being driven.
+func _is_job_car(car: Node) -> bool:
+	if car == null or not is_instance_valid(car) or _car == null:
+		return false
+	if car == _car or car == _drivable:
+		return true
+	var from = car.get("origin")
+	return from != null and is_instance_valid(from) and from == _car
+
+func _standing(n: Node) -> bool:
+	if not is_instance_valid(n) or n.is_queued_for_deletion():
+		return false
+	var h = n.get("health")
+	return h == null or not h.is_down()
+
+## Removes everything the job put in the world. A car the player stole stays where it
+## is (it is theirs to drive or leave); the parked car it was taken from goes.
+func _clear_spawns() -> void:
+	for n in spawned:
+		if is_instance_valid(n) and not n.is_queued_for_deletion():
+			if n.is_inside_tree():
+				n.queue_free()
+			else:
+				n.free()
+	spawned = []
+	_car = null
+	_drivable = null
 
 ## Pays out the job on, once: the job is cleared before anything is paid, so a second
 ## call (or a signal firing twice) finds nothing to pay.
@@ -221,28 +403,40 @@ func _finish() -> void:
 	if def.is_empty():
 		return
 	var pay: int = GameState.job.pay
+	var zone := str(GameState.job.get("zone", def.zone))
+	var killed: bool = GameState.job.get("killed", false) and def.has("kill_pay")
 	GameState.job = {}
+	_clear_spawns()
 	_cool(def)
+	if killed:
+		pay = roundi(pay * float(def.kill_pay))
+		var line: String = def.get("lines", {}).get("killed", "")
+		if line != "":
+			GameState.toast.emit(line)
 	if not GameState.jobs_done.has(def.id):
 		GameState.jobs_done.append(def.id)
 	if def.type == &"delivery":
 		GameState.deliveries += 1
 	if def.rep_gain > 0:
 		GameState.add_rep(def.rep_gain, "job")
+	for key in def.get("also_rep", []):
+		GameState.add_rep_for(key)
 	if def.heat > 0.0:
 		GameState.add_heat(def.heat)
-	if def.zone != "" and turf != null and is_instance_valid(turf):
-		turf.credit(def.zone, &"job")
+	if zone != "" and turf != null and is_instance_valid(turf):
+		turf.credit(zone, &"job")
 	_show_marker()
 	GameState.add_cash(pay, def.get("paid", def.title.to_lower()))
 	done.emit(def.id)
 
-## Ends the job on with no pay: why is "timeout", "busted" or "downed" (or "stopped").
+## Ends the job on with no pay: why is "timeout", "busted", "downed" or "wrecked" (or
+## "stopped"). Everything it spawned goes.
 func fail(why: String) -> void:
 	var def := current()
 	if def.is_empty():
 		return
 	GameState.job = {}
+	_clear_spawns()
 	_cool(def)
 	_show_marker()
 	GameState.toast.emit(def.get("lines", {}).get(why, FAIL_LINES.get(why, "The job's off.")))

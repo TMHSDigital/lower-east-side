@@ -209,6 +209,15 @@ func _keep_bodies() -> void:
 	for g in standing():
 		g.set_shadows(g.global_position.distance_to(player.global_position) < SHADOW_DIST)
 
+## One crew member who came to fight: the crew's colours, weapons from its mix drawn
+## from `rng`, after `target`. Not yet in the tree; the caller places him and, once he
+## is in, makes him hostile. Pushes and jobs (jobs/job_spawns.gd) both send these.
+static func make_member(crew: String, zone: String, rng: RandomNumberGenerator, target: Node3D) -> Node3D:
+	var g := CrewMember.new()
+	g.setup(crew, zone, CrewCatalog.loadout_for(crew, rng.randf(), rng.randf()))
+	g.target = target
+	return g
+
 ## Puts the push's standing members on the gather point, hostile: they came to fight.
 ## Returns how many.
 func spawn_members() -> int:
@@ -218,9 +227,7 @@ func spawn_members() -> int:
 	var at: Vector2 = active.at
 	var n := int(active.standing)
 	for k in n:
-		var g := CrewMember.new()
-		g.setup(crew, String(active.zone), CrewCatalog.loadout_for(crew, _rng.randf(), _rng.randf()))
-		g.target = player
+		var g := make_member(crew, String(active.zone), _rng, player)
 		var off := Vector2.ZERO if k == 0 else Vector2.RIGHT.rotated(TAU * k / maxf(n - 1, 1)) * 1.6
 		var p := at + off
 		if turf.places != null and not turf.places.is_open(p):

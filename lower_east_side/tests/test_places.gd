@@ -35,7 +35,7 @@ static func run(t: SceneTree) -> void:
 	var fields_ok := true
 	for p in PlaceCatalog.ALL:
 		fields_ok = fields_ok and p.has_all(["id", "kind", "min_d", "max_d", "spacing", "gap", "min_free"]) \
-			and p.kind in ["business", "hustle", "contact", "start", "cars", "safe"] and p.min_d <= p.max_d
+			and p.kind in ["business", "hustle", "contact", "start", "cars", "safe", "garage", "parking"] and p.min_d <= p.max_d
 	t._check(fields_ok, "every place has its kind and pick arguments")
 	t._check(BusinessCatalog.ids().all(func(id): return PlaceCatalog.by_id(id).get("kind") == "business"),
 		"every business in the catalog has a place on the map")
