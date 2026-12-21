@@ -1074,7 +1074,10 @@ func _driving() -> void:
 		var f: Vector3 = c.global_basis.z
 		for way in [Vector2(f.x, f.z), Vector2(-f.x, -f.z)]:
 			var r := DriveRoute.along_streets(network, at, way, 240.0)
-			if r.size() >= 2 and _route_len(r) > 200.0 and DriveRoute.clear_length(r, p.get_world_3d().direct_space_state) >= 180.0:
+			# No turning round at a dead end in the stretch it drives: a U-turn on a narrow
+			# street swings over the sidewalk, which the on-the-streets check below catches.
+			if r.size() >= 2 and _route_len(r) > 200.0 and not _turns_round(r, 200.0) \
+					and DriveRoute.clear_length(r, p.get_world_3d().direct_space_state) >= 180.0:
 				car = c
 				route = r
 				break
@@ -1274,13 +1277,17 @@ func _pursuit() -> void:
 	GameState.add_cash(cash0 - GameState.cash)
 	p.inventory.load_save(saved_weapons.weapons, saved_weapons.ammo)
 	await _tree.create_timer(0.5).timeout
-	# Back in, Hunted again, every patrol car held far off: lose them in 20 s.
+	# Back in, Hunted again, every patrol car held far off: lose them in 20 s. That
+	# includes any extra car that joined the chase above and is still close by (an
+	# extra only leaves once out of sight, and the heat goes straight back up).
 	dt._check(p.enter_car(car), "back at the wheel")
 	car.scripted = func(_c, _dl): return [-1.0, 0.0, true]
-	var far: Vector2 = route[route.size() - 1] if route[route.size() - 1].distance_to(route[0]) > 150.0 else route[0] - f * 180.0
-	patrol.global_position = Vector3(far.x, 0.08, far.y)
-	patrol.snap_to_road()
-	patrol.pinned = true
+	var nearest := INF
+	for c in director.patrol_cars():
+		director._place_car(c, Pursuit.EXTRA_AWAY, director.EXTRA_RING)
+		c.pinned = true
+		nearest = minf(nearest, c.global_position.distance_to(car.global_position))
+	dt._check(nearest > Pursuit.SIGHT_RANGE, "every patrol car is held out of sight range (nearest %.0f m)" % nearest)
 	var toasts := []
 	var on_toast := func(s: String): toasts.append(s)
 	GameState.toast.connect(on_toast)
@@ -1322,6 +1329,25 @@ func _pursuit() -> void:
 func _send_cops_away() -> void:
 	for c in _tree.get_nodes_in_group("cops"):
 		c.queue_free()
+
+## True if the route doubles back (a turn of more than about 120 degrees) within its first
+## `within` metres: DriveRoute.along_streets turns round at a dead end.
+func _turns_round(r: PackedVector2Array, within: float) -> bool:
+	var along := 0.0
+	for i in range(1, r.size() - 1):
+		along += r[i - 1].distance_to(r[i])
+		if along > within:
+			return false
+		var a := r[i] - r[i - 1]
+		if a.length() < 0.5:
+			continue
+		# Against the next few legs too: a U-turn can be a short step across the street
+		# between two right angles.
+		for j in range(i, mini(i + 3, r.size() - 1)):
+			var b := r[j + 1] - r[j]
+			if b.length() > 0.5 and a.normalized().dot(b.normalized()) < -0.5:
+				return true
+	return false
 
 func _route_len(r: PackedVector2Array) -> float:
 	var n := 0.0

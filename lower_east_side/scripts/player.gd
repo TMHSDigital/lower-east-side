@@ -727,6 +727,11 @@ func enter_car(car: Node3D) -> bool:
 		return false
 	vehicle = d
 	_shape.set_deferred("disabled", true)
+	# The body's shape only goes off at the end of the frame; until then it sits in the
+	# seat inside the car's box, and the car's first step would push itself off it,
+	# down through the street. The car never collides with its own driver.
+	if d is PhysicsBody3D:
+		(d as PhysicsBody3D).add_collision_exception_with(self)
 	velocity = Vector3.ZERO
 	_nearby.clear()
 	_footsteps(0.0)
@@ -761,6 +766,8 @@ func exit_car(force := false) -> bool:
 		GameState.toast.emit("No room to get out here.")
 		return false
 	vehicle = null
+	if car is PhysicsBody3D:
+		(car as PhysicsBody3D).remove_collision_exception_with(self)
 	var fwd := car.global_basis.z
 	global_transform = Transform3D(Basis(), spot + Vector3(0, 0.05, 0))
 	velocity = Vector3.ZERO
