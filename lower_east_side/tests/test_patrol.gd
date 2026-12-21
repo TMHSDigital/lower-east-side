@@ -12,7 +12,7 @@ const TrafficCar := preload("res://scripts/traffic_car.gd")
 
 class FakePlaces extends RefCounted:
 	var street_samples := []
-	func is_open(_p: Vector2) -> bool:
+	func is_open(_p: Vector2, _traffic_blocks := false) -> bool:
 		return true
 
 static func run(t: SceneTree) -> void:

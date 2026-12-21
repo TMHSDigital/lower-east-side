@@ -360,7 +360,7 @@ func spawn_corner(zone_id: String, room := MAX_GUYS) -> int:
 		var at: Vector2 = spot[0]
 		if k >= spots.size():
 			at = spot[0] + along * 0.9 - to_street * 1.1
-			if places != null and not places.is_open(at):
+			if places != null and not places.is_open(at, true):  # a crew member stands here
 				at = spot[0] + along * 1.3
 		var g := CrewMember.new()
 		g.setup(crew, zone_id, CrewCatalog.loadout_for(crew, rng.randf(), rng.randf()))

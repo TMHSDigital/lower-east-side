@@ -349,7 +349,7 @@ func _cop_spot_in(pp: Vector2, player_pos: Vector3, samples: Array) -> Variant:
 	return nearest
 
 func _is_open(p: Vector2) -> bool:
-	return places != null and places.is_open(p)
+	return places != null and places.is_open(p, true)  # a cop isn't dropped inside a passing car
 
 func _can_see(from: Vector2, to: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(from.x, 1.5, from.y), to + Vector3(0, 0.5, 0))

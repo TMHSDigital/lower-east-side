@@ -230,7 +230,7 @@ func spawn_members() -> int:
 		var g := make_member(crew, String(active.zone), _rng, player)
 		var off := Vector2.ZERO if k == 0 else Vector2.RIGHT.rotated(TAU * k / maxf(n - 1, 1)) * 1.6
 		var p := at + off
-		if turf.places != null and not turf.places.is_open(p):
+		if turf.places != null and not turf.places.is_open(p, true):  # not inside a passing car
 			p = at
 		g.position = Vector3(p.x, 0.1, p.y)
 		g.rotation.y = _rng.randf() * TAU
@@ -304,7 +304,7 @@ func gather_point(zone_id: String) -> Vector2:
 		for r in range(0, 64, 3):
 			for k in (1 if r == 0 else 16):
 				var p := c + Vector2.RIGHT.rotated(TAU * k / 16.0) * float(r)
-				if turf.zone_at(p) != zone_id or not places.is_open(p):
+				if turf.zone_at(p) != zone_id or not places.is_open(p, true):  # people stand here
 					continue
 				if places.on_road(p, 0.5):
 					if fallback == null:

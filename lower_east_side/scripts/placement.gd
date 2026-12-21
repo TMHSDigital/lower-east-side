@@ -22,12 +22,30 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 	q.collision_mask = 1
 	return world.direct_space_state.intersect_ray(q)
 
-func is_open(p: Vector2) -> bool:
-	# True if nothing but the ground is at p (no building on top of it).
+## True if nothing but the ground is at p (no building on top of it). Passing traffic
+## shares layer 1 with the buildings (traffic_car.gd is an AnimatableBody3D on the
+## default layer), but a car driving over a spot doesn't make it a building: by default
+## the ray looks past traffic cars, so a walker's step, a build-time spot or the
+## autotest's building check doesn't depend on where the traffic happens to be.
+## `traffic_blocks` true keeps a traffic car over p as blocking: for callers that put a
+## body there which collides with cars (a cop, a crew member), so it isn't spawned
+## inside a passing car.
+const MAX_SKIPS := 4  # traffic cars looked past in one check (more never stack at a spot)
+
+func is_open(p: Vector2, traffic_blocks := false) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.y), Vector3(p.x, -1, p.y))
 	q.collision_mask = 1  # buildings and ground; people (layer 2) are not "on top of" a spot
-	var hit := world.direct_space_state.intersect_ray(q)
-	return hit.is_empty() or hit.position.y < 0.5
+	var skip: Array[RID] = []
+	for i in MAX_SKIPS + 1:
+		q.exclude = skip
+		var hit := world.direct_space_state.intersect_ray(q)
+		if hit.is_empty() or hit.position.y < 0.5:
+			return true
+		var c = hit.get("collider")
+		if traffic_blocks or not (c is Node) or not c.is_in_group("traffic"):
+			return false
+		skip.append(hit.rid)
+	return false
 
 func on_road(p: Vector2, margin: float) -> bool:
 	return roads.on_road(p, margin)
