@@ -194,6 +194,8 @@ func run(dt: Node) -> void:
 		await _pose_street_fight(dt)
 	if pose == "turf":
 		await _pose_turf(dt)
+	if pose == "push":
+		await _pose_push(dt)
 
 ## --pose=turf: on the sidewalk in the rival crew's home zone, a few metres down from
 ## one of its corners, looking at the corner guys standing there (rep 0, so they leave
@@ -221,6 +223,45 @@ func _pose_turf(dt: Node) -> void:
 	var made: int = turf.debug_refill(zone)
 	await dt.get_tree().create_timer(1.2).timeout
 	print("POSE turf zone=%s guys=%d in_crew=%s" % [zone, made, turf.in_crew_zone])
+	_shoot(dt)
+
+## --pose=push: a zone next to the crew's turf is made the player's, and the crew
+## pushes on it: the player stands 8 m from the gather point, looking at the members
+## squaring up, and can't be downed. For screenshots and for -Bench (a push is priced
+## against street_fight).
+func _pose_push(dt: Node) -> void:
+	var main = dt.get_parent()
+	var turf = main.turf
+	var pushes = main.pushes
+	var zone := ""
+	var home := String(load("res://scripts/catalog/crews.gd").ALL[0].home_zone)
+	for z in turf.zones.zones:
+		if turf.owner_of(z.id) == "" and turf.crew_next_to(z.id) != "":
+			if zone == "" or z.neighbors.has(home):
+				zone = z.id
+	if zone == "":
+		print("POSE push: no zone borders the crew")
+		_shoot(dt)
+		return
+	turf.add_control(zone, 100.0, &"pose")
+	var p = dt.player
+	p.health.max_hp = 1e9
+	p.health.hp = 1e9
+	var at: Vector2 = pushes.gather_point(zone)
+	var stand := at
+	for k in 16:
+		var q: Vector2 = at + Vector2.RIGHT.rotated(TAU * k / 16.0) * 8.0
+		if main.can_stand_at(q):
+			stand = q
+			break
+	p.global_position = Vector3(stand.x, 0.6, stand.y)
+	var look := at - stand
+	p.face_yaw(atan2(-look.x, -look.y))
+	await dt.get_tree().create_timer(0.3).timeout
+	pushes.start_push(zone)
+	await dt.get_tree().create_timer(1.0).timeout
+	print("POSE push zone=%s members=%d fighters=%d street=%s" % [zone, pushes.standing().size(),
+		dt.get_tree().get_nodes_in_group("fighters").size(), pushes.active.get("street", "")])
 	_shoot(dt)
 
 ## --pose=fight: a rival with a bat mid-swing at the player, who has the guard up; the

@@ -3,7 +3,9 @@ extends Control
 ## the drop-off while a package run is on, the fence while you carry goods, the bodega when you can buy it or its
 ## register is worth collecting, then the laundromat the same way once the bodega
 ## is yours, then the pizzeria once the laundromat is, otherwise the nearest car to break into while money is short,
-## and failing all that the nearest gate left to tag. Hidden when the target is on screen and close,
+## and failing all that the nearest gate left to tag. A rival push on your turf comes
+## before everything but a package run; a protection point worth collecting comes after
+## the businesses, before a car or a tag. Hidden when the target is on screen and close,
 ## where its floating title takes over.
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
@@ -22,7 +24,7 @@ var places := {}  # main.gd's placed objects: "fence", "bodega", "laundromat", "
 
 var _arrow: Polygon2D
 var _label: Label
-var target := ""  # "drop", "fence", "bodega", "laundromat", "pizzeria", "car", "tag" or ""
+var target := ""  # "drop", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
 
 ## Which place the player should head for next, or "" for none. car_ready says
 ## there is a car left to break into; it is the fallback while money is short.
@@ -135,6 +137,15 @@ func _process(delta: float) -> void:
 	var tag := nearest_tag(places.get("tags", []), player.global_position)
 	target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
 	var node = car if target == "car" else (tag if target == "tag" else places.get(target))
+	var pushes = places.get("pushes")
+	if pushes != null and target in ["", "car", "tag"]:
+		var pp = pushes.fullest_point(COLLECT_AT)
+		if pp != null:
+			target = "protect"
+			node = pp
+	if pushes != null and not pushes.active.is_empty() and pushes.marker != null:
+		target = "push"  # hold your turf before anything but a package on the clock
+		node = pushes.marker
 	var courier = places.get("courier")
 	if courier and not GameState.package.is_empty():  # a package on the clock comes first
 		target = "drop"
@@ -153,6 +164,11 @@ func _process(delta: float) -> void:
 	var what := "BREAK INTO A CAR"
 	if target == "drop":
 		what = "DELIVER THE PACKAGE"
+	elif target == "push":
+		var secs := ceili(pushes.time_left())
+		what = "HOLD YOUR TURF %d:%02d" % [floori(secs / 60.0), secs % 60]
+	elif target == "protect":
+		what = "COLLECT PROTECTION $%d" % node.register
 	elif target == "tag":
 		var spots: Array = places.get("tags", [])
 		what = "TAG A GATE (%d LEFT)" % spots.filter(func(s): return is_instance_valid(s) and not s.tagged).size()

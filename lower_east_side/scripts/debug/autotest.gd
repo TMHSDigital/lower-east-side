@@ -9,6 +9,7 @@ const StreetRules := preload("res://scripts/street_rules.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
+const Pushes := preload("res://scripts/world/pushes.gd")
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -20,6 +21,7 @@ var _peds: Array  # walkers at the start, to see them walk
 var _p0: Array
 var _laundromat  # null if the run has none
 var _real_elapsed := 0.0  # the clock before the night checks moved it
+var _taken_zone := ""  # the crew zone the turf section took, for the pushes section
 
 ## Logs a step and remembers it, so the watchdog can say where a stalled run stopped.
 func _log(msg) -> void:
@@ -58,6 +60,7 @@ func run(debug_tools: Node) -> void:
 	await _bystanders()
 	await _cops_fight()
 	await _turf()
+	await _pushes()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -963,6 +966,10 @@ func _turf() -> void:
 	dt._check(turf.control(zone) == 75.0 and turf.owner_of(zone) != "player", "five guys down: 75 control, still the crew's")
 	turf.add_control(zone, 25.0, &"job")
 	dt._check(turf.owner_of(zone) == "player" and flips == [[zone, "player"]], "a job's worth more flips the zone to the player (%s)" % [flips])
+	_taken_zone = zone
+	var pushes = main.pushes
+	var point = pushes.points.get(zone) if pushes != null else null
+	dt._check(point != null and is_instance_valid(point) and point.is_inside_tree(), "the taken zone's protection point appears")
 	dt._check(GameState.rep >= GameState.RepCatalog.GAINS[&"zone_taken"], "and pays the zone's rep (%d)" % GameState.rep)
 	await _tree.create_timer(1.5).timeout
 	dt._check(_holding(turf, zone).is_empty(), "the crew's guys give up the corner")
@@ -975,3 +982,68 @@ func _turf() -> void:
 
 func _holding(turf, zone: String) -> Array:
 	return turf.guys.get(zone, []).filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion() and g.holding())
+
+## Task 20: holding turf. The zone the turf section took borders the crew's other
+## zones, so it can be pushed on. With the player near, a push puts 3 to 5 hostile
+## members on open ground at the zone's middle and the arrow points to it; downing them
+## all beats it (push_defended rep, the push is over, the clock since a defense
+## restarts). With the player far off, a push has no bodies but still drains control.
+## The crew's standing and the zone's control are put back afterwards.
+func _pushes() -> void:
+	var p := _p
+	var main = dt.get_parent()
+	var turf = main.turf
+	var pushes = main.pushes
+	var zone := _taken_zone
+	dt._check(pushes != null and zone != "" and turf.owner_of(zone) == "player", "the pushes run and the player holds a zone (%s)" % zone)
+	if pushes == null or zone == "" or turf.owner_of(zone) != "player":
+		return
+	dt._check(turf.border_zone_ids().has(zone), "the taken zone borders the crew's turf")
+	pushes.cancel()
+	dt._calm_down()
+	var saved_crews: Dictionary = GameState.crews.duplicate(true)
+	var saved_hp: float = p.health.max_hp
+	p.health.max_hp = 1e9
+	p.health.hp = 1e9
+	var at: Vector2 = pushes.gather_point(zone)
+	var stand := at
+	for k in 16:
+		var q: Vector2 = at + Vector2.RIGHT.rotated(TAU * k / 16.0) * 8.0
+		if main.can_stand_at(q):
+			stand = q
+			break
+	p.global_position = Vector3(stand.x, 0.6, stand.y)
+	var rep0 := GameState.rep
+	dt._check(pushes.start_push(zone), "a push starts on the zone")
+	await _tree.create_timer(0.5).timeout
+	var made: Array = pushes.standing()
+	_log("push %s members=%d at %s street=%s" % [zone, made.size(), at, pushes.active.get("street", "")])
+	dt._check(made.size() >= Pushes.MIN_MEMBERS and made.size() <= Pushes.MAX_MEMBERS, "3 to 5 members gather (%d)" % made.size())
+	dt._check(made.all(func(g): return g.hostile_to_player and Vector2(g.global_position.x, g.global_position.z).distance_to(at) < 4.0),
+		"hostile, at the zone's middle")
+	var wp = _tree.get_first_node_in_group("waypoint")
+	if GameState.package.is_empty():
+		dt._check(wp != null and wp.target == "push", "the arrow points to the push (%s)" % (wp.target if wp else "none"))
+	for g in made:
+		g.health.take(1000.0, Damage.MELEE, p)
+	await _tree.create_timer(0.6).timeout
+	dt._check(pushes.active.is_empty(), "all down: the push is over")
+	dt._check(GameState.rep == rep0 + int(GameState.RepCatalog.GAINS[&"push_defended"]), "push_defended rep (%d -> %d)" % [rep0, GameState.rep])
+	dt._check(GameState.since_defense < 1.0, "the calm after a defense starts")
+	# Far off: no bodies, control still drains.
+	var far: Vector2 = main._spawn_xz
+	dt._check(turf.zones.distance_to(zone, far) > Pushes.DESPAWN_DIST, "the start is far from the pushed zone")
+	p.global_position = Vector3(far.x, 0.6, far.y)
+	await _tree.create_timer(0.3).timeout
+	var c0: float = turf.control(zone)
+	pushes.start_push(zone)
+	await _tree.create_timer(2.6).timeout
+	_log("push far control %.0f -> %.0f members=%d" % [c0, turf.control(zone), pushes.members.size()])
+	dt._check(pushes.members.is_empty(), "no bodies with the player far off")
+	dt._check(turf.control(zone) <= c0 - 2.0 and turf.owner_of(zone) == "player", "a far push still drains control (%.0f -> %.0f)" % [c0, turf.control(zone)])
+	pushes.cancel()
+	GameState.turf[zone].control = 100.0
+	GameState.crews = saved_crews
+	p.health.max_hp = saved_hp
+	p.health.revive(1.0)
+	dt._calm_down()

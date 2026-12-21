@@ -55,6 +55,9 @@ var stash := 0  # cash kept safe at home; a bust or a death takes only what is o
 var rep := 0  # how well known the player is on the street
 var crews := {}  # crew id -> {"hostile": bool}
 var turf := {}  # zone id -> {"owner": String, "control": float 0..100, "biz": business ids counted there}
+var protection := {}  # zone id -> dollars waiting at the zone's protection point (world/protection_point.gd)
+const CALM_DEFAULT := 9999.0
+var since_defense := CALM_DEFAULT  # seconds since the player last beat a push (world/pushes.gd)
 var weapons: Array = []  # ids of the weapons owned
 var ammo := {}  # weapon id -> rounds
 var jobs_done: Array = []  # ids of the jobs finished
@@ -244,7 +247,8 @@ func to_save() -> Dictionary:
 		"package": package, "courier_wait": courier_wait, "deliveries": deliveries, "wallets": wallets,
 		"tags": tags.map(func(p: Vector2): return [p.x, p.y]),
 			"stash": stash, "rep": rep, "crews": crews, "turf": turf, "weapons": weapons, "ammo": ammo,
-			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels}
+			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels,
+			"protection": protection, "since_defense": since_defense}
 
 ## True if a tag is up at the spot p (within a metre, so a save's rounding still matches).
 func tagged_at(p: Vector2) -> bool:
@@ -292,6 +296,9 @@ func load_save(d: Dictionary) -> void:
 	contacts_met = saved_strings(d.get("contacts_met"))
 	pos = saved_pos(d.get("pos"))
 	business_levels = saved_counts(d.get("business_levels"))
+	protection = saved_counts(d.get("protection"))
+	var calm = d.get("since_defense")
+	since_defense = maxf(float(calm), 0.0) if typeof(calm) in [TYPE_INT, TYPE_FLOAT] else CALM_DEFAULT
 	package = saved_package(d.get("package"))
 	var wait = d.get("courier_wait")
 	courier_wait = maxf(float(wait), 0.0) if typeof(wait) in [TYPE_INT, TYPE_FLOAT] else 0.0
@@ -393,6 +400,8 @@ func reset() -> void:
 	contacts_met = []
 	pos = []
 	business_levels = {}
+	protection = {}
+	since_defense = CALM_DEFAULT
 	_since_crime = 999.0
 	_bust_grace = 0.0
 	cash_changed.emit(cash)

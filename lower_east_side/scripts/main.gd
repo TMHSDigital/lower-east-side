@@ -11,7 +11,8 @@ extends Node3D
 ##   signs.gd         street-corner and shop signs
 ##   cop_director.gd  cops on foot by heat level, and the patrol car
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
-##                    and the rival crew's corner guys
+##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
+##                    on your zones and the protection points they pay into
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
@@ -20,6 +21,7 @@ const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const World := preload("res://scripts/world/world.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
+const Pushes := preload("res://scripts/world/pushes.gd")
 const OVERPASS_URL := "https://overpass-api.de/api/interpreter"
 const BUNDLED_PATH := "res://data/les.json"
 const CACHE_PATH := "user://les_cache.json"
@@ -34,6 +36,7 @@ var _builder  # city_builder.gd, once the map is built
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
 var turf: Node  # world/turf.gd, once the map is built
+var pushes: Node  # world/pushes.gd: pushes on your zones and their protection points, once gameplay is spawned
 var _debug_tools: Node  # debug_tools.gd, only when debug switches are given
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
@@ -476,6 +479,12 @@ func _spawn_gameplay() -> void:
 	if _debug_tools:
 		_debug_tools.probe_sign(shop_signs)
 	turf.start(_player, _places, _builder.street_samples)
+	pushes = Pushes.new()
+	pushes.name = "Pushes"
+	pushes.city = _city
+	add_child(pushes)
+	pushes.start(turf, _player, _builder.sign_spots)
+	placed["pushes"] = pushes
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)
 	_spawn_street_lights()

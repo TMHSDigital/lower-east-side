@@ -11,7 +11,8 @@ extends Node
 ## player is decided here on a timer, never every frame: the crew is hostile
 ## (crews.gd) and the player is in their zone, or the crew has been provoked.
 
-## A zone changed hands (today: always to "player").
+## A zone changed hands: to "player" when taken, or back to a crew id when a push
+## (world/pushes.gd) runs its control down to 0.
 signal flipped(zone_id: String, new_owner: String)
 
 const Zones := preload("res://scripts/world/zones.gd")
@@ -154,17 +155,45 @@ func credit(zone_id: String, why: StringName) -> void:
 	if amount != 0.0:
 		add_control(zone_id, amount, why)
 
-## Moves the zone's control by `amount` (pushes will pass a negative one). At FLIP_AT a
-## zone that isn't the player's flips to them: rep, a banner, and `flipped`.
-func add_control(zone_id: String, amount: float, why: StringName) -> void:
+## Moves the zone's control by `amount` (a push passes a negative one each second). At
+## FLIP_AT a zone that isn't the player's flips to them: rep, a banner, and `flipped`.
+## `loud` false skips the log line, for the push's steady drain.
+func add_control(zone_id: String, amount: float, why: StringName, loud := true) -> void:
 	var st = GameState.turf.get(zone_id)
 	if typeof(st) != TYPE_DICTIONARY:
 		push_warning("no turf zone %s" % zone_id)
 		return
 	st.control = clampf(float(st.control) + amount, 0.0, FLIP_AT)
-	print("TURF %s %+.0f (%s) -> %.0f" % [zone_id, amount, why, st.control])
+	if loud:
+		print("TURF %s %+.0f (%s) -> %.0f" % [zone_id, amount, why, st.control])
 	if st.control >= FLIP_AT and st.owner != PLAYER:
 		_flip(zone_id, PLAYER)
+
+## A push won by the crew: the player's zone goes back to `crew_id` with no control.
+## Does nothing to a zone the player doesn't hold.
+func lose_zone(zone_id: String, crew_id: String) -> void:
+	if owner_of(zone_id) == PLAYER and crew_id != "" and crew_id != PLAYER:
+		_flip(zone_id, crew_id)
+
+## The crew holding a zone next to `zone_id`, or "" if none does: who pushes on it.
+func crew_next_to(zone_id: String) -> String:
+	if zones == null:
+		return ""
+	var z := zones.by_id(zone_id)
+	for n in z.get("neighbors", []):
+		if crew_held(n):
+			return owner_of(n)
+	return ""
+
+## The player's zones that border a crew's: the ones a crew can push on.
+func border_zone_ids() -> Array[String]:
+	var out: Array[String] = []
+	if zones == null:
+		return out
+	for z in zones.zones:
+		if owner_of(z.id) == PLAYER and crew_next_to(z.id) != "":
+			out.append(z.id)
+	return out
 
 ## Called by a corner guy the player put down in his zone: a turf fight won.
 func corner_down(zone_id: String) -> void:
@@ -175,7 +204,7 @@ func _flip(zone_id: String, new_owner: String) -> void:
 	var st: Dictionary = GameState.turf[zone_id]
 	var was := String(st.owner)
 	st.owner = new_owner
-	st.control = FLIP_AT
+	st.control = FLIP_AT if new_owner == PLAYER else 0.0
 	print("TURF_FLIP %s %s -> %s" % [zone_id, was if was != "" else "nobody", new_owner])
 	for g in guys.get(zone_id, []):
 		if is_instance_valid(g):
@@ -188,6 +217,12 @@ func _flip(zone_id: String, new_owner: String) -> void:
 			if hud != null and hud.has_method("banner"):
 				Art.sfx(get_tree(), "goal")
 				hud.banner("TURF TAKEN", 2.5)
+	elif was == PLAYER:
+		GameState.toast.emit("The %s took back these blocks." % CrewCatalog.name_of(new_owner))
+		if is_inside_tree():
+			var hud = get_tree().get_first_node_in_group("hud")
+			if hud != null and hud.has_method("banner"):
+				hud.banner("TURF LOST", 2.5)
 	flipped.emit(zone_id, new_owner)
 
 func _on_business_added(id: String) -> void:
