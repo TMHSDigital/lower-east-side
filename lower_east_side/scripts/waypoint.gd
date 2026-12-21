@@ -5,10 +5,16 @@ extends Control
 ## is yours, then the pizzeria once the laundromat is, otherwise the nearest car to break into while money is short,
 ## and failing all that the nearest gate left to tag. A rival push on your turf comes
 ## before everything, even a job; a protection point worth collecting comes after
-## the businesses, before a car or a tag. Hidden when the target is on screen and close,
-## where its floating title takes over.
+## the businesses, before a car or a tag. A waypoint the player sets on the map screen
+## (ui/map_screen.gd) outranks all of it, push and job included, until the player gets
+## within MAP_CLEAR_DIST of it or clears it; it isn't saved. Hidden when the target is on
+## screen and close, where its floating title takes over, and when the "Top arrow"
+## setting is off; the target is still worked out then, for the minimap (ui/minimap.gd).
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Strings := preload("res://scripts/ui/strings.gd")
+const MAP_CLEAR_DIST := 10.0  # metres: a map waypoint this close is reached and cleared
 const COLLECT_AT := 100  # register cash worth walking back for
 const NEAR := 40.0  # metres; floating titles show up to 45 m
 const TOP := 100.0  # pixels from the top of the screen
@@ -24,7 +30,23 @@ var places := {}  # main.gd's placed objects: "fence", "bodega", "laundromat", "
 
 var _arrow: Polygon2D
 var _label: Label
-var target := ""  # "job", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
+var target := ""  # "map", "job", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
+## The waypoint set on the map screen (a world xz Vector2), or null.
+var map_target = null
+## Where the arrow points this frame (a world xz Vector2), or null: the minimap's target.
+var target_xz = null
+
+## Sets the map waypoint; it replaces any earlier one.
+func set_map_target(xz: Vector2) -> void:
+	map_target = xz
+
+## Takes the map waypoint away.
+func clear_map_target() -> void:
+	map_target = null
+
+## True once the player stands within MAP_CLEAR_DIST of the map waypoint.
+static func map_reached(player_xz: Vector2, at) -> bool:
+	return at != null and player_xz.distance_to(at) <= MAP_CLEAR_DIST
 
 ## Which place the player should head for next, or "" for none. car_ready says
 ## there is a car left to break into; it is the fallback while money is short.
@@ -54,10 +76,12 @@ static func choose(carrying: String, cash: int, businesses: Array, car_ready := 
 		return "tag"
 	return ""
 
-## The target over choose()'s: an active push first, then the job on, then a protection
-## point worth collecting (protect_ready) when choose() has nothing better than a car,
-## a tag or nothing; otherwise base, choose()'s answer.
-static func overlay(base: String, protect_ready: bool, job_on: bool, push_on: bool) -> String:
+## The target over choose()'s: a map waypoint (map_on) above all, then an active push,
+## then the job on, then a protection point worth collecting (protect_ready) when
+## choose() has nothing better than a car, a tag or nothing; otherwise base, choose()'s answer.
+static func overlay(base: String, protect_ready: bool, job_on: bool, push_on: bool, map_on := false) -> String:
+	if map_on:
+		return "map"
 	if push_on:
 		return "push"
 	if job_on:
@@ -134,27 +158,36 @@ func _process(delta: float) -> void:
 		# Ease rather than jump back up when the info block fades.
 		offset_top = move_toward(offset_top, top_for(hud.info_bottom()), 120.0 * delta)
 		offset_bottom = offset_top + 50
-	var bodega = places.get("bodega")
-	if player == null or bodega == null:
+	target = ""
+	target_xz = null
+	if player == null or not is_instance_valid(player):
 		visible = false
 		return
-	var car := nearest_car(places.get("cars", []), player.global_position)
-	var biz_list: Array[Dictionary] = []
-	for e in BusinessCatalog.ALL:
-		var pb = places.get(e.id)
-		if pb != null:
-			biz_list.append({"id": e.id, "owned": pb.owned, "price": pb.price, "register": pb.register})
-		else:
-			biz_list.append({"id": e.id, "owned": GameState.owned.has(e.id), "price": e.price, "register": 0, "placed": false})
-	var tag := nearest_tag(places.get("tags", []), player.global_position)
-	target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
-	var node = car if target == "car" else (tag if target == "tag" else places.get(target))
+	var pxz := Vector2(player.global_position.x, player.global_position.z)
+	if map_reached(pxz, map_target):
+		clear_map_target()
+		GameState.toast.emit(Strings.t("waypoint_reached"))
+	var bodega = places.get("bodega")
+	var node = null
 	var pushes = places.get("pushes")
-	var pp = pushes.fullest_point(COLLECT_AT) if pushes != null else null
 	var jobs = places.get("jobs")
+	var pp = null
+	if bodega != null:
+		var car := nearest_car(places.get("cars", []), player.global_position)
+		var biz_list: Array[Dictionary] = []
+		for e in BusinessCatalog.ALL:
+			var pb = places.get(e.id)
+			if pb != null:
+				biz_list.append({"id": e.id, "owned": pb.owned, "price": pb.price, "register": pb.register})
+			else:
+				biz_list.append({"id": e.id, "owned": GameState.owned.has(e.id), "price": e.price, "register": 0, "placed": false})
+		var tag := nearest_tag(places.get("tags", []), player.global_position)
+		target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
+		node = car if target == "car" else (tag if target == "tag" else places.get(target))
+		pp = pushes.fullest_point(COLLECT_AT) if pushes != null else null
 	var push_on: bool = pushes != null and not pushes.active.is_empty() and pushes.marker != null
 	var job_on: bool = jobs != null and jobs.active() and jobs.step_place() != null
-	target = overlay(target, pp != null, job_on, push_on)
+	target = overlay(target, pp != null, job_on, push_on, map_target != null)
 	match target:
 		"protect":
 			node = pp
@@ -162,19 +195,30 @@ func _process(delta: float) -> void:
 			node = pushes.marker
 		"job":
 			node = jobs.marker
-	var cam := get_viewport().get_camera_3d()
-	if node == null or cam == null:
+	var pos: Vector3
+	if target == "map":
+		pos = Vector3(map_target.x, 1.5, map_target.y)
+	elif node != null:
+		pos = node.global_position + Vector3(0, 1.5, 0)
+	else:
 		visible = false
 		return
-	var pos: Vector3 = node.global_position + Vector3(0, 1.5, 0)
-	var dist := player.global_position.distance_to(node.global_position)
+	target_xz = Vector2(pos.x, pos.z)
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or not Settings.get_value("top_arrow"):
+		visible = false
+		return
+	var dist := pxz.distance_to(target_xz)
 	var on_screen := not cam.is_position_behind(pos) and get_viewport().get_visible_rect().has_point(cam.unproject_position(pos))
-	visible = not (on_screen and dist < NEAR)
+	# A map waypoint has no floating title to take over, so its arrow stays up.
+	visible = target == "map" or not (on_screen and dist < NEAR)
 	if not visible:
 		return
 	_arrow.rotation = bearing(cam.global_transform, pos)
 	var what := "BREAK INTO A CAR"
-	if target == "job":
+	if target == "map":
+		what = Strings.t("arrow_waypoint")
+	elif target == "job":
 		what = jobs.objective().to_upper()
 	elif target == "push":
 		var secs := ceili(pushes.time_left())

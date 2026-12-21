@@ -71,6 +71,7 @@ func run(debug_tools: Node) -> void:
 	await _driving()
 	await _pursuit()
 	await _jobs()
+	await _map()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -1650,3 +1651,61 @@ func _job_defend(jobs, dot) -> void:
 	await _tree.process_frame
 	dt._check(_tree.get_nodes_in_group("job_spawn").is_empty(), "the waves are gone")
 	dt._calm_down()
+
+## The map screen and its waypoint: the map opens paused (and the pause menu won't open
+## over it), a click sets a waypoint the arrow and minimap then point to, a click on it
+## clears it, and walking within 10 m of a new one clears it by itself.
+func _map() -> void:
+	var p := _p
+	if p.in_vehicle():
+		p.exit_car(true)
+	var screen = _tree.get_first_node_in_group("map_screen")
+	var wp = _tree.get_first_node_in_group("waypoint")
+	var mm = _tree.get_first_node_in_group("minimap")
+	var menu = _tree.get_first_node_in_group("pause_menu")
+	dt._check(screen != null and wp != null and mm != null, "the map screen, the arrow and the minimap are up")
+	if screen == null or wp == null or mm == null:
+		return
+	dt._check(mm.visible and mm.draw_ops > 0 and mm.draw_ops < mm.MAX_DRAWS, "the minimap draws within its budget (%d calls)" % mm.draw_ops)
+	# The map action opens it and closes it again, as a key press would.
+	var press := InputEventAction.new()
+	press.action = "map"
+	press.pressed = true
+	dt.get_viewport().push_input(press)
+	dt._check(screen.is_open() and _tree.paused, "the map action opens the map and pauses the world")
+	dt.get_viewport().push_input(press)
+	dt._check(not screen.is_open() and not _tree.paused, "and again closes it")
+	dt._check(screen.open() and screen.is_open() and _tree.paused, "the map opens and pauses the world")
+	if menu != null:
+		menu.open()
+		dt._check(not menu.is_open(), "the pause menu won't open over the map")
+	# A street point 60 to 120 m off, where the click goes.
+	var from := Vector2(p.global_position.x, p.global_position.z)
+	var goal := from
+	for ss in dt.get_parent()._builder.street_samples:
+		var d: float = ss.p.distance_to(from)
+		if d > 60.0 and d < 120.0:
+			goal = ss.p
+			break
+	var view = screen.view
+	var px: Vector2 = view.world_to_view(goal)
+	dt._check(screen.click(px) and wp.map_target != null and wp.map_target.distance_to(goal) < 0.5,
+		"a click on the map sets the waypoint there (%s)" % [wp.map_target])
+	dt._check(not screen.click(px + Vector2(6, -4)) and wp.map_target == null, "a click on the waypoint clears it")
+	screen.click(px)
+	screen.close()
+	dt._check(not _tree.paused and not screen.is_open(), "closing the map unpauses the world")
+	if menu != null:
+		menu.open()
+		dt._check(menu.is_open() and not screen.open(), "and the map won't open over the pause menu")
+		menu.close()
+	await _tree.process_frame
+	await _tree.process_frame
+	_log("map waypoint at %s, arrow on %s" % [goal, wp.target])
+	dt._check(wp.target == "map" and wp.target_xz != null and wp.target_xz.distance_to(goal) < 0.5,
+		"the arrow points to the map waypoint (%s)" % wp.target)
+	dt._check(mm.arrow_target() != null and mm.arrow_target().distance_to(goal) < 0.5, "so does the minimap")
+	p.global_position = Vector3(goal.x + 6.0, 0.6, goal.y)
+	await _tree.process_frame
+	await _tree.process_frame
+	dt._check(wp.map_target == null and wp.target != "map", "within 10 m the waypoint clears itself (arrow now on %s)" % wp.target)

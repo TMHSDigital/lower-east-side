@@ -11,6 +11,8 @@ const DEFAULTS := {
 	"volume": 1.0,
 	"card_assist": false,  # slower needle and wider zone in the card game
 	"fullscreen": false,
+	"top_arrow": true,  # the waypoint arrow at the top of the screen (waypoint.gd)
+	"minimap": true,  # the corner minimap (ui/minimap.gd)
 }
 
 static var path := PATH  # tests point this at a scratch file

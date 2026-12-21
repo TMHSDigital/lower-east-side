@@ -6,8 +6,9 @@ extends Node
 ##                        goods, heat, tags and looted cars, and a job on dropped (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
 ##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|ledger|anims|brawl|aim|
-##          fight|street_fight|turf|push|drive   stand somewhere useful for a screenshot
+##          fight|street_fight|turf|push|drive|map   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street)
+##                        (map: the map screen open, with turf held, a push, a job and a waypoint)
 ##                        (patrol poses are run by cop_director.gd, given the pose by main.gd)
 ##   --rain[=x]           hold a shower of strength x (default 1) for a screenshot or bench
 ##   --seed=N             start a new run with seed N: its weather, car alarms and the

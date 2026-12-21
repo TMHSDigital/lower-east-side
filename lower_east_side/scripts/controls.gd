@@ -65,6 +65,10 @@ static func drive_key() -> String:
 static func handbrake_key() -> String:
 	return "A" if using_pad else KeyBindings.key_name("handbrake")
 
+## The button for the map: the bound key on a keyboard, Back on a controller.
+static func map_key() -> String:
+	return "Back" if using_pad else KeyBindings.key_name("map")
+
 ## A contact's prompt before talking: use to hear what they have.
 static func talk_prompt(who: String) -> String:
 	return "%s: Talk to %s" % [use_key(), who]
@@ -76,11 +80,11 @@ static func take_job_prompt(title: String, pay: String) -> String:
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
-		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, Y get in or out of a car, right stick look, Start pause and settings"
+		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, Y get in or out of a car, right stick look, Back map, Start pause and settings"
 	var k := func(action: String) -> String: return KeyBindings.key_name(action)
 	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(k)
 	# Single letters read as one word (WASD); longer names need separators.
 	var move: String = "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
-	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, %s get in or out of a car (%s handbrake), mouse look, Esc pause and settings" % [
+	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, %s get in or out of a car (%s handbrake), mouse look, %s map, Esc pause and settings" % [
 		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle"),
-		k.call("enter_vehicle"), k.call("handbrake")]
+		k.call("enter_vehicle"), k.call("handbrake"), k.call("map")]

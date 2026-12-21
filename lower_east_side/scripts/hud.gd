@@ -16,6 +16,7 @@ const INFO_MAX := 900.0  # the goal, controls and credits block, at most this wi
 const INFO_MIN := 320.0
 const RIGHT_COLUMN := 260.0  # ...and clear of the cash and heat column, this wide on the right
 const INFO_GAP := 24.0
+const TOAST_BOTTOM := 242.0  # the toasts' bottom edge, from the bottom of the screen: clear of the minimap
 
 ## How wide the info block can be in a window this many UI pixels wide: its full
 ## width in the base layout, narrower (wrapping its lines) in a small window, so
@@ -194,7 +195,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_info)
 
 	toast_box = VBoxContainer.new()
-	_anchor(toast_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -260), Vector2(600, 240))
+	# Above the minimap (ui/minimap.gd), which has the bottom-left corner.
+	_anchor(toast_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -TOAST_BOTTOM - 240.0), Vector2(600, 240))
 	toast_box.alignment = BoxContainer.ALIGNMENT_END
 	add_child(toast_box)
 

@@ -192,6 +192,8 @@ func run(dt: Node) -> void:
 		await _pose_pause_keys(dt)
 	if pose == "ledger":
 		await _pose_ledger(dt)
+	if pose == "map":
+		await _pose_map(dt)
 	if pose == "anims":
 		await _pose_anims(dt)
 	if pose == "brawl":
@@ -584,6 +586,54 @@ func _pose_ledger(dt: Node) -> void:
 		menu.show_ledger()
 	print("POSE ledger push=%s rows=%d" % [pushed, menu.ledger.get_child_count() if menu else 0])
 	await dt.get_tree().create_timer(0.5).timeout
+	_shoot(dt)
+
+## --pose=map: the map screen open over the whole neighbourhood, with something for
+## every mark: the bodega owned and its zone held (protection waiting there), a push on
+## a zone next to the crew, Lenny's package run on, and a waypoint set on the map.
+func _pose_map(dt: Node) -> void:
+	var placed: Dictionary = dt._placed
+	var main = dt.get_parent()
+	var turf = main.turf
+	await dt.get_tree().create_timer(0.3).timeout
+	var bodega = placed.get("bodega")
+	if bodega != null:
+		bodega.restore(true, 0)
+		GameState.add_business(bodega.id)
+		turf.add_control(turf.zone_at(Vector2(bodega.global_position.x, bodega.global_position.z)), 100.0, &"pose")
+	var pushed := ""
+	for z in turf.zones.zones:
+		if turf.owner_of(z.id) == "" and turf.crew_next_to(z.id) != "":
+			pushed = z.id
+			break
+	if pushed != "":
+		turf.add_control(pushed, 100.0, &"pose")
+		dt.player.health.max_hp = 1e9
+		dt.player.health.hp = 1e9
+		main.pushes.start_push(pushed)
+	for id in GameState.turf:
+		if turf.owner_of(id) == "player":
+			GameState.protection[id] = 120
+	var courier = placed.get("courier")
+	if courier != null:
+		courier.use(dt.player)  # talk
+		courier.use(dt.player)  # take the run
+	var screen = dt.get_tree().get_first_node_in_group("map_screen")
+	var wp = dt.get_tree().get_first_node_in_group("waypoint")
+	await dt.get_tree().create_timer(0.5).timeout
+	if screen == null or wp == null:
+		print("POSE map: no map screen")
+		_shoot(dt)
+		return
+	var me := Vector2(dt.player.global_position.x, dt.player.global_position.z)
+	var goal: Vector2 = screen.view.bounds.get_center().lerp(me, 0.3) + Vector2(160, -90)
+	wp.set_map_target(goal)
+	screen.open()
+	var b: Rect2 = screen.view.bounds
+	screen.view.center = b.get_center()
+	screen.view.px_per_m = clampf(minf(screen.view.size.x / b.size.x, (screen.view.size.y - 80.0) / b.size.y), screen.MIN_ZOOM, screen.MAX_ZOOM)
+	print("POSE map push=%s job=%s waypoint=%s zoom=%.2f" % [pushed, GameState.job.get("id", ""), goal, screen.view.px_per_m])
+	await dt.get_tree().create_timer(0.6).timeout
 	_shoot(dt)
 
 ## --pose=witness: park a car beside the nearest walker, break in, and catch them running off.

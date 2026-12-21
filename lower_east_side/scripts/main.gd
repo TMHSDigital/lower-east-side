@@ -16,6 +16,7 @@ extends Node3D
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
 ##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
 ##                    on your zones and the protection points they pay into
+##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
@@ -87,6 +88,8 @@ const DebugTools := preload("res://scripts/debug/debug_tools.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Waypoint := preload("res://scripts/waypoint.gd")
+const Minimap := preload("res://scripts/ui/minimap.gd")
+const MapScreen := preload("res://scripts/ui/map_screen.gd")
 const Results := preload("res://scripts/results.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
@@ -553,6 +556,13 @@ func _spawn_gameplay() -> void:
 	pushes.start(turf, _player, _builder.sign_spots)
 	placed["pushes"] = pushes
 	placed["jobs"] = jobs
+	# The map: the full screen on the map action, and the minimap in the HUD's corner.
+	var minimap := Minimap.new()
+	hud.add_child(minimap)
+	minimap.setup(_builder.roads, turf, placed, _player, waypoint)
+	var map_screen := MapScreen.new()
+	add_child(map_screen)
+	map_screen.setup(_builder.roads, turf, placed, _player, waypoint)
 	_log_job_spots()
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)

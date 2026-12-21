@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Esc (or Start on a controller) pauses the game and shows this panel:
-## resume, mouse sensitivity, invert Y, volume, card game assist, fullscreen, keys, new run, quit. Settings save as
+## resume, mouse sensitivity, invert Y, volume, card game assist, fullscreen, the top arrow and
+## the minimap, keys, new run, quit. Settings save as
 ## they change; Quit saves the run first (main.gd listens for the close request).
 ## A second tab, the ledger (ui/ledger.gd), lists what you own and what it makes.
 
@@ -10,6 +11,7 @@ const Controls := preload("res://scripts/controls.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
 const DebugTools := preload("res://scripts/debug/debug_tools.gd")
 const Ledger := preload("res://scripts/ui/ledger.gd")
+const Strings := preload("res://scripts/ui/strings.gd")
 
 var panel: PanelContainer
 var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "headless", DebugTools.read_switches())  # tests turn it on
@@ -100,6 +102,8 @@ func _build() -> void:
 	_add_slider("Volume", "volume", 0.0, 1.0, 0.05)
 	_add_check("Card game assist (slower card, wider zone)", "card_assist")
 	_fullscreen = _add_check("Fullscreen (F11)", "fullscreen")
+	_add_check(Strings.t("setting_top_arrow"), "top_arrow")
+	_add_check(Strings.t("setting_minimap"), "minimap")
 	_add_keys()
 	_new_run = add_button("New run", _on_new_run)
 	add_button("Save and quit", _quit)
