@@ -54,6 +54,7 @@ static func run(t: SceneTree) -> void:
 	player.health.take(500.0, 0, rival)  # a melee blow: knocked out
 	player.health.downed.emit(0, rival)  # a second source in the same frame
 	t._check(player.frozen, "a downed player is frozen while on the ground")
+	t._check(player.save_spot() == player.global_position, "a knocked-out player wakes where they fell, so a save holds that spot")
 	t._check(gs.cash == 300 and gs.to_save().cash == 300, "the cost lands at once, so saving during the fall already has it (cash %d)" % gs.cash)
 	var busts0: int = gs.busts
 	gs.heat = 80.0
@@ -73,8 +74,20 @@ static func run(t: SceneTree) -> void:
 	t._check(not again.applied and again.cash_lost == 0 and not again.weapons_lost and downs == [&"busted"] and gs.cash == 200, "a bust inside the grace takes nothing and reports nothing lost")
 	_setup(gs, 0.0)
 	downs.clear()
+	# Final review, finding 4: a save in the fall keeps the spot they'll wake at.
+	var lockup := Node3D.new()
+	lockup.add_to_group("safe_spots")
+	t.root.add_child(lockup)
+	lockup.global_position = Vector3(40.0, 0.0, -30.0)
+	var died_at: Vector3 = player.global_position
+	player.respawn_delay = 0.2
 	player.health.take(500.0, 1, rival)  # a gun: killed
-	await t.create_timer(0.3).timeout
+	var woke_at: Vector3 = player.respawn_point()
+	t._check(player.save_spot().is_equal_approx(woke_at) and player.save_spot().distance_to(died_at) > 10.0,
+		"a save while lying dead holds the respawn spot (%s), not where they died (%s)" % [player.save_spot(), died_at])
+	await t.create_timer(0.4).timeout
+	t._check(player.save_spot() == player.global_position, "back up, a save holds where they stand")
+	lockup.free()
 	t._check(gs.cash == 0 and gs.stash == 1000 and downs == [&"killed"] and player.health.hp == 100.0, "a gunshot death leaves nothing on you, full health after")
 	player.queue_free()
 	rival.free()

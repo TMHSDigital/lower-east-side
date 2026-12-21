@@ -479,6 +479,14 @@ func respawn_point() -> Vector3:
 			return best.global_position + best.global_transform.basis.z * 2.0 + Vector3(0, 0.6, 0)
 	return last_ground + Vector3(0, 0.5, 0)
 
+## Where a save made now should put the player back. A killed player lying in the 4 s
+## fall has already paid the cost; they wake at respawn_point(), so a save (or a quit)
+## in that window keeps that spot, not the place they died.
+func save_spot() -> Vector3:
+	if health != null and health.is_down() and health.outcome() == &"killed":
+		return respawn_point()
+	return global_position
+
 ## A save was read into GameState: the inventory follows it, so a cold Continue keeps
 ## the weapons and rounds that were saved instead of the launch defaults.
 func _on_state_loaded() -> void:

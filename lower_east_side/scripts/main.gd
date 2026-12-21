@@ -237,7 +237,7 @@ func _show_queued_toast() -> void:
 func save_run() -> void:
 	if not _saving or not _placed.has("bodega") or GameState.on_title:
 		return
-	var at := _player.global_position
+	var at: Vector3 = _player.save_spot()  # a killed player in the fall saves where they'll wake
 	if _player.in_vehicle():
 		# A run saved at the wheel comes back on foot beside where the car was (the car
 		# itself isn't saved): the exit spot, moved onto the nearest pavement.
