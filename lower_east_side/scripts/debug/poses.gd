@@ -33,6 +33,30 @@ static func stand_by_wall(dt: Node):
 			return Plane(n, hit.position)
 	return null
 
+## Puts a training dummy 1.1 m in front of the player, turning them to the first of
+## sixteen directions with 3 m of open ground at chest height, and the camera to look
+## along it. Debug only: the dummy never appears in normal play. Returns it, or null.
+static func place_dummy(dt: Node) -> Node3D:
+	var player: CharacterBody3D = dt.player
+	var space := player.get_world_3d().direct_space_state
+	var from := player.global_position + Vector3(0, 1.2, 0)
+	for i in 16:
+		var a := TAU * i / 16.0
+		var dir := Vector3(sin(a), 0, cos(a))
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 3.0, 1, [player.get_rid()])
+		if not space.intersect_ray(q).is_empty():
+			continue
+		var dummy: Node3D = load("res://scripts/combat/training_dummy.gd").new()
+		dt.get_parent().add_child(dummy)
+		dummy.global_position = player.global_position + dir * 1.1
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(dummy.global_position + Vector3.UP * 2.0,
+			dummy.global_position + Vector3.DOWN * 3.0, 1, [player.get_rid()]))
+		if not down.is_empty():
+			dummy.global_position.y = down.position.y
+		player.face_yaw(atan2(-dir.x, -dir.z))
+		return dummy
+	return null
+
 ## Saves the frame and quits, when --screenshot is given.
 static func _shoot(dt: Node) -> void:
 	if dt.switches.has("--screenshot"):
@@ -128,6 +152,32 @@ func run(dt: Node) -> void:
 		await _pose_pause_keys(dt)
 	if pose == "anims":
 		await _pose_anims(dt)
+	if pose == "brawl":
+		await _pose_brawl(dt)
+
+## --pose=brawl: the player mid-punch beside a training dummy, the camera off to one
+## side so both show.
+func _pose_brawl(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	for g in ["pedestrians", "traffic"]:
+		for n in dt.get_tree().get_nodes_in_group(g):
+			if n.global_position.distance_to(dt.player.global_position) < 12.0:
+				n.visible = false
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+	var dummy := place_dummy(dt)
+	if dummy == null:
+		print("POSE brawl: no open ground")
+		_shoot(dt)
+		return
+	var to: Vector3 = dummy.global_position - dt.player.global_position
+	dt.player.face_yaw(atan2(-to.x, -to.z) + 0.9)  # look across the swing, not down its back
+	await dt.get_tree().create_timer(0.4).timeout
+	dt.player.attack()
+	await dt.get_tree().create_timer(0.5).timeout
+	dt.player.attack()
+	await dt.get_tree().create_timer(0.18).timeout
+	print("POSE brawl dummy_hp=", dummy.health.hp)
+	_shoot(dt)
 
 ## --pose=anims: four people in a row ahead of the camera, frozen mid-punch, mid-swing,
 ## aiming a pistol and falling, to check the retargeted animations (assets/anims) read

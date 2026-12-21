@@ -48,6 +48,7 @@ func run(debug_tools: Node) -> void:
 	await _lamps()
 	await _pigeons()
 	await _outcomes()
+	await _melee()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -353,6 +354,38 @@ func _outcomes() -> void:
 	GameState.stash = 0
 	p.respawn_delay = 4.0
 	rival.queue_free()
+
+## Task 13: fists knock out a 40 hp training dummy in 3 to 6 swings (a three-hit combo
+## staggers it, and a takedown finishes it), pressed through the player's own attack().
+func _melee() -> void:
+	var p := _p
+	p.inventory.current = "fists"
+	var dummy := Poses.place_dummy(dt)
+	dt._check(dummy != null, "the training dummy has open ground in front of the player")
+	if dummy == null:
+		return
+	await _tree.create_timer(0.2).timeout
+	var swings := 0
+	var results := []
+	while not dummy.health.is_down() and swings < 10:
+		var r: StringName = p.attack()
+		if r == &"":
+			await _tree.process_frame
+			continue
+		swings += 1
+		results.append(r)
+		await _tree.create_timer(0.5).timeout
+	_log("melee swings=%d results=%s" % [swings, results])
+	dt._check(dummy.health.is_down() and dummy.health.outcome() == &"knocked_out", "fists knock the dummy out")
+	dt._check(swings >= 3 and swings <= 6, "it takes 3 to 6 swings (took %d)" % swings)
+	dt._check(&"takedown" in results, "a staggered dummy is taken down")
+	p.set_blocking(true)
+	var hp0: float = p.health.hp
+	p.health.take(10.0, 0, dummy)
+	dt._check(is_equal_approx(p.health.hp, hp0 - 5.0) and p.attack() == &"", "blocking: a melee blow lands at half and you can't swing")
+	p.set_blocking(false)
+	p.health.revive(1.0)
+	dummy.queue_free()
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:

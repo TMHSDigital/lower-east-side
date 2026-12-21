@@ -6,6 +6,7 @@ signal hurt(amount: float, kind: int, source: Node)
 signal downed(kind: int, source: Node)
 
 const DamageKinds := preload("res://scripts/combat/damage.gd")
+const Melee := preload("res://scripts/combat/melee.gd")
 
 @export var max_hp: float = 100.0
 var hp: float = 100.0
@@ -13,16 +14,19 @@ var regen_per_sec := 4.0
 var regen_delay := 6.0
 ## The kind of the blow that dropped this body (-1 while up); outcome() reads it.
 var down_kind := -1
+## True while the body holds a guard up: melee blows land at half, bullets in full.
+var blocking := false
 var _since_hit := 0.0
 
 func _ready() -> void:
 	hp = max_hp
 
-## Applies a blow. Non-positive amounts and blows on a downed body are ignored, so a
+## Applies a blow (halved if it is melee and a guard is up). Non-positive amounts and blows on a downed body are ignored, so a
 ## downed fighter can't be hurt again or emit `downed` twice.
 func take(amount: float, kind: int, source: Node) -> void:
 	if amount <= 0.0 or is_down():
 		return
+	amount = Melee.blocked(amount, kind, blocking)
 	hp = maxf(0.0, hp - amount)
 	_since_hit = 0.0
 	hurt.emit(amount, kind, source)

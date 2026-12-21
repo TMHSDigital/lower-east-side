@@ -33,13 +33,21 @@ static func stash_key() -> String:
 static func weapon_keys() -> String:
 	return "D-pad left/right" if using_pad else "%s/%s" % [KeyBindings.key_name("weapon_prev"), KeyBindings.key_name("weapon_next")]
 
+## The button for a melee swing: the left mouse button, or RB on a controller.
+static func attack_key() -> String:
+	return "RB" if using_pad else "Left mouse"
+
+## The button for holding a guard: the bound key on a keyboard, LB on a controller.
+static func block_key() -> String:
+	return "LB" if using_pad else KeyBindings.key_name("block")
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
-		return "Left stick move, click it to sprint, A jump, X use, right stick look, Start pause and settings"
+		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, right stick look, Start pause and settings"
 	var k := func(action: String) -> String: return KeyBindings.key_name(action)
 	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(k)
 	# Single letters read as one word (WASD); longer names need separators.
 	var move: String = "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
-	return "%s move, %s sprint, %s jump, %s use, mouse look, Esc pause and settings" % [
-		move, k.call("sprint"), k.call("jump"), k.call("interact")]
+	return "%s move, %s sprint, %s jump, %s use, left mouse punch, hold %s block, mouse look, Esc pause and settings" % [
+		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block")]

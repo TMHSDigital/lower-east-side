@@ -1,0 +1,150 @@
+extends RefCounted
+## Melee rules, shared by the player now and by rival crew members and cops later:
+## who a swing reaches, the three-step combo, what a block takes off, staggers and
+## takedowns. Pure functions plus two short sounds made in code.
+
+const Damage := preload("res://scripts/combat/damage.gd")
+
+const COMBO_WINDOW := 0.8  # seconds: a swing later than this after the last starts the combo over
+const COMBO_STEPS := 3  # punch 1, 2, 3; the third staggers
+const STAGGER_TIME := 1.0  # seconds a staggered target stays open to a takedown
+const BLOCK_FACTOR := 0.5  # a held guard takes this share of a melee blow
+const WORLD_MASK := 1  # buildings, walls, parked cars: what blocks a swing's line of sight
+const SOUND_RATE := 22050
+
+static var _sounds := {}  # "whoosh" / "hit" -> AudioStreamWAV, made once
+
+## The targets a swing from `origin` along `facing` reaches: within `reach` metres on
+## the ground plane, inside an arc of `arc_deg` degrees centred on `facing`, and (when a
+## physics `space` is given) with nothing on the world layer between the two chests.
+## Nearest first, so a swing at a crowd lands on whoever is in front.
+## Candidates are Node3Ds; anything already down is skipped. `exclude` holds RIDs the
+## sight line ignores (the attacker's own body).
+static func hit_targets(origin: Vector3, facing: Vector3, reach: float, arc_deg: float, candidates: Array,
+		space: PhysicsDirectSpaceState3D = null, exclude: Array[RID] = []) -> Array:
+	var fwd := Vector2(facing.x, facing.z)
+	if fwd.length_squared() < 0.0001:
+		return []
+	fwd = fwd.normalized()
+	var half := deg_to_rad(arc_deg) * 0.5
+	var found: Array = []
+	for c in candidates:
+		if not is_instance_valid(c) or not c is Node3D:
+			continue
+		var h = c.get("health")
+		if h != null and h.is_down():
+			continue
+		var to := Vector2(c.global_position.x - origin.x, c.global_position.z - origin.z)
+		var d := to.length()
+		if d > reach:
+			continue
+		# Someone standing right on top of you is hit whatever way you face.
+		if d > 0.05 and absf(fwd.angle_to(to)) > half:
+			continue
+		if space != null and not _clear(space, origin, c, exclude):
+			continue
+		found.append([d, c])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	return found.map(func(e): return e[1])
+
+## True if nothing on the world layer stands between the swing's origin and the
+## target's chest.
+static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, target: Node3D, exclude: Array[RID]) -> bool:
+	var from := origin + Vector3(0, 1.2, 0)
+	var to := target.global_position + Vector3(0, 1.2, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK, exclude)
+	var hit := space.intersect_ray(q)
+	return hit.is_empty() or hit.collider == target
+
+## The combo step (0, 1 or 2) of a swing made `since_last` seconds after a swing at
+## step `prev_step`. A pause longer than COMBO_WINDOW, or no previous swing (-1),
+## starts again at 0; after the third step it goes round to 0.
+static func combo_step(prev_step: int, since_last: float) -> int:
+	if prev_step < 0 or since_last > COMBO_WINDOW:
+		return 0
+	return (prev_step + 1) % COMBO_STEPS
+
+## What a blow does to someone holding a guard: half of a melee blow, all of a bullet.
+static func blocked(amount: float, kind: int, blocking: bool) -> float:
+	return amount * BLOCK_FACTOR if blocking and kind == Damage.MELEE else amount
+
+## True if a target is staggered: open to a takedown.
+static func is_staggered(target: Object) -> bool:
+	return target != null and bool(target.get("staggered"))
+
+## Lands one swing of `weapon` (a WeaponCatalog entry) at combo `step` on `target`
+## (anything with a `health`). A staggered target is taken down at once: its remaining
+## hp as melee damage. Otherwise the weapon's damage lands, and a knockdown weapon or
+## the third hit of a combo staggers the target. `source` is the attacker, passed on to
+## Health.take so outcomes and hostility can tell who did it.
+## Returns &"takedown", &"hit", or &"" if there was nothing to hit.
+static func strike(target: Object, weapon: Dictionary, step: int, source: Node) -> StringName:
+	var h = target.get("health") if target != null else null
+	if h == null or h.is_down():
+		return &""
+	if is_staggered(target):
+		h.blocking = false  # a staggered body has no guard
+		h.take(h.hp, Damage.MELEE, source)
+		return &"takedown"
+	h.take(float(weapon.get("damage", 0.0)), Damage.MELEE, source)
+	if not h.is_down() and (weapon.get("knockdown", false) or step == COMBO_STEPS - 1):
+		if target.has_method("stagger"):
+			target.stagger(STAGGER_TIME)
+	return &"hit"
+
+## The animation for a swing: punches for fists and knuckles, alternating swings for
+## a bat.
+static func swing_anim(weapon_id: String, step: int) -> StringName:
+	if weapon_id == "bat":
+		return &"swing_1" if step % 2 == 0 else &"swing_2"
+	return StringName("punch_%d" % (step + 1))
+
+## A short sound made in code (there is no CC0 punch set in assets/sfx):
+## "whoosh", air past a swung arm or bat, or "hit", a dull body blow.
+static func sound(name: String) -> AudioStreamWAV:
+	if _sounds.has(name):
+		return _sounds[name]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13 if name == "whoosh" else 29
+	var secs := 0.2 if name == "whoosh" else 0.14
+	var n := int(SOUND_RATE * secs)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / n
+		var white := rng.randf_range(-1.0, 1.0)
+		var s := 0.0
+		if name == "whoosh":
+			# Noise through a low-pass whose cutoff sweeps up and back: a rising rush.
+			var k := 0.05 + 0.35 * sin(PI * t)
+			low += (white - low) * k
+			s = low * sin(PI * t) * 1.6
+		else:
+			# A falling low thump with a short slap of noise on top.
+			phase += TAU * lerpf(140.0, 55.0, t) / SOUND_RATE
+			low += (white - low) * 0.25
+			s = sin(phase) * exp(-t * 6.0) * 0.8 + low * exp(-t * 30.0) * 0.9
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = SOUND_RATE
+	w.stereo = false
+	w.data = data
+	_sounds[name] = w
+	return w
+
+## Plays a melee sound at `at` (a Node3D in the world). Headless runs hear nothing.
+static func play_sound(at: Node3D, name: String, volume_db := -6.0) -> void:
+	if DisplayServer.get_name() == "headless" or not at.is_inside_tree():
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = sound(name)
+	p.volume_db = volume_db
+	p.pitch_scale = randf_range(0.92, 1.08)
+	p.unit_size = 4.0
+	p.max_distance = 30.0
+	at.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)

@@ -26,6 +26,11 @@ const KeyBindings := preload("res://scripts/key_bindings.gd")
 const Inventory := preload("res://scripts/combat/inventory.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Outcomes := preload("res://scripts/combat/outcomes.gd")
+const Melee := preload("res://scripts/combat/melee.gd")
+const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
+const SWING_ARC := 100.0  # degrees: how wide a swing reaches either side of where you face
+const SNAP_EXTRA := 0.8  # metres past reach in which a swing turns you to face the nearest target
+const BLOCK_SPEED := 0.4  # share of walking speed while the guard is up
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -85,6 +90,10 @@ var inventory := Inventory.new()  # fists, one melee slot, one gun slot; saved i
 var health: Node  # Health, max 100
 var respawn_delay := Outcomes.RESPAWN_DELAY  # seconds on the ground after a knockout or death
 var _down_handled := false  # the current downing already has its outcome coming; a second `downed` is ignored
+var blocking := false  # the guard is up (block held): melee blows land at half, no swings
+var _swing_cool := 0.0  # seconds until the next swing may start (the weapon's rate)
+var _combo := -1  # the last swing's combo step, -1 before the first
+var _since_swing := 99.0  # seconds since the last swing
 
 func _ready() -> void:
 	add_gamepad_bindings()
@@ -325,6 +334,7 @@ func _on_downed(_kind: int, source: Node) -> void:
 	if cost.applied:
 		GameState.toast.emit(Outcomes.banner(outcome, cost))
 	frozen = true
+	set_blocking(false)
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
 	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, cost))
@@ -367,8 +377,73 @@ func _sync_inventory() -> void:
 	GameState.weapons = d.weapons
 	GameState.ammo = d.ammo
 
+## Swings the weapon in hand (fists if the gun is out or the slot is empty) at whoever
+## is in front: turns to face the nearest fightable in reach, plays the combo's punch
+## or swing, and lands it on the nearest target in the arc with a clear line of sight.
+## A staggered target is taken down at once. Returns what happened: &"takedown",
+## &"hit", &"miss" (a swing at nothing), or &"" if no swing could start (down, blocking,
+## or the last swing isn't over).
+func attack() -> StringName:
+	if frozen or blocking or _swing_cool > 0.0:
+		return &""
+	var w := WeaponCatalog.by_id(inventory.current)
+	if w.is_empty() or w.kind != "melee":
+		w = WeaponCatalog.by_id("fists")
+	var step := Melee.combo_step(_combo, _since_swing)
+	_combo = step
+	_since_swing = 0.0
+	_swing_cool = float(w.rate)
+	var facing := _swing_facing()
+	var fightables := get_tree().get_nodes_in_group("fightable").filter(func(n): return n != self)
+	# Turn to the nearest target just out of reach in front, so a swing near someone lands.
+	var near := Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, fightables)
+	if not near.is_empty():
+		var to: Vector3 = near[0].global_position - global_position
+		if Vector2(to.x, to.z).length() > 0.05:
+			facing = Vector3(to.x, 0, to.z).normalized()
+	_body.rotation.y = atan2(facing.x, facing.z)
+	if _model:
+		_model.rotation.y = _body.rotation.y
+		Art.play(_model, Melee.swing_anim(w.id, step), 1.3, 0.05)
+	Melee.play_sound(self, "whoosh", -10.0)
+	var hits := Melee.hit_targets(global_position, facing, float(w.range), SWING_ARC, fightables,
+		get_world_3d().direct_space_state, [get_rid()])
+	if hits.is_empty():
+		return &"miss"
+	var result := Melee.strike(hits[0], w, step, self)
+	if result != &"":
+		Melee.play_sound(self, "hit", -2.0 if result == &"takedown" else -6.0)
+	return result if result != &"" else &"miss"
+
+## Where a swing goes before turning to a target: the way you're pushing the stick or
+## keys, else the way the camera looks.
+func _swing_facing() -> Vector3:
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := _pivot.global_transform.basis * Vector3(input.x, 0, input.y)
+	if input == Vector2.ZERO:
+		dir = -_pivot.global_transform.basis.z
+	dir.y = 0
+	return dir.normalized() if dir.length() > 0.01 else Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y))
+
+## Raises or drops the guard. While it is up, melee blows land at half and you move
+## slowly and can't swing; the block pose holds until you let go.
+func set_blocking(on: bool) -> void:
+	if on and frozen:
+		return
+	if on == blocking:
+		return
+	blocking = on
+	health.blocking = on
+	if _model:
+		if on:
+			Art.play(_model, &"block", 1.0, 0.08)
+		else:
+			Art.animate(_model, false)
+
 func _process(delta: float) -> void:
 	stash_tick(delta)
+	_swing_cool = maxf(0.0, _swing_cool - delta)
+	_since_swing += delta
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	var hud = get_tree().get_first_node_in_group("hud")
 	if hud:
@@ -387,6 +462,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_released("stash"):
 		stash_release()
+		return
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+			and QuietRun.may_capture_mouse():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # the click that takes the mouse back isn't a punch
+		return
+	if event.is_action_pressed("attack") and not frozen:
+		attack()
+		return
+	if event.is_action_pressed("block"):
+		set_blocking(true)
+		return
+	if event.is_action_released("block"):
+		set_blocking(false)
 		return
 	if event.is_action_pressed("weapon_next") and not frozen:
 		inventory.next()
@@ -438,6 +526,8 @@ func _physics_process(delta: float) -> void:
 	# Keep how far the stick is pushed: a slight tilt walks slowly (#67). Keys give 1.
 	dir = dir.normalized() * minf(input.length(), 1.0)
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	if blocking:
+		speed = walk_speed * BLOCK_SPEED
 	var target := Vector2(dir.x, dir.z) * speed
 	var flat := Vector2(velocity.x, velocity.z)
 	if is_on_floor():
@@ -452,7 +542,7 @@ func _physics_process(delta: float) -> void:
 			_model.rotation.y = _body.rotation.y
 	move_and_slide()
 	var hs := Vector2(velocity.x, velocity.z).length()
-	if _model:
+	if _model and not blocking:
 		Art.animate(_model, hs > 0.5, clamp(hs / 6.0, 0.7, 1.4) if hs > 0.5 else 1.0)
 	_footsteps(hs)
 
