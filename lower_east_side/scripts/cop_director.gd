@@ -354,5 +354,10 @@ func _is_open(p: Vector2) -> bool:
 func _can_see(from: Vector2, to: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(from.x, 1.5, from.y), to + Vector3(0, 0.5, 0))
 	q.collision_mask = 1  # walls only: people (layer 2) don't block a cop's sight
-	q.exclude = [player.get_rid()]
+	var skip: Array[RID] = [player.get_rid()]
+	# At the wheel the end point is inside the car's own box (layer 1): look past it.
+	var v = player.get("vehicle")
+	if v is CollisionObject3D and is_instance_valid(v):
+		skip.append((v as CollisionObject3D).get_rid())
+	q.exclude = skip
 	return player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()

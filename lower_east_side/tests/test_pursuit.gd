@@ -253,6 +253,39 @@ static func run(t: SceneTree) -> void:
 	t._check(gs._since_crime == 10.0 and gs.heat_cooling(), "once lost, heat cools as usual")
 	gs.toast.disconnect(on_toast)
 
+	# ---- the director's sight line while the player drives: the car they sit in
+	# doesn't hide them, so an extra patrol car never joins in plain view of it.
+	target.global_position = Vector3(X0 - 1.4, 0.02, 0)
+	if target.occupant == null:
+		target.occupy(fp)
+	fp.vehicle = target
+	fp.global_position = target.global_position + Vector3(0, 0.15, 0)
+	# Walls across the street: everything past z 100 is hidden, and on the other side
+	# only the first two stretches of the ring (z -120 to -138) are in view.
+	var wall_n := _box(arena, Vector3(40, 10, 1), Vector3(X0, 5, 100))
+	var wall_s := _box(arena, Vector3(40, 10, 1), Vector3(X0, 5, -138))
+	await t.physics_frame
+	t._check(director._can_see(Vector2(X0, -124), fp.global_position), "at the wheel, an open line down the street counts as seen")
+	t._check(not director._can_see(Vector2(X0, 140), fp.global_position) and not director._can_see(Vector2(X0, -150), fp.global_position),
+		"and a wall still hides the car")
+	var probe = PatrolCar.new()
+	probe.player = fp
+	probe.network = _street()
+	arena.add_child(probe)
+	probe.set_physics_process(false)
+	var hidden_ok := true
+	for i in 20:
+		director._place_car(probe, Pursuit.EXTRA_AWAY, Director.EXTRA_RING)
+		var at := Vector2(probe.global_position.x, probe.global_position.z)
+		# Checked with a ray of the test's own, past the player and the car they drive.
+		var q := PhysicsRayQueryParameters3D.create(Vector3(at.x, 1.5, at.y), fp.global_position + Vector3(0, 0.5, 0), 1, [fp.get_rid(), target.get_rid()])
+		hidden_ok = hidden_ok and not arena.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	t._check(hidden_ok, "an extra patrol car joins out of sight of the car, never in plain view")
+	probe.free()
+	wall_n.free()
+	wall_s.free()
+	await t.physics_frame
+
 	# ---- the director: extra patrol cars at Hunted and Manhunt, from 120 m+
 	director.pursuit.reset()
 	fp.global_position = Vector3(X0, 0.5, 0)
