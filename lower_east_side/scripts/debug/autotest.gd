@@ -14,6 +14,10 @@ const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 
+## A walker punched in _bystanders stands at least this far from every business, so the
+## player behind it is out of the business's use area (2.2 m) and isn't laying low.
+const BUSINESS_CLEAR := 6.0
+
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
 var _tree: SceneTree
@@ -534,11 +538,17 @@ func _bystanders() -> void:
 	dt._calm_down()
 	p.health.revive(1.0)
 	p.inventory.current = "fists"
+	# Not by a business: standing in one you own is laying low (4.8 heat a second), which
+	# would eat into the assault's heat between the first punch and this check. The
+	# player comes here from beside the laundromat, so its walkers are often close.
+	var businesses := _tree.get_nodes_in_group("businesses")
 	var walker: Node3D = null
 	for ped in _tree.get_nodes_in_group("pedestrians"):
+		if businesses.any(func(b): return b.global_position.distance_to(ped.global_position) < BUSINESS_CLEAR):
+			continue
 		if walker == null or ped.global_position.distance_to(p.global_position) < walker.global_position.distance_to(p.global_position):
 			walker = ped
-	dt._check(walker != null, "a walker to punch")
+	dt._check(walker != null, "a walker to punch, away from the businesses")
 	if walker == null:
 		return
 	walker.set_physics_process(false)  # stands for the punches; the get-up below runs it again
