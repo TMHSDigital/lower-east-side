@@ -21,6 +21,7 @@ static func run(t: SceneTree) -> void:
 	_drops(t)
 	_downed_player(t)
 	_hold_doesnt_take(t, gs)
+	_hold_guards(t, gs)
 	gs.cash = saved[0]
 	gs.stash = saved[1]
 	gs.rep = saved[2]
@@ -188,3 +189,89 @@ static func _hold_doesnt_take(t: SceneTree, gs: Node) -> void:
 	t._check(runner.started == ["beat_down"], "a quick tap still takes the job on offer (%s)" % [runner.started])
 	for n in [dot, runner, player]:
 		n.free()
+
+## Final review, finding 3: a use hold that is interrupted never turns into a tap or a
+## buy. Each case starts with Dot's beat-down on offer and rounds for sale, and must end
+## with no job taken, the crew no more hostile than before and nothing bought.
+static func _hold_guards(t: SceneTree, gs: Node) -> void:
+	gs.rep = gs.RepCatalog.LEVELS[2]
+	gs.rep_changed.emit(gs.rep)
+	gs.cash = 5000
+	gs.heat = 0.0
+	var hostile0: bool = gs.crews.get("vesper", {}).get("hostile", false)
+	var cases := ["walked off", "alt-tab", "paused", "frozen", "downed", "in a car"]
+	for what in cases:
+		var player: Node3D = load("res://scripts/player.gd").new()
+		t.root.add_child(player)
+		player.set_physics_process(false)
+		player.set_process(false)
+		player.inventory.strip_all()
+		player.inventory.give("handgun")
+		var dot: Area3D = load("res://scripts/jobs/contact.gd").new()
+		dot.configure("dot")
+		var runner := StubRunner.new()
+		t.root.add_child(runner)
+		dot.runner = runner
+		t.root.add_child(dot)
+		player.set_nearby(dot, true)
+		dot.use(player)  # Dot greets and offers the beat-down
+		var rounds0: int = int(player.inventory.ammo.handgun)
+		var cash0: int = gs.cash
+		Input.action_press("interact")
+		player.use_press(dot)
+		match what:
+			"walked off":
+				# Walk out of reach mid-hold, then let go quickly: not a tap on Dot.
+				player.set_nearby(dot, false)
+				Input.action_release("interact")
+				player.use_release()
+			"alt-tab":
+				# Alt-tab mid-hold: the pause menu pauses on focus loss, the key comes up
+				# while paused (so the release never reaches _unhandled_input), and the
+				# player resumes. The first frame back syncs the held keys.
+				var menu: CanvasLayer = load("res://scripts/pause_menu.gd").new()
+				t.root.add_child(menu)
+				menu.pause_on_focus_loss = true
+				menu.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+				t._check(t.paused and menu.visible, "losing focus mid-hold pauses the game")
+				player.sync_held_actions()  # still held: nothing yet
+				Input.action_release("interact")
+				menu.close()
+				t._check(not t.paused, "Resume unpauses")
+				player.sync_held_actions()
+				player.use_tick(player.HOLD_TO_USE + 0.1)
+				player.use_release()
+				menu.free()
+			"paused":
+				# The same with a plain pause (Esc), released while the menu is up.
+				t.paused = true
+				Input.action_release("interact")
+				t.paused = false
+				player.sync_held_actions()
+				player.use_tick(player.HOLD_TO_USE + 0.1)
+				player.use_release()
+			"frozen":
+				player.frozen = true
+				player.use_tick(player.HOLD_TO_USE + 0.1)
+				Input.action_release("interact")
+				player.use_release()
+			"downed":
+				player.health.hp = 0.0  # down, without running the outcome
+				player.use_tick(player.HOLD_TO_USE + 0.1)
+				Input.action_release("interact")
+				player.use_release()
+			"in a car":
+				player.vehicle = Node3D.new()  # only its presence matters here
+				player.use_tick(player.HOLD_TO_USE + 0.1)
+				Input.action_release("interact")
+				player.use_release()
+				player.vehicle.free()
+				player.vehicle = null
+		t._check(runner.started.is_empty() and gs.crews.get("vesper", {}).get("hostile", false) == hostile0,
+			"%s mid-hold: no job is started and the crew is no more hostile (%s)" % [what, runner.started])
+		t._check(int(player.inventory.ammo.handgun) == rounds0 and gs.cash == cash0,
+			"%s mid-hold: nothing is bought" % what)
+		Input.action_release("interact")
+		player.health.hp = player.health.max_hp
+		for n in [dot, runner, player]:
+			n.free()

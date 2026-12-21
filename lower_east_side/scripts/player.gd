@@ -303,20 +303,36 @@ func use_press(t) -> void:
 	_use_hold = 0.0001 if can_hold else 0.0
 	_use_target = t if can_hold else null
 
-## The use key came up: a hold that hasn't fired yet was a tap, so the thing is used now.
+## The use key came up: a hold that hasn't fired yet was a tap, so the thing is used now,
+## but only if it is still in reach and the player can still act (walking off a contact
+## mid-hold and letting go must not take their job).
 func use_release() -> void:
 	if _use_hold <= 0.0:
 		return
 	_use_hold = 0.0
 	var t = _use_target
 	_use_target = null
-	if t != null and is_instance_valid(t) and not frozen:
+	if t != null and is_instance_valid(t) and _nearby.has(t) and not _use_blocked():
 		t.use(self)
 
+## Drops a use hold without using anything: the key came up where the game didn't see
+## it (paused, or the window lost focus), which is not a deliberate tap.
+func cancel_use_hold() -> void:
+	_use_hold = 0.0
+	_use_target = null
+
+## True while the player can't use things: frozen (downed, at a minigame), down, or in
+## a car.
+func _use_blocked() -> bool:
+	return frozen or vehicle != null or (health != null and health.is_down())
+
 ## Counts the use hold; at HOLD_TO_USE the thing's hold action runs once, if it is
-## still in reach.
+## still in reach. Going down, freezing or getting into a car mid-hold drops the hold.
 func use_tick(delta: float) -> void:
 	if _use_hold <= 0.0:
+		return
+	if _use_blocked():
+		cancel_use_hold()
 		return
 	_use_hold += delta
 	if _use_hold >= HOLD_TO_USE:
@@ -688,7 +704,9 @@ func sync_held_actions() -> void:
 		_stash_hold = 0.0
 		_stash_done = false
 	if _use_hold > 0.0 and not Input.is_action_pressed("interact"):
-		use_release()
+		# The release came while paused or unfocused (it would have reached
+		# _unhandled_input otherwise): cancel, never a tap on resume.
+		cancel_use_hold()
 
 ## Keeps a lock honest each frame (a target that went down, ran out of range or behind
 ## a wall is let go for the next nearest), turns the view onto it, and keeps the gun up
