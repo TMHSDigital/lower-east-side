@@ -86,12 +86,21 @@ static func strike(target: Object, weapon: Dictionary, step: int, source: Node) 
 	if is_staggered(target):
 		h.blocking = false  # a staggered body has no guard
 		h.take(h.hp, Damage.MELEE, source)
+		_alarm(target, source)
 		return &"takedown"
 	h.take(float(weapon.get("damage", 0.0)), Damage.MELEE, source)
+	_alarm(target, source)
 	if not h.is_down() and (weapon.get("knockdown", false) or step == COMBO_STEPS - 1):
 		if target.has_method("stagger"):
 			target.stagger(STAGGER_TIME)
 	return &"hit"
+
+## Walkers within StreetRules.FIGHT_SCARE_DIST of a blow that landed run. StreetRules is
+## loaded lazily: it preloads pedestrian.gd, which preloads Health, which preloads this.
+static func _alarm(target: Object, source: Node) -> void:
+	var at = source if source is Node3D and source.is_inside_tree() else target
+	if at is Node3D and at.is_inside_tree():
+		load("res://scripts/street_rules.gd").fight(at.get_tree(), at.global_position)
 
 ## The animation for a swing: punches for fists and knuckles, alternating swings for
 ## a bat or a baton.

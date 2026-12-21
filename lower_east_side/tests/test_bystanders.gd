@@ -1,0 +1,147 @@
+extends RefCounted
+## Bystanders (scripts/pedestrian.gd, Task 17): a blow within 15 m (anyone's) or a shot within
+## 40 m sends walkers running, farther off they stroll on; hurting one as the player costs
+## "assault_civilian" heat and 1 rep once per downing; a hit walker is knocked down, gets up
+## after a few seconds and runs; a gun kill is the "kill" event and fades; walkers never fight
+## back; a lock prefers a fighter to a walker.
+
+const GROUP := "bystanders"
+const Ped := preload("res://scripts/pedestrian.gd")
+const StreetRules := preload("res://scripts/street_rules.gd")
+const Melee := preload("res://scripts/combat/melee.gd")
+const Damage := preload("res://scripts/combat/damage.gd")
+const Targeting := preload("res://scripts/combat/targeting.gd")
+const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
+
+static func _walker(t: SceneTree, x: float) -> Node3D:
+	var w: Node3D = Ped.new()
+	t.root.add_child(w)
+	w.start(PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), 5.0, 0, 1.0, 1, 200.0 + x)
+	return w
+
+static func _player(t: SceneTree) -> Node3D:
+	var p := Node3D.new()
+	p.add_to_group("player")
+	t.root.add_child(p)
+	return p
+
+static func run(t: SceneTree) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var saved := [gs.heat, gs.heat_scale, gs.rep]
+	gs.heat_scale = 1.0
+	gs.heat = 0.0
+	gs.rep = 5
+	_radii(t)
+	_downing(t, gs)
+	_no_fight_back(t)
+	_lock(t)
+	gs.heat = saved[0]
+	gs.heat_scale = saved[1]
+	gs.rep = saved[2]
+	t._finished.append(GROUP)
+
+static func _radii(t: SceneTree) -> void:
+	var near: Node3D = _walker(t, 14.0)
+	var far: Node3D = _walker(t, 16.0)
+	var shot_near: Node3D = _walker(t, 39.0)
+	var shot_far: Node3D = _walker(t, 41.0)
+	var at := Vector3(0, 0, 6.6)
+	for w in [near, far, shot_near, shot_far]:
+		w.position.z = 6.6
+		w.position.x = w._t - 200.0
+	StreetRules.fight(t, at)
+	t._check(near.fleeing() and not far.fleeing() and not shot_near.fleeing(), "a blow sends walkers within 15 m running, not those at 16 m")
+	for w in [near, far, shot_near, shot_far]:
+		w._flee = 0.0
+	StreetRules.npc_gunfire(t, at)
+	t._check(near.fleeing() and far.fleeing() and shot_near.fleeing() and not shot_far.fleeing(), "a shot sends walkers within 40 m running, not those at 41 m")
+	# Any landed blow (Melee.strike) does it, whoever swings.
+	for w in [near, far, shot_near, shot_far]:
+		w._flee = 0.0
+	var brawler := Node3D.new()
+	t.root.add_child(brawler)
+	brawler.position = at
+	var dummy: Node3D = load("res://scripts/combat/training_dummy.gd").new()
+	t.root.add_child(dummy)
+	dummy.position = at + Vector3(0, 0, 1)
+	Melee.strike(dummy, WeaponCatalog.by_id("fists"), 0, brawler)
+	t._check(near.fleeing() and not far.fleeing(), "a punch landing anywhere makes the walkers around it run")
+	for n in [near, far, shot_near, shot_far, brawler, dummy]:
+		n.queue_free()
+
+static func _downing(t: SceneTree, gs: Node) -> void:
+	var player := _player(t)
+	var w: Node3D = _walker(t, 0.0)
+	w.player = player
+	var fists := WeaponCatalog.by_id("fists")
+	t._check(w.is_in_group("fightable") and w.health.max_hp == 30.0, "a walker is fightable, with 30 hp")
+	gs.heat = 0.0
+	var rep0: int = gs.rep
+	Melee.strike(w, fists, 0, player)
+	var one: float = gs.heat
+	t._check(is_equal_approx(one, StreetRules.HEAT_EVENTS[&"assault_civilian"].heat) and gs.rep == rep0 - 1 and w.fleeing() and w.staggered,
+		"the first punch: assault heat %.1f once, -1 rep, and the walker runs, flinching" % one)
+	var r := Melee.strike(w, fists, 1, player)
+	t._check(r == &"takedown" and w.is_down() and w.health.outcome() == &"knocked_out" and not w.is_in_group("fightable"),
+		"a second punch takes a flinching walker down, knocked out")
+	t._check(is_equal_approx(gs.heat, one) and gs.rep == rep0 - 1, "the downing adds no more heat or rep (heat %.1f)" % gs.heat)
+	w.health.take(5.0, Damage.MELEE, player)
+	t._check(is_equal_approx(gs.heat, one), "blows on a body already down do nothing")
+	w.tick_down(Ped.KO_GET_UP - 0.5)
+	t._check(w.is_down(), "still lying there just before the get-up time")
+	w.tick_down(1.0)
+	t._check(not w.is_down() and w.health.hp == w.health.max_hp and w.is_in_group("fightable") and w.fleeing(), "after %d s the walker gets up, whole, and runs" % Ped.KO_GET_UP)
+	# A new beating is a new assault.
+	Melee.strike(w, fists, 0, player)
+	t._check(gs.heat > one + 1.0 and gs.rep == rep0 - 2, "hurting them again after they got up costs again")
+	# A gun kill: "kill" event once, no get-up.
+	gs.heat = 0.0
+	var v: Node3D = _walker(t, 3.0)
+	v.player = player
+	v.health.take(24.0, Damage.GUN, player)
+	t._check(not v.is_down() and v.fleeing() and is_equal_approx(gs.heat, 12.0), "one shot hurts and scares, no kill yet (heat %.1f)" % gs.heat)
+	v.health.take(24.0, Damage.GUN, player)
+	var expect: float = 12.0 + StreetRules.HEAT_EVENTS[&"kill"].heat
+	t._check(v.health.outcome() == &"killed" and is_equal_approx(gs.heat, expect), "a gun kill adds the kill heat once (heat %.1f)" % gs.heat)
+	v.tick_down(Ped.KO_GET_UP + 1.0)
+	t._check(v.is_down(), "a killed walker doesn't get up")
+	# A fighter's stray blow costs the player nothing.
+	gs.heat = 0.0
+	var other: Node3D = _walker(t, 6.0)
+	other.health.take(60.0, Damage.GUN, Node3D.new())
+	t._check(gs.heat == 0.0 and other.is_down(), "a walker someone else hurt costs the player no heat")
+	for n in [w, v, other, player]:
+		n.queue_free()
+
+static func _no_fight_back(t: SceneTree) -> void:
+	var player := _player(t)
+	var w: Node3D = _walker(t, 0.0)
+	w.player = player
+	var hp0: float = 100.0
+	var h = load("res://scripts/combat/health.gd").new()
+	h.max_hp = hp0
+	player.add_child(h)
+	player.set("health", null)
+	Melee.strike(w, WeaponCatalog.by_id("bat"), 0, player)
+	for i in 600:
+		w._physics_process(1.0 / 60.0)
+	t._check(h.hp == hp0 and w.get_script().get_script_method_list().filter(func(m): return m.name in ["attack", "provoke", "step"]).is_empty(),
+		"a hit walker has no attack at all: it runs, never swings")
+	t._check(not w.is_in_group("fighters") and not w.is_in_group("hears_gunfire"), "walkers are not fighters")
+	for n in [w, player]:
+		n.queue_free()
+
+static func _lock(t: SceneTree) -> void:
+	var w: Node3D = _walker(t, 0.0)
+	w.position = Vector3(0, 0, 3)
+	var thug := Node3D.new()
+	thug.add_to_group("fightable")
+	t.root.add_child(thug)
+	thug.position = Vector3(0, 0, 9)
+	var from := Vector3.ZERO
+	var both := [w, thug]
+	t._check(Targeting.best(from, Vector3(0, 0, 1), both, 30.0, 45.0) == thug, "a lock takes the fighter though a walker is nearer")
+	t._check(Targeting.best(from, Vector3(0, 0, 1), [w], 30.0, 45.0) == w, "with only a walker in the cone, a lock may take them")
+	t._check(Targeting.prefer_fighters(both) == [thug] and Targeting.prefer_fighters([w]) == [w], "switching target skips walkers while a fighter is in view")
+	w.queue_free()
+	thug.queue_free()

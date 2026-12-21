@@ -431,7 +431,7 @@ func attack() -> StringName:
 	var facing := _swing_facing()
 	var fightables := get_tree().get_nodes_in_group("fightable").filter(func(n): return n != self)
 	# Turn to the nearest target just out of reach in front, so a swing near someone lands.
-	var near := Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, fightables)
+	var near := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, fightables))
 	if not near.is_empty():
 		var to: Vector3 = near[0].global_position - global_position
 		if Vector2(to.x, to.z).length() > 0.05:
@@ -441,8 +441,9 @@ func attack() -> StringName:
 		_model.rotation.y = _body.rotation.y
 		Art.play(_model, Melee.swing_anim(w.id, step), 1.3, 0.05)
 	Melee.play_sound(self, "whoosh", -10.0)
-	var hits := Melee.hit_targets(global_position, facing, float(w.range), SWING_ARC, fightables,
-		get_world_3d().direct_space_state, [get_rid()])
+	# A walker in the way never takes a blow meant for a fighter.
+	var hits := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range), SWING_ARC, fightables,
+		get_world_3d().direct_space_state, [get_rid()]))
 	if hits.is_empty():
 		return &"miss"
 	var result := Melee.strike(hits[0], w, step, self)
@@ -525,6 +526,7 @@ func cycle_target() -> void:
 		return
 	var ordered := Targeting.visible_targets(global_position + MUZZLE, _view_dir(), _fightables(), _gun_range(),
 		LOCK_ANGLE * 1.5, get_world_3d().direct_space_state, [get_rid()])
+	ordered = Targeting.prefer_fighters(ordered)
 	if locked != null and not ordered.has(locked) and Targeting.still_valid(global_position + MUZZLE, locked, _gun_range()):
 		ordered.append(locked)  # a lock you've circled out of the cone still counts
 	var next := Targeting.cycle(locked, ordered)
@@ -634,7 +636,10 @@ func _update_aim(delta: float) -> void:
 		return
 	if locked != null and not Targeting.still_valid(global_position + MUZZLE, locked, _gun_range(),
 			get_world_3d().direct_space_state, [get_rid()]):
-		lock_on(_acquire())
+		# A lock that drops (the target went down) moves on to another fighter only: it
+		# never swings onto a walker nearby, which a fresh aim may (when no fighter is in view).
+		var next := _acquire()
+		lock_on(null if next != null and next.is_in_group("pedestrians") else next)
 	if locked != null:
 		var to := Targeting.aim_point(locked) - global_position
 		if Vector2(to.x, to.z).length() > 0.3:

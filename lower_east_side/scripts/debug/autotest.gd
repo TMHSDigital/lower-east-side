@@ -5,6 +5,7 @@ extends RefCounted
 
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
+const StreetRules := preload("res://scripts/street_rules.gd")
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -51,6 +52,7 @@ func run(debug_tools: Node) -> void:
 	await _melee()
 	await _gun()
 	await _fighter()
+	await _bystanders()
 	await _cops_fight()
 	dt._finish_autotest()
 
@@ -477,6 +479,52 @@ func _fighter() -> void:
 	p.inventory.current = "fists"
 	f.queue_free()
 
+## Task 17: punch a walker. It flinches and runs, the second punch drops it, and the
+## assault costs "assault_civilian" heat once and 1 rep, however many blows. It lies still,
+## then gets up after a few seconds and runs from the player; it never hits back.
+func _bystanders() -> void:
+	var p := _p
+	dt._calm_down()
+	p.health.revive(1.0)
+	p.inventory.current = "fists"
+	var walker: Node3D = null
+	for ped in _tree.get_nodes_in_group("pedestrians"):
+		if walker == null or ped.global_position.distance_to(p.global_position) < walker.global_position.distance_to(p.global_position):
+			walker = ped
+	dt._check(walker != null, "a walker to punch")
+	if walker == null:
+		return
+	walker.set_physics_process(false)  # stands for the punches; the get-up below runs it again
+	var along: Vector2 = walker.segment_dir()  # stand behind it on the sidewalk, facing it
+	var dir := Vector3(along.x, 0, along.y)
+	p.global_position = walker.global_position - dir * 1.1 + Vector3(0, 0.5, 0)
+	p.face_yaw(atan2(-dir.x, -dir.z))
+	await _tree.create_timer(0.2).timeout
+	var heat_before := GameState.heat
+	var rep_before := GameState.rep
+	var swings := 0
+	var tries := 0
+	while not walker.is_down() and swings < 6 and tries < 600:
+		tries += 1
+		var r: StringName = p.attack()
+		if r == &"":
+			await _tree.process_frame
+			continue
+		swings += 1
+		await _tree.create_timer(0.5).timeout
+	var raised := GameState.heat - heat_before
+	_log("bystander punched %d times, heat +%.1f rep %d -> %d" % [swings, raised, rep_before, GameState.rep])
+	dt._check(walker.is_down() and swings == 2, "two punches knock a walker down (%d)" % swings)
+	var assault: float = StreetRules.HEAT_EVENTS[&"assault_civilian"].heat * GameState.heat_scale
+	dt._check(absf(raised - assault) < 0.5, "the assault adds its heat once (+%.1f, expected %.1f)" % [raised, assault])
+	dt._check(GameState.rep == maxi(rep_before - 1, 0), "and costs 1 rep (%d)" % GameState.rep)
+	dt._check(p.health.hp == p.health.max_hp, "the walker never hit back")
+	walker.set_physics_process(true)
+	await _tree.create_timer(walker.KO_GET_UP + 1.0).timeout
+	_log("bystander up=%s fleeing=%s" % [not walker.is_down(), walker.fleeing()])
+	dt._check(not walker.is_down() and (walker.fleeing() or walker._hold_t > 0.0), "the walker gets up and runs off")
+	dt._calm_down()
+
 ## Task 16: a cop beside you while Calm leaves you be; one bat hit on it is a Manhunt
 ## within the frame. The cops the director sends in a Manhunt carry handguns, and the
 ## one you hit draws its own. Knocked out, it gets up and comes again while the heat
@@ -494,6 +542,8 @@ func _cops_fight() -> void:
 	if cop == null:
 		return
 	p.health.hp = 100000.0  # tough for the section: the Manhunt's cops shoot
+	var to_cop: Vector3 = cop.global_position - p.global_position
+	p.face_yaw(atan2(-to_cop.x, -to_cop.z))  # the swing goes the way the camera looks
 	var busts0 := GameState.busts
 	dt._check(not cop.hostile_to_player and cop.loadout.gun == "", "a cop beside you while Calm leaves you be, baton only")
 	var r: StringName = p.attack()

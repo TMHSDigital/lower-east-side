@@ -6,7 +6,17 @@ extends Node3D
 ## sidewalk, away from the trouble, for a few seconds; one who saw a break-in from
 ## close by is a witness and adds a little heat. Each carries a wallet the player
 ## can lift from behind (pickpocket.gd). In the rain (weather.gd) everyone walks a
-## little faster, and about half of them put up an umbrella. No collisions.
+## little faster, and about half of them put up an umbrella. No collisions with the
+## player or traffic, but a thin body on the people layer so a shot can hit.
+##
+## They can be hurt (30 hp, group "fightable") and never hit back: a blow makes them run;
+## a second one, or a hard one, drops them. A knocked-out walker lies still for KO_GET_UP
+## seconds, then gets up and runs; one a gun killed fades out and is replaced by a new
+## walker near the player. Hurting one as the player costs heat once per downing
+## ("assault_civilian"), -1 rep, and a killing is the "kill" heat event as well.
+
+const Health := preload("res://scripts/combat/health.gd")
+const Damage := preload("res://scripts/combat/damage.gd")
 
 const SPEED := 1.4  # m/s, a stroll
 const CURB := 1.8  # metres outside the roadway edge
@@ -27,6 +37,13 @@ const UMBRELLA_SHARE := 0.5  # share of walkers who carry an umbrella
 const UMBRELLA_UP := 0.25  # rain strength at which they put it up...
 const UMBRELLA_DOWN := 0.1  # ...and below which they fold it again
 const UMBRELLA_COLORS := [Color(0.06, 0.06, 0.07), Color(0.1, 0.14, 0.3), Color(0.45, 0.08, 0.08), Color(0.12, 0.25, 0.16)]
+const MAX_HP := 30.0
+const STAGGER_TIME := 1.0  # seconds a walker stays open to a takedown after a blow
+const KO_GET_UP := 6.0  # seconds a knocked-out walker lies there
+const KILLED_FADE := 4.0  # seconds before a body fades
+const FADE_TIME := 1.5
+const GET_UP_TIME := 0.8  # standing up, before running off
+const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const CLOTHES := [Color(0.55, 0.12, 0.1), Color(0.12, 0.25, 0.5), Color(0.2, 0.35, 0.2), Color(0.6, 0.55, 0.45),
 	Color(0.15, 0.15, 0.17), Color(0.45, 0.3, 0.5), Color(0.7, 0.45, 0.15), Color(0.85, 0.85, 0.82)]
 
@@ -52,6 +69,14 @@ var has_umbrella := false  # carries one, put up while it rains
 var _rain_t := 0.0
 var _height := 1.75
 var _umbrella: Node3D  # built the first time it is put up
+var health: Health  # made on entering the tree
+var staggered := false  # just hit: the next blow takes it down
+var _stagger_left := 0.0
+var _down_t := -1.0  # seconds on the ground; -1 while up
+var _hold_t := 0.0  # standing still (getting up)
+var _assaulted := false  # the player has already paid for hurting this walker this time
+var _fading := false
+var _body: StaticBody3D
 
 # One set of umbrella meshes and materials for everyone: a cheap cone and a stick.
 static var _canopy_mesh: Mesh
@@ -128,6 +153,25 @@ func _ready() -> void:
 	pickpocket = load("res://scripts/pickpocket.gd").new()
 	pickpocket.victim = self
 	add_child(pickpocket)
+	add_to_group("fightable")
+	health = Health.new()
+	health.name = "Health"
+	health.max_hp = MAX_HP
+	add_child(health)
+	health.hurt.connect(_on_hurt)
+	health.downed.connect(_on_downed)
+	# People layer only: shots hit it, the player and the traffic (world layer) don't.
+	_body = StaticBody3D.new()
+	_body.collision_layer = 2
+	_body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.9
+	_body.add_child(cs)
+	add_child(_body)
 
 func start(pts: PackedVector2Array, hw: float, seg: int, s: float, dir: int, t := -1.0) -> void:
 	path = pts
@@ -142,7 +186,7 @@ func start(pts: PackedVector2Array, hw: float, seg: int, s: float, dir: int, t :
 ## Runs from at along the sidewalk for FLEE_TIME. A walker already running keeps
 ## its way, so one that has turned back at a wall doesn't run into it again.
 func scare(at: Vector3) -> void:
-	if path.size() < 2:
+	if path.size() < 2 or is_down():
 		return
 	if _flee <= 0.0:
 		var fwd := path[_seg + 1] - path[_seg]
@@ -225,8 +269,27 @@ func _place() -> void:
 	var f := heading3()
 	rotation.y = atan2(f.x, f.z)
 
+## Moves to a sidewalk spot NEAR_MIN..NEAR_MAX from pp (a ground-plane point), if there is an
+## open one. False if not.
+func respawn_near(pp: Vector2) -> bool:
+	var spot := pick_spot(network, pp, rng)
+	if spot.is_empty() or (open_check.is_valid() and not open_check.call(
+			sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side))):
+		return false
+	start(spot.pts, spot.w * 0.5, spot.seg, spot.side, 1 if rng.randf() < 0.5 else -1, spot.t)
+	return true
+
 func _physics_process(delta: float) -> void:
 	if path.size() < 2:
+		return
+	if is_down():
+		tick_down(delta)
+		return
+	if _stagger_left > 0.0:
+		_stagger_left -= delta
+		staggered = _stagger_left > 0.0
+	if _hold_t > 0.0:
+		_hold_t -= delta
 		return
 	if player and not network.is_empty():
 		var pp := Vector2(player.global_position.x, player.global_position.z)
@@ -236,10 +299,7 @@ func _physics_process(delta: float) -> void:
 			if _respawn_t > 0.0:
 				return
 			_respawn_t = RESPAWN_RETRY
-			var spot := pick_spot(network, pp, rng)
-			if not spot.is_empty() and (not open_check.is_valid() or open_check.call(
-					sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side))):
-				start(spot.pts, spot.w * 0.5, spot.seg, spot.side, 1 if rng.randf() < 0.5 else -1, spot.t)
+			respawn_near(pp)
 			return
 	_chase_t -= delta
 	if player and _chase_t <= 0.0:
@@ -319,8 +379,104 @@ func _make_umbrella() -> Node3D:
 	u.add_child(canopy)
 	return u
 
-## True if cops are chasing the player and the player is within SCARE_DIST.
+## True if cops are chasing the player and the player is within SCARE_DIST. "Chasing" is
+## the street rules' "too hot" (StreetRules is loaded lazily: it preloads this script).
 func chased_near(pos: Vector3) -> bool:
-	if GameState.heat_level() < 2 or not is_inside_tree() or get_tree().get_nodes_in_group("cops").is_empty():
+	if not load("res://scripts/street_rules.gd").too_hot() or not is_inside_tree() or get_tree().get_nodes_in_group("cops").is_empty():
 		return false
 	return Vector2(position.x - pos.x, position.z - pos.z).length() <= SCARE_DIST
+
+## True while knocked out or killed.
+func is_down() -> bool:
+	return health != null and health.is_down()
+
+## Open to a takedown for `seconds` (Melee.strike calls this on a third hit or a knockdown weapon).
+func stagger(seconds: float) -> void:
+	if is_down():
+		return
+	staggered = true
+	_stagger_left = seconds
+
+func _on_hurt(_amount: float, kind: int, source: Node) -> void:
+	var by_player := source != null and is_instance_valid(source) and source.is_in_group("player")
+	# Heat and rep once per downing, however many blows it takes.
+	if by_player and not _assaulted:
+		_assaulted = true
+		GameState.add_heat_event(&"assault_civilian")
+		GameState.add_rep(-1, "hurt a civilian")
+	if health.is_down():
+		return
+	if kind == Damage.MELEE:
+		stagger(STAGGER_TIME)  # a flinch: one more blow drops them
+	if source is Node3D and source.is_inside_tree():
+		scare(source.global_position)
+
+func _on_downed(_kind: int, source: Node) -> void:
+	_down_t = 0.0
+	_flee = 0.0
+	staggered = false
+	_stagger_left = 0.0
+	_anim = -2.0
+	if _body:
+		_body.collision_layer = 0  # shots pass over a body on the ground
+	remove_from_group("fightable")
+	if _model:
+		Art.play(_model, &"fall_dead" if health.outcome() == &"killed" else &"fall_ko", 1.0, 0.1)
+	if health.outcome() == &"killed" and source != null and is_instance_valid(source) and source.is_in_group("player"):
+		GameState.add_heat_event(&"kill")
+
+## Time on the ground: a knocked-out walker gets up after KO_GET_UP; a killed one fades.
+## Public so tests step it without a scene.
+func tick_down(delta: float) -> void:
+	if _down_t < 0.0:
+		return
+	_down_t += delta
+	if health.outcome() == &"killed":
+		if _down_t >= KILLED_FADE and not _fading:
+			_fade_out()
+	elif _down_t >= KO_GET_UP:
+		_get_up()
+
+func _revive() -> void:
+	health.revive(1.0)
+	_down_t = -1.0
+	_assaulted = false
+	_fading = false
+	if _body:
+		_body.collision_layer = 2
+	add_to_group("fightable")
+
+## Back on their feet at full health, and running away from the player.
+func _get_up() -> void:
+	_revive()
+	_hold_t = GET_UP_TIME
+	_anim = -2.0
+	if _model:
+		Art.play(_model, &"get_up", 1.0, 0.1)
+	var from := player.global_position if player else position - heading3()
+	scare(from)
+	_flee = GET_UP_FLEE
+
+func _fade_out() -> void:
+	_fading = true
+	if not is_inside_tree():
+		_recycle()
+		return
+	var tw := create_tween().set_parallel(true)
+	for mi in find_children("*", "GeometryInstance3D", true, false):
+		tw.tween_property(mi, "transparency", 1.0, FADE_TIME)
+	tw.chain().tween_callback(_recycle)
+
+## A faded body is replaced by a walker on a sidewalk near the player; with none to be had,
+## it is just removed.
+func _recycle() -> void:
+	if not player or network.is_empty():
+		queue_free()
+		return
+	for mi in find_children("*", "GeometryInstance3D", true, false):
+		mi.transparency = 0.0
+	_revive()
+	if _model:
+		Art.animate(_model, false)
+	if not respawn_near(Vector2(player.global_position.x, player.global_position.z)):
+		queue_free()

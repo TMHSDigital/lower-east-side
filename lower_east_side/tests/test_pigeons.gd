@@ -11,6 +11,7 @@ static func run(t: SceneTree) -> void:
 	_rules(t)
 	_flocks(t)
 	_swept(t)
+	_gunfire(t)
 	t._finished.append(GROUP)
 
 ## A sprint between two looks for threats still scares a flock it ran through (CI on a
@@ -91,6 +92,25 @@ static func _run(p: Node3D, secs: float, each := Callable()) -> void:
 		if each.is_valid():
 			each.call(1.0 / 60.0)
 		p.step(1.0 / 60.0)
+
+## A shot scatters the flocks within 40 m and leaves the ones farther off alone (a fighter's
+## shot as much as the player's: npc_gunfire adds no heat).
+static func _gunfire(t: SceneTree) -> void:
+	var player := Node3D.new()
+	t.root.add_child(player)
+	player.position = Vector3(0, 0, 6.6)
+	var p := _make(t, player)
+	p.start()
+	var shot := Vector3(p.flocks[0].c.x, 0, p.flocks[0].c.y)
+	var before: int = p.scatters
+	var StreetRules = load("res://scripts/street_rules.gd")
+	StreetRules.npc_gunfire(t, shot)
+	var scattered: int = p.flocks.filter(func(f): return f.state == Pigeons.FLYING).size()
+	var within: int = p.flocks.filter(func(f): return f.c.distance_to(Vector2(shot.x, shot.z)) <= StreetRules.GUNFIRE_SCARE_DIST).size()
+	t._check(scattered == within and scattered >= 1 and p.scatters - before == within and p.last_reason == "gunshot",
+		"a gunshot scatters the flocks within 40 m (%d of %d) and no others" % [scattered, p.flocks.size()])
+	p.queue_free()
+	player.queue_free()
 
 static func _flocks(t: SceneTree) -> void:
 	var state: Node = t.root.get_node("GameState")

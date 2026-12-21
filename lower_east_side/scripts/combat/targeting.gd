@@ -42,6 +42,12 @@ static func visible_targets(from: Vector3, view_dir: Vector3, candidates: Array,
 	found.sort_custom(func(a, b): return a[0] < b[0])
 	return found.map(func(e): return e[1])
 
+## `targets` without the walkers (group "pedestrians"), unless nothing but walkers is left:
+## a lock never prefers a bystander to a fighter in the same cone.
+static func prefer_fighters(targets: Array) -> Array:
+	var others := targets.filter(func(n): return not n.is_in_group("pedestrians"))
+	return others if not others.is_empty() else targets
+
 ## The target holding aim snaps to: of the visible_targets, the nearest, with a target
 ## near the middle of the view counting as closer than one at the cone's edge (up to
 ## twice as close). Null if there is none.
@@ -50,7 +56,7 @@ static func best(from: Vector3, view_dir: Vector3, candidates: Array, max_range:
 	var fwd := Vector2(view_dir.x, view_dir.z).normalized()
 	var top: Node3D = null
 	var top_score := INF
-	for c in visible_targets(from, view_dir, candidates, max_range, max_angle_deg, space, exclude):
+	for c in prefer_fighters(visible_targets(from, view_dir, candidates, max_range, max_angle_deg, space, exclude)):
 		var p := aim_point(c)
 		var to := Vector2(p.x - from.x, p.z - from.z)
 		var off := absf(fwd.angle_to(to)) / maxf(deg_to_rad(max_angle_deg), 0.001) if to.length() > 0.05 else 0.0

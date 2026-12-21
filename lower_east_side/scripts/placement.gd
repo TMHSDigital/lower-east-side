@@ -25,6 +25,7 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 func is_open(p: Vector2) -> bool:
 	# True if nothing but the ground is at p (no building on top of it).
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.y), Vector3(p.x, -1, p.y))
+	q.collision_mask = 1  # buildings and ground; people (layer 2) are not "on top of" a spot
 	var hit := world.direct_space_state.intersect_ray(q)
 	return hit.is_empty() or hit.position.y < 0.5
 

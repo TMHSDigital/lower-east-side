@@ -29,6 +29,7 @@ const HEAT_EVENTS := {
 }
 const GUNFIRE_HEAR_DIST := 60.0  # fighters (rival crews, cops) this close hear a shot
 const GUNFIRE_SCARE_DIST := 40.0  # walkers this close run, pigeons this close take off
+const FIGHT_SCARE_DIST := 15.0  # walkers this close to a blow landing run
 
 ## True if any cop is within dist metres of pos on the ground plane. Cops not yet in
 ## the tree are measured by their local position, like a test's bare nodes.
@@ -73,3 +74,8 @@ static func npc_gunfire(tree: SceneTree, pos: Vector3) -> void:
 	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)
+
+## A blow landing at pos (anyone's: the player's, a rival's, a cop's): walkers within
+## FIGHT_SCARE_DIST run. No heat: the player's own assault is charged by what it hurts.
+static func fight(tree: SceneTree, pos: Vector3) -> void:
+	Pedestrian.react_to_crime(tree, pos, FIGHT_SCARE_DIST)

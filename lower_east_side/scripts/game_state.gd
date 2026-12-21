@@ -156,6 +156,11 @@ func add_heat_event(event: StringName) -> void:
 		heat = maxf(heat, HEAT_LEVELS[level - 1])
 	add_heat(float(rules.get("heat", 0.0)), bool(rules.get("scaled", true)), bool(rules.get("top", false)))
 
+## Adds (or with a negative amount takes off) rep, never below 0. `why` is for the log.
+## A minimal version: the rep levels and the toast come with the rep system (Task 18).
+func add_rep(points: int, _why := "") -> void:
+	rep = maxi(rep + points, 0)
+
 ## Takes every weapon and round. Goes through the player's inventory when there is one
 ## (so the HUD and save follow), else clears the saved lists directly.
 func strip_weapons() -> void:
