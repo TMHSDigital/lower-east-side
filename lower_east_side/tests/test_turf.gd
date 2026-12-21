@@ -166,6 +166,19 @@ static func run(t: SceneTree) -> void:
 	turf_b._credit_business(shop)
 	t._check(turf_b.control(third) == 50.0 and turf_b.owner_of(third) == "", "a loaded run doesn't count it again, so no free flip (%.0f)" % turf_b.control(third))
 	turf_b.free()
+	# A second business in the same zone nobody holds adds nothing: it still needs a job.
+	var src2 := GDScript.new()
+	src2.source_code = "extends Node3D\nvar id := \"pizzeria\"\n"
+	src2.reload()
+	var shop2: Node3D = src2.new()
+	t.root.add_child(shop2)
+	shop2.global_position = shop.global_position + Vector3(5, 0, 5)
+	turf._credit_business(shop2)
+	t._check(turf.control(third) == 50.0 and turf.owner_of(third) == "", "two businesses in one neutral zone count 50 together, not a flip (%.0f)" % turf.control(third))
+	t._check(gs.turf[third].biz.has("pizzeria"), "the second business is still remembered, so it never counts later")
+	turf.credit(third, &"job")
+	t._check(turf.owner_of(third) == "player", "a job there takes it")
+	shop2.free()
 	shop.free()
 
 	t._check(Turf.guys_for("z00") >= 2 and Turf.guys_for("z01") <= 4 and Turf.guys_for("z02") >= 2

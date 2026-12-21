@@ -25,7 +25,8 @@ const FLIP_AT := 100.0
 ## there, a business owned there (counted once per business).
 const GAINS := {&"corner_down": 15.0, &"job": 25.0, &"business": 40.0}
 ## A zone nobody holds has no corner guys: it is taken by owning a business there and
-## doing work there (a business and a job), or by two jobs. A business alone is half.
+## doing work there (a business and a job), or by two jobs. Businesses alone, however
+## many, are half (_credit_business caps them).
 const NEUTRAL_GAINS := {&"job": 50.0, &"business": 50.0}
 const SPAWN_DIST := 120.0
 const DESPAWN_DIST := 160.0
@@ -196,7 +197,9 @@ func _on_business_added(id: String) -> void:
 		if b.id == id:
 			_credit_business(b)
 
-## A business counts toward its zone once, ever: the zone remembers it in "biz".
+## A business counts toward its zone once, ever: the zone remembers it in "biz". In a
+## zone nobody holds, businesses together count NEUTRAL_GAINS.business at most: taking
+## it still needs work there, however many businesses you own in it.
 func _credit_business(b: Node3D) -> void:
 	var zone := zone_at(Vector2(b.global_position.x, b.global_position.z))
 	var st = GameState.turf.get(zone)
@@ -206,7 +209,10 @@ func _credit_business(b: Node3D) -> void:
 		st.biz = []
 	if st.biz.has(b.id):
 		return
+	var had_one: bool = not st.biz.is_empty()
 	st.biz.append(b.id)
+	if had_one and owner_of(zone) == "":
+		return
 	credit(zone, &"business")
 
 # ---------------------------------------------------------------- the street
