@@ -20,7 +20,7 @@ const DEFAULTS := {"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A
 ## Mouse-only actions: shown in the Keys tab, not rebindable. attack and fire share the left
 ## button; whether the player is aiming decides which one a click is.
 const MOUSE_ACTIONS := {"attack": MOUSE_BUTTON_LEFT, "aim": MOUSE_BUTTON_RIGHT, "fire": MOUSE_BUTTON_LEFT}
-const MOUSE_NAMES := {"attack": "Attack: left mouse", "aim": "Aim (hold): right mouse", "fire": "Fire (while aiming): left mouse"}
+const MOUSE_NAMES := {"attack": "Attack: left mouse", "aim": "Aim (hold): right mouse", "fire": "Fire (gun in hand): left mouse"}
 
 ## The input contexts: "foot" (walking, not aiming), "aiming" (on foot, aim held) and "vehicle"
 ## (driving). Two actions may share a key only if they never share a context, which is how
