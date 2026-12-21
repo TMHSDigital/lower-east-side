@@ -176,8 +176,8 @@ func run(dt: Node) -> void:
 		await _pose_pigeons(dt, pose == "pigeons_fly")
 	if pose == "wall":
 		stand_by_wall(dt)
-	if pose == "cop_alert":
-		await _pose_cop_alert(dt)
+	if pose in ["cop_alert", "manhunt"]:
+		await _pose_cop_alert(dt, pose == "manhunt")
 	if pose in ["tag", "tagged"]:
 		await _pose_tag(dt, pose == "tagged")
 	if pose == "pause_keys":
@@ -379,8 +379,9 @@ func _pose_cards(dt: Node) -> void:
 	_shoot(dt)
 
 ## --pose=cop_alert: Wanted, one cop at your shoulder partway through an arrest and
-## another close behind the camera, to show the HUD's warning (#62).
-func _pose_cop_alert(dt: Node) -> void:
+## another close behind the camera, to show the HUD's warning (#62). --pose=manhunt:
+## the same, then the heat raised to a cooling Manhunt, to check the longest heat label.
+func _pose_cop_alert(dt: Node, manhunt := false) -> void:
 	var player: CharacterBody3D = dt.player
 	GameState.heat = 60.0
 	GameState.heat_changed.emit(GameState.heat)
@@ -399,6 +400,9 @@ func _pose_cop_alert(dt: Node) -> void:
 	behind.global_position = player.global_position - f * 12.0 - right * 4.0
 	await dt.get_tree().create_timer(0.25).timeout
 	near.set_catch_fraction(0.55)
+	if manhunt:
+		GameState.heat = 110.0  # set directly, so no crime clock starts: it reads as cooling
+		GameState.heat_changed.emit(GameState.heat)
 	await dt.get_tree().create_timer(0.15).timeout
 	var hud := dt.get_tree().get_first_node_in_group("hud")
 	print("POSE cop_alert markers=%d catch=%.2f behind=%s" % [hud.cop_alert.marker_count(), hud.cop_alert.catch_progress(), behind.global_position])

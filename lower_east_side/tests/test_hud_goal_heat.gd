@@ -12,6 +12,12 @@ static func run(t: SceneTree) -> void:
 	t._check(H._commas(1234567) == "1,234,567" and H._commas(0) == "0", "money gets thousands separators")
 	t._check(H.heat_text(2, true) == "Wanted: cops on foot  (cooling)", "a fading Wanted says it's cooling")
 	t._check(H.heat_text(0, true) == "Calm", "Calm never says cooling")
+	# Every level's label, cooling, fits its box (it used to run off the screen edge).
+	var font: Font = load("res://scripts/art.gd").font()
+	var widest := 0.0
+	for lvl in H.HEAT_NAMES.size():
+		widest = maxf(widest, font.get_string_size(H.heat_text(lvl, true), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
+	t._check(widest <= H.HEAT_LABEL_W, "the longest heat label fits its %d px box (%.0f px)" % [H.HEAT_LABEL_W, widest])
 
 	var gs: Node = t.root.get_node("GameState")
 	var saved := [gs.heat, gs.cash, gs.goal_done, gs._since_crime]
@@ -22,6 +28,8 @@ static func run(t: SceneTree) -> void:
 	hud._process(0.0)
 	t._check(hud.goal_label.visible and hud.goal_label.offset_top == 128.0, "the goal line sits right under the heat")
 	t._check(hud.heat_bar.get_child_count() >= 3, "the heat bar has marks where each level starts")
+	t._check(hud.heat_label.offset_right <= 0.0 and hud.heat_label.grow_horizontal == Control.GROW_DIRECTION_BEGIN,
+		"the heat label ends at the screen edge and grows leftward")
 	gs.heat = 60.0
 	gs._since_crime = 0.0
 	hud._on_heat(60.0)

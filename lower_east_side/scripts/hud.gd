@@ -60,6 +60,7 @@ var _heat_fill: StyleBoxFlat
 const HEAT_COLORS := [Color(0.95, 0.75, 0.2), Color(0.98, 0.55, 0.12), Color(0.92, 0.25, 0.12), Color(0.85, 0.08, 0.2),
 	Color(0.9, 0.1, 0.65)]
 const HEAT_NAMES := ["Calm", "Noticed", "Wanted: cops on foot", "Hunted: every cop in the area", "Manhunt: armed police"]
+const HEAT_LABEL_W := 420.0  # the heat label's box, right-aligned to the screen edge
 var cop_alert: Control  # cop_alert.gd: edge markers and the bust meter (#62)
 var aim_reticle: Control  # aim_reticle.gd: the crosshair, or the lock brackets, while aiming
 
@@ -105,8 +106,11 @@ func _ready() -> void:
 		tick.size = Vector2(2, 20)
 		heat_bar.add_child(tick)
 	heat_label = _label(18, Color(1, 0.8, 0.7))
-	_anchor(heat_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 102), Vector2(240, 24))
+	# As wide as the goal line, so the longest level ("Manhunt: armed police  (cooling)")
+	# fits; anything longer grows leftward, never off the right edge of the screen.
+	_anchor(heat_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 102), Vector2(HEAT_LABEL_W, 24))
 	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	heat_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	package_label = _label(24, Color(1, 0.85, 0.45))  # a package run's time left
 	_anchor(package_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 128), Vector2(240, 30))
 	package_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
