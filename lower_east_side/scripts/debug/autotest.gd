@@ -10,6 +10,8 @@ const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
+const DriveRoute := preload("res://scripts/debug/drive_route.gd")
+const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -61,6 +63,7 @@ func run(debug_tools: Node) -> void:
 	await _cops_fight()
 	await _turf()
 	await _pushes()
+	await _driving()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -1047,3 +1050,131 @@ func _pushes() -> void:
 	p.health.max_hp = saved_hp
 	p.health.revive(1.0)
 	dt._calm_down()
+
+## Driving: take a parked car (car_theft heat), drive it 150 m along the streets with a
+## scripted driver, stop and get out onto open ground beside it; then carjack a stopped
+## traffic car (carjack heat, the driver runs, the car re-enters traffic far off) and
+## get out again.
+func _driving() -> void:
+	var p := _p
+	dt._calm_down()
+	var tcars := _tree.get_nodes_in_group("traffic")
+	var network: Array = tcars[0].network if not tcars.is_empty() else []
+	dt._check(not network.is_empty(), "there are streets to drive")
+	# A parked car with a long run of street ahead of it, clear of buildings.
+	var car = null
+	var route := PackedVector2Array()
+	for c in dt._placed.cars:
+		if c.taken:
+			continue
+		var at := Vector2(c.global_position.x, c.global_position.z)
+		var f: Vector3 = c.global_basis.z
+		for way in [Vector2(f.x, f.z), Vector2(-f.x, -f.z)]:
+			var r := DriveRoute.along_streets(network, at, way, 240.0)
+			if r.size() >= 2 and _route_len(r) > 200.0 and DriveRoute.clear_length(r, p.get_world_3d().direct_space_state) >= 180.0:
+				car = c
+				route = r
+				break
+		if car != null:
+			break
+	dt._check(car != null, "a parked car has 180 m of clear street ahead of it")
+	if car == null:
+		return
+	var side: Vector3 = car.global_basis.x
+	p.global_position = car.global_position + side * 2.0 + Vector3(0, 0.5, 0)
+	if not dt._places.is_open(Vector2(p.global_position.x, p.global_position.z)):
+		p.global_position = car.global_position - side * 2.0 + Vector3(0, 0.5, 0)
+	await _tree.create_timer(0.3).timeout
+	var hud = _tree.get_first_node_in_group("hud")
+	_log("car prompt: " + (hud.prompt_label.text if hud else ""))
+	dt._check(p.nearest_car() == car and hud != null and hud.prompt_label.text.contains("Drive"), "by a parked car the prompt offers to drive it (%s)" % (hud.prompt_label.text if hud else ""))
+	var heat0 := GameState.heat
+	dt._check(p.enter_car(car), "the player gets into the parked car")
+	var d = p.vehicle
+	dt._check(d != null and p.in_vehicle() and car.taken and not car.visible, "the parked car is now the player's to drive")
+	dt._check(GameState.heat >= heat0 + StreetRules.HEAT_EVENTS[&"car_theft"].heat * GameState.heat_scale - 0.5, "stealing it adds car_theft heat (%.1f -> %.1f)" % [heat0, GameState.heat])
+	if d == null:
+		return
+	var driver := DriveRoute.new()
+	driver.route = route
+	driver.cruise = 12.0
+	d.scripted = func(c, dl): return driver.controls(c, dl)
+	var start: Vector3 = d.global_position
+	var t := 0.0
+	while d.odometer < 150.0 and t < 40.0:
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+	await _tree.process_frame
+	_log("drove %.0f m in %.1f s, %.0f m from the start, health %.0f, %s" % [d.odometer, t, d.global_position.distance_to(start), d.health, hud.speed_label.text if hud else ""])
+	dt._check(d.odometer >= 150.0, "the car drove 150 m along the streets (%.0f m in %.1f s)" % [d.odometer, t])
+	dt._check(d.global_position.distance_to(start) > 60.0 and not d.is_wrecked(), "it got somewhere, in one piece (%.0f m off, health %.0f)" % [d.global_position.distance_to(start), d.health])
+	dt._check(dt._places.on_road(Vector2(d.global_position.x, d.global_position.z), 1.0), "it kept to the streets")
+	dt._check(hud != null and hud.speed_label.visible and hud.speed_label.text.ends_with("MPH") and hud.prompt_label.text.contains("Get out"),
+		"driving, the HUD shows the speed and how to get out (%s / %s)" % [hud.speed_label.text if hud else "", hud.prompt_label.text if hud else ""])
+	var cam := _tree.root.get_viewport().get_camera_3d()
+	dt._check(cam != null and cam.get_script() == load("res://scripts/vehicles/car_camera.gd") and cam.global_position.distance_to(d.global_position) < 12.0,
+		"the chase camera follows the car")
+	d.scripted = func(_c, _dl): return [-1.0, 0.0, true]
+	t = 0.0
+	while absf(d.speed) > 0.5 and t < 5.0:
+		await _tree.create_timer(0.1).timeout
+		t += 0.1
+	dt._check(p.exit_car(), "the player gets out")
+	await _tree.create_timer(0.3).timeout
+	var xz := Vector2(p.global_position.x, p.global_position.z)
+	_log("got out at %s, %.1f m from the car's side" % [xz, EnterExit.box_distance(d, p.global_position)])
+	dt._check(not p.in_vehicle() and d.occupant == null and is_instance_valid(d), "on foot again, the car left where it stopped")
+	# Open ground: nothing built over the spot (looking past the player's own body).
+	var over := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+		Vector3(xz.x, 150, xz.y), Vector3(xz.x, -1, xz.y), 1, [p.get_rid()]))
+	dt._check((over.is_empty() or over.position.y < 0.5) and EnterExit.box_distance(d, p.global_position) > 0.3
+		and EnterExit.box_distance(d, p.global_position) < 4.5, "standing on open ground beside the car")
+	dt._check(p.is_on_floor() or absf(p.global_position.y) < 0.6, "on their feet on the ground (y %.2f)" % p.global_position.y)
+	dt._check(hud != null and not hud.speed_label.visible, "the speed readout is gone on foot")
+	dt._check(p.nearest_car() == d, "the car can be got back into")
+	d.recycle()
+	await _tree.process_frame
+	dt._check(not car.taken and car.visible, "once the car is recycled, the parked car is back at the curb")
+	dt._calm_down()
+	# Carjack: hold a traffic car still, stand by it, take it.
+	var tc = null
+	for c in tcars:
+		if is_instance_valid(c) and c.global_position.distance_to(p.global_position) < 400.0:
+			tc = c
+			break
+	if tc == null and not tcars.is_empty():
+		tc = tcars[0]
+	if tc == null:
+		return
+	tc.set_physics_process(false)
+	tc._speed = 0.0
+	p.global_position = tc.global_position + tc.global_basis.x * 2.2 + Vector3(0, 0.3, 0)
+	await _tree.create_timer(0.2).timeout
+	var peds0 := _tree.get_nodes_in_group("pedestrians").size()
+	var at: Vector3 = tc.global_position
+	heat0 = GameState.heat
+	dt._check(p.nearest_car() == tc and p.enter_car(tc), "a stopped traffic car can be carjacked")
+	var j = p.vehicle
+	dt._check(j != null and j.global_position.distance_to(at) < 0.5, "the player drives the carjacked car from where it stood")
+	dt._check(GameState.heat >= heat0 + StreetRules.HEAT_EVENTS[&"carjack"].heat * GameState.heat_scale - 0.5, "carjacking adds carjack heat (%.1f -> %.1f)" % [heat0, GameState.heat])
+	dt._check(_tree.get_nodes_in_group("pedestrians").size() == peds0 + 1, "the driver gets out and runs")
+	dt._check(tc.global_position.distance_to(at) > 100.0, "the traffic car re-enters traffic far away")
+	tc.set_physics_process(true)
+	# Busted at the wheel: out of the car first, onto open ground, then the arrest.
+	var cash0 := GameState.cash
+	var saved_weapons: Dictionary = p.inventory.to_save()
+	GameState.bust()
+	await _tree.create_timer(0.3).timeout
+	dt._check(not p.in_vehicle() and j.occupant == null and EnterExit.box_distance(j, p.global_position) < 4.5 + 6.0,
+		"busted at the wheel, the player is put out of the car beside it")
+	GameState.add_cash(cash0 - GameState.cash)
+	p.inventory.load_save(saved_weapons.weapons, saved_weapons.ammo)
+	if is_instance_valid(j):
+		j.recycle()
+	dt._calm_down()
+
+func _route_len(r: PackedVector2Array) -> float:
+	var n := 0.0
+	for i in r.size() - 1:
+		n += r[i].distance_to(r[i + 1])
+	return n

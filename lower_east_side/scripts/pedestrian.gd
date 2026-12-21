@@ -14,6 +14,8 @@ extends Node3D
 ## seconds, then gets up and runs; one a gun killed fades out and is replaced by a new
 ## walker near the player. Hurting one as the player costs heat once per downing
 ## ("assault_civilian"), -1 rep, and a killing is the "kill" heat event as well.
+## A car coming at them slowly enough is dodged: they jump aside and run
+## (vehicles/drivable_car.gd); faster than DODGE_SPEED, there's no time.
 
 const Health := preload("res://scripts/combat/health.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
@@ -44,6 +46,8 @@ const KILLED_FADE := 4.0  # seconds before a body fades
 const FADE_TIME := 1.5
 const GET_UP_TIME := 0.8  # standing up, before running off
 const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
+const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
+const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
 const CLOTHES := [Color(0.55, 0.12, 0.1), Color(0.12, 0.25, 0.5), Color(0.2, 0.35, 0.2), Color(0.6, 0.55, 0.45),
 	Color(0.15, 0.15, 0.17), Color(0.45, 0.3, 0.5), Color(0.7, 0.45, 0.15), Color(0.85, 0.85, 0.82)]
 
@@ -77,6 +81,8 @@ var _hold_t := 0.0  # standing still (getting up)
 var _assaulted := false  # the player has already paid for hurting this walker this time
 var _fading := false
 var _body: StaticBody3D
+var leave_when_far := false  # a carjacked driver: gone once far behind the player, not moved near them
+var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
 
 # One set of umbrella meshes and materials for everyone: a cheap cone and a stick.
 static var _canopy_mesh: Mesh
@@ -181,6 +187,7 @@ func start(pts: PackedVector2Array, hw: float, seg: int, s: float, dir: int, t :
 	_dir = 1 if dir >= 0 else -1
 	_t = t if t >= 0.0 else (0.0 if _dir == 1 else _seg_len())
 	_flee = 0.0
+	_dodge = Vector2.ZERO
 	_place()
 
 ## Runs from at along the sidewalk for FLEE_TIME. A walker already running keeps
@@ -194,6 +201,27 @@ func scare(at: Vector3) -> void:
 		_dir = 1 if away.dot(fwd) >= 0.0 else -1
 		_place()
 	_flee = FLEE_TIME
+
+## Runs from `at` for `secs` seconds (a carjacked driver runs longer than a scared walker).
+func flee_from(at: Vector3, secs: float) -> void:
+	scare(at)
+	_flee = maxf(_flee, secs)
+
+## A car at `from`, travelling along `dir` at `spd` m/s, is coming at them: they run, and
+## if it is slow enough to see coming (DODGE_SPEED) they jump DODGE_STEP aside, away
+## from its line first. Returns true if they jumped.
+func dodge(from: Vector3, dir: Vector3, spd: float) -> bool:
+	if path.size() < 2 or is_down():
+		return false
+	scare(from)
+	if spd > load("res://scripts/vehicles/drivable_car.gd").DODGE_SPEED:
+		return false
+	var d := Vector2(dir.x, dir.z).normalized()
+	var across := Vector2(-d.y, d.x)
+	var off := Vector2(position.x - from.x, position.z - from.z)
+	_dodge = across * DODGE_STEP * (1.0 if off.dot(across) >= 0.0 else -1.0)
+	_place()
+	return true
 
 ## The way the walker's current stretch of sidewalk runs, as a unit vector (the poses and
 ## the autotest stand a car or the player relative to it).
@@ -264,7 +292,7 @@ func blocked_by(pos: Vector3) -> bool:
 	return ahead > 0.0 and ahead < 1.2 and across < 0.6
 
 func _place() -> void:
-	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side)
+	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side) + _dodge
 	position = Vector3(p.x, 0.0, p.y)
 	var f := heading3()
 	rotation.y = atan2(f.x, f.z)
@@ -291,9 +319,15 @@ func _physics_process(delta: float) -> void:
 	if _hold_t > 0.0:
 		_hold_t -= delta
 		return
+	if _dodge != Vector2.ZERO:
+		_dodge = _dodge.move_toward(Vector2.ZERO, DODGE_BACK * delta)
+		_place()
 	if player and not network.is_empty():
 		var pp := Vector2(player.global_position.x, player.global_position.z)
 		if Vector2(position.x, position.z).distance_to(pp) > RESPAWN_DIST:
+			if leave_when_far:
+				queue_free()
+				return
 			# Scanning every street is slow, so a walker with no open spot waits before trying again.
 			_respawn_t -= delta
 			if _respawn_t > 0.0:

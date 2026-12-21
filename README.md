@@ -107,6 +107,12 @@ A black-and-white **patrol car** cruises the streets. Once you're Noticed, if it
 
 People on the sidewalk run from trouble: a break-in within 12 m, or you with the cops on your tail. If someone was within 8 m of a break-in, a pickpocketing or a tag, they are a **witness** and add +5 heat (less at night), once per crime however many saw it.
 
+### Driving
+
+Any parked car can still be broken into with E, or **stolen with F** and driven off (+18 heat, a little more than a break-in, less at night, and its alarm goes off if it has one). A car in traffic that has stopped or is crawling can be **carjacked** with F (+30 heat, less at night): the driver jumps out and runs. Inside, the chase camera sits behind the car, pulling back and widening as you speed up; the mouse or right stick looks around and the view swings back behind once you drive on. The car grips with a little drift, and the handbrake swings the back round for a tight turn. Walls and other cars don't stop you dead: you scrape along them, but a hard knock damages the car, which then drives slower and slides more, smokes below 40%, and at 0 is a wreck that won't move: get out. The HUD shows your speed in MPH and the car's condition. You can't punch or shoot from the wheel.
+
+People on the sidewalk jump out of the way of a slow car; at speed there's no time, and running someone down knocks them out and counts as assaulting them (heat and -5 rep). A fighter or a cop you hit takes a beating by how fast you were going, never a killing. Traffic brakes for you and swerves round a car left in its lane. F again gets you out, on the curb side if there's room, else the other side, else the nearest open spot: never inside a wall. A car you leave stays where you left it until you're far away. A car flipped onto its side or roof is put back on its wheels after 3 seconds, and the edge of the map stops a car as it stops you. Saving at the wheel puts you back on foot beside where the car was.
+
 <a id="quick-start"></a>
 
 ## Quick start
@@ -132,6 +138,9 @@ The map ships with the repo, so the game runs offline. If `data/les.json` is mis
 | Fire (from the hip when not aiming) | Left mouse, with the gun out | RT |
 | Reload | R | B |
 | Switch target while aiming | Tab | Click the right stick |
+| Get into a car (steal, carjack) or out of it | F | Y |
+| Drive: gas, brake and reverse, steer | W / S, A / D | Left stick, or RT gas and LT brake |
+| Handbrake (in a car) | Space | A |
 | Pause, settings, quit | Esc | Start |
 | Fullscreen | F11 | |
 
@@ -190,6 +199,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`business.gd`](lower_east_side/scripts/business.gd), [`fence.gd`](lower_east_side/scripts/fence.gd), [`card_table.gd`](lower_east_side/scripts/card_table.gd), [`car_target.gd`](lower_east_side/scripts/car_target.gd) | The businesses, the fence, the card game and the parked cars (with their alarms) |
 | [`cop.gd`](lower_east_side/scripts/cop.gd), [`cop_alert.gd`](lower_east_side/scripts/cop_alert.gd) | A cop on foot and its arrest; the HUD's bust meter and arrows to cops out of view |
 | [`traffic_car.gd`](lower_east_side/scripts/traffic_car.gd) | Traffic: driving the street network, horns, brake lights and turn signals |
+| [`vehicles/drivable_car.gd`](lower_east_side/scripts/vehicles/drivable_car.gd), [`car_camera.gd`](lower_east_side/scripts/vehicles/car_camera.gd), [`enter_exit.gd`](lower_east_side/scripts/vehicles/enter_exit.gd) | Driving: the car's arcade handling, damage, smoke and wreck, flip and edge recovery, running into people; the chase camera; stealing, carjacking and getting out |
 | [`map_data.gd`](lower_east_side/scripts/map_data.gd) | Checks and reads the OpenStreetMap JSON |
 | [`art.gd`](lower_east_side/scripts/art.gd), [`controls.gd`](lower_east_side/scripts/controls.gd) | Shared materials, models, fonts and sounds; the key and button names shown in prompts |
 | [`quiet_run.gd`](lower_east_side/scripts/quiet_run.gd) | Keeps test, screenshot and bench runs muted, unfocused and off-screen |
@@ -217,13 +227,13 @@ Screenshots and `-Bench` need the GPU renderer, so they open a window, but a qui
 These are the headless commands the script runs (it also adds `--audio-driver Dummy` and a 300 s timeout); CI runs them on every push and pull request, on Godot 4.5.2 and 4.7.1:
 
 ```sh
-# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world, turf zones from the city blocks, the rival crew and taking a zone, pushes and protection income
+# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world, turf zones from the city blocks, the rival crew and taking a zone, pushes and protection income, driving (handling, damage and wrecks, flip and edge recovery, getting out onto open ground, running into people, stealing and carjacking, traffic swerving)
 godot --headless --path lower_east_side --script res://tests/run_tests.gd
 
-# Plays the whole loop (steal, sell, cards, dice, cops, bodega, goal, a package run, a graffiti tag, the patrol car, pigeons, a turf fight that takes a rival zone, a push on it beaten and one left to drain) and checks every step
+# Plays the whole loop (steal, sell, cards, dice, cops, bodega, goal, a package run, a graffiti tag, the patrol car, pigeons, a turf fight that takes a rival zone, a push on it beaten and one left to drain, stealing a parked car and driving it 150 m, a carjacking) and checks every step
 godot --headless --path lower_east_side -- --autotest
 
-# Buys the bodega, saves, restarts from the save and checks the run comes back the same, tags and turf included
+# Buys the bodega, saves at the wheel of a stolen car, restarts from the save and checks the run comes back the same (on foot beside the car), tags and turf included
 godot --headless --path lower_east_side -- --continue-check
 ```
 

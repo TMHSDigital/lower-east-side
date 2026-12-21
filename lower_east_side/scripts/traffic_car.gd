@@ -3,7 +3,10 @@ extends AnimatableBody3D
 ## turns onto another street at a corner (U-turns at a dead end), slows for the player
 ## and for the car ahead. Its brake lights come on as it slows or waits, an amber
 ## blinker shows the side it is about to turn to, and it honks at the player for
-## standing in its way (and, now and then, at a jam ahead).
+## standing in its way (and, now and then, at a jam ahead). A car left standing in
+## its lane (vehicles/drivable_car.gd) holds it up a moment, then it swerves round it.
+## Stopped or crawling, it can be carjacked (vehicles/enter_exit.gd): the driver runs
+## and the car re-enters traffic far from the player.
 
 const StreetLights := preload("res://scripts/street_lights.gd")
 const LENGTH := 4.4
@@ -31,8 +34,13 @@ const STUCK_HONK := 6.0
 const STUCK_RETRY := 10.0
 const STUCK_CHANCE := 0.3
 const HELD_SPEED := 2.0  # m/s: slower than this and the car counts as held up
+const SWERVE := 2.6  # metres the car moves over to pass a car left in its lane
+const SWERVE_WAIT := 1.0  # seconds held up by a standing car before it swerves
+const SWERVE_RATE := 1.5  # metres a second sideways while swerving
+const SWERVE_PAST := 14.0  # metres driven moved over before moving back
+const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player
 enum { HONK_NONE, HONK_DOUBLE, HONK_LONG }
-enum { BLOCK_NONE, BLOCK_PLAYER, BLOCK_TRAFFIC }
+enum { BLOCK_NONE, BLOCK_PLAYER, BLOCK_TRAFFIC, BLOCK_PARKED }
 const HORN_RATE := 22050
 
 ## How lit the car lights are, 0 by day to 1 at night. day_night.gd sets it through lights_on().
@@ -198,6 +206,12 @@ var _signal_off := 0.0  # seconds the blinker stays on after the turn
 var _plan := {}  # the street to take at the coming corner: {"opt": [...] or [], "side": int}
 var _horn_state := {}
 var _horn: AudioStreamPlayer3D
+var model_holder: Node3D  # the fitted car model, copied for a carjacked car
+var open_check := Callable()  # (Vector2) -> bool, placement.gd's is_open: for a carjacked driver's walk
+var _lane_shift := 0.0  # metres moved over towards the middle of the street, passing a standing car
+var _swerve := 0.0  # where _lane_shift is heading
+var _held_by_car := 0.0  # seconds held up by a standing car
+var _swerve_left := 0.0  # metres still to drive moved over
 
 func _ready() -> void:
 	add_to_group("traffic")
@@ -215,6 +229,7 @@ func _ready() -> void:
 		holder.add_child(model)
 		Art.fit(holder, LENGTH)
 		add_child(holder)
+		model_holder = holder
 		var fitted := Art._aabb(holder, Transform3D.IDENTITY)  # in car space
 		if fitted.size != Vector3.ZERO:
 			body = fitted
@@ -331,6 +346,33 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_set_signal(0)
 	_apply()
 
+## How fast the car is going, m/s.
+func current_speed() -> float:
+	return _speed
+
+## A copy of the car's fitted model, for the drivable car that replaces it when carjacked.
+func model_copy() -> Node3D:
+	return model_holder.duplicate() as Node3D if model_holder else null
+
+## Carjacked: the car (now the player's drivable copy) is gone from here, so this one
+## starts again on a street at least RESPAWN_AWAY from `from`, out of sight.
+func respawn_away(from: Vector2) -> void:
+	var opts := []
+	for st in network:
+		var pts: PackedVector2Array = st.pts
+		for i in pts.size() - 1:
+			for dir in [1, -1]:
+				var at: Vector2 = pts[i] if dir == 1 else pts[i + 1]  # where start() puts the car
+				if at.distance_to(from) >= RESPAWN_AWAY and (not bounds.has_area() or bounds.has_point(at)):
+					opts.append([st, i, dir])
+	if opts.is_empty():
+		return
+	var o: Array = opts[randi() % opts.size()]
+	_speed = 0.0
+	_lane_shift = 0.0
+	_swerve = 0.0
+	start(o[0].pts, o[0].w * 0.5, o[1], o[2])
+
 func distance_along() -> float:
 	# Metres travelled along the current segment.
 	return _t
@@ -348,7 +390,7 @@ func _apply() -> void:
 	var fwd := (b - a).normalized()
 	var right := Vector2(-fwd.y, fwd.x)
 	# Parked cars sit 1.6 m in from the curb; keep clear of them.
-	var lane: float = clamp(half_width - 3.6, 1.3, 3.5)
+	var lane: float = clamp(half_width - 3.6, 1.3, 3.5) - _lane_shift
 	var p := a + fwd * _t + right * lane
 	global_position = Vector3(p.x, 0.08, p.y)
 	var want := atan2(fwd.x, fwd.y)
@@ -357,7 +399,8 @@ func _apply() -> void:
 func _blocked() -> bool:
 	return _blocker() != BLOCK_NONE
 
-## What holds the car up: BLOCK_PLAYER, BLOCK_TRAFFIC (a car or a cop ahead) or BLOCK_NONE.
+## What holds the car up: BLOCK_PLAYER, BLOCK_TRAFFIC (a car or a cop ahead), BLOCK_PARKED
+## (a car the player left standing in the lane) or BLOCK_NONE.
 func _blocker() -> int:
 	var e := seg_ends()
 	var d2: Vector2 = (e[1] - e[0]).normalized()
@@ -374,6 +417,9 @@ func _blocker() -> int:
 		var streets := network if not network.is_empty() else [{"pts": path, "w": half_width * 2.0}]
 		if on_roadway(Vector2(player.global_position.x, player.global_position.z), streets):
 			return BLOCK_PLAYER
+	for c in get_tree().get_nodes_in_group("drivable"):
+		if c.occupant == null and check.call(c.global_position):
+			return BLOCK_PARKED
 	for c in get_tree().get_nodes_in_group("traffic"):
 		if c != self and check.call(c.global_position):
 			return BLOCK_TRAFFIC
@@ -483,6 +529,20 @@ func _physics_process(delta: float) -> void:
 	if path.size() < 2:
 		return
 	var blocker := _blocker()
+	# A car left in the lane: wait a moment, then move over and pass it.
+	# It stays over for SWERVE_PAST metres, past the car, then moves back into its lane.
+	_held_by_car = _held_by_car + delta if blocker == BLOCK_PARKED else 0.0
+	if _held_by_car >= SWERVE_WAIT and _swerve == 0.0:
+		_swerve = SWERVE
+		_swerve_left = SWERVE_PAST
+	if _swerve > 0.0:
+		if blocker == BLOCK_PARKED:
+			blocker = BLOCK_NONE
+		if _lane_shift >= SWERVE - 0.01:
+			_swerve_left -= _speed * delta
+			if _swerve_left <= 0.0:
+				_swerve = 0.0
+	_lane_shift = move_toward(_lane_shift, _swerve, SWERVE_RATE * delta)
 	var target := 0.0 if blocker != BLOCK_NONE else CRUISE
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)

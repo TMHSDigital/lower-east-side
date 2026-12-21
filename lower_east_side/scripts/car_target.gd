@@ -1,5 +1,7 @@
 extends Interactable
-## A parked car you can break into. Gives one item to carry to the fence.
+## A parked car you can break into (E: one item to carry to the fence) or steal to
+## drive (F: vehicles/enter_exit.gd swaps it for a drivable copy). A stolen car's spot
+## stays empty until the car it became is recycled far away; then it is back.
 
 const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
@@ -11,6 +13,7 @@ const HEAT := 14.0
 const ALARM_CHANCE := 0.25
 const ALARM_HEAT := 30.0
 const ALARM_LOOT := ["laptop bag", "phone"]
+const PARKED_LAYER := 4  # drivable_car.gd's PARKED_LAYER
 
 var alarm := false:
 	set(on):
@@ -19,6 +22,8 @@ var alarm := false:
 			_light.visible = on and not looted
 
 var looted := false
+var taken := false  # driven off: hidden, and back when the drivable car is recycled
+var _solid: StaticBody3D  # solid to driven cars only (their PARKED_LAYER), not to people or placement rays
 var _timer := 0.0
 var _model: Node3D
 var _paint := Color.WHITE  # marker colour before a break-in
@@ -39,6 +44,17 @@ func _ready() -> void:
 	var colors := [Color(0.2, 0.25, 0.4), Color(0.5, 0.1, 0.1), Color(0.75, 0.75, 0.72), Color(0.1, 0.1, 0.1), Color(0.75, 0.6, 0.2)]
 	setup("", colors[randi() % colors.size()], Vector3(1.8, 1.4, 4.4))
 	label.visible = false
+	add_to_group("parked_cars")
+	_solid = StaticBody3D.new()
+	_solid.collision_layer = PARKED_LAYER
+	_solid.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.8, 1.3, 4.3)
+	cs.shape = box
+	cs.position.y = 0.75
+	_solid.add_child(cs)
+	add_child(_solid)
 	var model := Art.car_model()
 	if model:
 		var holder := Node3D.new()
@@ -64,14 +80,14 @@ func _ready() -> void:
 	add_child(_light)
 
 func prompt(player) -> String:
-	if looted:
+	if looted or taken:
 		return ""
 	if player.carrying != "":
 		return "Hands full. Sell the %s first" % player.carrying
 	return "%s: Break into car%s" % [Controls.use_key(), " (alarm!)" if alarm else ""]
 
 func use(player) -> void:
-	if looted or player.carrying != "":
+	if looted or taken or player.carrying != "":
 		return
 	looted = true
 	_timer = RESPAWN
@@ -92,6 +108,25 @@ func use(player) -> void:
 		GameState.toast.emit("The alarm is going off! Grabbed a %s. Get it to the fence.%s" % [item, told])
 	else:
 		GameState.toast.emit("Grabbed a %s. Take it to the fence.%s" % [item, told])
+
+## A copy of the car's fitted model, for the drivable car that replaces it; null if
+## the car is the plain marker box (no car models installed).
+func model_copy() -> Node3D:
+	return _model.duplicate() as Node3D if _model else null
+
+## Driven off: the car leaves the curb (hidden, not solid, no prompt) until release().
+func take() -> void:
+	taken = true
+	visible = false
+	set_deferred("monitoring", false)
+	_solid.collision_layer = 0
+
+## The drivable car it became was recycled: the car is back at the curb.
+func release() -> void:
+	taken = false
+	visible = true
+	set_deferred("monitoring", true)
+	_solid.collision_layer = PARKED_LAYER
 
 ## Seconds until a broken-into car can be hit again; 0 when it can be now. Saved with
 ## the run, so quitting doesn't skip the wait (#83).

@@ -5,6 +5,9 @@ extends CharacterBody3D
 ## camera keeps a little room off walls and cars, pulling in at once and easing back out.
 ## The body moves in physics steps (60 a second); the drawn body and the camera are
 ## placed between the last two steps every frame, so motion is smooth at any frame rate.
+## F (Y) gets into a car in reach (vehicles/enter_exit.gd) and out again: in a car the
+## player sits in the seat, the car takes the move keys (drive_controls), the chase
+## camera (vehicles/car_camera.gd) takes over, and there is no punching or shooting.
 
 @export var walk_speed := 4.5
 @export var sprint_speed := 8.0
@@ -44,6 +47,11 @@ const LOCK_BREAK := 90.0  # mouse pixels sideways in one go that pull off a lock
 const LOCK_PULL_DECAY := 300.0  # pixels a second the pull forgets, so slow small corrections never add up to a break
 const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per second
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
+const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
+const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
+const Controls := preload("res://scripts/controls.gd")
+const SIT_DROP := -0.42  # the model's drop in the seat: the sitting clip keeps standing hip height
+const ENTER_ANIM := 0.75  # seconds of the getting-in clip before the sitting pose
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -112,6 +120,9 @@ var locked: Node3D = null  # the target a lock holds, or null for free aim
 var _aim_blend := 0.0  # 0 (normal view) to 1 (aiming view), eased
 var _fire_cool := 0.0  # seconds until the gun may fire again (its rate, or a reload)
 var _lock_pull := 0.0  # mouse travel sideways since the lock was taken, to pull off it
+var vehicle: Node3D = null  # the drivable car being driven (vehicles/drivable_car.gd), or null on foot
+var _shape: CollisionShape3D  # off while in a car
+var _car_cam: Camera3D  # vehicles/car_camera.gd, made on first getting in
 
 func _ready() -> void:
 	add_gamepad_bindings()
@@ -123,6 +134,8 @@ func _ready() -> void:
 	inventory.changed.connect(_sync_inventory)
 	# The cops take any stolen goods along with the cash (#67).
 	GameState.busted.connect(func(_lost):
+		if vehicle != null:
+			force_exit()  # out of the car first: the arrest happens on the street
 		if carrying != "":
 			GameState.toast.emit("They took the %s too." % carrying)
 			carry(""))
@@ -133,6 +146,7 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
+	_shape = shape
 
 	_visual = Node3D.new()
 	add_child(_visual)
@@ -243,7 +257,7 @@ func nearest_stash_point():
 ## The stash key goes down: it deposits when let go, or withdraws when held 0.6 s.
 ## Returns false when no stash point is in reach.
 func stash_press() -> bool:
-	if frozen or nearest_stash_point() == null:
+	if frozen or vehicle != null or nearest_stash_point() == null:
 		return false
 	_stash_hold = 0.0001
 	_stash_done = false
@@ -355,6 +369,8 @@ func _on_downed(_kind: int, source: Node) -> void:
 	if _down_handled:
 		return
 	_down_handled = true
+	if vehicle != null:
+		force_exit()  # a driver who goes down falls out of the car
 	var outcome: StringName = health.outcome()
 	var by: StringName = &"cop" if source != null and source.is_in_group("cops") else &"rival"
 	# The cost lands now, not after the fall, so nothing during the fall (a cop's catch,
@@ -419,7 +435,7 @@ func _sync_inventory() -> void:
 ## &"hit", &"miss" (a swing at nothing), or &"" if no swing could start (down, blocking,
 ## aiming, or the last swing isn't over).
 func attack() -> StringName:
-	if frozen or blocking or aiming or _swing_cool > 0.0:
+	if frozen or blocking or aiming or vehicle != null or _swing_cool > 0.0:
 		return &""
 	var w := WeaponCatalog.by_id(inventory.current)
 	if w.is_empty() or w.kind != "melee":
@@ -464,7 +480,7 @@ func _swing_facing() -> Vector3:
 ## Raises or drops the guard. While it is up, melee blows land at half and you move
 ## slowly and can't swing; the block pose holds until you let go.
 func set_blocking(on: bool) -> void:
-	if on and (frozen or aiming):
+	if on and (frozen or aiming or vehicle != null):
 		return
 	if on == blocking:
 		return
@@ -484,7 +500,7 @@ func gun_in_hand() -> bool:
 ## raising it drops a guard and snaps a lock to the nearest target in view
 ## (Targeting.best), or leaves free aim with the crosshair if there is none.
 func set_aiming(on: bool) -> void:
-	on = on and not frozen and gun_in_hand()
+	on = on and not frozen and vehicle == null and gun_in_hand()
 	if on == aiming:
 		return
 	aiming = on
@@ -568,7 +584,7 @@ func aim_direction() -> Vector3:
 ## Manhunt. Returns Gun.fire's result, or {}
 ## if no shot went off (no gun, down, empty, or the last shot or reload isn't done).
 func shoot() -> Dictionary:
-	if frozen or not gun_in_hand() or _fire_cool > 0.0:
+	if frozen or vehicle != null or not gun_in_hand() or _fire_cool > 0.0:
 		return {}
 	if inventory.in_mag() <= 0:
 		reload()
@@ -594,7 +610,7 @@ func shoot() -> Dictionary:
 ## Fills the magazine from the spare rounds; the gun can't fire until it's done.
 ## False if there was nothing to reload (or no gun in hand).
 func reload() -> bool:
-	if frozen or not gun_in_hand() or not inventory.reload():
+	if frozen or vehicle != null or not gun_in_hand() or not inventory.reload():
 		return false
 	_fire_cool = Gun.RELOAD_TIME
 	if _model:
@@ -656,19 +672,158 @@ func _process(delta: float) -> void:
 	_fire_cool = maxf(0.0, _fire_cool - delta)
 	_since_swing += delta
 	_update_aim(delta)
-	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	var hud = get_tree().get_first_node_in_group("hud")
+	if vehicle != null:
+		_seat_visual()
+		if hud:
+			if hud.inventory != inventory:
+				hud.bind_player(inventory, health)
+			hud.set_vehicle(vehicle)
+			hud.set_prompt("%s: Get out%s" % [Controls.drive_key(), " (wrecked)" if vehicle.is_wrecked() else ""])
+		return
+	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	if hud:
 		if hud.inventory != inventory:
 			hud.bind_player(inventory, health)
-		var t = nearest_interactable()
-		hud.set_prompt("" if frozen or t == null else t.prompt(self))
+		hud.set_vehicle(null)
+		hud.set_prompt(_foot_prompt())
+
+## The prompt on foot: the nearest thing to use, and a car in reach to get into.
+func _foot_prompt() -> String:
+	if frozen:
+		return ""
+	var t = nearest_interactable()
+	var parts: Array[String] = []
+	if t != null:
+		parts.append(t.prompt(self))
+	var car := nearest_car()
+	if car != null:
+		parts.append(EnterExit.prompt(car))
+	return "    ".join(parts)
+
+# ---------------------------------------------------------------- cars
+
+## True while driving.
+func in_vehicle() -> bool:
+	return vehicle != null
+
+## The car in reach that F would get into, or null.
+func nearest_car() -> Node3D:
+	if vehicle != null or not is_inside_tree():
+		return null
+	return EnterExit.nearest(get_tree(), global_position)
+
+## Gets into `car` (a parked car, a traffic car, or a drivable one): steals or carjacks it
+## as needed (enter_exit.gd), sits in it and hands the view to the chase camera.
+## False if it can't be done now (down, busy, already driving, or the car can't be taken).
+func enter_car(car: Node3D) -> bool:
+	if frozen or vehicle != null or health.is_down() or car == null:
+		return false
+	set_blocking(false)
+	set_aiming(false)
+	_stash_hold = 0.0
+	var d := EnterExit.take(car, self)
+	if d == null:
+		return false
+	vehicle = d
+	_shape.set_deferred("disabled", true)
+	velocity = Vector3.ZERO
+	_nearby.clear()
+	_footsteps(0.0)
+	global_transform = d.global_transform * Transform3D(Basis(), d.SEAT)
+	if _car_cam == null:
+		_car_cam = CarCamera.new()
+		_car_cam.name = "CarCamera"
+		add_child(_car_cam)
+	_car_cam.follow(d)
+	_car_cam.current = true
+	_body.rotation.y = 0.0
+	if _model:
+		_model.rotation.y = 0.0
+		Art.play(_model, &"car_enter", 1.7, 0.1)
+		get_tree().create_timer(ENTER_ANIM, false).timeout.connect(func():
+			if vehicle == d and _model:
+				_model.position.y = SIT_DROP
+				Art.play(_model, &"sit_drive", 1.0, 0.15))
+	_seat_visual()
+	return true
+
+## Gets out of the car onto open ground beside it (drivable_car.gd's vacate). With
+## `force` (a bust or a knockout) a spot is always found. False if there is no room
+## (still in the car) or not in one.
+func exit_car(force := false) -> bool:
+	if vehicle == null:
+		return false
+	var car := vehicle
+	var spot: Vector3 = car.vacate(force)
+	if spot == car.NO_SPOT:
+		GameState.toast.emit("No room to get out here.")
+		return false
+	vehicle = null
+	var fwd := car.global_basis.z
+	global_transform = Transform3D(Basis(), spot + Vector3(0, 0.05, 0))
+	velocity = Vector3.ZERO
+	last_ground = global_position
+	_tick_from = global_position
+	_tick_to = global_position
+	_shape.set_deferred("disabled", false)
+	_visual.transform = Transform3D()
+	face_yaw(atan2(-fwd.x, -fwd.z))  # the view keeps looking the way the car faced
+	_body.rotation.y = atan2(fwd.x, fwd.z)
+	_cam.current = true
+	if _car_cam:
+		_car_cam.current = false
+	if _model:
+		_model.position.y = 0.0
+		_model.rotation.y = _body.rotation.y
+		Art.play(_model, &"car_exit", 1.6, 0.1)
+	_place_camera(0.0, global_position)
+	return true
+
+## Out of the car whatever happens: for a bust, a knockout or a death in the driving seat.
+func force_exit() -> void:
+	exit_car(true)
+
+## F: out of the car if in one, else into the car in reach.
+func toggle_car() -> bool:
+	if vehicle != null:
+		return exit_car()
+	var car := nearest_car()
+	return car != null and enter_car(car)
+
+## The driving controls this physics step, for drivable_car.gd: [throttle, steer,
+## handbrake]. Forward/back keys or the left stick, plus the triggers on a controller
+## (RT gas, LT brake), and the handbrake key.
+func drive_controls() -> Array:
+	var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
+	throttle += Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
+	var steer := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+	return [clampf(throttle, -1.0, 1.0), clampf(steer, -1.0, 1.0), Input.is_action_pressed("handbrake")]
+
+## Draws the body in the driving seat, at the car's drawn position this frame.
+func _seat_visual() -> void:
+	if vehicle == null or not is_instance_valid(vehicle):
+		return
+	var seat: Transform3D = vehicle.drawn_transform() * Transform3D(Basis(), vehicle.SEAT)
+	_visual.transform = global_transform.affine_inverse() * seat
 
 func face_yaw(yaw: float) -> void:
 	# Turn the camera (and so the walking direction) to this yaw, in radians.
 	_pivot.rotation.y = yaw
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("enter_vehicle") and not frozen:
+		toggle_car()
+		return
+	if vehicle != null:
+		# Driving: the car reads the move keys itself; the mouse looks around.
+		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _car_cam:
+			var sens: float = Settings.get_value("mouse_sensitivity")
+			_car_cam.look(-event.relative.x * sens, (-1.0 if Settings.get_value("invert_y") else 1.0) * event.relative.y * sens)
+		elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+				and QuietRun.may_capture_mouse():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
 	if event.is_action_pressed("stash"):
 		stash_press()
 		return
@@ -730,6 +885,19 @@ func _tilt(amount: float) -> void:
 	_arm.rotation.x = clamp(_arm.rotation.x - amount, -1.2, 0.4)
 
 func _physics_process(delta: float) -> void:
+	if vehicle != null:
+		# The car carries the player along (drivable_car.gd places them in the seat).
+		if not is_instance_valid(vehicle):
+			vehicle = null
+			_shape.set_deferred("disabled", false)
+			_cam.current = true
+		else:
+			var look := stick_look(Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)))
+			if look != Vector2.ZERO and _car_cam:
+				_car_cam.look(-look.x * stick_sensitivity * delta, look.y * stick_sensitivity * delta)
+			_footsteps(0.0)
+			_end_tick()
+			return
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	elif Input.is_action_just_pressed("jump") and not frozen:

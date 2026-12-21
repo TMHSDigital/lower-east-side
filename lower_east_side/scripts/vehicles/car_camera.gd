@@ -1,0 +1,81 @@
+extends Camera3D
+## The chase camera while driving: behind and above the car, further back and wider the
+## faster it goes, swinging round after the car's heading with a little lag so turns
+## and drifts read. The mouse or right stick looks around; let go and, once the car is
+## moving, the view eases back behind it. A wall between the car and the camera pulls
+## the camera in front of it. Placed every frame at the car's drawn position (between
+## physics steps), so it is smooth at any frame rate.
+
+const NEAR_DIST := 6.2  # metres behind the car at a standstill...
+const FAR_DIST := 8.8  # ...and at top speed
+const NEAR_HEIGHT := 2.3
+const FAR_HEIGHT := 2.8
+const SLOW_FOV := 70.0
+const FAST_FOV := 84.0
+const FOLLOW := 4.0  # how fast the view swings round after the car's heading, per second
+const LOOK_RETURN := 1.5  # seconds after the last look before the view eases back
+const RADIUS := 0.3  # the camera keeps this far off walls
+
+var car: Node3D  # drivable_car.gd
+var _yaw := 0.0  # the heading the view follows, lagging the car's
+var _look := 0.0  # extra yaw from looking around
+var _tilt := 0.0  # extra pitch from looking around
+var _idle := 99.0  # seconds since the last look
+var _snapped := false
+
+## Distance behind, height and field of view for a speed (m/s) out of `top`.
+static func framing(speed: float, top: float) -> Vector3:
+	var t := clampf(absf(speed) / maxf(top, 0.01), 0.0, 1.0)
+	return Vector3(lerpf(NEAR_DIST, FAR_DIST, t), lerpf(NEAR_HEIGHT, FAR_HEIGHT, t), lerpf(SLOW_FOV, FAST_FOV, t))
+
+func _ready() -> void:
+	top_level = true
+	far = 1500.0
+	fov = SLOW_FOV
+
+## Starts following a car, straight behind it.
+func follow(c: Node3D) -> void:
+	car = c
+	_snapped = false
+	_look = 0.0
+	_tilt = 0.0
+	_idle = 99.0
+
+## Looks around by a mouse or stick movement (radians of yaw and pitch).
+func look(dyaw: float, dpitch: float) -> void:
+	_look = wrapf(_look + dyaw, -PI, PI)
+	_tilt = clampf(_tilt + dpitch, -0.5, 0.6)
+	_idle = 0.0
+
+func _process(delta: float) -> void:
+	if car == null or not is_instance_valid(car) or not current:
+		return
+	var xf: Transform3D = car.drawn_transform()
+	var fwd := xf.basis.z
+	fwd.y = 0.0
+	var heading := atan2(fwd.x, fwd.z) if fwd.length() > 0.01 else _yaw
+	if not _snapped:
+		_yaw = heading
+		_snapped = true
+	_yaw = lerp_angle(_yaw, heading, 1.0 - exp(-FOLLOW * delta))
+	_idle += delta
+	var spd: float = car.speed
+	if _idle > LOOK_RETURN and absf(spd) > 2.0:
+		_look = lerp_angle(_look, 0.0, 1.0 - exp(-2.5 * delta))
+		_tilt = lerpf(_tilt, 0.0, 1.0 - exp(-2.5 * delta))
+	var f := framing(spd, car.MAX_SPEED)
+	var yaw := _yaw + _look
+	var back := Vector3(sin(yaw), 0, cos(yaw))
+	var pivot := xf.origin + Vector3(0, 1.4, 0)
+	var want := pivot - back * f.x * cos(_tilt) + Vector3(0, f.y - 1.4 + f.x * sin(_tilt), 0)
+	var space := car.get_world_3d().direct_space_state
+	var skip: Array[RID] = [car.get_rid()]
+	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1, skip)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		want = hit.position + (pivot - want).normalized() * RADIUS
+	global_position = want
+	var aim := xf.origin + Vector3(0, 1.1, 0) + back * 3.0
+	if aim.distance_to(want) > 0.1:
+		look_at(aim, Vector3.UP)
+	fov = lerpf(fov, f.z, 1.0 - exp(-3.0 * delta))

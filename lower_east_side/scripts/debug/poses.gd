@@ -196,6 +196,54 @@ func run(dt: Node) -> void:
 		await _pose_turf(dt)
 	if pose == "push":
 		await _pose_push(dt)
+	if pose == "drive":
+		await _pose_drive(dt)
+
+## --pose=drive (and -Bench -Pose drive): the player at the wheel on the longest wide
+## street, a scripted driver taking the car along it at about 30 mph with the chase
+## camera behind: a lap that runs well past the benchmark's 500 frames.
+func _pose_drive(dt: Node) -> void:
+	var player: CharacterBody3D = dt.player
+	var tcars := dt.get_tree().get_nodes_in_group("traffic")
+	if tcars.is_empty():
+		return
+	var network: Array = tcars[0].network
+	# The wide street points nearest the middle of the map first, each way along, until
+	# one has 400 m of street clear of buildings ahead (some mapped streets run into
+	# one): the same lap every run, well clear of the map's edge.
+	var DriveRoute := load("res://scripts/debug/drive_route.gd")
+	var cands := []
+	for st in network:
+		if st.w < 12.0:
+			continue
+		for i in st.pts.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, st.pts[i], st.pts[i + 1])
+			cands.append([q, (st.pts[i + 1] - st.pts[i]).normalized()])
+	cands.sort_custom(func(a, b): return a[0].length() < b[0].length())
+	var space := player.get_world_3d().direct_space_state
+	var route := PackedVector2Array()
+	for c in cands.slice(0, 24):
+		for way in [c[1], -c[1]]:
+			var r: PackedVector2Array = DriveRoute.along_streets(network, c[0], way, 900.0)
+			if r.size() >= 2 and DriveRoute.clear_length(r, space) >= 400.0:
+				route = r
+				break
+		if not route.is_empty():
+			break
+	if route.size() < 2:
+		push_warning("--pose=drive: no clear street found")
+		return
+	var car: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
+	var f := (route[1] - route[0]).normalized()
+	car.transform = Transform3D(Basis(Vector3.UP, atan2(f.x, f.y)), Vector3(route[0].x, 0.02, route[0].y))
+	tcars[0].get_parent().add_child(car)
+	await dt.get_tree().physics_frame
+	player.enter_car(car)
+	var driver = DriveRoute.new()
+	driver.route = route
+	driver.cruise = 14.0
+	car.scripted = func(c, dl): return driver.controls(c, dl)  # the lambda keeps the driver alive
+
 
 ## --pose=turf: on the sidewalk in the rival crew's home zone, a few metres down from
 ## one of its corners, looking at the corner guys standing there (rep 0, so they leave

@@ -57,13 +57,22 @@ static func reload_key() -> String:
 static func lock_key() -> String:
 	return "R3" if using_pad else KeyBindings.key_name("lock_cycle")
 
+## The button for getting into and out of a car: the bound key, or Y on a controller.
+static func drive_key() -> String:
+	return "Y" if using_pad else KeyBindings.key_name("enter_vehicle")
+
+## The handbrake in a car: the bound key (Space, shared with jump on foot), or A.
+static func handbrake_key() -> String:
+	return "A" if using_pad else KeyBindings.key_name("handbrake")
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
-		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, right stick look, Start pause and settings"
+		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, Y get in or out of a car, right stick look, Start pause and settings"
 	var k := func(action: String) -> String: return KeyBindings.key_name(action)
 	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(k)
 	# Single letters read as one word (WASD); longer names need separators.
 	var move: String = "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
-	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, mouse look, Esc pause and settings" % [
-		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle")]
+	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, %s get in or out of a car (%s handbrake), mouse look, Esc pause and settings" % [
+		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle"),
+		k.call("enter_vehicle"), k.call("handbrake")]

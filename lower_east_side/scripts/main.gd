@@ -10,6 +10,7 @@ extends Node3D
 ##   placement.gd     curbside and parking spots, open-ground checks
 ##   signs.gd         street-corner and shop signs
 ##   cop_director.gd  cops on foot by heat level, and the patrol car
+##   vehicles/        driving: drivable_car.gd, car_camera.gd, enter_exit.gd
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
 ##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
 ##                    on your zones and the protection points they pay into
@@ -66,6 +67,7 @@ const StreetLights := preload("res://scripts/street_lights.gd")
 const DayNight := preload("res://scripts/day_night.gd")
 const Weather := preload("res://scripts/weather.gd")
 const Pigeons := preload("res://scripts/pigeons.gd")
+const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const PEDESTRIANS := 12
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -176,7 +178,16 @@ func _start_run() -> void:
 func save_run() -> void:
 	if not _saving or not _placed.has("bodega"):
 		return
-	GameState.pos = [_player.global_position.x, _player.global_position.y, _player.global_position.z]
+	var at := _player.global_position
+	if _player.in_vehicle():
+		# A run saved at the wheel comes back on foot beside where the car was (the car
+		# itself isn't saved): the exit spot, moved onto the nearest pavement.
+		var out: Vector3 = _player.vehicle.exit_spot()
+		if out == DrivableCar.NO_SPOT:
+			out = at
+		var foot := foot_spot_near(Vector2(out.x, out.z))
+		at = Vector3(foot.x, 0.3, foot.y)
+	GameState.pos = [at.x, at.y, at.z]
 	var data := GameState.to_save()
 	var businesses := {}
 	for key in BusinessCatalog.ids():
@@ -310,6 +321,8 @@ func build_city(text: String) -> void:
 		weather.forced = _rain_switch
 		add_child(weather)
 	_cops.places = _places
+	DrivableCar.edge = Rect2(_builder.bmin, _builder.bmax - _builder.bmin)
+	DrivableCar.roads = _builder.roads
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
@@ -399,6 +412,21 @@ func _snap_spawn_to_sidewalk() -> void:
 ## True if a saved position is somewhere to stand: open ground, not on a street.
 func can_stand_at(p: Vector2) -> bool:
 	return _places.is_open(p) and not _places.on_road(p, 0.0)
+
+## The nearest place to stand (can_stand_at: open, off the street) within 25 m of p,
+## searched in rings; p itself if there is none.
+func foot_spot_near(p: Vector2) -> Vector2:
+	if can_stand_at(p):
+		return p
+	var r := 1.0
+	while r <= 25.0:
+		var n := maxi(8, int(TAU * r / 1.5))
+		for i in n:
+			var q := p + Vector2.RIGHT.rotated(TAU * i / n) * r
+			if can_stand_at(q):
+				return q
+		r += 1.0
+	return p
 
 ## A continued run puts the player back where the save left them, if that is still
 ## open ground off the road; otherwise they stay at the start place.
@@ -567,6 +595,7 @@ func _spawn_traffic(count: int) -> void:
 		car.player = _player
 		car.bounds = area
 		car.network = traffic_paths
+		car.open_check = _places.is_open
 		_city.add_child(car)
 		car.start(pts, tp.w * 0.5, seg, 1 if i % 2 == 0 else -1)
 		n += 1

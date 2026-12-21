@@ -86,10 +86,22 @@ func _first_pass(dt: Node, biz) -> void:
 		turf.add_control(crew_zone, 30.0, &"test")
 	GameState.crews = {"vesper": {"hostile": true}}
 	var start_at := player.global_position
-	var stood_at := _step_aside(dt)
-	GameState.heat = 0.0  # the tag's heat, witness or not, goes; the 20 below stays under Wanted
+	_step_aside(dt)
+	# Review Focus 1: saved at the wheel of a stolen car, the run comes back on foot
+	# beside where the car was (the car isn't saved). cars[1] stays ready to break into.
+	var drove = cars[1] if cars.size() > 1 else null
+	var car_at := Vector3.INF
+	if drove != null:
+		dt._check(player.enter_car(drove), "the player gets into a parked car before saving")
+		car_at = player.global_position
+	GameState.heat = 0.0  # the tag's and the car's heat go; the 20 below stays under Wanted
 	GameState.add_heat(20.0)  # below Wanted, so no cops come for the restored run
 	dt.get_parent().save_run()
+	var stood_at := Vector3(GameState.pos[0], GameState.pos[1], GameState.pos[2])
+	if drove != null:
+		dt._check(player.in_vehicle() and Vector2(stood_at.x, stood_at.z).distance_to(Vector2(car_at.x, car_at.z)) < 25.0
+			and dt.get_parent().can_stand_at(Vector2(stood_at.x, stood_at.z)),
+			"saved at the wheel: the save holds a spot to stand beside the car (%s, car at %s)" % [stood_at, car_at])
 	expect = {"stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
 		"package": GameState.package.duplicate(), "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
@@ -137,8 +149,11 @@ func _second_pass(dt: Node, biz) -> void:
 	var hud = dt.get_tree().get_first_node_in_group("hud")
 	dt._check(hud != null and hud.rep_label.text == GameState.RepCatalog.readout(want.rep), "the HUD rep readout shows the restored rep (%s)" % (hud.rep_label.text if hud else "no hud"))
 	dt._check(GameState.cash == want.cash, "the cash is restored (%d, saved %d)" % [GameState.cash, want.cash])
-	dt._check(player.global_position.distance_to(want.stood) < 1.0 and want.stood.distance_to(want.start) > 1.0,
-		"the player is back where they stood (%s, saved %s)" % [player.global_position, want.stood])
+	dt._check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(want.stood.x, want.stood.z)) < 1.0
+		and want.stood.distance_to(want.start) > 1.0,
+		"the player is back where the save put them (%s, saved %s)" % [player.global_position, want.stood])
+	dt._check(not player.in_vehicle() and dt.get_tree().get_nodes_in_group("drivable").is_empty()
+		and dt.get_viewport().get_camera_3d() == player._cam, "saved at the wheel, the run comes back on foot with no car")
 	dt._check(player.carrying == "phone", "the carried goods are restored (%s)" % player.carrying)
 	dt._check(GameState.heat > 0.0 and GameState.heat <= want.heat, "the heat is restored (%.1f, saved %.1f)" % [GameState.heat, want.heat])
 	var pkg: Dictionary = want.package

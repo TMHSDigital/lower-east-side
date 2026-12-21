@@ -33,6 +33,9 @@ var stash_label: Label  # money banked in the stash, under the cash, while there
 var weapon_label: Label  # the weapon in hand and its rounds, bottom right
 var rep_label: Label  # street rep level and progress, bottom right above the health bar
 var health_bar: ProgressBar  # the player's hit points, above the weapon line
+var speed_label: Label  # MPH while driving, above the rep line
+var car_bar: ProgressBar  # the car's condition while driving, under the speed
+var _car_fill: StyleBoxFlat
 var inventory  # the player's Inventory, bound by bind_player
 var health  # the player's Health node
 var goal_label: Label  # progress toward the goal, until it's reached (#68)
@@ -141,6 +144,22 @@ func _ready() -> void:
 	hp_track.set_border_width_all(1)
 	health_bar.add_theme_stylebox_override("background", hp_track)
 	add_child(health_bar)
+	speed_label = _label(30 if display else 26, Color(0.95, 0.92, 0.8))
+	if display:
+		speed_label.add_theme_font_override("font", display)
+	_anchor(speed_label, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -150), Vector2(260, 36))
+	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speed_label.visible = false
+	car_bar = ProgressBar.new()
+	car_bar.show_percentage = false
+	car_bar.max_value = 100
+	_anchor(car_bar, Control.PRESET_BOTTOM_RIGHT, Vector2(-180, -112), Vector2(160, 8))
+	_car_fill = StyleBoxFlat.new()
+	_car_fill.bg_color = Color(0.75, 0.78, 0.82)
+	car_bar.add_theme_stylebox_override("fill", _car_fill)
+	car_bar.add_theme_stylebox_override("background", hp_track)
+	car_bar.visible = false
+	add_child(car_bar)
 	goal_label = _label(17, Color(0.9, 0.9, 0.82))
 	_anchor(goal_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 128), Vector2(420, 24))
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -485,6 +504,30 @@ func resolve_timing() -> void:
 	_timing_cb.call(hit, perfect)
 
 ## Points the health bar and weapon line at the player's Health and Inventory.
+## The speed (MPH) and the car's condition while driving; hidden on foot (car null).
+## The bar turns amber once the car smokes and red near a wreck.
+func set_vehicle(car) -> void:
+	var on: bool = car != null and is_instance_valid(car)
+	speed_label.visible = on
+	car_bar.visible = on
+	if not on:
+		return
+	speed_label.text = speed_text(car.speed)
+	car_bar.value = car.health
+	_car_fill.bg_color = car_color(car.health, car.SMOKE_AT)
+
+## "34 MPH" for a speed in m/s, either way round.
+static func speed_text(mps: float) -> String:
+	return "%d MPH" % roundi(absf(mps) * 2.23694)
+
+## The car bar's colour: grey while sound, amber once smoking, red when nearly wrecked.
+static func car_color(hp: float, smoke_at: float) -> Color:
+	if hp < smoke_at * 0.4:
+		return Color(0.9, 0.25, 0.15)
+	if hp < smoke_at:
+		return Color(0.95, 0.65, 0.15)
+	return Color(0.75, 0.78, 0.82)
+
 func bind_player(inv, hp_node) -> void:
 	inventory = inv
 	health = hp_node
