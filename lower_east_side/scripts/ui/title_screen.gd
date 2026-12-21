@@ -42,6 +42,7 @@ var quit_button: Button
 var confirm: Control  # the New Empire confirm panel
 var confirm_yes: Button
 var confirm_no: Button
+var confirm_error: Label  # shown in the panel when the backup couldn't be made
 var summary_label: Label
 var status_label: Label
 var hint_label: Label
@@ -248,6 +249,14 @@ func _build_confirm(root: Control) -> void:
 	body.custom_minimum_size = Vector2(504, 0)
 	body.add_theme_font_size_override("font_size", 20)
 	box.add_child(body)
+	confirm_error = Label.new()
+	confirm_error.text = Strings.t("title_backup_failed")
+	confirm_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	confirm_error.custom_minimum_size = Vector2(504, 0)
+	confirm_error.add_theme_font_size_override("font_size", 18)
+	confirm_error.add_theme_color_override("font_color", Color(1, 0.5, 0.4))
+	confirm_error.visible = false
+	box.add_child(confirm_error)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -331,16 +340,21 @@ func choose_new_empire() -> void:
 		return
 	if has_save:
 		confirm.visible = true
+		confirm_error.visible = false
 		_focus(confirm_no)  # the safe choice has the focus
 		return
 	new_empire_chosen.emit(false)
 
-## Confirmed: keep the old save as the backup file, clear the run and start fresh.
+## Confirmed: keep the old save as the backup file, clear the run and start fresh. If
+## the backup can't be made, nothing changes: the panel stays up and says so.
 func confirm_new_empire() -> void:
 	if not confirm.visible:
 		return
+	if not SaveGame.back_up():
+		confirm_error.visible = true
+		_focus(confirm_no)
+		return
 	confirm.visible = false
-	SaveGame.back_up()
 	if state != null:
 		state.reset()
 	has_save = false

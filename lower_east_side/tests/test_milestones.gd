@@ -15,6 +15,7 @@ static func run(t: SceneTree) -> void:
 	_load_and_save(t)
 	await _hud_banner(t)
 	_title(t)
+	_backup_failure(t)
 	_launch(t)
 	t._finished.append(GROUP)
 
@@ -248,6 +249,81 @@ static func _title(t: SceneTree) -> void:
 	title.free()
 	gs.free()
 	DirAccess.remove_absolute(SaveGame.backup_path())
+	SaveGame.erase()
+	SaveGame.path = real_path
+
+## Fix round 1: a backup that can't be made never costs the run. The file steps are
+## swapped for failing ones through SaveGame.rename_fn / copy_fn.
+static func _backup_failure(t: SceneTree) -> void:
+	var SaveGame = load("res://scripts/save_game.gd")
+	var Title = load("res://scripts/ui/title_screen.gd")
+	var real_path: String = SaveGame.path
+	var real_rename: Callable = SaveGame.rename_fn
+	var real_copy: Callable = SaveGame.copy_fn
+	SaveGame.path = SAVE_SCRATCH
+	var backup: String = SaveGame.backup_path()
+	var write_old_backup := func():
+		var f := FileAccess.open(backup, FileAccess.WRITE)
+		f.store_string("old backup")
+		f.close()
+	var fail := func(_a: String, _b: String) -> int: return ERR_CANT_OPEN
+	var copy_not_to_backup := func(a: String, b: String) -> int:
+		return ERR_CANT_CREATE if b == backup else DirAccess.copy_absolute(a, b)
+
+	# The move fails: the copy fallback still keeps the run, and only then is the save cleared.
+	SaveGame.write({"cash": 555})
+	write_old_backup.call()
+	SaveGame.rename_fn = fail
+	t._check(SaveGame.back_up(), "a failed move falls back to a copy")
+	var kept = JSON.parse_string(FileAccess.get_file_as_string(backup))
+	t._check(typeof(kept) == TYPE_DICTIONARY and int(kept.get("cash", 0)) == 555 and not SaveGame.exists(),
+		"the copy holds the run, which replaced the old backup, and the save is cleared")
+	t._check(not FileAccess.file_exists(backup + ".new"), "no staging file is left behind")
+
+	# The move and the copy both fail: the save and the old backup stay as they were.
+	SaveGame.write({"cash": 556})
+	write_old_backup.call()
+	SaveGame.copy_fn = copy_not_to_backup
+	t._check(not SaveGame.back_up(), "back_up() says so when no backup could be made")
+	t._check(SaveGame.exists() and int(SaveGame.read().get("cash", 0)) == 556, "the save is kept")
+	t._check(FileAccess.get_file_as_string(backup) == "old backup", "the old backup is untouched")
+	t._check(not FileAccess.file_exists(backup + ".new"), "no staging file is left behind")
+
+	# Staging fails (no copy at all): nothing changes either.
+	SaveGame.copy_fn = fail
+	t._check(not SaveGame.back_up() and SaveGame.exists() and FileAccess.get_file_as_string(backup) == "old backup",
+		"a failed staging copy changes nothing")
+
+	# The title: Start fresh with no way to back up keeps the panel up, says why, resets nothing.
+	SaveGame.copy_fn = copy_not_to_backup
+	var gs: Node = load("res://scripts/game_state.gd").new()
+	gs.cash = 556
+	gs.owned = {"bodega": true}
+	var title: CanvasLayer = Title.new()
+	title.state = gs
+	title.build()
+	title.set_save(true, "summary line")
+	title.set_ready(true)
+	var chosen := []
+	title.new_empire_chosen.connect(func(had): chosen.append(had))
+	title.choose_new_empire()
+	t._check(title.confirm.visible and not title.confirm_error.visible, "the panel opens without the error line")
+	title.confirm_new_empire()
+	t._check(title.confirm.visible and title.confirm_error.visible and chosen.is_empty(),
+		"a failed backup keeps the confirm panel up with its message and starts nothing")
+	t._check(gs.cash == 556 and gs.owned.has("bodega") and SaveGame.exists(), "the run is neither reset nor erased")
+	# Once the files behave again, Start fresh goes through.
+	SaveGame.rename_fn = real_rename
+	SaveGame.copy_fn = real_copy
+	title.confirm_new_empire()
+	t._check(chosen == [true] and not title.confirm.visible and not SaveGame.exists()
+		and int(JSON.parse_string(FileAccess.get_file_as_string(backup)).get("cash", 0)) == 556,
+		"trying again with working files backs the run up and starts fresh")
+	title.free()
+	gs.free()
+	SaveGame.rename_fn = real_rename
+	SaveGame.copy_fn = real_copy
+	DirAccess.remove_absolute(backup)
 	SaveGame.erase()
 	SaveGame.path = real_path
 

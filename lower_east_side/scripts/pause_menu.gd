@@ -401,7 +401,7 @@ func _input(event: InputEvent) -> void:
 	if visible:
 		close()
 		get_viewport().set_input_as_handled()
-	elif not get_tree().paused:
+	elif not get_tree().paused and not GameState.on_title:  # the title's own panel takes Esc there
 		open()
 		get_viewport().set_input_as_handled()
 

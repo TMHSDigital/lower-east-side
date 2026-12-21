@@ -45,6 +45,7 @@ const TEXT := {
 	"title_confirm_body": "Your current run is kept as a backup file, %s, but the game won't load it again.",
 	"title_confirm_yes": "Start fresh",
 	"title_confirm_no": "Keep my run",
+	"title_backup_failed": "Couldn't save a backup of your run, so nothing was changed. Try again, or keep your run.",
 	"settings_back": "Back",
 	"pause_quit_to_title": "Save and quit to title",
 	"milestone_kicker": "MILESTONE",

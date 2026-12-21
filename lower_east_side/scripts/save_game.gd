@@ -60,21 +60,49 @@ static func backup_path() -> String:
 static func exists() -> bool:
 	return not read().is_empty()
 
+## How back_up() moves and copies files; tests swap these to make a step fail. Each
+## takes (from, to) and returns an Error, as DirAccess.rename_absolute and
+## DirAccess.copy_absolute do.
+static var rename_fn: Callable = func(from: String, to: String) -> int: return DirAccess.rename_absolute(from, to)
+static var copy_fn: Callable = func(from: String, to: String) -> int: return DirAccess.copy_absolute(from, to)
+
 ## Starting a new empire over a saved run: keep the old save as save_backup.json beside
-## it (replacing an older backup, as the v1 backup does), then clear the save. Returns
-## false if the old save couldn't be kept; the save is cleared either way.
+## it, then clear the save. The run is copied to a staging file next to the backup and
+## checked byte for byte, then moved over the old backup (or copied over it when the move
+## fails, as it can on Windows with the file held open) and checked again. Only then is
+## the save cleared: if any step fails, the save and the old backup stay as they were and
+## this returns false. With no save there is nothing to keep, and it returns true.
 static func back_up() -> bool:
 	var file := path if FileAccess.file_exists(path) else path + ".tmp"
-	var ok := true
-	if FileAccess.file_exists(file):
-		var backup := backup_path()
-		if FileAccess.file_exists(backup):
-			DirAccess.remove_absolute(backup)
-		ok = DirAccess.rename_absolute(file, backup) == OK
-		if not ok:
-			push_warning("Could not keep the old save %s as a backup" % file)
+	if not FileAccess.file_exists(file):
+		return true
+	var run := FileAccess.get_file_as_bytes(file)
+	var backup := backup_path()
+	var staged := backup + ".new"
+	if FileAccess.file_exists(staged):
+		DirAccess.remove_absolute(staged)
+	if copy_fn.call(file, staged) != OK or not _holds(staged, run):
+		push_warning("Could not stage a backup of the save %s" % file)
+		_drop(staged)
+		return false
+	if rename_fn.call(staged, backup) != OK:
+		# The move can fail (a file held open, an old backup in the way): copy instead.
+		if copy_fn.call(staged, backup) != OK:
+			push_warning("Could not keep the old save %s as %s" % [file, backup])
+	_drop(staged)
+	if not _holds(backup, run):
+		push_warning("The backup %s doesn't hold the save; the save is kept" % backup)
+		return false
 	erase()
-	return ok
+	return true
+
+## Whether the file at p exists and holds exactly these bytes.
+static func _holds(p: String, bytes: PackedByteArray) -> bool:
+	return FileAccess.file_exists(p) and FileAccess.get_file_as_bytes(p) == bytes
+
+static func _drop(p: String) -> void:
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(p)
 
 static func erase() -> void:
 	for file in [path, path + ".tmp"]:
