@@ -122,7 +122,18 @@ func _first_pass(dt: Node, biz) -> void:
 	if not dt._failures.is_empty():
 		dt._finish_continue_check()
 		return
-	dt.get_tree().reload_current_scene.call_deferred()
+	# A cold start: GameState goes back to its launch defaults before the reload, so the
+	# second pass sees only what came back from the save file, as a fresh launch would.
+	# Deferred, so a save already queued this frame (a milestone's) still writes the run.
+	(func() -> void:
+		_forget_run()
+		dt.get_tree().reload_current_scene()).call_deferred()
+
+## Puts GameState back to what a fresh launch holds, before main.gd reads the save.
+static func _forget_run() -> void:
+	GameState.reset()
+	GameState.queued_toast = ""
+	GameState.heat_scale = 1.0
 
 ## Moves the player a few metres to open ground off the road, so the save holds a
 ## position that is not the start place. Returns where they stand.

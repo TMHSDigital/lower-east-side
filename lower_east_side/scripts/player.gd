@@ -135,6 +135,9 @@ func _ready() -> void:
 	health.downed.connect(_on_downed)
 	inventory.load_save(GameState.weapons, GameState.ammo)
 	inventory.changed.connect(_sync_inventory)
+	# Main reads the save after this _ready (a child is ready before its parent), so the
+	# weapons and rounds are taken again once the save is in GameState.
+	GameState.loaded.connect(_on_state_loaded)
 	# The cops take any stolen goods along with the cash (#67).
 	GameState.busted.connect(func(_lost):
 		if vehicle != null:
@@ -459,6 +462,11 @@ func respawn_point() -> Vector3:
 		if best != null:
 			return best.global_position + best.global_transform.basis.z * 2.0 + Vector3(0, 0.6, 0)
 	return last_ground + Vector3(0, 0.5, 0)
+
+## A save was read into GameState: the inventory follows it, so a cold Continue keeps
+## the weapons and rounds that were saved instead of the launch defaults.
+func _on_state_loaded() -> void:
+	inventory.load_save(GameState.weapons, GameState.ammo)
 
 ## Mirrors the inventory into GameState, which is what the save writes.
 func _sync_inventory() -> void:

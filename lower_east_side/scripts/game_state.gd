@@ -20,6 +20,10 @@ signal rep_level_up(level: int)
 signal rep_changed(rep: int)
 ## A business was bought (turf.gd counts it toward its zone).
 signal business_added(id: String)
+## A save was just read into GameState (load_save). Nodes built before the load (the
+## player is a child of main.tscn, so its _ready runs before Main reads the save) take
+## their save-backed state from here, not from _ready.
+signal loaded
 
 const SaveGame := preload("res://scripts/save_game.gd")
 
@@ -366,6 +370,7 @@ func load_save(d: Dictionary) -> void:
 	stash_changed.emit(stash)
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
+	loaded.emit()
 
 ## Milestone ids from a save: known ids only (catalog/milestones.gd), each once.
 static func saved_milestones(list) -> Array:
