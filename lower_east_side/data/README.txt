@@ -7,6 +7,12 @@ It ships with the game, so no download is needed.
 Map data (c) OpenStreetMap contributors, available under the Open Database License
 (ODbL): https://www.openstreetmap.org/copyright
 
+places.json (every place and tag gate) and zones.json (the turf zones) are where things
+stand on this map, in metres from ORIGIN in scripts/city_builder.gd. The game wrote them:
+tools/test.ps1 -BakeWorld adds what is missing and never changes what is there. Don't
+edit them by hand: saves depend on the zones and tag gates staying where they are.
+
 If les.json is missing, the game downloads the same area on first run and caches it
 in the user data folder (les_cache.json). To build a different area, change BBOX (and START_AT) at
-the top of scripts/city_builder.gd, then delete les.json and the cached copy.
+the top of scripts/city_builder.gd, set ORIGIN to its
+middle, then delete les.json, places.json, zones.json and the cached copy.

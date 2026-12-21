@@ -197,6 +197,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`city_builder.gd`](lower_east_side/scripts/city_builder.gd) | OpenStreetMap data to building and street meshes |
 | [`placement.gd`](lower_east_side/scripts/placement.gd) | Finds curbside and parking spots |
 | [`world/world.gd`](lower_east_side/scripts/world/world.gd) | The fixed world seed and each place's own generator |
+| [`world/world_data.gd`](lower_east_side/scripts/world/world_data.gd) | Reads where every place, tag gate and turf zone was baked (`data/places.json`, `data/zones.json`) |
 | [`catalog/places.gd`](lower_east_side/scripts/catalog/places.gd) | Every place on the map, in placing order, with where it may go |
 | [`road_grid.gd`](lower_east_side/scripts/road_grid.gd) | Fast "is this on a street?" lookups |
 | [`signs.gd`](lower_east_side/scripts/signs.gd) | Street-corner and shop signs |
@@ -241,7 +242,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`art.gd`](lower_east_side/scripts/art.gd), [`controls.gd`](lower_east_side/scripts/controls.gd) | Shared materials, models, fonts and sounds; the key and button names shown in prompts |
 | [`quiet_run.gd`](lower_east_side/scripts/quiet_run.gd) | Keeps test, screenshot and bench runs muted, unfocused and off-screen |
 
-To play a different part of the city, change `BBOX` at the top of `city_builder.gd` (and `START_AT`, the player's start, to a point inside it), then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`).
+To play a different part of the city, change `BBOX` at the top of `city_builder.gd` (and `START_AT`, the player's start, to a point inside it) and set `ORIGIN` to its middle, then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`). The places, tag gates and turf zones are baked for the bundled map, so also delete `data/places.json` and `data/zones.json`: the game then draws them from your map (`tools/test.ps1 -BakeWorld` writes them down again).
 
 <a id="tests"></a>
 
@@ -258,13 +259,15 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
 ./tools/test.ps1 -Screenshot shots/keys.png -Pose pause_keys -Size 1280x720   # a smaller window
 ./tools/test.ps1 -Balance            # the economy by numbers: cash a minute from hustles, jobs and businesses
+./tools/test.ps1 -BakeWorld          # write places and turf zones that aren't in data/places.json and data/zones.json yet
+./tools/test.ps1 -Autotest -Runs 1 -WorldSeed 2   # try another layout, drawn from the map (-Unbaked: from the usual seed)
 ```
 
 Every run gets a temporary user folder of its own, so tests never see or change your save and settings; the script fails if a file in the real folder changes during a run, so don't play the game while it works.
 
 The autotest, the continue check, screenshots, the bench, the unit tests and every `--pose` skip the title screen (`--pose=title` shows it). To skip it by hand, run the game with `--play` (from a terminal: `godot --path lower_east_side -- --play`); that run saves and continues like a normal one.
 
-The map layout is fixed: every place (the start, the businesses, the hustles, the contacts, the parked cars and the tag gates) comes from its own generator on one world seed (`scripts/world/world.gd`), so every run and every player gets the same neighbourhood, and the autotests must all print the same `PLACES` line. Every new run still prints its own seed (`RUN new seed=...`), which decides the weather, the car alarms and the fence's wanted item; `-Seed` (or `--seed=N` by hand) replays those, so a check that failed on one seed can be run again.
+The map layout is fixed: every place (the start, the businesses, the hustles, the contacts, the parked cars and the tag gates) was found once from its own generator on one world seed (`scripts/world/world.gd`) and written down in `data/places.json`, and the turf zones in `data/zones.json`, so every run and every player gets the same neighbourhood, and the autotests must all print the same `PLACES` line. Every new run still prints its own seed (`RUN new seed=...`), which decides the weather, the car alarms and the fence's wanted item; `-Seed` (or `--seed=N` by hand) replays those, so a check that failed on one seed can be run again.
 
 Screenshots and `-Bench` need the GPU renderer, so they open a window, but a quiet one: no audio driver, created without focus at 160x90 in a corner, then moved off every screen and grown to 1600x900 (or the `-Size` asked for) by the game before it renders anything you keep (a small corner for a few seconds of loading is all that shows). The game also guards itself: any test, screenshot or bench switch mutes every audio bus, ignores the saved fullscreen setting, never captures the mouse and parks a window off-screen (`scripts/quiet_run.gd`), even when launched by hand.
 

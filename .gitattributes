@@ -3,3 +3,5 @@
 *.md text eol=lf
 *.ps1 text eol=lf
 *.tscn text eol=lf
+lower_east_side/data/places.json text eol=lf
+lower_east_side/data/zones.json text eol=lf

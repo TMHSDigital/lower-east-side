@@ -10,6 +10,9 @@ const BBOX := {"south": 40.7155, "west": -73.9925, "north": 40.7225, "east": -73
 ## Where the player starts: the busy first blocks around Delancey, Rivington and
 ## Orchard (the first map's middle), not the middle of the bigger box.
 const START_AT := {"lat": 40.7200, "lon": -73.98875}
+## Map metres are measured from here: the middle of the M1 map. Fixed, whatever BBOX
+## covers, because saves, the baked places and the zones (world/world_data.gd) all hold them.
+const ORIGIN := {"lat": 40.7190, "lon": -73.98725}
 const LEVEL_HEIGHT := 3.3
 const M_PER_LAT := 110540.0
 
@@ -37,9 +40,7 @@ var bmin := Vector2(INF, INF)  # extent of the mapped buildings
 var bmax := Vector2(-INF, -INF)
 var street_materials: Array[ShaderMaterial] = []  # streets and ground, for weather.gd's wetness
 
-var _lat0 := (BBOX.south + BBOX.north) * 0.5
-var _lon0 := (BBOX.west + BBOX.east) * 0.5
-var _m_per_lon := 111320.0 * cos(deg_to_rad((BBOX.south + BBOX.north) * 0.5))
+var _m_per_lon := 111320.0 * cos(deg_to_rad(ORIGIN.lat))
 var _city: Node3D
 
 ## The player's start area (START_AT) in map metres; places.gd's "start" is found near it.
@@ -48,7 +49,7 @@ func start_anchor() -> Vector2:
 
 func to_local_xz(lat: float, lon: float) -> Vector2:
 	# x = east, y here = z in 3D (south is +z, so north is "forward" -z).
-	return Vector2((lon - _lon0) * _m_per_lon, -(lat - _lat0) * M_PER_LAT)
+	return Vector2((lon - ORIGIN.lon) * _m_per_lon, -(lat - ORIGIN.lat) * M_PER_LAT)
 
 func build(data: Dictionary, city: Node3D) -> void:
 	# data is parsed Overpass JSON; meshes and colliders are added under city.

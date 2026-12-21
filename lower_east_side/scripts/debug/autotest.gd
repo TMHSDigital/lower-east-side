@@ -10,6 +10,7 @@ extends RefCounted
 const PARTS: Array[String] = ["core"]
 
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const WorldData := preload("res://scripts/world/world_data.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
@@ -122,9 +123,46 @@ func _placement() -> bool:
 			dt._check(dt._places.is_open(xz) and dt._places.on_road(xz, 0.0), "%s is a parking spot on the street" % key)
 		else:
 			dt._check(dt._places.is_open(xz) and not dt._places.on_road(xz, 0.0), "%s sits on open sidewalk" % key)
+	_baked_layout()
 	await _tree.process_frame  # process_frame fires before _process, so wait two
 	await _tree.process_frame
 	return true
+
+## Every baked place and tag gate is still open ground on this map, on the right side of
+## the curb, and what the run placed (its PLACES line) stands exactly there.
+func _baked_layout() -> void:
+	var main = dt.get_parent()
+	if main.live_layout:
+		_log("the layout is drawn live, so the baked places aren't checked")
+		return
+	# The player stands on the start, on the layer the open-ground ray looks for walls on.
+	var layer := _p.collision_layer
+	_p.collision_layer = 0
+	for id in PlaceCatalog.ids():
+		var baked: Dictionary = WorldData.place(id)
+		if baked.is_empty():
+			dt._check(false, "%s is baked" % id)
+			continue
+		var at: Vector2 = baked.xz
+		var parked: bool = PlaceCatalog.has_dir(id) and id != "start"
+		dt._check(dt._places.is_open(at) and dt._places.on_road(at, 0.0) == parked,
+			"the baked %s is open %s" % [id, "street" if parked else "sidewalk"])
+		var stands: Vector2 = main._spawn_xz
+		if id.begins_with("car_"):
+			stands = _xz(dt._placed.cars[int(id.trim_prefix("car_"))])
+		elif id != "start":
+			stands = _xz(dt._placed[id])
+		dt._check(stands.distance_to(at) < 0.01, "%s stands where it is baked (%s, %s)" % [id, stands, at])
+	var gates := WorldData.tag_gates()
+	dt._check(gates.size() == dt._placed.tags.size() and not gates.is_empty(), "every baked tag gate has its spot (%d)" % gates.size())
+	for i in mini(gates.size(), dt._placed.tags.size()):
+		var at: Vector2 = gates[i].stand
+		dt._check(dt._places.is_open(at) and not dt._places.on_road(at, 0.0) and _xz(dt._placed.tags[i]).distance_to(at) < 0.01,
+			"tag gate %d stands on its baked, open sidewalk" % i)
+	_p.collision_layer = layer
+
+static func _xz(n: Node3D) -> Vector2:
+	return Vector2(n.global_position.x, n.global_position.z)
 
 ## Break into cars and sell the goods, the fence's wanted item, and an alarm car.
 func _cars_and_fence() -> void:

@@ -14,6 +14,12 @@ extends RefCounted
 ## other across a street: they are neighbours. Blocks are grouped greedily in scan
 ## order into zones of TARGET blocks, growing each zone by its nearest neighbour; a
 ## block left on its own joins the smallest zone next to it.
+##
+## The game doesn't build them at launch: a bigger map would cut and number them
+## differently. It loads the zones baked from the M1 map (load_baked, data/zones.json),
+## and builds only to bake, for the --unbaked switch and when that file can't be read.
+
+const WorldData := preload("res://scripts/world/world_data.gd")
 
 const CELL := 5.0
 const MIN_HALF_WIDTH := 4.5  # residential streets (10 m) and up; service roads are 5 m
@@ -40,9 +46,7 @@ var _index := {}  # zone id -> index in zones
 ## Builds the blocks and zones for a road grid (road_grid.gd) inside `bbox` (map
 ## metres, x east and y south). Returns the zones; the same list stays in `zones`.
 func build(road_grid, bbox: Rect2) -> Array[Dictionary]:
-	_box = bbox
-	_w = maxi(int(ceil(bbox.size.x / CELL)), 1)
-	_h = maxi(int(ceil(bbox.size.y / CELL)), 1)
+	_set_box(bbox)
 	_label = PackedInt32Array()
 	_label.resize(_w * _h)
 	_label.fill(UNSEEN)
@@ -52,6 +56,120 @@ func build(road_grid, bbox: Rect2) -> Array[Dictionary]:
 	var adjacency := _fill_roads(sizes.size())
 	_group(adjacency)
 	return zones
+
+func _set_box(bbox: Rect2) -> void:
+	_box = bbox
+	_w = maxi(int(ceil(bbox.size.x / CELL)), 1)
+	_h = maxi(int(ceil(bbox.size.y / CELL)), 1)
+
+## Loads zones written by to_baked() in place of whatever is here. Returns the zones, or
+## [] and no zones at all if the data is empty or damaged in any way: half a turf map
+## would leave blocks nobody can hold.
+func load_baked(d: Dictionary) -> Array[Dictionary]:
+	if not _read_baked(d):
+		_box = Rect2()
+		_w = 0
+		_h = 0
+		_label = PackedInt32Array()
+		_zone_of_block = PackedInt32Array()
+		blocks.clear()
+		zones.clear()
+		_index.clear()
+	return zones
+
+## The zones as plain data for data/zones.json: "box" [x, y, width, height] in map
+## metres; "rows", one per row of cells from the north, as [block, cells, block, cells,
+## ...] from the west (block -1 for cells no block reaches); "blocks", their outline,
+## centre and cell count; and "zones", each id and its blocks. The rest follows from these.
+func to_baked() -> Dictionary:
+	var rows := []
+	for y in _h:
+		var row := []
+		for x in _w:
+			var b := _label[y * _w + x]
+			if not row.is_empty() and row[-2] == b:
+				row[-1] += 1
+			else:
+				row.append_array([b, 1])
+		rows.append(row)
+	return {
+		"cell": CELL,
+		"box": [_box.position.x, _box.position.y, _box.size.x, _box.size.y],
+		"zones": zones.map(func(z): return {"id": z.id, "blocks": z.blocks.duplicate()}),
+		"blocks": blocks.map(func(b): return {"center": [b.center.x, b.center.y], "cells": b.cells,
+			"poly": Array(b.poly).map(func(p): return [p.x, p.y])}),
+		"rows": rows,
+	}
+
+## Fills everything in from to_baked()'s data. False, with some of it filled in, at the
+## first thing that doesn't fit.
+func _read_baked(d: Dictionary) -> bool:
+	for key in ["zones", "blocks", "rows"]:
+		if not d.get(key) is Array or d[key].is_empty():
+			return false
+	if not WorldData.numbers([d.get("cell")], 1) or d.cell != CELL or not WorldData.numbers(d.get("box"), 4):
+		return false
+	_set_box(Rect2(d.box[0], d.box[1], d.box[2], d.box[3]))
+	blocks.clear()
+	for b in d.blocks:
+		if not b is Dictionary or WorldData.vec(b.get("center")) == null or not WorldData.numbers([b.get("cells")], 1) \
+				or not b.get("poly") is Array or b.poly.size() < 3:
+			return false
+		var poly := PackedVector2Array()
+		for p in b.poly:
+			if WorldData.vec(p) == null:
+				return false
+			poly.append(WorldData.vec(p))
+		blocks.append({"poly": poly, "center": WorldData.vec(b.center), "cells": int(b.cells), "zone": -1})
+	if d.rows.size() != _h:
+		return false
+	_label.clear()
+	for row in d.rows:
+		if not row is Array or row.size() % 2 != 0 or not WorldData.numbers(row, row.size()):
+			return false
+		var cells := 0
+		for k in range(0, row.size(), 2):
+			var b := int(row[k])
+			var run := int(row[k + 1])
+			cells += run
+			if b < ROAD or b >= blocks.size() or run < 1 or cells > _w:
+				return false
+			for i in run:
+				_label.append(b)
+		if cells != _w:
+			return false
+	zones.clear()
+	_index.clear()
+	for z in d.zones:
+		if not z is Dictionary or not z.get("id") is String or z.id == "" or _index.has(z.id) \
+				or not z.get("blocks") is Array or z.blocks.is_empty() or not WorldData.numbers(z.blocks, z.blocks.size()):
+			return false
+		var members: Array[int] = []
+		for v in z.blocks:
+			var b := int(v)
+			if b < 0 or b >= blocks.size() or blocks[b].zone >= 0:
+				return false
+			blocks[b].zone = zones.size()
+			members.append(b)
+		_add_zone(z.id, members)
+	if blocks.any(func(b): return b.zone < 0):
+		return false
+	_finish_zones(_adjacency())
+	return true
+
+## Which blocks' shares of the ground touch, as _fill_roads() records it while filling.
+func _adjacency() -> Array:
+	var adjacency := []
+	for b in blocks.size():
+		adjacency.append({})
+	for i in _label.size():
+		var b := _label[i]
+		for j in ([i + 1] if i % _w < _w - 1 else []) + ([i + _w] if i < _label.size() - _w else []):
+			var o := _label[j]
+			if b >= 0 and o >= 0 and o != b:
+				adjacency[b][o] = true
+				adjacency[o][b] = true
+	return adjacency
 
 ## The zone id at a ground point, or "" outside the map box.
 func zone_at(xz: Vector2) -> String:
@@ -277,13 +395,20 @@ func _group(adjacency: Array) -> void:
 		if members[z].is_empty():
 			continue
 		renumber[z] = zones.size()
-		var id := "z%02d" % zones.size()
-		_index[id] = zones.size()
-		zones.append({"id": id, "blocks": members[z].duplicate(), "neighbors": [], "poly": PackedVector2Array(), "center": Vector2.ZERO})
+		_add_zone("z%02d" % zones.size(), members[z].duplicate())
+	for b in blocks.size():
+		blocks[b].zone = renumber[blocks[b].zone]
+	_finish_zones(adjacency)
+
+func _add_zone(id: String, members: Array) -> void:
+	_index[id] = zones.size()
+	zones.append({"id": id, "blocks": members, "neighbors": [], "poly": PackedVector2Array(), "center": Vector2.ZERO})
+
+## Works out each zone's outline, centre and neighbours from its blocks.
+func _finish_zones(adjacency: Array) -> void:
 	_zone_of_block = PackedInt32Array()
 	_zone_of_block.resize(blocks.size())
 	for b in blocks.size():
-		blocks[b].zone = renumber[blocks[b].zone]
 		_zone_of_block[b] = blocks[b].zone
 	for z in zones.size():
 		var pts := PackedVector2Array()

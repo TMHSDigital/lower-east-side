@@ -13,6 +13,8 @@ extends Node3D
 ##   vehicles/        driving: drivable_car.gd, car_camera.gd, enter_exit.gd
 ##   jobs/           contacts (contact.gd) and the job runner (job_runner.gd);
 ##                    catalog/ holds the contacts and jobs as data
+##   world/world_data.gd  the baked layout: where every place, tag gate and turf zone is
+##                    (data/places.json, data/zones.json); drawn live only if it isn't there
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
 ##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
 ##                    on your zones and the protection points they pay into
@@ -24,6 +26,7 @@ extends Node3D
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const World := preload("res://scripts/world/world.gd")
+const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
@@ -44,6 +47,11 @@ var turf: Node  # world/turf.gd, once the map is built
 var pushes: Node  # world/pushes.gd: pushes on your zones and their protection points, once gameplay is spawned
 var jobs: Node  # jobs/job_runner.gd: the job on, once gameplay is spawned
 var _debug_tools: Node  # debug_tools.gd, only when debug switches are given
+## Where everything went this run, for debug/bake.gd and the autotest: place id ->
+## {xz, to_street, dir} (world_data.gd's place()), and the tag gates' {stand, n, w}.
+var layout := {}
+var tag_gates: Array = []
+var live_layout := false  # --unbaked or --world-seed: draw the layout from the map, not the baked files
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
 var _shop_signs: Node3D  # signs.gd's shop sign labels, for a job at a shop front
@@ -111,6 +119,9 @@ func _ready() -> void:
 	_fit_ui()
 	_saving = saves_run(switches)
 	_seed_switch = seed_switch(switches)
+	live_layout = draws_live(switches)
+	var world_seed := seed_switch(switches, "--world-seed")
+	World.layout_seed = world_seed if world_seed >= 0 else World.SEED
 	# --rain (or --rain=0.5) holds a shower; screenshot poses and benchmarks stay dry without it.
 	if switches.has("--rain"):
 		_rain_switch = 1.0 if switches["--rain"] is bool else clampf(float(switches["--rain"]), 0.0, 1.0)
@@ -171,11 +182,15 @@ func _fit_ui() -> void:
 
 ## Whether a run started with these debug switches reads and writes the player's save.
 ## Only a normal launch does, and --continue-check, which points SaveGame at a scratch
-## file. Tests, screenshots, poses, --time, --rain and --bench never touch it (#63).
+## file. Tests, screenshots, poses, --time, --rain and --bench never touch it (#63), and
+## neither does a trial layout, whose places aren't where the save has them.
 static func saves_run(switches: Dictionary) -> bool:
-	return switches.has("--continue-check") or not QuietRun.is_quiet_run(switches)
+	return switches.has("--continue-check") or not (QuietRun.is_quiet_run(switches) or draws_live(switches))
 
-## The seed asked for with --seed=N, or -1 for a random one. Only whole numbers count.
+## Whether these switches ask for the layout drawn from the map, as if nothing were baked.
+static func draws_live(switches: Dictionary) -> bool:
+	return switches.has("--unbaked") or switches.has("--world-seed")
+
 ## Whether a launch opens on the title screen: a plain launch does. The autotest, the
 ## continue check (and the scene it reloads), screenshots, benchmarks, every other --pose
 ## and --play (manual testing) go straight into play; --pose=title shows it. A reload
@@ -192,8 +207,9 @@ static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
 		return true
 	return not switches.has("--play") and not QuietRun.is_quiet_run(switches)
 
-static func seed_switch(switches: Dictionary) -> int:
-	var s := str(switches.get("--seed", ""))
+## The seed asked for with --seed=N (or another switch), or -1 for none. Only whole numbers count.
+static func seed_switch(switches: Dictionary, name := "--seed") -> int:
+	var s := str(switches.get(name, ""))
 	return int(s) if s.is_valid_int() and int(s) >= 0 else -1
 
 ## Continues the saved run if there is one, otherwise starts a new one. Places come
@@ -397,15 +413,19 @@ func build_city(text: String) -> void:
 		Time.get_ticks_msec() - t0])
 	_build_turf()
 
-## Cuts the map into turf zones (world/zones.gd) and hands them to world/turf.gd, which
-## gives the rival crew its blocks on a new run and keeps the saved owners on a continued one.
+## Loads the baked turf zones (or cuts them from the map: world/zones.gd) and hands them to
+## world/turf.gd, which gives the rival crew its blocks on a new run and keeps the saved
+## owners on a continued one.
 func _build_turf() -> void:
 	var t0 := Time.get_ticks_msec()
-	var bb: Dictionary = CityBuilder.BBOX
-	var nw: Vector2 = _builder.to_local_xz(bb.north, bb.west)
-	var se: Vector2 = _builder.to_local_xz(bb.south, bb.east)
 	var zones := Zones.new()
-	zones.build(_builder.roads, Rect2(nw, se - nw))
+	if live_layout or zones.load_baked(WorldData.zones_data()).is_empty():
+		if not live_layout:
+			push_warning("No usable baked turf zones; cutting them from the map")
+		var bb: Dictionary = CityBuilder.BBOX
+		var nw: Vector2 = _builder.to_local_xz(bb.north, bb.west)
+		var se: Vector2 = _builder.to_local_xz(bb.south, bb.east)
+		zones.build(_builder.roads, Rect2(nw, se - nw))
 	turf = Turf.new()
 	turf.name = "Turf"
 	turf.city = _city
@@ -413,10 +433,27 @@ func _build_turf() -> void:
 	turf.setup(zones, _builder.start_anchor())
 	print("ZONES blocks=%d zones=%d ms=%d" % [zones.blocks.size(), zones.zones.size(), Time.get_ticks_msec() - t0])
 
-## Puts the player at the "start" place: a street point within the start's max_d of
-## the start anchor (the first blocks, city_builder.gd's START_AT), drawn from the
-## start's own generator, so it is the same every run.
+## The baked spot for a place (an id from PlaceCatalog.ids()), or {} when it has to be
+## drawn from the map: with a warning if it isn't baked, or doesn't say which way it faces.
+func _baked_spot(id: String) -> Dictionary:
+	if live_layout:
+		return {}
+	var spot := WorldData.place(id)
+	if spot.is_empty() or spot["dir" if PlaceCatalog.has_dir(id) else "to_street"] == Vector2.ZERO:
+		push_warning("%s has no baked spot; drawing it from the map" % id)
+		return {}
+	return spot
+
+## Puts the player at the baked "start" place. Not baked, it is a street point within the
+## start's max_d of the start anchor (the first blocks, city_builder.gd's START_AT), drawn
+## from the start's own generator, so it is the same every run.
 func _place_player(candidates: Array[Vector2], anchor: Vector2) -> void:
+	var baked := _baked_spot("start")
+	if not baked.is_empty():
+		layout["start"] = baked
+		_spawn_xz = baked.xz
+		_player.global_position = Vector3(_spawn_xz.x, 2.0, _spawn_xz.y)
+		return
 	var spec := PlaceCatalog.by_id("start")
 	_start_rng = World.rng_for("start")
 	var near := candidates.filter(func(p): return p.distance_to(anchor) < spec.max_d)
@@ -436,9 +473,20 @@ func _place(node: Node3D, p: Vector2, to_street := Vector2.ZERO) -> void:
 		# Face the street (+Z of the node points at the road).
 		node.rotation.y = atan2(to_street.x, to_street.y)
 
-## Moves the start onto a roomy sidewalk within 40 m, drawing from the same "start"
-## generator _place_player used, so this too is the same every run.
+## Stands the player at the start, looking down the street. A baked start is that spot
+## already; a drawn one is first moved onto a roomy sidewalk within 40 m.
 func _snap_spawn_to_sidewalk() -> void:
+	if not layout.has("start"):
+		_draw_start()
+	if layout.has("start"):
+		_player.global_position = Vector3(_spawn_xz.x, 0.3, _spawn_xz.y)
+		_player.velocity = Vector3.ZERO
+		var f: Vector2 = layout.start.dir
+		_player.face_yaw(atan2(-f.x, -f.y))
+
+## Finds that sidewalk, drawing from the same "start" generator _place_player used, so
+## this too is the same every run. Leaves the start alone if there is none.
+func _draw_start() -> void:
 	var spec := PlaceCatalog.by_id("start")
 	var options := []
 	for s in _builder.street_samples:
@@ -454,8 +502,6 @@ func _snap_spawn_to_sidewalk() -> void:
 		best = options[_start_rng.randi() % options.size()]
 	if best != null:
 		_spawn_xz = best[0]
-		_player.global_position = Vector3(_spawn_xz.x, 0.3, _spawn_xz.y)
-		_player.velocity = Vector3.ZERO
 		# Look along the sidewalk toward the nearest corner, turned a little toward the road,
 		# so the opening view shows the street and a readable sign rather than a wall.
 		var ts: Vector2 = best[1]
@@ -469,8 +515,7 @@ func _snap_spawn_to_sidewalk() -> void:
 				corner = sp.p
 		if corner != null and along.dot(corner - _spawn_xz) < 0.0:
 			along = -along
-		var f := (along * 0.85 + ts * 0.5).normalized()
-		_player.face_yaw(atan2(-f.x, -f.y))
+		layout["start"] = {"xz": _spawn_xz, "to_street": ts, "dir": (along * 0.85 + ts * 0.5).normalized()}
 
 ## True if a saved position is somewhere to stand: open ground, not on a street.
 func can_stand_at(p: Vector2) -> bool:
@@ -530,8 +575,14 @@ func _spawn_gameplay() -> void:
 	jobs.done.connect(func(_id): save_run())  # autosave after each job
 	add_child(jobs)
 	Signs.add_street_signs(_city, _places, _builder.sign_spots)
-	# Every place in the catalog, in order, each from its own generator (world.gd),
-	# kept clear of the ones before it.
+	# Every place in the catalog: at its baked spot, or else drawn in order, each from its
+	# own generator (world.gd), kept clear of the baked ones and the ones before it.
+	var baked := {}
+	for id in PlaceCatalog.ids():
+		var spot := _baked_spot(id) if id != "start" else {}
+		if not spot.is_empty():
+			baked[id] = spot
+			used.append(spot.xz)
 	var cars := []
 	var spots := ["start=%s" % _xz_text(_spawn_xz)]
 	for spec in PlaceCatalog.ALL:
@@ -541,35 +592,39 @@ func _spawn_gameplay() -> void:
 			"cars":
 				for i in spec.count:
 					var side := 1.0 if i % 2 == 0 else -1.0
-					var k = _places.pick_parking_for(PlaceCatalog.car_id(i), spec, used, side)
-					if k == null:
+					var id := PlaceCatalog.car_id(i)
+					var k: Dictionary = baked[id] if baked.has(id) else _draw_parking(id, spec, used, side)
+					if k.is_empty():
 						continue
 					var car := CarTarget.new()
-					_place(car, k[0])
-					car.rotation.y = -atan2(k[1].y, k[1].x) + PI / 2  # length along the street
+					_place(car, k.xz)
+					car.rotation.y = -atan2(k.dir.y, k.dir.x) + PI / 2  # length along the street
 					cars.append(car)
-					spots.append("%s=%s" % [PlaceCatalog.car_id(i), _xz_text(k[0])])
+					layout[id] = k
+					spots.append("%s=%s" % [id, _xz_text(k.xz)])
 			"parking":
 				# One curbside spot for a job's car: just the spot and the street's way.
-				var k = _places.pick_parking_for(spec.id, spec, used, 1.0)
-				if k == null:
+				var k: Dictionary = baked[spec.id] if baked.has(spec.id) else _draw_parking(spec.id, spec, used, 1.0)
+				if k.is_empty():
 					continue
 				var spot := Node3D.new()
 				spot.name = spec.id
-				_place(spot, k[0])
-				spot.rotation.y = -atan2(k[1].y, k[1].x) + PI / 2
+				_place(spot, k.xz)
+				spot.rotation.y = -atan2(k.dir.y, k.dir.x) + PI / 2
 				placed[spec.id] = spot
-				spots.append("%s=%s" % [spec.id, _xz_text(k[0])])
+				layout[spec.id] = k
+				spots.append("%s=%s" % [spec.id, _xz_text(k.xz)])
 			_:
-				var at = _places.pick_for(spec.id, spec, used)
-				if at == null:
+				var at: Dictionary = baked[spec.id] if baked.has(spec.id) else _draw_door(spec.id, spec, used)
+				if at.is_empty():
 					continue
 				var node := _make_place(spec)
 				if node == null:
 					continue
-				_place(node, at[1], at[3])
+				_place(node, at.xz, at.to_street)
 				placed[spec.id] = node
-				spots.append("%s=%s" % [spec.id, _xz_text(at[1])])
+				layout[spec.id] = at
+				spots.append("%s=%s" % [spec.id, _xz_text(at.xz)])
 	placed["cars"] = cars
 	print("PLACES " + " ".join(spots))
 	var courier = placed.get("courier")
@@ -623,6 +678,17 @@ func _spawn_gameplay() -> void:
 		_hold_for_title()
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
+
+## A parked car's spot drawn from the map, as world_data.gd's place() gives a baked one;
+## {} if there is no room.
+func _draw_parking(id: String, spec: Dictionary, used: Array, side: float) -> Dictionary:
+	var k = _places.pick_parking_for(id, spec, used, side)
+	return {"xz": k[0], "to_street": Vector2.ZERO, "dir": k[1]} if k != null else {}
+
+## The same for a place on the sidewalk.
+func _draw_door(id: String, spec: Dictionary, used: Array) -> Dictionary:
+	var at = _places.pick_for(id, spec, used)
+	return {"xz": at[1], "to_street": at[3], "dir": Vector2.ZERO} if at != null else {}
 
 # ---------------------------------------------------------------- title screen
 
@@ -810,10 +876,30 @@ func _log_contacts(placed: Dictionary) -> void:
 static func _xz_text(p: Vector2) -> String:
 	return "(%d,%d)" % [roundi(p.x), roundi(p.y)]
 
-## The crew's tag spots: shut storefronts on the main streets, clear of shop signs,
-## street signs and gameplay. They draw from the fixed world's "tags" generator
-## (world.gd), so they are the same every run and saved tags find their gates.
+## The crew's tag spots, at the baked gates (world_data.gd), so saved tags find them.
 func _place_tags(shop_signs: Node3D) -> Array:
+	if not live_layout:
+		tag_gates = WorldData.tag_gates()
+		if tag_gates.is_empty():
+			push_warning("No baked tag gates; drawing them from the map")
+	var from := "from the baked gates"
+	if tag_gates.is_empty():
+		from = "of %d bare fronts" % _draw_gates(shop_signs)
+	var spots := []
+	for c in tag_gates:
+		var spot := Graffiti.new()
+		spot.pay = Graffiti.pay_for(c.w)
+		spot.style = Graffiti.style_for(c.stand)
+		_place(spot, c.stand, c.n)
+		spot.apply_saved()
+		spots.append(spot)
+	print("TAG_SPOTS %d %s, %d tagged" % [spots.size(), from, spots.filter(func(s): return s.tagged).size()])
+	return spots
+
+## Picks the tag gates from the map: shut storefronts on the main streets, clear of shop
+## signs, street signs and gameplay, drawn from the fixed world's "tags" generator
+## (world.gd), so they are the same every run. Returns how many fronts there were to pick from.
+func _draw_gates(shop_signs: Node3D) -> int:
 	var avoid := []
 	for l in shop_signs.get_children():
 		avoid.append(Vector3(l.global_position.x, l.global_position.z, Graffiti.SIGN_CLEAR))
@@ -823,17 +909,8 @@ func _place_tags(shop_signs: Node3D) -> Array:
 		elif n is Label3D and n.is_in_group("street_sign_text"):
 			avoid.append(Vector3(n.global_position.x, n.global_position.z, Graffiti.SIGN_CLEAR))
 	var cands := Graffiti.candidate_fronts(_builder.shop_edges, _places.on_road, _places.is_open, _builder.street_samples, avoid)
-	var rng := World.rng_for("tags")
-	var spots := []
-	for c in Graffiti.choose(cands, _spawn_xz, Graffiti.SPOTS, rng):
-		var spot := Graffiti.new()
-		spot.pay = Graffiti.pay_for(c.w)
-		spot.style = Graffiti.style_for(c.stand)
-		_place(spot, c.stand, c.n)
-		spot.apply_saved()
-		spots.append(spot)
-	print("TAG_SPOTS %d of %d bare fronts, %d tagged" % [spots.size(), cands.size(), spots.filter(func(s): return s.tagged).size()])
-	return spots
+	tag_gates = Graffiti.choose(cands, _spawn_xz, Graffiti.SPOTS, World.rng_for("tags"))
+	return cands.size()
 
 func _spawn_traffic(count: int) -> void:
 	# Cars start spread over the longest streets near the player, away from each other.

@@ -7,6 +7,7 @@ The owner keeps working on this machine while agents run tests, so test runs mus
   - `./tools/test.ps1 -Unit`, `-Autotest [-Part <name>] [-Runs N]` or `-Continue` for one of them; the parts are `PARTS` in `lower_east_side/scripts/debug/autotest.gd`
   - `./tools/test.ps1 -Screenshot shots/<name>.png [-Pose <pose>] [-Time day|dusk|night] [-Rain]` for a screenshot
   - `./tools/test.ps1 -Bench` for the benchmark
+  - `./tools/test.ps1 -BakeWorld` after adding a place, to add it to `lower_east_side/data/places.json`; never edit or re-bake what is already there
 - The script gives every run its own temporary user folder and fails if the owner's real one changes. Never point a test at the real save or settings.
 - Never launch `godot` yourself without `--headless --audio-driver Dummy`. Any windowed run goes through `tools/test.ps1`, which keeps the window unfocused and off-screen.
 - Never pass `-f`/`--fullscreen`, `-t`/`--always-on-top` or `-m`/`--maximized`.

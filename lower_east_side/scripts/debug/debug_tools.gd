@@ -19,7 +19,12 @@ extends Node
 ##   --rain[=x]           hold a shower of strength x (default 1) for a screenshot or bench
 ##   --seed=N             start a new run with seed N: its weather, car alarms and the
 ##                        fence's wanted item (every new run prints its seed; the
-##                        map layout is fixed by world.gd and never changes)
+##                        map layout is fixed, baked in data/, and never changes)
+##   --unbaked            draw the places, tag gates and turf zones from the map, as if
+##                        nothing were baked, to test other layouts; never saves the run
+##   --world-seed=N       the same, from world seed N instead of world.gd's
+##   --bake-world         add what isn't baked yet to data/places.json and data/zones.json
+##                        and quit (bake.gd; use tools/test.ps1 -BakeWorld)
 ##   --screenshot=out.png save a frame and quit
 ##   --time=day|dusk|night  set the clock before the screenshot or benchmark
 ##   --bench              after warm-up, average frame time, GPU time and draw calls
@@ -37,6 +42,7 @@ const Bench := preload("res://scripts/debug/bench.gd")
 const ContinueCheck := preload("res://scripts/debug/continue_check.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
 const Balance := preload("res://scripts/debug/balance.gd")
+const Bake := preload("res://scripts/debug/bake.gd")
 
 var switches := {}
 var player: CharacterBody3D
@@ -210,6 +216,8 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 	_poses.run(self)
 	if switches.has("--balance"):
 		_run_balance()
+	if switches.has("--bake-world"):
+		_quit_cleanly(Bake.run(get_parent(), switches))
 
 ## The autotest parts the switches ask for: all for a plain --autotest, one for
 ## --autotest=<part>, and none for a name that isn't a part.
@@ -246,6 +254,9 @@ func _stand_by_wall():
 ## main.gd calls this when the map can't be loaded or downloaded: the autotest and
 ## the continue check fail straight away, with the reason, rather than hang.
 func map_failed(why: String) -> void:
+	if switches.has("--bake-world"):
+		_quit_cleanly(1)
+		return
 	if not (switches.has("--autotest") or switches.has("--continue-check")):
 		return
 	_check(false, "the map loads (%s)" % why)

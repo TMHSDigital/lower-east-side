@@ -1,7 +1,9 @@
 extends RefCounted
-## Every place on the map, as data: where along the streets it may go. main.gd
-## places them in this order, each from its own generator (world.gd), keeping
-## `spacing` metres from everything placed before it.
+## Every place on the map, as data: where along the streets it may go. Where each one
+## did go is baked in data/places.json (world/world_data.gd), so changing these numbers
+## moves nothing that is there. A new place needs `tools/test.ps1 -BakeWorld`: main.gd
+## then places them in this order, each from its own generator (world.gd), keeping
+## `spacing` metres from the baked ones and everything placed before it.
 ##   kind      "start" (the player's first spot), "business" (businesses.gd has the
 ##             rest of its data), "hustle", "contact", "safe" (the stash door), "garage"
 ##             (a body shop door), "parking" (one curbside parking spot, on the street,
@@ -41,6 +43,22 @@ static func by_id(id: String) -> Dictionary:
 		if p.id == id:
 			return p
 	return {}
+
+## Every place id in placing order, with "cars" spelled out as car_0, car_1, ...
+static func ids() -> Array:
+	var out := []
+	for p in ALL:
+		if p.kind == "cars":
+			for i in p.count:
+				out.append(car_id(i))
+		else:
+			out.append(p.id)
+	return out
+
+## Whether a place (an id from ids()) is turned along a direction, `dir` in world_data.gd:
+## the start and the parked cars. The rest face the street, `to_street`.
+static func has_dir(id: String) -> bool:
+	return by_id(id).get("kind", "cars") in ["start", "parking", "cars"]
 
 ## The place id of parked car i ("car_0", "car_1", ...), each with its own generator.
 static func car_id(i: int) -> String:

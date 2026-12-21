@@ -7,7 +7,7 @@ extends RefCounted
 ## (DebugTools.read_switches() is empty there).
 
 const SWITCHES := ["--autotest", "--continue-check", "--screenshot", "--bench", "--pose",
-	"--time", "--rain", "--balance", "SIGNPROBE"]
+	"--time", "--rain", "--balance", "--bake-world", "SIGNPROBE"]
 ## Gap between the parked window and the leftmost screen edge.
 const MARGIN := 64
 

@@ -777,7 +777,7 @@ func _test_info() -> void:
 func _way(cb, kind: String, tags: Dictionary, pts: Array, id := 1) -> Dictionary:
 	var geom := []
 	for p in pts:
-		geom.append({"lat": cb._lat0 - p.y / cb.M_PER_LAT, "lon": cb._lon0 + p.x / cb._m_per_lon})
+		geom.append({"lat": cb.ORIGIN.lat - p.y / cb.M_PER_LAT, "lon": cb.ORIGIN.lon + p.x / cb._m_per_lon})
 	var t := tags.duplicate()
 	t[kind] = tags.get(kind, "yes")
 	return {"type": "way", "id": id, "tags": t, "geometry": geom}

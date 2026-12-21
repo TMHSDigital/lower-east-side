@@ -6,7 +6,7 @@
 .DESCRIPTION
   With no switch: unit tests, every autotest part three times and --continue-check, all with
   --headless --audio-driver Dummy (no window, no sound), stopping at the first failure.
-  The map layout is fixed (scripts/world/world.gd), so every autotest must print the
+  The map layout is baked (lower_east_side/data), so every autotest must print the
   same PLACES line; the script fails if two runs disagree.
 
   -Screenshot and -Bench need the GPU renderer, so they open a window, but a quiet
@@ -31,6 +31,8 @@
   ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain] [-RainAmount 0.5]
   ./tools/test.ps1 -Screenshot shots/keys_small.png -Pose pause_keys -Size 1280x720   # a smaller window
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
+  ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
+  ./tools/test.ps1 -BakeWorld   # add places and turf zones that aren't baked yet to data/places.json and data/zones.json (scripts/debug/bake.gd); never changes what is there
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]
@@ -43,12 +45,15 @@ param(
 	[string]$Screenshot,
 	[switch]$Bench,
 	[switch]$Balance,
+	[switch]$BakeWorld,
+	[switch]$Unbaked,
 	[string]$Pose,
 	[ValidateSet('', 'day', 'dusk', 'night')][string]$Time = '',
 	[switch]$Rain,
 	[double]$RainAmount = -1,
 	[long]$Seed = -1,
 	[ValidatePattern('^(\d+x\d+)?$')][string]$Size = '',
+	[ValidateRange(-1, [long]::MaxValue)][long]$WorldSeed = -1,
 	[int]$TimeoutSec = 300
 )
 
@@ -189,15 +194,25 @@ function Get-PoseArgs {
 	if ($RainAmount -ge 0) { $a += "--rain=$RainAmount" } elseif ($Rain) { $a += '--rain' }
 	if ($Seed -ge 0) { $a += "--seed=$Seed" }
 	if ($Size) { $a += "--window-size=$Size" }  # the game's window size instead of 1600x900
-	return $a
+	return $a + @(Get-LayoutArgs)
 }
 
 ## -Seed N replays one run's seed: the autotest and continue check print the seed they
 ## used ("RUN new seed=...") so a failure can be run again with the same weather, car
-## alarms and fence item (#96). The map layout is fixed and needs no seed.
+## alarms and fence item (#96). The map layout is baked and needs no seed.
 function Get-SeedArgs {
-	if ($Seed -ge 0) { return @("--seed=$Seed") }
-	return @()
+	$a = @()
+	if ($Seed -ge 0) { $a += "--seed=$Seed" }
+	return $a + @(Get-LayoutArgs)
+}
+
+## -Unbaked and -WorldSeed N try the game on another layout: drawn from the map, not read
+## from the baked files.
+function Get-LayoutArgs {
+	$a = @()
+	if ($Unbaked) { $a += '--unbaked' }
+	if ($WorldSeed -ge 0) { $a += "--world-seed=$WorldSeed" }
+	return $a
 }
 
 ## The autotest's parts, in order, read from the script that runs them.
@@ -208,6 +223,7 @@ function Get-AutotestParts {
 }
 
 if ($Part -and -not $Autotest) { throw '-Part needs -Autotest' }
+if ($BakeWorld -and ($Unbaked -or $WorldSeed -ge 0)) { throw '-BakeWorld bakes the real layout, so not with -Unbaked or -WorldSeed' }
 $version = (& $godot --version 2>$null | Select-Object -Last 1)
 if (-not $version) { throw "Godot not found: set `$env:GODOT or put godot on PATH" }
 Write-Host "Godot $version"
@@ -215,8 +231,9 @@ if (-not (Test-Path (Join-Path $project '.godot'))) {
 	Invoke-Headless @('--import') 'import (first run)' '^$^'
 }
 
-$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Balance)
+$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Balance -or $BakeWorld)
 try {
+	if ($BakeWorld) { Invoke-Headless @('--', '--bake-world') 'bake the layout' '^BAKE ' }
 	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^TESTS ' }
 	if ($Autotest -or $all) {
 		$parts = if ($Part) { @($Part) } else { Get-AutotestParts }  # the game itself refuses an unknown part
