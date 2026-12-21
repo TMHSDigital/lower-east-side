@@ -251,7 +251,10 @@ func _bodega() -> void:
 	_log("lay low prompt: " + bodega.prompt(p).replace("\n", " / "))
 	await _tree.create_timer(1.0).timeout
 	_log("after 1 s laying low")
-	dt._check(GameState.heat < 40.0 - bodega.LAY_LOW_RATE * 0.7, "laying low in the bodega cools heat fast")
+	# What laying low needs, in the message, so a miss says which part failed.
+	var cops_near := StreetRules.cop_within(p.global_position, StreetRules.LAY_LOW_COP_DIST, _tree.get_nodes_in_group("cops"))
+	dt._check(GameState.heat < 40.0 - bodega.LAY_LOW_RATE * 0.7, "laying low in the bodega cools heat fast (heat %.1f, in the bodega %s, at %s, cop within %.0f m %s)"
+		% [GameState.heat, bodega._guest == p, p.global_position, StreetRules.LAY_LOW_COP_DIST, cops_near])
 	dt._calm_down()
 	await _bodega_upgrade(bodega)
 
