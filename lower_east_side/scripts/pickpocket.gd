@@ -132,11 +132,16 @@ func use(player) -> void:
 	if noticed:
 		victim.scare(player.global_position)
 		var cop := cop_near(victim.global_position)
-		GameState.add_heat(shout_heat(cop))
+		shout(cop)
 		told = " They noticed!" + (" A cop heard it." if cop else "")
 	elif seen:
 		told = " Someone saw you!"
 	GameState.add_cash(amount, "Lifted a wallet." + told)
+
+## The mark noticed and shouts: shout_heat as hustle heat, cut in a zone you hold.
+func shout(cop_heard: bool) -> void:
+	var at: Vector3 = victim.global_position if victim != null and victim.is_inside_tree() else global_position
+	StreetRules.hustle_heat(get_tree(), at, shout_heat(cop_heard))
 
 func cop_near(at: Vector3) -> bool:
 	return StreetRules.cop_within(at, StreetRules.PICKPOCKET_COP_DIST, get_tree().get_nodes_in_group("cops"))

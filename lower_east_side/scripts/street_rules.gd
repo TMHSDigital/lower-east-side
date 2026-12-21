@@ -62,6 +62,11 @@ static func hustle_heat_factor(tree: SceneTree, pos: Vector3) -> float:
 	var at := player.global_position if player != null and player.is_inside_tree() else pos
 	return HELD_ZONE_HUSTLE_HEAT if turf.owner_of(turf.zone_at(Vector2(at.x, at.z))) == "player" else 1.0
 
+## Hustle heat added outside crime() (the card game, street dice, a pickpocket's mark
+## shouting): `amount` at hustle_heat_factor, so a zone you hold cuts it like any hustle.
+static func hustle_heat(tree: SceneTree, pos: Vector3, amount: float) -> void:
+	GameState.add_heat(amount * hustle_heat_factor(tree, pos))
+
 ## A hustle's crime at pos (a pickpocket, a tag, a car broken into): adds heat, sends
 ## walkers within scare_dist running (skip, a pickpocket's victim, is left out), and
 ## adds witness_heat once if anyone was close enough to see it. Both heats are cut to

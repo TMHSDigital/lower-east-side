@@ -48,11 +48,12 @@ func use(player) -> void:
 ## Pays out or takes the stake. An empty result (walked away, or busted) changes nothing.
 func _settle(player, result: Dictionary) -> void:
 	panel = null
-	player.frozen = false
+	if player != null:
+		player.frozen = false
 	if result.is_empty():
 		return
 	_cooldown = COOLDOWN
-	GameState.add_heat(HEAT)
+	StreetRules.hustle_heat(get_tree(), global_position, HEAT)  # cut in a zone you hold
 	if result.win:
 		GameState.add_rep_for(&"hustle")
 		GameState.add_cash(result.stake, "won at dice")

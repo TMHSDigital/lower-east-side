@@ -35,17 +35,21 @@ func use(player) -> void:
 	player.frozen = true
 	hud.start_timing(func(hit: bool, perfect: bool):
 		player.frozen = false
-		_cooldown = COOLDOWN
-		if hit:
-			GameState.hands_won += 1
-			GameState.add_rep_for(&"hustle")
-			var win := 90 if perfect else 55
-			GameState.add_heat(HEAT_WIN)
-			GameState.add_cash(win, "perfect hustle" if perfect else "mark paid up")
-		elif not GameState.just_busted():  # a bust ended the game; it isn't a lost hand
-			GameState.hands_lost += 1
-			GameState.add_heat(HEAT_LOSE)
-			GameState.toast.emit("The mark caught on and started yelling."))
+		settle_hand(hit, perfect))
+
+## Pays out a hand or counts it lost, with its heat (a hustle's: cut in a zone you hold).
+func settle_hand(hit: bool, perfect: bool) -> void:
+	_cooldown = COOLDOWN
+	if hit:
+		GameState.hands_won += 1
+		GameState.add_rep_for(&"hustle")
+		var win := 90 if perfect else 55
+		StreetRules.hustle_heat(get_tree(), global_position, HEAT_WIN)
+		GameState.add_cash(win, "perfect hustle" if perfect else "mark paid up")
+	elif not GameState.just_busted():  # a bust ended the game; it isn't a lost hand
+		GameState.hands_lost += 1
+		StreetRules.hustle_heat(get_tree(), global_position, HEAT_LOSE)
+		GameState.toast.emit("The mark caught on and started yelling.")
 
 func _process(delta: float) -> void:
 	_cooldown = max(_cooldown - delta, 0.0)

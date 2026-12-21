@@ -4,7 +4,8 @@ extends RefCounted
 ## price and makes laying low cool heat x6 instead of x4, keeping level 2's numbers.
 ## Upgrades are paid from cash on you, then the stash; one level at a time, never past
 ## 3; the level saves. The ledger's rows come from a snapshot with no UI. A hustle in a
-## zone you hold draws 0.75 of its heat; gunfire and car theft don't get the cut.
+## zone you hold draws 0.75 of its heat (break-ins, pickpocketing and a mark's shout,
+## tags, the card game, street dice); gunfire and car theft don't get the cut.
 
 const GROUP := "upgrades"
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
@@ -18,7 +19,8 @@ static func run(t: SceneTree) -> void:
 	var gs: Node = t.root.get_node("GameState")
 	var saved := {"cash": gs.cash, "stash": gs.stash, "owned": gs.owned.duplicate(), "levels": gs.business_levels.duplicate(),
 		"rep": gs.rep, "heat": gs.heat, "goal": gs.goal_done, "turf": gs.turf.duplicate(true),
-		"protection": gs.protection.duplicate(), "scale": gs.heat_scale}
+		"protection": gs.protection.duplicate(), "scale": gs.heat_scale,
+		"won": gs.hands_won, "lost": gs.hands_lost}
 
 	# Prices and numbers, from the catalog.
 	t._check(BusinessCatalog.MAX_LEVEL == 3, "businesses go up to level 3")
@@ -196,6 +198,42 @@ static func run(t: SceneTree) -> void:
 	gs.heat = 0.0
 	gs.add_heat_event(&"car_theft")
 	t._check(is_equal_approx(gs.heat, 18.0), "car theft is not cut (%.1f)" % gs.heat)
+	# The hustles that add heat outside crime(): the card game, street dice and a
+	# pickpocket's mark shouting. Each is cut in your zone and whole elsewhere.
+	for spot in [[in_mine, 0.75, "in your zone"], [outside, 1.0, "elsewhere"]]:
+		var at: Vector3 = spot[0]
+		var share: float = spot[1]
+		var where: String = spot[2]
+		var cards: Node3D = load("res://scripts/card_table.gd").new()
+		cards.position = at
+		t.root.add_child(cards)
+		gs.heat = 0.0
+		cards.settle_hand(true, false)
+		t._check(is_equal_approx(gs.heat, cards.HEAT_WIN * share), "a card game won %s draws %.2f heat (%.2f)" % [where, cards.HEAT_WIN * share, gs.heat])
+		gs.heat = 0.0
+		gs._bust_grace = 0.0  # a lost hand right after a bust isn't counted
+		cards.settle_hand(false, false)
+		t._check(is_equal_approx(gs.heat, cards.HEAT_LOSE * share), "a card game lost %s draws %.2f heat (%.2f)" % [where, cards.HEAT_LOSE * share, gs.heat])
+		cards.free()
+		var dice: Node3D = load("res://scripts/street_dice.gd").new()
+		dice.position = at
+		t.root.add_child(dice)
+		gs.heat = 0.0
+		gs.cash = 100
+		dice._settle(null, {"win": true, "stake": 25})
+		t._check(is_equal_approx(gs.heat, dice.HEAT * share), "a game of dice %s draws %.2f heat (%.2f)" % [where, dice.HEAT * share, gs.heat])
+		dice.free()
+		var pick: Node3D = load("res://scripts/pickpocket.gd").new()
+		pick.position = at
+		t.root.add_child(pick)
+		gs.heat = 0.0
+		pick.shout(false)
+		t._check(is_equal_approx(gs.heat, pick.NOTICED_HEAT * share), "a mark's shout %s draws %.2f heat (%.2f)" % [where, pick.NOTICED_HEAT * share, gs.heat])
+		gs.heat = 0.0
+		pick.shout(true)
+		t._check(is_equal_approx(gs.heat, (pick.NOTICED_HEAT + pick.COP_HEAT) * share),
+			"a shout a cop hears %s draws %.2f heat (%.2f)" % [where, (pick.NOTICED_HEAT + pick.COP_HEAT) * share, gs.heat])
+		pick.free()
 	turf.free()
 	t._check(StreetRules.hustle_heat_factor(t, in_mine) == 1.0, "with no turf, hustles draw all their heat")
 
@@ -209,6 +247,8 @@ static func run(t: SceneTree) -> void:
 	gs.turf = saved.turf
 	gs.protection = saved.protection
 	gs.heat_scale = saved.scale
+	gs.hands_won = saved.won
+	gs.hands_lost = saved.lost
 	t._finished.append(GROUP)
 
 ## The cells of the first row whose name cell is `name`, or [].
