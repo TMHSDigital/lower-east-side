@@ -3,6 +3,7 @@ extends Interactable
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const Controls := preload("res://scripts/controls.gd")
+const SafeSpot := preload("res://scripts/world/safe_spot.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 
 var id := ""  # BusinessCatalog id; GameState.owned and the save key on it
@@ -79,7 +80,11 @@ func prompt(player) -> String:
 	if GameState.heat > 0.0:
 		var near := StreetRules.cop_within(player.global_position, StreetRules.LAY_LOW_COP_DIST, get_tree().get_nodes_in_group("cops"))
 		text += "\nCops too close to lay low" if near else "\nLaying low, heat cooling"
-	return text
+	return text + SafeSpot.stash_lines()
+
+## Cash can be stashed at a business you own.
+func can_stash() -> bool:
+	return owned
 
 ## Cools heat for delta seconds if this business is yours and no cop is within
 ## StreetRules.LAY_LOW_COP_DIST of the player. Returns true if it did.

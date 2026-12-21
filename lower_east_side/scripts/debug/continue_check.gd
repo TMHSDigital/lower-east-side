@@ -57,6 +57,7 @@ func _first_pass(dt: Node, biz) -> void:
 		GameState.add_business(pz.id)
 		pz.register = 480
 	player.carry("phone")
+	GameState.stash = 340  # banked money survives the restart too
 	var cr = placed.get("courier")
 	if cr:
 		cr.use(player)  # a package run on the clock
@@ -73,7 +74,7 @@ func _first_pass(dt: Node, biz) -> void:
 	GameState.heat = 0.0  # the tag's heat, witness or not, goes; the 20 below stays under Wanted
 	GameState.add_heat(20.0)  # below Wanted, so no cops come for the restored run
 	dt.get_parent().save_run()
-	expect = {"pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
+	expect = {"stash": GameState.stash, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
 		"package": GameState.package.duplicate(), "tag": tag_at, "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
 	dt._check(biz.owned and FileAccess.file_exists(SaveGame.path), "the run with an owned bodega was saved")
@@ -112,6 +113,7 @@ func _second_pass(dt: Node, biz) -> void:
 	var pz2 = placed.get("pizzeria")
 	dt._check(pz2 != null and pz2.owned and pz2.register == 480 and GameState.owned.has("pizzeria"),
 		"the pizzeria is still owned with its register")
+	dt._check(GameState.stash == want.stash and want.stash > 0, "the stash is restored (%d, saved %d)" % [GameState.stash, want.stash])
 	dt._check(GameState.cash == want.cash, "the cash is restored (%d, saved %d)" % [GameState.cash, want.cash])
 	dt._check(player.global_position.distance_to(want.stood) < 1.0 and want.stood.distance_to(want.start) > 1.0,
 		"the player is back where they stood (%s, saved %s)" % [player.global_position, want.stood])

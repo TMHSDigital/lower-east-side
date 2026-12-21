@@ -28,6 +28,7 @@ var heat_label: Label
 var package_label: Label
 var spray_bar: ProgressBar
 var tags_label: Label
+var stash_label: Label  # money banked in the stash, under the cash, while there is any
 var goal_label: Label  # progress toward the goal, until it's reached (#68)
 var prompt_label: Label
 var info_label: Label
@@ -100,6 +101,10 @@ func _ready() -> void:
 	_anchor(package_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 128), Vector2(240, 30))
 	package_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	package_label.visible = false
+	stash_label = _label(16, Color(0.75, 0.9, 1.0))
+	_anchor(stash_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 62), Vector2(240, 20))
+	stash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stash_label.visible = false
 	goal_label = _label(17, Color(0.9, 0.9, 0.82))
 	_anchor(goal_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 128), Vector2(420, 24))
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -146,6 +151,8 @@ func _ready() -> void:
 	_build_timing()
 
 	GameState.cash_changed.connect(_on_cash)
+	GameState.stash_changed.connect(_on_stash)
+	_on_stash(GameState.stash)
 	GameState.heat_changed.connect(_on_heat)
 	GameState.toast.connect(show_toast)
 	GameState.busted.connect(func(lost):
@@ -189,6 +196,11 @@ static func bust_text(lost: int) -> String:
 
 var _cash_tween: Tween
 var _shown_cash := 0
+
+## The stash line under the cash, hidden at $0. The goal line counts it too.
+func _on_stash(amount: int) -> void:
+	stash_label.visible = amount > 0
+	stash_label.text = "STASH $%s" % _commas(amount)
 
 ## Cash changes count up or down to the new figure, with a pulse: green and a sound for
 ## money in, red for money out (#67).
@@ -434,8 +446,8 @@ func _process(delta: float) -> void:
 	_show_tags(Graffiti.tally(get_tree()))
 	goal_label.visible = not GameState.goal_done
 	if goal_label.visible:
-		goal_label.text = goal_text(GameState.cash, GameState.owned.size(), GameState.GOAL_CASH)
-		goal_label.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if GameState.cash >= GameState.GOAL_CASH else Color(0.9, 0.9, 0.82))
+		goal_label.text = goal_text(GameState.cash_total(), GameState.owned.size(), GameState.GOAL_CASH)
+		goal_label.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if GameState.cash_total() >= GameState.GOAL_CASH else Color(0.9, 0.9, 0.82))
 	_layout_column()
 	if _timing:
 		_t += delta

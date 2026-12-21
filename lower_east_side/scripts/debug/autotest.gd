@@ -38,6 +38,7 @@ func run(debug_tools: Node) -> void:
 	_traffic_and_walkers()
 	await _goal()
 	await _pizzeria()
+	await _stash()
 	await _night()
 	await _courier()
 	_pickpocket()
@@ -290,6 +291,31 @@ func _pizzeria() -> void:
 		pizzeria.use(p)
 		dt._check(pizzeria.owned and GameState.cash == cash_z - pizzeria.price and GameState.owned.has("pizzeria"),
 			"buying the pizzeria costs its price")
+
+## The stash: a tap at an owned business banks the cash on you, a 0.6 s hold takes it
+## back, and the lockup does the same. The goal counts cash and stash together.
+func _stash() -> void:
+	var p := _p
+	var bodega = dt._placed.bodega
+	p.global_position = bodega.global_position + Vector3(0, 0.5, 0)
+	await _tree.create_timer(0.3).timeout
+	GameState.add_cash(500)
+	var cash0 := GameState.cash
+	var total0 := GameState.cash_total()
+	var stash0 := GameState.stash
+	_log("stash prompt: " + bodega.prompt(p).replace("\n", " / "))
+	dt._check(p.stash_press(), "the stash key finds the owned bodega")
+	p.stash_release()
+	dt._check(GameState.cash == 0 and GameState.stash == stash0 + cash0, "a tap stashes all the cash on you")
+	dt._check(GameState.cash_total() == total0, "stashing leaves the total as it was")
+	p.stash_press()
+	p.stash_tick(0.7)
+	p.stash_release()
+	dt._check(GameState.cash == cash0 + stash0 and GameState.stash == 0, "holding the key takes the whole stash back out")
+	var lock = dt._placed.get("safe_spot")
+	dt._check(lock != null and lock.can_stash(), "the lockup is placed and can take a stash")
+	GameState.deposit(GameState.cash)  # the rest of the run starts with cash on you again
+	GameState.withdraw(GameState.stash)
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:

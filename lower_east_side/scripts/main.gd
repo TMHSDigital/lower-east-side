@@ -46,6 +46,7 @@ const Fence := preload("res://scripts/fence.gd")
 const CardTable := preload("res://scripts/card_table.gd")
 const StreetDice := preload("res://scripts/street_dice.gd")
 const Business := preload("res://scripts/business.gd")
+const SafeSpot := preload("res://scripts/world/safe_spot.gd")
 const Courier := preload("res://scripts/courier.gd")
 const Graffiti := preload("res://scripts/graffiti.gd")
 const HUD := preload("res://scripts/hud.gd")
@@ -474,6 +475,8 @@ func _make_place(spec: Dictionary) -> Node3D:
 			return StreetDice.new()
 		"fence":
 			return Fence.new()
+		"safe_spot":
+			return SafeSpot.new()
 		"courier":
 			var courier := Courier.new()
 			courier.drops = Courier.drop_spots(_places, _builder.street_samples)

@@ -25,6 +25,10 @@ static func note(event: InputEvent) -> bool:
 static func use_key() -> String:
 	return "X" if using_pad else KeyBindings.key_name("interact")
 
+## The button for the stash: the bound key on a keyboard, the d-pad down on a controller.
+static func stash_key() -> String:
+	return "D-pad down" if using_pad else KeyBindings.key_name("stash")
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:

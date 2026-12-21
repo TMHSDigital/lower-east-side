@@ -3,6 +3,7 @@ extends Node
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 signal cash_changed(amount: int)
+signal stash_changed(amount: int)
 signal heat_changed(heat: float)
 signal toast(text: String)
 signal busted(lost: int)
@@ -70,9 +71,50 @@ func just_busted() -> bool:
 	return _bust_grace > 0.0
 
 func _check_goal() -> void:
-	if not goal_done and cash >= GOAL_CASH and owned.size() > 0:
+	if not goal_done and cash_total() >= GOAL_CASH and owned.size() > 0:
 		goal_done = true
 		goal_reached.emit()
+
+## Cash on you plus the stash: what the goal and the milestones count.
+func cash_total() -> int:
+	return cash + stash
+
+## Moves up to `amount` of the cash on you into the stash, where a bust, a knockout
+## or a death can't reach it. Never moves more than you carry.
+func deposit(amount: int) -> void:
+	var n := clampi(amount, 0, cash)
+	if n == 0:
+		return
+	cash -= n
+	stash += n
+	cash_changed.emit(cash)
+	stash_changed.emit(stash)
+
+## Moves up to `amount` of the stash back into the cash on you.
+func withdraw(amount: int) -> void:
+	var n := clampi(amount, 0, stash)
+	if n == 0:
+		return
+	stash -= n
+	cash += n
+	cash_changed.emit(cash)
+	stash_changed.emit(stash)
+
+## Pays from the cash on you first, then from the stash, but only at a business you
+## own (or the safe spot): elsewhere the stash is out of reach. False, and nothing
+## taken, when that isn't enough.
+func spend_anywhere(amount: int, at_owned_business: bool) -> bool:
+	var reach := cash + (stash if at_owned_business else 0)
+	if amount < 0 or reach < amount:
+		return false
+	var from_cash := mini(amount, cash)
+	var from_stash := amount - from_cash
+	cash -= from_cash
+	stash -= from_stash
+	cash_changed.emit(cash)
+	if from_stash > 0:
+		stash_changed.emit(stash)
+	return true
 
 func spend(amount: int) -> bool:
 	if cash < amount:
@@ -184,6 +226,7 @@ func load_save(d: Dictionary) -> void:
 	if heat > 0.0:
 		_since_crime = 0.0
 	cash_changed.emit(cash)
+	stash_changed.emit(stash)
 	heat_changed.emit(heat)
 
 ## A list of strings from a save; other entries are skipped.
@@ -274,6 +317,7 @@ func reset() -> void:
 	_since_crime = 999.0
 	_bust_grace = 0.0
 	cash_changed.emit(cash)
+	stash_changed.emit(stash)
 	heat_changed.emit(heat)
 
 ## Deletes the save and rebuilds the city for a fresh run.

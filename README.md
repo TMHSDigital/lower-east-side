@@ -71,6 +71,7 @@ You start with nothing. **Own a business and bank $2,000 to win.**
 | **Graffiti tags** | A street crew wants its name up. Ten shut shop gates around the map are marked with chalk and a spray can. Stand at one and press E: spraying takes 2.5 seconds, with a hiss and a bar, and walking off or a cop coming close stops it. The HUD shows how many gates the crew has left, and the arrow points to the nearest one once there's nothing more pressing. It draws a little heat, more if someone sees it. The tag stays on the gate for the rest of the run. | $40 to $80, more on the wide streets, and $150 for tagging every gate |
 | **The bodega** | Buy it for $600. The register fills by $25 every 5 seconds, up to $400. Come back and collect. | Steady income |
 | **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $40 every 5 seconds, up to $600. | Bigger income |
+| **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the goal counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first. | Safe money |
 | **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $60 every 5 seconds, up to $900. | The biggest income, for after the goal |
 
 ### Heat
@@ -84,7 +85,7 @@ Every crime raises your **heat**. It starts to cool 6 seconds after your last on
 | 50 to 74 | **Wanted** | Two cops on foot come looking for you. |
 | 75 and up | **Hunted** | Four cops in the area. |
 
-If a cop catches you while you're Wanted or worse, you're **busted**: they take half your cash and any goods in your hands, and your heat resets. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
+If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash) and any goods in your hands, and your heat resets. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
 
 A black-and-white **patrol car** cruises the streets. Once you're Noticed, if it sees you within 30 m it lights up, whoops its siren and keeps your heat from cooling for a while. A sighting adds a little heat, but never a whole level, and at most once every 20 seconds. While you're Wanted or Hunted it heads your way and drops cops off at the curb.
 
@@ -107,6 +108,7 @@ The map ships with the repo, so the game runs offline. If `data/les.json` is mis
 | Sprint | Shift | Click the left stick |
 | Jump | Space | A |
 | Use, steal, buy | E | X |
+| Stash cash (hold to take it out) | G | D-pad down |
 | Pause, settings, quit | Esc | Start |
 | Fullscreen | F11 | |
 

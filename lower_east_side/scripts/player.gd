@@ -73,6 +73,9 @@ var _model: Node3D
 var _nearby: Array = []
 
 var carrying := ""
+const HOLD_TO_WITHDRAW := 0.6  # seconds the stash key is held to withdraw
+var _stash_hold := 0.0  # > 0 while the stash key is down
+var _stash_done := false  # the hold already withdrew, so letting go deposits nothing
 var _steps: AudioStreamPlayer
 var frozen := false
 
@@ -183,6 +186,51 @@ func carry(item: String) -> void:
 	carrying = item
 	_carry_mesh.visible = item != ""
 
+## The nearest thing in reach where cash can be stashed (a business you own, the
+## lockup), or null.
+func nearest_stash_point():
+	var best = null
+	var best_d := INF
+	for t in _nearby:
+		if not is_instance_valid(t) or not t.has_method("can_stash") or not t.can_stash():
+			continue
+		var d := global_position.distance_to(t.global_position)
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
+
+## The stash key goes down: it deposits when let go, or withdraws when held 0.6 s.
+## Returns false when no stash point is in reach.
+func stash_press() -> bool:
+	if frozen or nearest_stash_point() == null:
+		return false
+	_stash_hold = 0.0001
+	_stash_done = false
+	return true
+
+## The stash key comes up: a short press puts all the cash on you in the stash.
+func stash_release() -> void:
+	if _stash_hold > 0.0 and not _stash_done and nearest_stash_point() != null:
+		var n := GameState.cash
+		GameState.deposit(n)
+		if n > 0:
+			GameState.toast.emit("Stashed $%d. It's safe from busts." % n)
+	_stash_hold = 0.0
+	_stash_done = false
+
+## Counts the hold; at the hold time everything in the stash comes back to you.
+func stash_tick(delta: float) -> void:
+	if _stash_hold <= 0.0 or _stash_done:
+		return
+	_stash_hold += delta
+	if _stash_hold >= HOLD_TO_WITHDRAW:
+		_stash_done = true
+		if nearest_stash_point() != null and GameState.stash > 0:
+			var n := GameState.stash
+			GameState.withdraw(n)
+			GameState.toast.emit("Took $%d out of the stash." % n)
+
 func nearest_interactable():
 	var best = null
 	var best_d := INF
@@ -244,6 +292,7 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	_cam.fov = lerpf(_cam.fov, sprint_fov(hs, walk_speed, sprint_speed), clampf(delta * 6.0, 0.0, 1.0))
 
 func _process(delta: float) -> void:
+	stash_tick(delta)
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	var hud = get_tree().get_first_node_in_group("hud")
 	if hud:
@@ -255,6 +304,12 @@ func face_yaw(yaw: float) -> void:
 	_pivot.rotation.y = yaw
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("stash"):
+		stash_press()
+		return
+	if event.is_action_released("stash"):
+		stash_release()
+		return
 	if event.is_action_pressed("interact") and not frozen:
 		var t = nearest_interactable()
 		if t:
