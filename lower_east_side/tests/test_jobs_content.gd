@@ -9,6 +9,7 @@ extends RefCounted
 ## job fails it once, with the outcome applied once, and everything spawned goes.
 
 const GROUP := "jobs_content"
+const JobCat := preload("res://scripts/catalog/jobs.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Outcomes := preload("res://scripts/combat/outcomes.gd")
 const JobSpawns := preload("res://scripts/jobs/job_spawns.gd")
@@ -168,8 +169,8 @@ static func _steal(t: SceneTree, gs: Node) -> void:
 	r.tick(0.1, _at(SPOTS.garage), true, other)
 	t._check(gs.job.step == 1, "nor in another car")
 	r.tick(0.1, _at(SPOTS.garage + Vector2(4, 0)), true, mine)
-	t._check(gs.job.is_empty() and gs.jobs_done.has("steal_order") and gs.cash == cash0 + 260 and gs.rep == rep0 + 40,
-		"driving it to the garage pays $260 and 40 rep (cash %d rep %d)" % [gs.cash - cash0, gs.rep - rep0])
+	t._check(gs.job.is_empty() and gs.jobs_done.has("steal_order") and gs.cash == cash0 + JobCat.by_id("steal_order").pay and gs.rep == rep0 + 40,
+		"driving it to the garage pays the job's $%d and 40 rep (cash %d rep %d)" % [JobCat.by_id("steal_order").pay, gs.cash - cash0, gs.rep - rep0])
 	t._check(_live(made).is_empty() and is_instance_valid(mine) and not mine.is_queued_for_deletion(),
 		"the parked car it spawned is gone; the stolen one stays where it was left")
 	# Wrecked on the way.
@@ -215,8 +216,8 @@ static func _collect(t: SceneTree, gs: Node, trouble: bool) -> void:
 	t._check(gs.job.step == 0 and "Lean on" in r.objective(), "%s: leaning on the owner takes a few seconds: %s" % [tag, r.objective()])
 	r.tick(2.1, _at(SPOTS["@crew_shop"] + Vector2(1, 0)), false)
 	if not trouble:
-		t._check(gs.job.is_empty() and gs.cash == cash0 + 300 and turf.credited == [["z23", &"job"]] and made.is_empty(),
-			"no trouble: the owner pays $300 and the zone gets the job's control (%s)" % [turf.credited])
+		t._check(gs.job.is_empty() and gs.cash == cash0 + JobCat.by_id("collect").pay and turf.credited == [["z23", &"job"]] and made.is_empty(),
+			"no trouble: the owner pays the rent and the zone gets the job's control (%s)" % [turf.credited])
 	else:
 		t._check(gs.job.step == 1 and made.size() == 2 and made.all(func(n): return n.get_meta("job_tag") == "collect")
 			and toasts.has("The owner made a call. Two Vesper Boys just walked up."), "trouble: two of the crew show up, tagged for the job")
@@ -228,7 +229,7 @@ static func _collect(t: SceneTree, gs: Node, trouble: bool) -> void:
 		r.tick(0.1, _at(Vector2(0, 0)), false)
 		t._check(gs.job.step == 2 and r.objective() == "Collect the rent", "both down: back to the owner")
 		r.tick(0.1, _at(SPOTS["@crew_shop"]), false)
-		t._check(gs.job.is_empty() and gs.cash == cash0 + 300 and turf.credited == [["z23", &"job"]] and _live(made).is_empty(),
+		t._check(gs.job.is_empty() and gs.cash == cash0 + JobCat.by_id("collect").pay and turf.credited == [["z23", &"job"]] and _live(made).is_empty(),
 			"then he pays, the zone is credited and the two are gone")
 	gs.toast.disconnect(hear)
 	turf.free()
@@ -283,9 +284,9 @@ static func _beat_down(t: SceneTree, gs: Node) -> void:
 		var heat_kill: float = load("res://scripts/street_rules.gd").HEAT_EVENTS[&"kill"].heat
 		var job_heat: float = Jobs.by_id("beat_down").heat
 		if kind == Damage.MELEE:
-			t._check(gs.job.is_empty() and gs.cash == 360 and is_equal_approx(gs.heat, job_heat), "a knockout pays in full ($%d), with the job's heat only (%.1f)" % [gs.cash, gs.heat])
+			t._check(gs.job.is_empty() and gs.cash == JobCat.by_id("beat_down").pay and is_equal_approx(gs.heat, job_heat), "a knockout pays in full ($%d), with the job's heat only (%.1f)" % [gs.cash, gs.heat])
 		else:
-			t._check(gs.job.is_empty() and gs.cash == 180, "a killing pays half ($%d)" % gs.cash)
+			t._check(gs.job.is_empty() and gs.cash == roundi(JobCat.by_id("beat_down").pay * 0.5), "a killing pays half ($%d)" % gs.cash)
 			t._check(is_equal_approx(gs.heat, heat_kill + job_heat), "and the kill heat comes on top, once (%.1f)" % gs.heat)
 		t._check(r.spawned.is_empty() and (not is_instance_valid(wick) or wick.is_queued_for_deletion()), "and he is taken away")
 		r.free()
@@ -351,7 +352,7 @@ static func _defend(t: SceneTree, gs: Node) -> void:
 	var rep0: int = gs.rep
 	var cash0: int = gs.cash
 	r.tick(50.0, spot, false)
-	t._check(gs.job.is_empty() and gs.cash == cash0 + 450 and gs.rep == rep0 + 40 + 30, "held 60 s: pays $450, the job's rep and a push defended's (%d)" % (gs.rep - rep0))
+	t._check(gs.job.is_empty() and gs.cash == cash0 + JobCat.by_id("defend").pay and gs.rep == rep0 + 40 + 30, "held 60 s: pays the job's pay, its rep and a push defended's (%d)" % (gs.rep - rep0))
 	t._check(_live(made).is_empty(), "and the waves are gone")
 	dot.free()
 	player.free()

@@ -1,0 +1,31 @@
+extends RefCounted
+## The economy by numbers (Task 28, scripts/debug/balance.gd, on the walks measured from the
+## fixed world): the hustles sit in the spec's $60 to $300 a minute, every slice job pays 2
+## to 4 times the hustle rate at the same heat, rep level 3 comes between 15 minutes and 2
+## hours of greedy play, and the first block can't come before the work it takes.
+
+const GROUP := "balance"
+const Balance := preload("res://scripts/debug/balance.gd")
+
+static func run(t: SceneTree) -> void:
+	var legs: Dictionary = Balance.LEGS_MEASURED
+	var base := Balance.hustle_rate(legs)
+	for h in Balance.hustles(legs):
+		t._check(h.per_min >= Balance.HUSTLE_MIN and h.per_min <= Balance.HUSTLE_MAX,
+			"%s earns $%d a minute, heat-neutral: inside the spec's hustle band" % [h.id, roundi(h.per_min)])
+	var jobs := Balance.jobs(legs)
+	t._check(jobs.size() == 4, "the four slice jobs have a time model (%d)" % jobs.size())
+	for j in jobs:
+		var ratio: float = j.per_min / base
+		t._check(ratio >= Balance.JOB_RATIO_MIN and ratio <= Balance.JOB_RATIO_MAX,
+			"%s pays %.1fx the hustle rate ($%d against $%d a minute)" % [j.id, ratio, roundi(j.per_min), roundi(base)])
+	t._check(Balance.dice_ev(25) < 0.0 and Balance.dice_ev(25) > -1.0, "street dice is about even money, a little under")
+	var h := Balance.hour(legs, 2.0 * Balance.HOUR)
+	var l3: float = h.firsts.get("rep level 3", INF)
+	t._check(l3 >= 15.0 * 60.0 and l3 <= 120.0 * 60.0, "rep level 3 comes after %.0f minutes of greedy play" % (l3 / 60.0))
+	var block: float = h.firsts.get("first_block", INF)
+	t._check(block < INF and block > h.firsts.get("job beat_down", INF) and block >= 15.0 * 60.0,
+		"the first block takes the jobs and fights first (minute %.0f)" % (block / 60.0))
+	var lines := Balance.report(legs)
+	t._check(lines.size() > 20 and Array(lines).all(func(l): return l.begins_with("BALANCE ")), "the report is BALANCE lines")
+	t._finished.append(GROUP)

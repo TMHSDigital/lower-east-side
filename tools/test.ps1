@@ -26,6 +26,7 @@
   ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain] [-RainAmount 0.5]
   ./tools/test.ps1 -Screenshot shots/keys_small.png -Pose pause_keys -Size 1280x720   # a smaller window
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
+  ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]
 param(
@@ -35,6 +36,7 @@ param(
 	[switch]$Continue,
 	[string]$Screenshot,
 	[switch]$Bench,
+	[switch]$Balance,
 	[string]$Pose,
 	[ValidateSet('', 'day', 'dusk', 'night')][string]$Time = '',
 	[switch]$Rain,
@@ -137,7 +139,7 @@ if (-not (Test-Path (Join-Path $project '.godot'))) {
 	Invoke-Headless @('--import') 'import (first run)' '^$^'
 }
 
-$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench)
+$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Balance)
 try {
 	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^TESTS ' }
 	if ($Autotest -or $all) {
@@ -157,6 +159,7 @@ try {
 		Write-Host "saved $shot"
 	}
 	if ($Bench) { Invoke-Windowed (@('--bench') + (Get-PoseArgs)) 'bench' }
+	if ($Balance) { Invoke-Headless @('--', '--balance') 'balance' '^BALANCE ' }
 } catch {
 	Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
 	exit 1

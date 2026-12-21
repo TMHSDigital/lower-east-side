@@ -35,6 +35,7 @@ const Autotest := preload("res://scripts/debug/autotest.gd")
 const Bench := preload("res://scripts/debug/bench.gd")
 const ContinueCheck := preload("res://scripts/debug/continue_check.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
+const Balance := preload("res://scripts/debug/balance.gd")
 
 var switches := {}
 var player: CharacterBody3D
@@ -207,6 +208,15 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 		_continue = ContinueCheck.new()
 		_continue.run(self)
 	_poses.run(self)
+	if switches.has("--balance"):
+		_run_balance()
+
+## --balance: prints the economy by numbers (balance.gd), measured on this map, and quits.
+func _run_balance() -> void:
+	await get_tree().create_timer(0.5).timeout  # turf and pushes have their zones by then
+	for line in Balance.report(Balance.measure(get_parent())):
+		print(line)
+	_quit_cleanly(0)
 
 ## Stands the player by the nearest facade; see poses.gd.
 func _stand_by_wall():

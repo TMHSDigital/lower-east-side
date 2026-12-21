@@ -14,6 +14,7 @@ const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
+const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 
 ## A walker punched in _bystanders stands at least this far from every business, so the
 ## player behind it is out of the business's use area (2.2 m) and isn't laying low.
@@ -1588,7 +1589,7 @@ func _job_steal(jobs, lenny) -> void:
 	d.global_transform = Transform3D(garage.global_basis.rotated(Vector3.UP, PI / 2), Vector3(door.x, 0.02, door.z))
 	await _tree.create_timer(0.4).timeout
 	_log("order at the garage: %s" % [finished])
-	dt._check(finished == ["steal_order"] and GameState.cash == cash0 + 260 and GameState.jobs_done.has("steal_order"),
+	dt._check(finished == ["steal_order"] and GameState.cash == cash0 + JobCatalog.by_id("steal_order").pay and GameState.jobs_done.has("steal_order"),
 		"at the body shop's door the order pays $%d once" % (GameState.cash - cash0))
 	await _tree.process_frame
 	dt._check(not is_instance_valid(car) and _tree.get_nodes_in_group("job_spawn").is_empty() and is_instance_valid(d) and p.in_vehicle(),
@@ -1634,7 +1635,8 @@ func _job_collect(jobs, lenny) -> void:
 		p.global_position = Vector3(shop.x, 0.6, shop.y)
 		await _tree.create_timer(0.3).timeout
 	_log("collect paid: %s after %.2f s" % [finished, t])
-	dt._check(finished == ["collect"] and GameState.cash == cash0 + 300, "the owner pays the $300 (%s)" % ("after a fight" if trouble else "outright"))
+	dt._check(finished == ["collect"] and GameState.cash == cash0 + JobCatalog.by_id("collect").pay,
+		"the owner pays the $%d (%s)" % [GameState.cash - cash0, "after a fight" if trouble else "outright"])
 	dt._check(turf.control(zone) >= c0 + Turf.GAINS[&"job"] - 0.01 or turf.owner_of(zone) == "player", "the job counts toward the zone (%.0f -> %.0f)" % [c0, turf.control(zone)])
 	await _tree.process_frame
 	dt._check(_tree.get_nodes_in_group("job_spawn").is_empty(), "nobody the job brought is left")
@@ -1666,7 +1668,7 @@ func _job_beat_down(jobs, dot) -> void:
 	var heat0 := GameState.heat
 	wick.health.take(1000.0, Damage.MELEE, p)
 	await _tree.create_timer(0.3).timeout
-	dt._check(finished == ["beat_down"] and GameState.cash == cash0 + 360 and GameState.heat < heat0 + 20.0,
+	dt._check(finished == ["beat_down"] and GameState.cash == cash0 + JobCatalog.by_id("beat_down").pay and GameState.heat < heat0 + 20.0,
 		"knocked out with fists: the full $%d, no kill heat (%.1f -> %.1f)" % [GameState.cash - cash0, heat0, GameState.heat])
 	await _tree.process_frame
 	dt._check(not is_instance_valid(wick) and _tree.get_nodes_in_group("job_spawn").is_empty(), "and he is taken off the street")
@@ -1704,7 +1706,7 @@ func _job_defend(jobs, dot) -> void:
 	jobs.tick(28.0, p.global_position, false)
 	dt._check(jobs.spawned.size() == 4, "half a minute in, the second wave (%d in all)" % jobs.spawned.size())
 	jobs.tick(30.0, p.global_position, false)
-	dt._check(finished == ["defend"] and GameState.cash == cash0 + 450
+	dt._check(finished == ["defend"] and GameState.cash == cash0 + JobCatalog.by_id("defend").pay
 		and GameState.rep == rep0 + int(GameState.RepCatalog.GAINS[&"job"]) + int(GameState.RepCatalog.GAINS[&"push_defended"]),
 		"a minute held: $%d, and the rep of a job and a push defended (+%d)" % [GameState.cash - cash0, GameState.rep - rep0])
 	await _tree.process_frame

@@ -95,7 +95,7 @@ const ALL: Array[Dictionary] = [
 	# Lenny, rep 1: one particular truck off the curb and into a body shop.
 	{"id": "steal_order", "contact": "lenny", "type": &"steal_to_order", "title": "Special order",
 		"brief": "Fella wants one truck, not any truck. Orange, white stripes, parked where I'm pointing. Get it to Brisk Auto Body without a scratch.",
-		"rep_req": 1, "pay": 260, "rep_gain": 40, "heat": 0.0, "zone": "", "seconds": 240.0, "paid": "special order delivered",
+		"rep_req": 1, "pay": 650, "rep_gain": 40, "heat": 0.0, "zone": "", "seconds": 240.0, "paid": "special order delivered",
 		"lines": {"timeout": "Buyer got tired of waiting. So did I.",
 			"busted": "The cops have the truck now. Forget it.",
 			"downed": "You went down. Somebody else is driving that truck now.",
@@ -108,7 +108,7 @@ const ALL: Array[Dictionary] = [
 	# two of the crew and pays once they are down. A job against the crew.
 	{"id": "collect", "contact": "lenny", "type": &"collect", "title": "Back rent",
 		"brief": "Shop on the Vesper side owes my cousin. Stand in the doorway till the owner pays. If he picks up the phone, don't wait for his friends to get comfy.",
-		"rep_req": 2, "pay": 300, "rep_gain": 40, "heat": 6.0, "zone": "@here", "seconds": 180.0, "paid": "back rent collected",
+		"rep_req": 2, "pay": 1250, "rep_gain": 40, "heat": 6.0, "zone": "@here", "seconds": 180.0, "paid": "back rent collected",
 		"against": "vesper", "roll": "collect", "chance": 0.5,
 		"lines": {"timeout": "Took your time and came back with nothing. Great.",
 			"busted": "Cops grabbed you outside the shop. Rent stays unpaid.",
@@ -122,7 +122,7 @@ const ALL: Array[Dictionary] = [
 	# Dot, rep 2: a named crew member, put down with fists. A killing pays half.
 	{"id": "beat_down", "contact": "dot", "type": &"beat_down", "title": "Manners",
 		"brief": "Wick Danner put his hands on one of my girls. He drinks on the Vesper side. Put him on the pavement, fists only. Sore, not buried.",
-		"rep_req": 2, "pay": 360, "rep_gain": 40, "heat": 8.0, "zone": "@here", "seconds": 240.0, "paid": "Wick learned his manners",
+		"rep_req": 2, "pay": 900, "rep_gain": 40, "heat": 8.0, "zone": "@here", "seconds": 240.0, "paid": "Wick learned his manners",
 		"against": "vesper", "kill_pay": 0.5,
 		"lines": {"timeout": "Wick's gone home. So is your money.",
 			"busted": "Cops got you before you got Wick.",
@@ -133,7 +133,7 @@ const ALL: Array[Dictionary] = [
 	# Dot, rep 3: hold a spot in a zone you hold while the crew comes at it in waves.
 	{"id": "defend", "contact": "dot", "type": &"defend", "title": "Stand your ground",
 		"brief": "The Vesper boys think your corner is soft. Stand on it a minute and show them it isn't.",
-		"rep_req": 3, "pay": 450, "rep_gain": 40, "heat": 0.0, "zone": "", "seconds": 300.0, "paid": "corner held",
+		"rep_req": 3, "pay": 550, "rep_gain": 40, "heat": 0.0, "zone": "", "seconds": 300.0, "paid": "corner held",
 		"needs": "zone", "also_rep": [&"push_defended"],
 		"lines": {"timeout": "You never showed. They'll remember that.",
 			"busted": "Cops took you off your own corner. Think about that.",
