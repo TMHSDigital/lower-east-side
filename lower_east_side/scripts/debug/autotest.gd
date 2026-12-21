@@ -51,6 +51,7 @@ func run(debug_tools: Node) -> void:
 	await _melee()
 	await _gun()
 	await _fighter()
+	await _cops_fight()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -475,6 +476,58 @@ func _fighter() -> void:
 	p.health.revive(1.0)
 	p.inventory.current = "fists"
 	f.queue_free()
+
+## Task 16: a cop beside you while Calm leaves you be; one bat hit on it is a Manhunt
+## within the frame. The cops the director sends in a Manhunt carry handguns, and the
+## one you hit draws its own. Knocked out, it gets up and comes again while the heat
+## is on. The player is made tough for the section (armed cops shoot) and the
+## director is held while the knockout plays out, so no fresh cop makes an arrest.
+func _cops_fight() -> void:
+	var p := _p
+	dt._calm_down()
+	await _tree.process_frame
+	p.health.revive(1.0)
+	p.inventory.give("bat")
+	p.inventory.current = "bat"
+	var cop := Poses.place_fighter(dt, 1.4, 3.0, {"script": "res://scripts/cop.gd"})
+	dt._check(cop != null, "the cop has open ground in front of the player")
+	if cop == null:
+		return
+	p.health.hp = 100000.0  # tough for the section: the Manhunt's cops shoot
+	var busts0 := GameState.busts
+	dt._check(not cop.hostile_to_player and cop.loadout.gun == "", "a cop beside you while Calm leaves you be, baton only")
+	var r: StringName = p.attack()
+	dt._check(r in [&"hit", &"takedown"] and GameState.heat_level() == 4,
+		"one bat hit on a cop is a Manhunt within the frame (%s, heat %.1f)" % [r, GameState.heat])
+	var waited := 0.0
+	var sent := []
+	while sent.is_empty() and waited < 2.5:
+		await _tree.create_timer(0.1).timeout
+		waited += 0.1
+		sent = _tree.get_nodes_in_group("cops").filter(func(c): return c != cop)
+	_log("manhunt: %d cops sent after %.1f s, guns %s" % [sent.size(), waited, sent.map(func(c): return c.loadout.gun)])
+	dt._check(not sent.is_empty() and sent.all(func(c): return c.loadout.gun == "handgun"),
+		"the cops sent in a Manhunt carry handguns (%d sent)" % sent.size())
+	dt._check(cop.loadout.gun == "handgun" and cop.state == cop.State.FIGHT, "the cop you hit draws its own and fights (%s)" % cop.state_name())
+	var director: Node = dt.get_parent().get("_cops")
+	if director:
+		director.set_physics_process(false)
+	for c in sent:
+		c.queue_free()
+	cop.health.take(cop.health.hp, 0, p)
+	dt._check(cop.state == cop.State.DOWN and cop.health.outcome() == &"knocked_out", "the cop goes down knocked out")
+	cop._down_t = cop.KO_GET_UP - 0.3  # skip most of the 15 s on the ground
+	await _tree.create_timer(0.6).timeout
+	dt._check(is_instance_valid(cop) and cop.state == cop.State.FIGHT and not cop.health.is_down() and cop.hostile_to_player,
+		"a knocked-out cop gets back up and resumes the chase (%s)" % (cop.state_name() if is_instance_valid(cop) else "gone"))
+	dt._check(GameState.busts == busts0, "no arrest while the section ran")
+	if is_instance_valid(cop):
+		cop.queue_free()
+	if director:
+		director.set_physics_process(true)
+	dt._calm_down()
+	p.health.revive(1.0)
+	p.inventory.current = "fists"
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:

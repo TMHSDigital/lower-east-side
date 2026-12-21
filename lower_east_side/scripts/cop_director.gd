@@ -3,7 +3,7 @@ extends Node
 ## sends extra cops away (farthest first) or brings one in near the player. It also
 ## runs the one patrol car (patrol_car.gd): puts it on the streets once traffic is
 ## driving, brings it back near the player if it wanders off, and while you're
-## Wanted or Hunted has it pull over and let the next cop out at the curb, instead
+## Wanted or worse has it pull over and let the next cop out at the curb, instead
 ## of the cop walking in from the ring.
 
 const Cop := preload("res://scripts/cop.gd")
@@ -30,9 +30,19 @@ func _physics_process(delta: float) -> void:
 		_keep_patrol()
 		_process_cops()
 
+## Cops on foot wanted per heat level: none while Calm or Noticed, 2 Wanted, 4 Hunted,
+## 5 in a Manhunt (and those armed).
+const COPS_PER_LEVEL := [0, 0, 2, 4, 5]
+
+## How many cops on foot the director keeps at a heat level.
+static func cops_wanted(level: int) -> int:
+	return COPS_PER_LEVEL[clampi(level, 0, COPS_PER_LEVEL.size() - 1)]
+
 func _process_cops() -> void:
-	var want: int = [0, 0, 2, 4][GameState.heat_level()]
-	var cops := get_tree().get_nodes_in_group("cops")
+	var want: int = cops_wanted(GameState.heat_level())
+	# A cop on the ground doesn't count: it gets up (and maybe comes again) or fades
+	# out on its own, and meanwhile a fresh one is sent.
+	var cops := get_tree().get_nodes_in_group("cops").filter(func(c): return not _is_down(c))
 	if cops.size() > want:
 		cops.sort_custom(func(a, b): return a.global_position.distance_to(player.global_position) > b.global_position.distance_to(player.global_position))
 		for i in cops.size() - want:
@@ -50,6 +60,10 @@ func _process_cops() -> void:
 		if spot != null:
 			_spawn_cop(spot, pp, "Police on the block.")
 
+static func _is_down(c: Node) -> bool:
+	var h = c.get("health")
+	return h != null and h.is_down()
+
 func _spawn_cop(spot: Vector2, pp: Vector2, toast: String) -> void:
 	var cop := Cop.new()
 	cop.target = player
@@ -57,7 +71,8 @@ func _spawn_cop(spot: Vector2, pp: Vector2, toast: String) -> void:
 	cop.global_position = Vector3(spot.x, 1.0, spot.y)
 	GameState.toast.emit(toast)
 	if verbose:
-		print("cop spawn dist=%.1f%s" % [spot.distance_to(pp), " (patrol car)" if toast.begins_with("A patrol") else ""])
+		print("cop spawn dist=%.1f%s gun=%s" % [spot.distance_to(pp), " (patrol car)" if toast.begins_with("A patrol") else "",
+			cop.loadout.get("gun", "")])
 
 func _has_patrol() -> bool:
 	return patrol != null and is_instance_valid(patrol) and patrol.is_inside_tree()

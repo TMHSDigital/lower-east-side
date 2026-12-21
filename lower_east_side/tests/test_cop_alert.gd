@@ -55,7 +55,7 @@ static func run(t: SceneTree) -> void:
 	var A = load("res://scripts/cop_alert.gd")
 	var alert: Control = A.new()
 	t.root.add_child(alert)
-	cop._catch = Cop.CATCH_TIME * 0.75
+	cop.set_catch_fraction(0.75)
 	alert.scan([cop], null, Vector3.ZERO)
 	t._check(is_equal_approx(alert.catch_progress(), 0.75), "the alert shows the arrest's progress (%.2f)" % alert.catch_progress())
 	# Edge markers: straight ahead goes to the top edge, behind to the bottom.

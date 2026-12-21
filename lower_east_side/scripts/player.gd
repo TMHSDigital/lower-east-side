@@ -562,7 +562,8 @@ func aim_direction() -> Vector3:
 ## Fires the gun in hand: aimed, at the lock or the crosshair; from the hip (not aiming),
 ## level and straight ahead where the camera looks. Spends a round (an empty magazine reloads
 ## instead), turns the body to the shot, and the shot is heard: heat, walkers run,
-## fighters within 60 m come (StreetRules.gunfire). Returns Gun.fire's result, or {}
+## fighters within 60 m come (StreetRules.gunfire). Shooting at a locked-on cop is a
+## Manhunt. Returns Gun.fire's result, or {}
 ## if no shot went off (no gun, down, empty, or the last shot or reload isn't done).
 func shoot() -> Dictionary:
 	if frozen or not gun_in_hand() or _fire_cool > 0.0:
@@ -582,6 +583,10 @@ func shoot() -> Dictionary:
 	Gun.effects(get_parent(), muzzle + Vector3(dir.x, 0, dir.z).normalized() * 0.45, res.point)
 	Gun.play_shot(self)
 	StreetRules.gunfire(get_tree(), global_position)
+	# Shooting at a locked-on cop is assaulting an officer even when it misses; a hit
+	# is counted by the cop itself (cop.gd), like a punch.
+	if aiming and locked != null and is_instance_valid(locked) and locked.is_in_group("cops"):
+		GameState.add_heat_event(&"assault_cop")
 	return res
 
 ## Fills the magazine from the spare rounds; the gun can't fire until it's done.

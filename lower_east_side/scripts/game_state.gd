@@ -17,6 +17,12 @@ const GOAL_CASH := 2000
 const HEAT_DECAY_PER_SEC := 1.2
 const HEAT_DECAY_DELAY := 6.0  # seconds after a crime before heat starts dropping
 const BUST_GRACE := 3.0  # seconds after a bust during which further busts are ignored
+## Where Noticed, Wanted, Hunted and Manhunt start (levels 1 to 4).
+const HEAT_LEVELS := [25.0, 50.0, 75.0, 100.0]
+const HEAT_MAX := 150.0
+## Ordinary crimes stop here, just under Manhunt: only violence against the police,
+## gunfire and killing (heat events that say so) take you to the top level.
+const HUNTED_CEILING := 99.5
 
 var cash := 0
 var heat := 0.0
@@ -127,10 +133,28 @@ func spend(amount: int) -> bool:
 
 ## Adds (or with a negative amount takes off) heat. A crime's heat counts at
 ## heat_scale (less at night) unless `scaled` is false: a gunshot is loud at any hour.
-func add_heat(amount: float, scaled := true) -> void:
-	heat = clamp(heat + (amount * heat_scale if amount > 0.0 and scaled else amount), 0.0, 100.0)
+## Ordinary heat stops at HUNTED_CEILING, unless `to_top` (or heat is already past
+## it, in a Manhunt): then it goes as high as HEAT_MAX.
+func add_heat(amount: float, scaled := true, to_top := false) -> void:
+	var add := amount * heat_scale if amount > 0.0 and scaled else amount
+	var cap := HEAT_MAX if to_top or heat > HUNTED_CEILING else HUNTED_CEILING
+	heat = clampf(heat + add, 0.0, maxf(cap, heat) if add > 0.0 else HEAT_MAX)
 	_since_crime = 0.0
 	heat_changed.emit(heat)
+
+## Heat for one named act, from StreetRules.HEAT_EVENTS (assaulting a cop, a gunshot,
+## a killing, a stolen car...). An event with a `level` lifts heat to at least that
+## level's start first, so hitting a cop is a Manhunt at once whatever the heat was.
+## Unknown events are ignored (and reported), not guessed at.
+func add_heat_event(event: StringName) -> void:
+	var rules: Dictionary = load("res://scripts/street_rules.gd").HEAT_EVENTS.get(event, {})
+	if rules.is_empty():
+		push_warning("unknown heat event %s" % event)
+		return
+	var level := int(rules.get("level", 0))
+	if level > 0:
+		heat = maxf(heat, HEAT_LEVELS[level - 1])
+	add_heat(float(rules.get("heat", 0.0)), bool(rules.get("scaled", true)), bool(rules.get("top", false)))
 
 ## Takes every weapon and round. Goes through the player's inventory when there is one
 ## (so the HUD and save follow), else clears the saved lists directly.
@@ -173,11 +197,12 @@ func cool(amount: float) -> void:
 func heat_cooling() -> bool:
 	return heat > 0.0 and _since_crime > HEAT_DECAY_DELAY
 
+## 0 Calm, 1 Noticed, 2 Wanted (cops on foot), 3 Hunted (more of them), 4 Manhunt
+## (armed police), by HEAT_LEVELS.
 func heat_level() -> int:
-	# 0 calm, 1 noticed, 2 wanted, 3 hunted
-	if heat >= 75: return 3
-	if heat >= 50: return 2
-	if heat >= 25: return 1
+	for i in range(HEAT_LEVELS.size() - 1, -1, -1):
+		if heat >= HEAT_LEVELS[i]:
+			return i + 1
 	return 0
 
 ## What GameState keeps in the save file.
@@ -242,7 +267,7 @@ func load_save(d: Dictionary) -> void:
 	# Heat comes back too, so quitting isn't a way to shake the cops. It waits the
 	# usual delay before cooling, as if the last crime had just happened.
 	var h = d.get("heat")
-	heat = clampf(float(h), 0.0, 100.0) if typeof(h) in [TYPE_INT, TYPE_FLOAT] else 0.0
+	heat = clampf(float(h), 0.0, HEAT_MAX) if typeof(h) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	if heat > 0.0:
 		_since_crime = 0.0
 	cash_changed.emit(cash)

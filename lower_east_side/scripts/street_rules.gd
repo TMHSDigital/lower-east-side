@@ -13,6 +13,20 @@ const PICKPOCKET_COP_DIST := 25.0  # a cop this close hears a shout
 ## whatever the hour, so the night's lower heat share doesn't apply to it. 28, not 25: some
 ## room for heat cooled between the shots (laying low at a business you own).
 const GUNFIRE_HEAT := 28.0
+## Heat per violent or bold act, for GameState.add_heat_event(). `heat` is added
+## (at the night's lower share when `scaled`); `level` first lifts heat to at least that
+## level's start; `top` lets it go past Hunted into a Manhunt (level 4), which ordinary
+## crimes never reach. Hitting or shooting a cop is a Manhunt at once; killing one adds
+## 50 on top, so it lasts. Car theft and carjacking are for the driving task.
+const HEAT_EVENTS := {
+	&"assault_civilian": {"heat": 12.0, "scaled": true},
+	&"assault_cop": {"heat": 5.0, "scaled": false, "level": 4, "top": true},
+	&"gunfire": {"heat": GUNFIRE_HEAT, "scaled": false, "top": true},
+	&"kill": {"heat": 40.0, "scaled": false, "top": true},
+	&"kill_cop": {"heat": 50.0, "scaled": false, "level": 4, "top": true},
+	&"car_theft": {"heat": 18.0, "scaled": true},
+	&"carjack": {"heat": 30.0, "scaled": true},
+}
 const GUNFIRE_HEAR_DIST := 60.0  # fighters (rival crews, cops) this close hear a shot
 const GUNFIRE_SCARE_DIST := 40.0  # walkers this close run, pigeons this close take off
 
@@ -42,12 +56,12 @@ static func crime(tree: SceneTree, pos: Vector3, heat: float, witness_heat := Pe
 		GameState.add_heat(witness_heat)
 	return seen
 
-## A gunshot at pos: GUNFIRE_HEAT (unscaled by the hour), walkers within
+## A gunshot at pos: the "gunfire" heat event (GUNFIRE_HEAT, unscaled by the hour), walkers within
 ## GUNFIRE_SCARE_DIST run, pigeons that close take off, and every node in the
 ## "hears_gunfire" group (fighters, from Task 15) gets on_gunfire(pos, GUNFIRE_HEAR_DIST)
 ## to decide for itself whether it is close enough to come.
 static func gunfire(tree: SceneTree, pos: Vector3) -> void:
-	GameState.add_heat(GUNFIRE_HEAT, false)
+	GameState.add_heat_event(&"gunfire")
 	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)

@@ -1,5 +1,5 @@
 extends Control
-## Warns of cops while you're Wanted (#62): a red marker at the screen edge for each
+## Warns of cops while you're Wanted or worse (#62): a red marker at the screen edge for each
 ## cop close by but out of view, pointing the way it is, and, while a cop is close
 ## enough to arrest you, a red edge glow and a meter that fills to the bust.
 
@@ -51,6 +51,9 @@ func scan(cops: Array, cam: Camera3D, player_pos: Vector3) -> void:
 	for c in cops:
 		if not is_instance_valid(c):
 			continue
+		var h = c.get("health")
+		if h != null and h.is_down():
+			continue  # a cop on the ground is no threat: no marker, no arrest
 		if c.has_method("catch_progress"):
 			_catch = maxf(_catch, c.catch_progress())
 		var pos: Vector3 = c.global_position + Vector3(0, 1.0, 0)

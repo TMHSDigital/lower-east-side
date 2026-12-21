@@ -164,7 +164,7 @@ func _test_bust() -> void:
 
 func _test_heat() -> void:
 	var gs := _state()
-	var levels := {24.9: 0, 25.0: 1, 49.9: 1, 50.0: 2, 74.9: 2, 75.0: 3, 100.0: 3}
+	var levels := {24.9: 0, 25.0: 1, 49.9: 1, 50.0: 2, 74.9: 2, 75.0: 3, 99.9: 3, 100.0: 4, 150.0: 4}
 	for h in levels:
 		gs.heat = h
 		_check(gs.heat_level() == levels[h], "heat %.1f is level %d" % [h, levels[h]])
@@ -177,7 +177,9 @@ func _test_heat() -> void:
 	gs._process(1000.0)
 	_check(gs.heat == 0.0, "heat never goes below 0")
 	gs.add_heat(500.0)
-	_check(gs.heat == 100.0, "heat is capped at 100")
+	_check(gs.heat == gs.HUNTED_CEILING and gs.heat_level() == 3, "ordinary crimes stop just under a Manhunt (%.1f)" % gs.heat)
+	gs.add_heat(500.0, true, true)
+	_check(gs.heat == 150.0, "heat is capped at 150")
 	gs.free()
 	_finished.append("heat")
 
@@ -467,7 +469,7 @@ func _test_save() -> void:
 	cooled.load_save(hot)
 	_check(cooled.heat == 62.5 and cooled.heat_level() == 2, "heat comes back after a restart")
 	cooled.load_save({"heat": 500})
-	_check(cooled.heat == 100.0, "saved heat is clamped to 100")
+	_check(cooled.heat == 150.0, "saved heat is clamped to 150")
 	cooled.load_save({"heat": "hot"})
 	_check(cooled.heat == 0.0, "a bad heat value loads as calm")
 	cooled.free()

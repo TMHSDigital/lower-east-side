@@ -94,9 +94,9 @@ static func strike(target: Object, weapon: Dictionary, step: int, source: Node) 
 	return &"hit"
 
 ## The animation for a swing: punches for fists and knuckles, alternating swings for
-## a bat.
+## a bat or a baton.
 static func swing_anim(weapon_id: String, step: int) -> StringName:
-	if weapon_id == "bat":
+	if weapon_id == "bat" or weapon_id == "baton":
 		return &"swing_1" if step % 2 == 0 else &"swing_2"
 	return StringName("punch_%d" % (step + 1))
 

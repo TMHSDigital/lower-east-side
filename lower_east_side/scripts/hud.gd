@@ -55,9 +55,11 @@ var _info_fading := false
 var _timing_label: Label
 var _last_level := 0
 var _heat_fill: StyleBoxFlat
-## The heat bar's fill per level: Calm, Noticed, Wanted, Hunted.
-const HEAT_COLORS := [Color(0.95, 0.75, 0.2), Color(0.98, 0.55, 0.12), Color(0.92, 0.25, 0.12), Color(0.85, 0.08, 0.2)]
-const HEAT_NAMES := ["Calm", "Noticed", "Wanted: cops on foot", "Hunted: every cop in the area"]
+## The heat bar's fill per level: Calm, Noticed, Wanted, Hunted, Manhunt (a hot magenta,
+## apart from Hunted's red, so the top level reads at a glance).
+const HEAT_COLORS := [Color(0.95, 0.75, 0.2), Color(0.98, 0.55, 0.12), Color(0.92, 0.25, 0.12), Color(0.85, 0.08, 0.2),
+	Color(0.9, 0.1, 0.65)]
+const HEAT_NAMES := ["Calm", "Noticed", "Wanted: cops on foot", "Hunted: every cop in the area", "Manhunt: armed police"]
 var cop_alert: Control  # cop_alert.gd: edge markers and the bust meter (#62)
 var aim_reticle: Control  # aim_reticle.gd: the crosshair, or the lock brackets, while aiming
 
@@ -83,7 +85,7 @@ func _ready() -> void:
 
 	heat_bar = ProgressBar.new()
 	heat_bar.show_percentage = false
-	heat_bar.max_value = 100
+	heat_bar.max_value = GameState.HEAT_MAX
 	_anchor(heat_bar, Control.PRESET_TOP_RIGHT, Vector2(-260, 84), Vector2(240, 14))  # clear of the cash digits
 	_heat_fill = StyleBoxFlat.new()
 	_heat_fill.bg_color = HEAT_COLORS[0]
@@ -94,12 +96,12 @@ func _ready() -> void:
 	track.set_border_width_all(1)
 	heat_bar.add_theme_stylebox_override("background", track)
 	add_child(heat_bar)
-	# Where Noticed, Wanted and Hunted start (#69).
-	for at in [25.0, 50.0, 75.0]:
+	# Where Noticed, Wanted, Hunted and Manhunt start (#69).
+	for at in GameState.HEAT_LEVELS:
 		var tick := ColorRect.new()
 		tick.color = Color(1, 1, 1, 0.7)
 		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tick.position = Vector2(240.0 * at / 100.0 - 1.0, -3.0)
+		tick.position = Vector2(240.0 * at / GameState.HEAT_MAX - 1.0, -3.0)
 		tick.size = Vector2(2, 20)
 		heat_bar.add_child(tick)
 	heat_label = _label(18, Color(1, 0.8, 0.7))

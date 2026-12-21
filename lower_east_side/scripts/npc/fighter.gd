@@ -76,6 +76,8 @@ var target: Node3D
 var home := Vector3.ZERO
 ## Shots fired so far (tests read it).
 var shots_fired := 0
+## Running speed in a fight or a flight; cops run a little faster than rivals.
+var run_speed := RUN_SPEED
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _rng := RandomNumberGenerator.new()
@@ -175,7 +177,9 @@ func think() -> void:
 	if state == State.FLEE:
 		_think_flee(t, dist)
 		return
-	_sees = t != null and not _is_down(t) and _can_see(t)
+	# Only a hostile fighter acts on what it sees, so only it pays for the sight ray:
+	# idle cops at low heat and crews standing in their turf look for nothing.
+	_sees = hostile_to_player and t != null and not _is_down(t) and _can_see(t)
 	if _sees:
 		_unseen_t = 0.0
 		_last_seen = t.global_position
@@ -257,7 +261,7 @@ func _act(delta: float) -> void:
 	var still := staggered or _hold_t > 0.0 or _swing_t >= 0.0 or _aim_t >= 0.0
 	var speed := 0.0
 	if not still:
-		speed = RUN_SPEED if state in [State.FIGHT, State.FLEE] and not _leaving else WALK_SPEED
+		speed = run_speed if state in [State.FIGHT, State.FLEE] and not _leaving else WALK_SPEED
 	velocity.x = _move.x * speed
 	velocity.z = _move.z * speed
 	move_and_slide()
@@ -423,8 +427,10 @@ func _on_hurt(_amount: float, _kind: int, source: Node) -> void:
 	if state == State.FIGHT and _low_hp() and not _cornered(_target()):
 		_enter(State.FLEE)
 
-func _on_downed(_kind: int, _source: Node) -> void:
+func _on_downed(_kind: int, source: Node) -> void:
 	var outcome: StringName = health.outcome()
+	if source != null and is_instance_valid(source) and source.is_in_group("player"):
+		_downed_by_player(outcome)
 	_enter(State.DOWN)
 	staggered = false
 	_swing_t = -1.0
@@ -437,6 +443,12 @@ func _on_downed(_kind: int, _source: Node) -> void:
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
 	downed.emit(outcome)
+
+## The heat for being put down by the player: a killing is the "kill" event; a
+## knockout of a rival costs nothing here. Cops override it.
+func _downed_by_player(outcome: StringName) -> void:
+	if outcome == &"killed":
+		GameState.add_heat_event(&"kill")
 
 func _step_down(delta: float) -> void:
 	_down_t += delta

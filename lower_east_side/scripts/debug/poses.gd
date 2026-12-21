@@ -60,8 +60,9 @@ static func place_dummy(dt: Node, dist := 1.1, clear := 3.0) -> Node3D:
 ## Puts a fighter (scripts/npc/fighter.gd) `dist` m from the player, in the first of
 ## sixteen directions with `clear` m of open ground at chest height, starting the search
 ## `turn` of the way round so several can be spread out; it faces the player.
-## `opts`: hostile (bool), melee and gun (weapon ids), crew. Debug only: in normal
-## play the cop and crew spawners make fighters. Returns it, or null.
+## `opts`: hostile (bool), melee and gun (weapon ids), crew, and script (another
+## fighter script, such as res://scripts/cop.gd, which sets its own side and weapons).
+## Debug only: in normal play the cop and crew spawners make fighters. Returns it, or null.
 static func place_fighter(dt: Node, dist := 3.0, clear := 4.0, opts := {}, turn := 0.0) -> Node3D:
 	var player: CharacterBody3D = dt.player
 	var space := player.get_world_3d().direct_space_state
@@ -77,7 +78,7 @@ static func place_fighter(dt: Node, dist := 3.0, clear := 4.0, opts := {}, turn 
 			at + Vector3.DOWN * 3.0, 1, [player.get_rid()]))
 		if not down.is_empty():
 			at.y = down.position.y
-		var f: Node3D = load("res://scripts/npc/fighter.gd").new()
+		var f: Node3D = load(opts.get("script", "res://scripts/npc/fighter.gd")).new()
 		f.hostile_to_player = opts.get("hostile", false)
 		f.crew = opts.get("crew", "")
 		f.loadout = {"melee": opts.get("melee", ""), "gun": opts.get("gun", "")}
@@ -397,7 +398,7 @@ func _pose_cop_alert(dt: Node) -> void:
 	behind.target = player
 	behind.global_position = player.global_position - f * 12.0 - right * 4.0
 	await dt.get_tree().create_timer(0.25).timeout
-	near._catch = near.CATCH_TIME * 0.55
+	near.set_catch_fraction(0.55)
 	await dt.get_tree().create_timer(0.15).timeout
 	var hud := dt.get_tree().get_first_node_in_group("hud")
 	print("POSE cop_alert markers=%d catch=%.2f behind=%s" % [hud.cop_alert.marker_count(), hud.cop_alert.catch_progress(), behind.global_position])

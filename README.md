@@ -82,14 +82,19 @@ Every crime raises your **heat**. It starts to cool 6 seconds after your last on
 |---|---|---|
 | 0 to 24 | **Calm** | Nobody's watching. |
 | 25 to 49 | **Noticed** | People are starting to look. |
-| 50 to 74 | **Wanted** | Two cops on foot come looking for you. |
-| 75 and up | **Hunted** | Four cops in the area. |
+| 50 to 74 | **Wanted** | Two cops on foot come looking for you, with batons. |
+| 75 to 99 | **Hunted** | Four cops in the area. |
+| 100 and up | **Manhunt** | Five cops, and they draw handguns. |
+
+Ordinary crimes stop short of a Manhunt. Hitting a cop, or shooting at one, is a **Manhunt** at once; killing one sends the heat to the top (150), so it lasts. Gunshots (28 heat each, day or night) and killings (40) can push you into one too.
+
+Below Wanted, cops leave you be. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few metres off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
 
 If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash), any goods in your hands and every weapon, and your heat resets.
 
-When your health runs out (nothing deals damage yet, so this arrives with the fighting), what you lose depends on the blow. A **knockout** (fists, melee) costs a quarter of the cash on you and the goods; you lie there 4 seconds, then get up where you fell at half health with your weapons. A cop's knockout while you're Wanted or worse is a bust instead. A **gunshot death** costs all the cash on you, the goods, every weapon and round; you wake at full health at the nearest business you own, or the lockup. The stash is never touched. Any job or package in progress fails when you go down. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
+When your health runs out, what you lose depends on the blow. A **knockout** (fists, melee) costs a quarter of the cash on you and the goods; you lie there 4 seconds, then get up where you fell at half health with your weapons. A cop's knockout while you're Wanted or worse is a bust instead. A **gunshot death** costs all the cash on you, the goods, every weapon and round; you wake at full health at the nearest business you own, or the lockup. The stash is never touched. Any job or package in progress fails when you go down. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
 
-A black-and-white **patrol car** cruises the streets. Once you're Noticed, if it sees you within 30 m it lights up, whoops its siren and keeps your heat from cooling for a while. A sighting adds a little heat, but never a whole level, and at most once every 20 seconds. While you're Wanted or Hunted it heads your way and drops cops off at the curb.
+A black-and-white **patrol car** cruises the streets. Once you're Noticed, if it sees you within 30 m it lights up, whoops its siren and keeps your heat from cooling for a while. A sighting adds a little heat, but never a whole level, and at most once every 20 seconds. From Wanted up it heads your way and drops cops off at the curb.
 
 People on the sidewalk run from trouble: a break-in within 12 m, or you with the cops on your tail. If someone was within 8 m of a break-in, a pickpocketing or a tag, they are a **witness** and add +5 heat (less at night), once per crime however many saw it.
 

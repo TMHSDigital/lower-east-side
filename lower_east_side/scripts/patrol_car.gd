@@ -4,7 +4,7 @@ extends "res://scripts/traffic_car.gd"
 ## ahead). While you're Calm it just cruises. Once you're Noticed or worse and it sees
 ## you within SPOT_RANGE, it flips its red and blue lights on, whoops its siren, and
 ## the sighting keeps your heat from cooling and adds a little (never a whole level).
-## While you're Wanted or Hunted it steers towards you at corners, keeps its lights
+## From Wanted up it steers towards you at corners, keeps its lights
 ## on, and cop_director.gd has it pull over and drop cops off at the curb.
 
 const SPOT_RANGE := 30.0  # metres: how far the crew in the car can make you out
@@ -30,7 +30,7 @@ static func can_spot(level: int, dist: float, clear: bool, cooldown: float) -> b
 	return level >= 1 and dist <= SPOT_RANGE and clear and cooldown <= 0.0
 
 ## Whether the red and blue lights are on: never while Calm; while Noticed for
-## LIGHTS_HOLD after a sighting; always while Wanted or Hunted, the chase is on.
+## LIGHTS_HOLD after a sighting; always from Wanted up, the chase is on.
 static func lights_for(level: int, since_spotted: float) -> bool:
 	if level <= 0:
 		return false
@@ -39,10 +39,10 @@ static func lights_for(level: int, since_spotted: float) -> bool:
 	return since_spotted < LIGHTS_HOLD
 
 ## The heat one sighting adds at `heat`: SPOT_HEAT, but never enough to reach the
-## next heat level (25, 50, 75), so the car alone can't turn Noticed into Wanted.
+## next heat level (25, 50, 75, 100), so the car alone can't turn Noticed into Wanted.
 static func spot_heat(heat: float) -> float:
-	var next := 100.0
-	for edge in [25.0, 50.0, 75.0]:
+	var next: float = GameState.HEAT_MAX
+	for edge in GameState.HEAT_LEVELS:
 		if heat < edge:
 			next = edge
 			break
