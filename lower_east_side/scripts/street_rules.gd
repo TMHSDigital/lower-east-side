@@ -46,15 +46,35 @@ static func cop_within(pos: Vector3, dist: float, cops: Array) -> bool:
 static func too_hot() -> bool:
 	return GameState.heat_level() >= 2
 
-## A crime at pos: adds heat, sends walkers within scare_dist running (skip, a
-## pickpocket's victim, is left out), and adds witness_heat once if anyone was close
-## enough to see it. Returns whether someone saw it.
+## A hustle in a zone the player holds (world/turf.gd) draws this share of its heat:
+## the blocks are yours, and people there look the other way a little.
+const HELD_ZONE_HUSTLE_HEAT := 0.75
+
+## The share of a hustle's heat that counts where the player stands:
+## HELD_ZONE_HUSTLE_HEAT in a zone they hold, all of it elsewhere. Takes the player's
+## position (pos when there is no player) and the turf node from the tree; with no
+## turf, all of it.
+static func hustle_heat_factor(tree: SceneTree, pos: Vector3) -> float:
+	var turf := tree.get_first_node_in_group("turf")
+	if turf == null:
+		return 1.0
+	var player := tree.get_first_node_in_group("player") as Node3D
+	var at := player.global_position if player != null and player.is_inside_tree() else pos
+	return HELD_ZONE_HUSTLE_HEAT if turf.owner_of(turf.zone_at(Vector2(at.x, at.z))) == "player" else 1.0
+
+## A hustle's crime at pos (a pickpocket, a tag, a car broken into): adds heat, sends
+## walkers within scare_dist running (skip, a pickpocket's victim, is left out), and
+## adds witness_heat once if anyone was close enough to see it. Both heats are cut to
+## hustle_heat_factor in a zone the player holds. Gunfire, assaults, car theft and
+## kills go through GameState.add_heat_event instead, and never get the cut. Returns
+## whether someone saw it.
 static func crime(tree: SceneTree, pos: Vector3, heat: float, witness_heat := Pedestrian.WITNESS_HEAT,
 		scare_dist := Pedestrian.SCARE_DIST, skip: Node = null) -> bool:
-	GameState.add_heat(heat)
+	var share := hustle_heat_factor(tree, pos)
+	GameState.add_heat(heat * share)
 	var seen := Pedestrian.react_to_crime(tree, pos, scare_dist, skip) > 0
 	if seen:
-		GameState.add_heat(witness_heat)
+		GameState.add_heat(witness_heat * share)
 	return seen
 
 ## A gunshot at pos: the "gunfire" heat event (GUNFIRE_HEAT, unscaled by the hour), walkers within

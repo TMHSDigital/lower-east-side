@@ -190,6 +190,8 @@ func run(dt: Node) -> void:
 		await _pose_tag(dt, pose == "tagged")
 	if pose == "pause_keys":
 		await _pose_pause_keys(dt)
+	if pose == "ledger":
+		await _pose_ledger(dt)
 	if pose == "anims":
 		await _pose_anims(dt)
 	if pose == "brawl":
@@ -533,6 +535,54 @@ func _pose_pause_keys(dt: Node) -> void:
 	var menu := dt.get_tree().get_first_node_in_group("pause_menu")
 	if menu:
 		menu.open()
+	await dt.get_tree().create_timer(0.5).timeout
+	_shoot(dt)
+
+## --pose=ledger: the pause menu open on the ledger tab, with something in every
+## section: the bodega at level 2 and the laundromat owned with money in their registers,
+## the bodega's zone held, a zone next to the crew held and under a push, protection
+## waiting, and some cash and stash.
+func _pose_ledger(dt: Node) -> void:
+	var placed: Dictionary = dt._placed
+	var main = dt.get_parent()
+	var turf = main.turf
+	await dt.get_tree().create_timer(0.3).timeout
+	for key in ["bodega", "laundromat"]:
+		var b = placed.get(key)
+		if b != null:
+			b.restore(true, 0)
+			GameState.add_business(b.id)
+	var bodega = placed.get("bodega")
+	if bodega != null:
+		GameState.add_cash(bodega.upgrade_cost())
+		bodega.upgrade()
+		bodega.register = 140
+		var bz: String = turf.zone_at(Vector2(bodega.global_position.x, bodega.global_position.z))
+		turf.add_control(bz, 100.0, &"pose")
+	if placed.get("laundromat") != null:
+		placed.laundromat.register = 85
+	var pushed := ""
+	for z in turf.zones.zones:
+		if turf.owner_of(z.id) == "" and turf.crew_next_to(z.id) != "":
+			pushed = z.id
+			break
+	if pushed != "":
+		turf.add_control(pushed, 100.0, &"pose")
+		dt.player.health.max_hp = 1e9
+		dt.player.health.hp = 1e9
+		main.pushes.start_push(pushed)
+	for id in GameState.turf:
+		if turf.owner_of(id) == "player":
+			GameState.protection[id] = 60
+	GameState.add_cash(340 - GameState.cash)
+	GameState.stash = 1200
+	GameState.stash_changed.emit(GameState.stash)
+	await dt.get_tree().create_timer(1.2).timeout  # the HUD's cash readout finishes counting
+	var menu := dt.get_tree().get_first_node_in_group("pause_menu")
+	if menu:
+		menu.open()
+		menu.show_ledger()
+	print("POSE ledger push=%s rows=%d" % [pushed, menu.ledger.get_child_count() if menu else 0])
 	await dt.get_tree().create_timer(0.5).timeout
 	_shoot(dt)
 

@@ -44,6 +44,8 @@ func _first_pass(dt: Node, biz) -> void:
 	var placed: Dictionary = dt._placed
 	GameState.add_cash(biz.price + 123)
 	biz.use(player)
+	GameState.add_cash(biz.upgrade_cost())
+	dt._check(biz.upgrade() and biz.level == 2, "the bodega is upgraded to level 2 before saving")
 	biz.register = 75
 	var lm = placed.get("laundromat")
 	if lm:
@@ -142,6 +144,9 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(now_places == want.places, "every place is where it was before the restart (%s, saved %s)" % [now_places, want.places])
 	dt._check(biz.owned and GameState.owned.has(biz.id), "the bodega is still owned")
 	dt._check(biz.register == want.register, "the register is restored (%d, saved %d)" % [biz.register, want.register])
+	dt._check(biz.level == 2 and GameState.business_levels.get("bodega") == 2 and biz.register_cap == roundi(biz.base_cap * 1.5)
+		and biz.income == roundi(biz.base_income * 1.25),
+		"the bodega's level 2 survives the restart, with its cap and income (level %d, cap $%d)" % [biz.level, biz.register_cap])
 	var lm2 = placed.get("laundromat")
 	dt._check(lm2 != null and lm2.owned and lm2.register == 210 and GameState.owned.has("laundromat"),
 		"the laundromat is still owned with its register")

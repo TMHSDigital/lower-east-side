@@ -19,16 +19,26 @@ var id := ""  # BusinessCatalog id; GameState.owned and the save key on it
 @export var sidewalk_sign := ""  # text for an A-frame board on the sidewalk, or "" for none
 
 # Standing in a business you own is laying low: heat cools four times as fast,
-# with no wait, as long as no cop is close enough to see you go in.
+# with no wait, as long as no cop is close enough to see you go in. Level 3 makes it
+# six times (BusinessCatalog.LAY_LOW_FACTOR); lay_low_rate() gives the rate now.
 const LAY_LOW_RATE := 4.8  # heat per second, 4x GameState.HEAT_DECAY_PER_SEC
+## The storefront sign's colour on an upgraded business, by level (level 1 keeps its own).
+const SIGN_TINTS := {2: Color(1.0, 0.82, 0.35), 3: Color(0.55, 1.0, 0.85)}
 
 var owned := false
 var register := 0
+var level := 1  # upgrade level, 1 to BusinessCatalog.MAX_LEVEL; GameState.business_levels saves it
+var base_income := 25  # the catalog's level-1 numbers; income and register_cap follow the level
+var base_cap := 400
+var _front_sign: Label3D  # the storefront's title, tinted when upgraded
 var _t := 0.0
 var _full_told := false  # the "register is full" toast was shown for this fill
 var _guest: Node3D  # the player, while they are in the use area
 
 func _ready() -> void:
+	if id == "":  # not from the catalog (a test's bare business): its own numbers are level 1's
+		base_income = income
+		base_cap = register_cap
 	setup("%s\nFOR SALE $%d" % [business_name, price], Color(0.3, 0.55, 0.8), Vector3(2.0, 2.6, 0.6))
 	marker.visible = false
 	make_landmark(5.4, Color(1.0, 0.93, 0.6))
@@ -39,6 +49,10 @@ func _ready() -> void:
 	var front := Art.bodega_front(front_title, awning, board, stand)
 	front.position.z = -0.4
 	add_child(front)
+	for c in front.get_children():
+		if c is Label3D:
+			_front_sign = c
+	_show_level()
 	if sidewalk_sign != "":
 		var sign := Art.sidewalk_board(sidewalk_sign)
 		sign.position = Vector3(1.1, 0, 0.9)
@@ -61,6 +75,8 @@ func configure(business_id: String) -> void:
 	income = e.income
 	tick = e.tick
 	register_cap = e.cap
+	base_income = e.income
+	base_cap = e.cap
 	front_title = e.front_title
 	awning = e.awning
 	board = e.board
@@ -80,7 +96,69 @@ func prompt(player) -> String:
 	if GameState.heat > 0.0:
 		var near := StreetRules.cop_within(player.global_position, StreetRules.LAY_LOW_COP_DIST, get_tree().get_nodes_in_group("cops"))
 		text += "\nCops too close to lay low" if near else "\nLaying low, heat cooling"
-	return text + SafeSpot.stash_lines()
+	return text + upgrade_line() + SafeSpot.stash_lines()
+
+## The upgrade line of the prompt: the next level, its price and what it does, or
+## that the business is at the top. Cash on you and the stash both count here.
+func upgrade_line() -> String:
+	if level >= BusinessCatalog.MAX_LEVEL:
+		return "\nLevel %d, fully upgraded" % level
+	var cost := upgrade_cost()
+	var what := BusinessCatalog.upgrade_blurb(level + 1)
+	if GameState.cash_total() < cost:
+		return "\nUpgrade to level %d: $%d (%s). You have $%d" % [level + 1, cost, what, GameState.cash_total()]
+	return "\nHold %s: Upgrade to level %d for $%d (%s)" % [Controls.use_key(), level + 1, cost, what]
+
+## What the next level costs, or -1 at the top.
+func upgrade_cost() -> int:
+	return BusinessCatalog.upgrade_price(price, level + 1)
+
+## Whether holding the use key here does something: buys the next level of a business
+## you own (player.gd asks before the tap's use, and times the hold).
+func can_hold_use() -> bool:
+	return owned and level < BusinessCatalog.MAX_LEVEL
+
+func hold_use(_player) -> void:
+	upgrade()
+
+## Buys the next level, paid from the cash on you and then the stash. Returns false,
+## with nothing taken, when the business isn't yours, is at the top, or you can't pay.
+func upgrade() -> bool:
+	if not owned or id == "" or level >= BusinessCatalog.MAX_LEVEL:
+		return false
+	var cost := upgrade_cost()
+	if not GameState.spend_anywhere(cost, true):
+		GameState.toast.emit("The %s upgrade costs $%d. You have $%d." % [business_name.to_lower(), cost, GameState.cash_total()])
+		return false
+	set_level(level + 1)
+	GameState.business_levels[id] = level
+	GameState.add_rep_for(&"business")  # a business milestone
+	GameState.toast.emit("The %s is now level %d: %s." % [business_name.to_lower(), level, BusinessCatalog.upgrade_blurb(level)])
+	return true
+
+## Sets the level and what follows from it: the register cap and the income per tick.
+func set_level(lvl: int) -> void:
+	level = clampi(lvl, 1, BusinessCatalog.MAX_LEVEL)
+	income = BusinessCatalog.income_at(base_income, level)
+	register_cap = BusinessCatalog.cap_at(base_cap, level)
+	if register < register_cap:
+		_full_told = false  # a bigger register has room again
+	_show_level()
+	if label != null:
+		_refresh()
+
+## Heat cooled a second while laying low here, at this level.
+func lay_low_rate() -> float:
+	return GameState.HEAT_DECAY_PER_SEC * BusinessCatalog.lay_low_factor(level)
+
+## Dollars a minute the business makes at its level.
+func income_per_minute() -> int:
+	return BusinessCatalog.per_minute(income, tick)
+
+## An upgraded storefront's sign takes the level's colour; no new meshes or lights.
+func _show_level() -> void:
+	if _front_sign != null:
+		_front_sign.modulate = SIGN_TINTS.get(level, Color(1, 0.95, 0.8))
 
 ## Cash can be stashed at a business you own.
 func can_stash() -> bool:
@@ -91,7 +169,7 @@ func can_stash() -> bool:
 func lay_low(delta: float, player_pos: Vector3, cops: Array) -> bool:
 	if not owned or StreetRules.cop_within(player_pos, StreetRules.LAY_LOW_COP_DIST, cops):
 		return false
-	GameState.cool(LAY_LOW_RATE * delta)
+	GameState.cool(lay_low_rate() * delta)
 	return true
 
 func use(_player) -> void:
@@ -114,6 +192,7 @@ func use(_player) -> void:
 ## Puts back a saved state (from a continued run) without charging for it.
 func restore(is_owned: bool, saved_register: int) -> void:
 	owned = is_owned
+	set_level(int(GameState.business_levels.get(id, 1)) if is_owned else 1)
 	register = clampi(saved_register, 0, register_cap) if is_owned else 0
 	if owned:
 		marker.mesh.material.albedo_color = Color(0.25, 0.75, 0.4)
@@ -147,4 +226,5 @@ static func next_for_sale(all: Array) -> Node:
 func _refresh() -> void:
 	if is_inside_tree():
 		set_landmark(owned or next_for_sale(get_tree().get_nodes_in_group("businesses")) == self)
-	label.text = "%s (yours)\nregister: $%d" % [business_name, register] if owned else "%s\nFOR SALE $%d" % [business_name, price]
+	var lv := "  LV %d" % level if level > 1 else ""
+	label.text = "%s%s (yours)\nregister: $%d" % [business_name, lv, register] if owned else "%s\nFOR SALE $%d" % [business_name, price]

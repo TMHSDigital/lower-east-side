@@ -242,6 +242,37 @@ func _bodega() -> void:
 	_log("after 1 s laying low")
 	dt._check(GameState.heat < 40.0 - bodega.LAY_LOW_RATE * 0.7, "laying low in the bodega cools heat fast")
 	dt._calm_down()
+	await _bodega_upgrade(bodega)
+
+## Task 25: holding use at the bodega buys level 2 (cash given here), and its register
+## cap and income go up by the catalog's multipliers.
+func _bodega_upgrade(bodega) -> void:
+	var p := _p
+	var cost: int = bodega.upgrade_cost()
+	GameState.add_cash(maxi(cost - GameState.cash, 0))
+	var cap0: int = bodega.register_cap
+	var income0: int = bodega.income
+	var cash0 := GameState.cash
+	var stash0 := GameState.stash
+	var takings: int = bodega.register  # the tap collects whatever is in the register
+	var rep0 := GameState.rep
+	_log("upgrade prompt: " + bodega.prompt(p).replace("\n", " / "))
+	dt._check("Upgrade to level 2 for $%d" % cost in bodega.prompt(p), "the bodega's prompt offers level 2 for $%d" % cost)
+	# A tap collects; the hold (timed by the player) upgrades. Ticked by hand: the
+	# autotest holds no real key, and the player's frame would see the key up.
+	p.use_press(bodega)
+	p.use_tick(p.HOLD_TO_USE)
+	_log("upgraded bodega to level %d: cap $%d, income $%d" % [bodega.level, bodega.register_cap, bodega.income])
+	dt._check(bodega.level == 2 and GameState.business_levels.get("bodega") == 2, "holding use at the bodega buys level 2")
+	dt._check(GameState.cash + GameState.stash == cash0 + stash0 + takings - cost, "the upgrade costs half the bodega's price ($%d)" % cost)
+	dt._check(bodega.register_cap == roundi(cap0 * 1.5) and bodega.income == roundi(income0 * 1.25),
+		"level 2 raises the register cap ($%d -> $%d) and income ($%d -> $%d)" % [cap0, bodega.register_cap, income0, bodega.income])
+	dt._check(GameState.rep == rep0 + int(GameState.RepCatalog.GAINS[&"business"]), "an upgrade is a business milestone for rep")
+	# The later sections expect the rep the hustles alone give (the courier's offer
+	# changes at rep level 1), so the upgrade's rep is taken back here.
+	GameState.rep = rep0
+	GameState.rep_changed.emit(GameState.rep)
+	await _tree.create_timer(0.1).timeout
 
 ## With the bodega owned, the waypoint points to the laundromat; buy it.
 func _laundromat_buy() -> void:

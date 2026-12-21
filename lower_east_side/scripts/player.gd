@@ -105,6 +105,9 @@ var carrying := ""
 const HOLD_TO_WITHDRAW := 0.6  # seconds the stash key is held to withdraw
 var _stash_hold := 0.0  # > 0 while the stash key is down
 var _stash_done := false  # the hold already withdrew, so letting go deposits nothing
+const HOLD_TO_USE := 1.0  # seconds the use key is held for a thing's hold action (a business upgrade)
+var _use_hold := 0.0  # > 0 while the use key is down on something with a hold action
+var _use_target = null  # that thing
 var _steps: AudioStreamPlayer
 var frozen := false
 var inventory := Inventory.new()  # fists, one melee slot, one gun slot; saved in GameState.weapons/ammo
@@ -284,6 +287,28 @@ func stash_tick(delta: float) -> void:
 			var n := GameState.stash
 			GameState.withdraw(n)
 			GameState.toast.emit("Took $%d out of the stash." % n)
+
+## The use key went down on `t`: a tap uses it at once (as always); if it offered a
+## hold action before that use (can_hold_use, so buying a business doesn't roll on into
+## upgrading it), keeping the key down HOLD_TO_USE seconds does that too.
+func use_press(t) -> void:
+	var can_hold: bool = t.has_method("can_hold_use") and t.can_hold_use()
+	t.use(self)
+	_use_hold = 0.0001 if can_hold else 0.0
+	_use_target = t if can_hold else null
+
+## Counts the use hold; at HOLD_TO_USE the thing's hold action runs once, if it is
+## still in reach.
+func use_tick(delta: float) -> void:
+	if _use_hold <= 0.0:
+		return
+	_use_hold += delta
+	if _use_hold >= HOLD_TO_USE:
+		_use_hold = 0.0
+		var t = _use_target
+		_use_target = null
+		if t != null and is_instance_valid(t) and _nearby.has(t):
+			t.hold_use(self)
 
 func nearest_interactable():
 	var best = null
@@ -641,6 +666,9 @@ func sync_held_actions() -> void:
 	if _stash_hold > 0.0 and not Input.is_action_pressed("stash"):
 		_stash_hold = 0.0
 		_stash_done = false
+	if _use_hold > 0.0 and not Input.is_action_pressed("interact"):
+		_use_hold = 0.0
+		_use_target = null
 
 ## Keeps a lock honest each frame (a target that went down, ran out of range or behind
 ## a wall is let go for the next nearest), turns the view onto it, and keeps the gun up
@@ -668,6 +696,7 @@ func _update_aim(delta: float) -> void:
 func _process(delta: float) -> void:
 	sync_held_actions()
 	stash_tick(delta)
+	use_tick(delta)
 	_swing_cool = maxf(0.0, _swing_cool - delta)
 	_fire_cool = maxf(0.0, _fire_cool - delta)
 	_since_swing += delta
@@ -722,6 +751,7 @@ func enter_car(car: Node3D) -> bool:
 	set_blocking(false)
 	set_aiming(false)
 	_stash_hold = 0.0
+	_use_hold = 0.0
 	var d := EnterExit.take(car, self)
 	if d == null:
 		return false
@@ -874,7 +904,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not frozen:
 		var t = nearest_interactable()
 		if t:
-			t.use(self)
+			use_press(t)
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = Settings.get_value("mouse_sensitivity")

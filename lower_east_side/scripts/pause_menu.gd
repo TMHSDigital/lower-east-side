@@ -2,12 +2,14 @@ extends CanvasLayer
 ## Esc (or Start on a controller) pauses the game and shows this panel:
 ## resume, mouse sensitivity, invert Y, volume, card game assist, fullscreen, keys, new run, quit. Settings save as
 ## they change; Quit saves the run first (main.gd listens for the close request).
+## A second tab, the ledger (ui/ledger.gd), lists what you own and what it makes.
 
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const Controls := preload("res://scripts/controls.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
 const DebugTools := preload("res://scripts/debug/debug_tools.gd")
+const Ledger := preload("res://scripts/ui/ledger.gd")
 
 var panel: PanelContainer
 var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "headless", DebugTools.read_switches())  # tests turn it on
@@ -17,7 +19,10 @@ var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "hea
 ## popping up would freeze the run before it saves its frame.
 static func pauses_on_focus_loss(headless: bool, switches: Dictionary) -> bool:
 	return not headless and switches.is_empty()
-var _box: VBoxContainer
+var _box: VBoxContainer  # the menu tab: resume, settings, keys, new run, quit
+var ledger: VBoxContainer  # the ledger tab (ui/ledger.gd)
+var _menu_tab: Button
+var _ledger_tab: Button
 var _scroll: ScrollContainer
 var _resume: Button
 var _fullscreen: CheckBox
@@ -60,17 +65,34 @@ func _build() -> void:
 	if is_inside_tree():  # tests build the menu without a tree
 		_fit_scroll()
 		get_viewport().size_changed.connect(_fit_scroll)
-	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 12)
-	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_box)
+	var pages := VBoxContainer.new()
+	pages.add_theme_constant_override("separation", 12)
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(pages)
 
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.add_theme_font_size_override("font_size", 40)
 	title.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_box.add_child(title)
+	pages.add_child(title)
+
+	# Two tabs: the menu and the ledger. One shows at a time.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	pages.add_child(tabs)
+	var group := ButtonGroup.new()
+	_menu_tab = _tab_button(tabs, "Menu", group, show_menu)
+	_ledger_tab = _tab_button(tabs, "Ledger", group, show_ledger)
+	_menu_tab.button_pressed = true
+
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 12)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pages.add_child(_box)
+	ledger = Ledger.new()
+	ledger.visible = false
+	pages.add_child(ledger)
 
 	_resume = add_button("Resume", close)
 	_add_slider("Mouse sensitivity", "mouse_sensitivity", 0.0008, 0.008, 0.0002)
@@ -87,6 +109,44 @@ func _build() -> void:
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(592, 0)
 	_box.add_child(about)
+
+func _tab_button(parent: Container, text: String, group: ButtonGroup, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.button_group = group
+	b.add_theme_font_size_override("font_size", 20)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The open tab reads as open: a warm tint, the title's gold text and a gold underline.
+	var on := StyleBoxFlat.new()
+	on.bg_color = Color(1, 0.9, 0.6, 0.16)
+	on.border_color = Color(1, 0.9, 0.6)
+	on.border_width_bottom = 3
+	on.set_corner_radius_all(3)
+	on.set_content_margin_all(6)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_color_override("font_pressed_color", Color(1, 0.9, 0.6))
+	b.add_theme_color_override("font_hover_pressed_color", Color(1, 0.9, 0.6))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+## Shows the menu tab (settings, keys, new run, quit).
+func show_menu() -> void:
+	_menu_tab.set_pressed_no_signal(true)
+	_ledger_tab.set_pressed_no_signal(false)  # without a signal the group doesn't unpress it
+	_box.visible = true
+	ledger.visible = false
+
+## Shows the ledger tab, filled from the game as it is now.
+func show_ledger() -> void:
+	_ledger_tab.set_pressed_no_signal(true)
+	_menu_tab.set_pressed_no_signal(false)
+	ledger.refresh()
+	ledger.visible = true
+	_box.visible = false
+	_scroll.scroll_vertical = 0
 
 ## Keeps the scrolling list inside the window: the panel's margins and a gap each side.
 func _fit_scroll() -> void:
@@ -238,6 +298,7 @@ func open() -> void:
 	if visible or get_tree().paused:
 		return
 	visible = true
+	show_menu()
 	_new_run.text = "New run"
 	_waiting = ""
 	_refresh_keys()
