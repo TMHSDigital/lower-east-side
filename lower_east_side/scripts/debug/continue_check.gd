@@ -121,6 +121,8 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
 		"the bat and the handgun with 32 rounds are restored (%s)" % [player.inventory.to_save()])
 	dt._check(GameState.rep == want.rep and want.rep >= 140 and GameState.rep_level() == 1, "the rep is restored (%d, saved %d, level %d)" % [GameState.rep, want.rep, GameState.rep_level()])
+	var hud = dt.get_tree().get_first_node_in_group("hud")
+	dt._check(hud != null and hud.rep_label.text == GameState.RepCatalog.readout(want.rep), "the HUD rep readout shows the restored rep (%s)" % (hud.rep_label.text if hud else "no hud"))
 	dt._check(GameState.cash == want.cash, "the cash is restored (%d, saved %d)" % [GameState.cash, want.cash])
 	dt._check(player.global_position.distance_to(want.stood) < 1.0 and want.stood.distance_to(want.start) > 1.0,
 		"the player is back where they stood (%s, saved %s)" % [player.global_position, want.stood])

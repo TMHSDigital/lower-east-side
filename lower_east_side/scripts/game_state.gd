@@ -300,6 +300,7 @@ func load_save(d: Dictionary) -> void:
 		_since_crime = 0.0
 	cash_changed.emit(cash)
 	stash_changed.emit(stash)
+	rep_changed.emit(rep)
 	heat_changed.emit(heat)
 
 ## A list of strings from a save; other entries are skipped.
@@ -391,6 +392,7 @@ func reset() -> void:
 	_bust_grace = 0.0
 	cash_changed.emit(cash)
 	stash_changed.emit(stash)
+	rep_changed.emit(rep)
 	heat_changed.emit(heat)
 
 ## Deletes the save and rebuilds the city for a fresh run.

@@ -59,5 +59,22 @@ static func run(t: SceneTree) -> void:
 	a.free()
 	b.free()
 
+	# The HUD follows rep through a load and a reset, and banners a level-up.
+	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
+	t.root.add_child(hud)
+	t._check(hud.rep_label.text == Rep.readout(gs.rep), "the HUD readout starts at the current rep")
+	var loaded: Node = Script.new()
+	loaded.rep = 140
+	var data: Dictionary = loaded.to_save()
+	loaded.free()
+	gs.load_save(data)
+	t._check(gs.rep == 140 and hud.rep_label.text == "REP 1  140/300", "loading a save updates the HUD readout (%s)" % hud.rep_label.text)
+	gs.rep_level_up.emit(2)
+	t._check(hud.center_label.visible and hud.center_label.text == "REP LEVEL 2", "a level-up shows the REP LEVEL banner (%s)" % hud.center_label.text)
+	gs.rep = 500
+	gs.reset()
+	t._check(gs.rep == 0 and hud.rep_label.text == "REP 0  0/100", "a reset puts the readout back to zero (%s)" % hud.rep_label.text)
+	hud.queue_free()
+
 	gs.rep = saved_rep
 	t._finished.append(GROUP)
