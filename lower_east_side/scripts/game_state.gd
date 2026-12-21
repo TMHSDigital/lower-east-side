@@ -7,6 +7,8 @@ signal stash_changed(amount: int)
 signal heat_changed(heat: float)
 signal toast(text: String)
 signal busted(lost: int)
+## The player went down: &"knocked_out", &"killed" or &"busted". Jobs listen to fail.
+signal player_downed(outcome: StringName)
 signal goal_reached
 
 const SaveGame := preload("res://scripts/save_game.gd")
@@ -128,6 +130,15 @@ func add_heat(amount: float) -> void:
 	_since_crime = 0.0
 	heat_changed.emit(heat)
 
+## Takes every weapon and round. Goes through the player's inventory when there is one
+## (so the HUD and save follow), else clears the saved lists directly.
+func strip_weapons() -> void:
+	var player := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	if player != null and player.get("inventory") != null:
+		player.inventory.strip_all()
+	weapons = []
+	ammo = {}
+
 func bust() -> void:
 	# Several cops can reach the player in the same moment; one arrest per chase.
 	if _bust_grace > 0.0:
@@ -137,9 +148,11 @@ func bust() -> void:
 	var lost := int(cash * 0.5)
 	cash -= lost
 	heat = 0.0
+	strip_weapons()  # an arrest takes the weapons too; the stash stays
 	cash_changed.emit(cash)
 	heat_changed.emit(heat)
 	busted.emit(lost)
+	player_downed.emit(&"busted")
 
 ## Takes heat off straight away (laying low), never below zero.
 func cool(amount: float) -> void:

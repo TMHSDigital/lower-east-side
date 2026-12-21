@@ -252,7 +252,9 @@ func _ready() -> void:
 	drop.courier = self
 	drop.top_level = true  # placed in the world, not with the contact
 	add_child(drop)
-	GameState.busted.connect(func(_lost): if not GameState.package.is_empty(): _lose("The cops took the package."))
+	GameState.player_downed.connect(func(outcome: StringName):
+		if not GameState.package.is_empty():
+			_lose("The cops took the package." if outcome == &"busted" else "You went down. The package is gone."))
 	_show_drop()  # a continued run picks up where it was
 
 func prompt(_player) -> String:

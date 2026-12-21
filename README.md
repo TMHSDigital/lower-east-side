@@ -85,7 +85,9 @@ Every crime raises your **heat**. It starts to cool 6 seconds after your last on
 | 50 to 74 | **Wanted** | Two cops on foot come looking for you. |
 | 75 and up | **Hunted** | Four cops in the area. |
 
-If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash) and any goods in your hands, and your heat resets. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
+If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash), any goods in your hands and every weapon, and your heat resets.
+
+When your health runs out (nothing deals damage yet, so this arrives with the fighting), what you lose depends on the blow. A **knockout** (fists, melee) costs a quarter of the cash on you and the goods; you lie there 4 seconds, then get up where you fell at half health with your weapons. A cop's knockout while you're Wanted or worse is a bust instead. A **gunshot death** costs all the cash on you, the goods, every weapon and round; you wake at full health at the nearest business you own, or the lockup. The stash is never touched. Any job or package in progress fails when you go down. A cop has to stay within arm's reach for a little over a second to make the arrest: the screen edges glow red and a **COP ON YOU: RUN!** meter fills while it happens, and red arrows at the screen edge point to cops close by but out of view.
 
 A black-and-white **patrol car** cruises the streets. Once you're Noticed, if it sees you within 30 m it lights up, whoops its siren and keeps your heat from cooling for a while. A sighting adds a little heat, but never a whole level, and at most once every 20 seconds. While you're Wanted or Hunted it heads your way and drops cops off at the curb.
 

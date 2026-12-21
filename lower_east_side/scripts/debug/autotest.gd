@@ -47,6 +47,7 @@ func run(debug_tools: Node) -> void:
 	await _witnesses()
 	await _lamps()
 	await _pigeons()
+	await _outcomes()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -316,6 +317,42 @@ func _stash() -> void:
 	dt._check(lock != null and lock.can_stash(), "the lockup is placed and can take a stash")
 	GameState.deposit(GameState.cash)  # the rest of the run starts with cash on you again
 	GameState.withdraw(GameState.stash)
+
+## Task 12: a rival's knockout takes a quarter of the cash and the goods and you get
+## up where you fell; a gunshot death takes everything and you wake at an owned
+## business or the lockup. The attacker is a stand-in node: no combat AI yet.
+func _outcomes() -> void:
+	var p := _p
+	var rival := Node.new()
+	_tree.root.add_child(rival)
+	p.respawn_delay = 0.3
+	GameState.heat = 0.0
+	GameState.cash = 400
+	GameState.stash = 1000
+	p.inventory.give("handgun")
+	p.carry("goods")
+	var fell := p.global_position
+	p.health.take(500.0, 0, rival)
+	dt._check(p.frozen, "knocked out: the player lies still")
+	await _tree.create_timer(0.8).timeout
+	dt._check(GameState.cash == 300 and GameState.stash == 1000, "knocked out: a quarter of the cash is gone, the stash is not (cash %d)" % GameState.cash)
+	dt._check(p.carrying == "" and p.inventory.gun == "handgun", "knocked out: the goods are gone, the gun is kept")
+	dt._check(not p.frozen and p.global_position.distance_to(fell) < 1.0, "knocked out: they get up where they fell")
+	p.carry("goods")
+	p.health.take(500.0, 1, rival)
+	await _tree.create_timer(0.8).timeout
+	var lock = dt._placed.get("safe_spot")
+	var near := 1e9
+	for n in _tree.get_nodes_in_group("businesses") + _tree.get_nodes_in_group("safe_spots"):
+		if n.is_in_group("safe_spots") or n.owned:
+			near = minf(near, p.global_position.distance_to(n.global_position))
+	dt._check(GameState.cash == 0 and GameState.stash == 1000 and p.carrying == "", "killed: nothing left on you, the stash is safe")
+	dt._check(p.inventory.gun == "" and GameState.weapons.is_empty(), "killed: the weapons are gone")
+	dt._check(near < 4.0 and lock != null and p.health.hp == 100.0 and not p.frozen, "killed: they wake at an owned business or the lockup (%.1f m) at full health" % near)
+	GameState.cash = 400  # the rest of the run starts with cash on you again
+	GameState.stash = 0
+	p.respawn_delay = 4.0
+	rival.queue_free()
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:

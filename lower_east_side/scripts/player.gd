@@ -25,6 +25,7 @@ const QuietRun := preload("res://scripts/quiet_run.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
 const Inventory := preload("res://scripts/combat/inventory.gd")
 const Health := preload("res://scripts/combat/health.gd")
+const Outcomes := preload("res://scripts/combat/outcomes.gd")
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -82,12 +83,15 @@ var _steps: AudioStreamPlayer
 var frozen := false
 var inventory := Inventory.new()  # fists, one melee slot, one gun slot; saved in GameState.weapons/ammo
 var health: Node  # Health, max 100
+var respawn_delay := Outcomes.RESPAWN_DELAY  # seconds on the ground after a knockout or death
+var _down_handled := false  # the current downing already has its outcome coming; a second `downed` is ignored
 
 func _ready() -> void:
 	add_gamepad_bindings()
 	health = Health.new()
 	health.name = "Health"
 	add_child(health)
+	health.downed.connect(_on_downed)
 	inventory.load_save(GameState.weapons, GameState.ammo)
 	inventory.changed.connect(_sync_inventory)
 	# The cops take any stolen goods along with the cash (#67).
@@ -299,6 +303,60 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	# A slight widening of the view at a sprint, for a sense of speed (#67).
 	var hs := Vector2(velocity.x, velocity.z).length()
 	_cam.fov = lerpf(_cam.fov, sprint_fov(hs, walk_speed, sprint_speed), clampf(delta * 6.0, 0.0, 1.0))
+
+## The player's Health ran out. Rival blows knock you out or kill you where you stand
+## (you lie there `respawn_delay` seconds, then the outcome applies); a cop's knockout
+## while Wanted or worse is an arrest at once. Only the first call per downing counts,
+## so two hits in one frame can't take the cash twice.
+func _on_downed(_kind: int, source: Node) -> void:
+	if _down_handled:
+		return
+	_down_handled = true
+	var outcome: StringName = health.outcome()
+	var by: StringName = &"cop" if source != null and source.is_in_group("cops") else &"rival"
+	if outcome == &"knocked_out" and by == &"cop" and GameState.heat_level() >= 2:
+		Outcomes.apply(outcome, by)  # becomes a bust: today's banner and flow
+		health.revive(0.5)
+		_down_handled = false
+		return
+	frozen = true
+	if _model:
+		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
+	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, by))
+
+## After the fall: apply the cost, move a dead player to the nearest owned business (or
+## the lockup), and get back up.
+func _finish_down(outcome: StringName, by: StringName) -> void:
+	if not is_inside_tree():
+		return
+	var cost := Outcomes.apply(outcome, by)
+	GameState.toast.emit(Outcomes.banner(outcome, cost))
+	if cost.respawn == &"nearest_owned_or_safe":
+		global_position = respawn_point()
+		velocity = Vector3.ZERO
+		last_ground = global_position
+	health.revive(1.0 if outcome == &"killed" else 0.5)
+	frozen = false
+	_down_handled = false
+	if _model:
+		Art.play(_model, &"get_up", 1.0, 0.1)
+
+## Where a killed player wakes: in front of the nearest business you own, else the
+## lockup, else where you last stood.
+func respawn_point() -> Vector3:
+	var best: Node3D = null
+	var best_d := INF
+	for group in ["businesses", "safe_spots"]:
+		for n in get_tree().get_nodes_in_group(group):
+			if group == "businesses" and not n.owned:
+				continue
+			var d := global_position.distance_to(n.global_position)
+			if d < best_d:
+				best_d = d
+				best = n
+		if best != null:
+			return best.global_position + best.global_transform.basis.z * 2.0 + Vector3(0, 0.6, 0)
+	return last_ground + Vector3(0, 0.5, 0)
 
 ## Mirrors the inventory into GameState, which is what the save writes.
 func _sync_inventory() -> void:
