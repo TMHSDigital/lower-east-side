@@ -32,6 +32,8 @@ static func kind_of(car: Node) -> StringName:
 static func can_take(car: Node) -> bool:
 	if car == null or not is_instance_valid(car) or not car.is_inside_tree() or car.is_queued_for_deletion():
 		return false
+	if car.is_in_group("patrol"):
+		return false  # a police car is never yours to take
 	var kind := kind_of(car)
 	if kind == &"drivable":
 		return car.occupant == null and not car.is_wrecked()

@@ -1,9 +1,11 @@
 extends Control
 ## Warns of cops while you're Wanted or worse (#62): a red marker at the screen edge for each
 ## cop close by but out of view, pointing the way it is, and, while a cop is close
-## enough to arrest you, a red edge glow and a meter that fills to the bust.
+## enough to arrest you, a red edge glow and a meter that fills to the bust. At the
+## wheel, the patrol cars chasing you get markers too, from further off.
 
 const RANGE := 35.0  # cops closer than this get an edge marker
+const PATROL_RANGE := 90.0  # and patrol cars this close, while you drive
 const MARGIN := 46.0  # how far in from the screen edge the markers sit
 const MARK := Color(1.0, 0.22, 0.18)
 
@@ -58,13 +60,14 @@ func scan(cops: Array, cam: Camera3D, player_pos: Vector3) -> void:
 			_catch = maxf(_catch, c.catch_progress())
 		var pos: Vector3 = c.global_position + Vector3(0, 1.0, 0)
 		var dist := pos.distance_to(player_pos)
-		if dist > RANGE or cam == null:
+		var reach := PATROL_RANGE if c.is_in_group("patrol") else RANGE
+		if dist > reach or cam == null:
 			continue
 		if not cam.is_position_behind(pos) and view.has_point(cam.unproject_position(pos)):
 			continue  # in view: no marker needed
 		var local: Vector3 = cam.global_transform.basis.inverse() * (pos - cam.global_position)
 		var angle := atan2(local.x, -local.z)
-		_marks.append([edge_point(size, angle), angle, 1.0 - dist / RANGE])
+		_marks.append([edge_point(size, angle), angle, 1.0 - dist / reach])
 
 func catch_progress() -> float:
 	return _catch
@@ -77,6 +80,8 @@ func _process(delta: float) -> void:
 	var chasing := GameState.heat_level() >= 2
 	var cops: Array = get_tree().get_nodes_in_group("cops") if chasing else []
 	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if chasing and player != null and player.get("vehicle") != null:
+		cops += get_tree().get_nodes_in_group("patrol")
 	scan(cops, get_viewport().get_camera_3d(), player.global_position if player else Vector3.ZERO)
 	_label.visible = _catch > 0.05
 	if _label.visible:

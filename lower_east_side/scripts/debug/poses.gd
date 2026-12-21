@@ -198,6 +198,78 @@ func run(dt: Node) -> void:
 		await _pose_push(dt)
 	if pose == "drive":
 		await _pose_drive(dt)
+	if pose == "chase":
+		await _pose_chase(dt)
+	if pose == "chase_drive":
+		await _pose_chase_drive(dt)
+
+## --pose=chase: at the wheel, stopped on the drive pose's street while Hunted, a
+## patrol car with its lights going right behind the car, the camera swung round in
+## front to show both. Best with -Time night.
+func _pose_chase(dt: Node) -> void:
+	await _pose_drive(dt)
+	var player: CharacterBody3D = dt.player
+	var car: Node3D = player.get("vehicle")
+	if car == null:
+		return
+	car.scripted = func(_c, _dl): return [0.0, 0.0, true]
+	GameState.heat = 80.0
+	GameState.heat_changed.emit(GameState.heat)
+	var patrol := await _wait_for_patrol(dt)
+	if patrol == null:
+		push_warning("--pose=chase: no patrol car")
+		return
+	var f: Vector3 = car.global_basis.z
+	f.y = 0.0
+	f = f.normalized()
+	var side: Vector3 = car.global_basis.x
+	patrol.pinned = true
+	patrol.global_transform = Transform3D(Basis(Vector3.UP, atan2(f.x, f.z) + 0.12),
+		Vector3(car.global_position.x, 0.08, car.global_position.z) - f * 6.9 + side * 0.7)
+	patrol.set_lights(true)
+	var cam = player.get("_car_cam")
+	if cam:
+		cam.look(2.55, 0.12)
+	await dt.get_tree().create_timer(0.5).timeout
+	print("POSE chase patrol %.1f m behind, lights %s" % [patrol.global_position.distance_to(car.global_position), patrol.lights])
+	_shoot(dt)
+
+## --pose=chase_drive (for -Bench): the drive pose's lap in a Manhunt, with all three
+## patrol cars out at once and the first one on the street behind the car. No cops on
+## foot (the director is given no places), so the number prices the patrol cars.
+func _pose_chase_drive(dt: Node) -> void:
+	await _pose_drive(dt)
+	var player: CharacterBody3D = dt.player
+	var car: Node3D = player.get("vehicle")
+	if car == null:
+		return
+	GameState.heat = 110.0
+	GameState.heat_changed.emit(GameState.heat)
+	var patrol := await _wait_for_patrol(dt)
+	var director: Node = dt.get_parent().get("_cops")
+	if patrol == null or director == null:
+		push_warning("--pose=chase_drive: no patrol car")
+		return
+	var f: Vector3 = car.global_basis.z
+	var back := car.global_position - Vector3(f.x, 0, f.z).normalized() * 30.0
+	patrol.global_position = Vector3(back.x, 0.08, back.z)
+	patrol.rotation.y = atan2(f.x, f.z)
+	patrol.snap_to_road()
+	director.places = null
+	for c in dt.get_tree().get_nodes_in_group("cops"):
+		c.queue_free()
+	director._keep_extras()
+	director._keep_extras()
+	print("POSE chase_drive patrol cars %d" % director.patrol_cars().size())
+
+## The director's patrol car, once it is on the streets (within a second or two).
+static func _wait_for_patrol(dt: Node) -> Node3D:
+	for i in 40:
+		var ps := dt.get_tree().get_nodes_in_group("patrol")
+		if not ps.is_empty():
+			return ps[0]
+		await dt.get_tree().create_timer(0.1).timeout
+	return null
 
 ## --pose=drive (and -Bench -Pose drive): the player at the wheel on the longest wide
 ## street, a scripted driver taking the car along it at about 30 mph with the chase

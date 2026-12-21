@@ -9,6 +9,7 @@ const COMBO_WINDOW := 0.8  # seconds: a swing later than this after the last sta
 const COMBO_STEPS := 3  # punch 1, 2, 3; the third staggers
 const STAGGER_TIME := 1.0  # seconds a staggered target stays open to a takedown
 const BLOCK_FACTOR := 0.5  # a held guard takes this share of a melee blow
+const CAR_SHARE := 0.5  # of a blow's damage a car takes when it lands on the car
 const WORLD_MASK := 1  # buildings, walls, parked cars: what blocks a swing's line of sight
 const SOUND_RATE := 22050
 
@@ -48,13 +49,14 @@ static func hit_targets(origin: Vector3, facing: Vector3, reach: float, arc_deg:
 	return found.map(func(e): return e[1])
 
 ## True if nothing on the world layer stands between the swing's origin and the
-## target's chest.
+## target's chest (or the car they sit in).
 static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, target: Node3D, exclude: Array[RID]) -> bool:
 	var from := origin + Vector3(0, 1.2, 0)
 	var to := target.global_position + Vector3(0, 1.2, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK, exclude)
 	var hit := space.intersect_ray(q)
-	return hit.is_empty() or hit.collider == target
+	# Someone in a car: the car round them is what the swing reaches (strike() hits it).
+	return hit.is_empty() or hit.collider == target or hit.collider == target.get("vehicle")
 
 ## The combo step (0, 1 or 2) of a swing made `since_last` seconds after a swing at
 ## step `prev_step`. A pause longer than COMBO_WINDOW, or no previous swing (-1),
@@ -80,6 +82,12 @@ static func is_staggered(target: Object) -> bool:
 ## Health.take so outcomes and hostility can tell who did it.
 ## Returns &"takedown", &"hit", or &"" if there was nothing to hit.
 static func strike(target: Object, weapon: Dictionary, step: int, source: Node) -> StringName:
+	# Someone sitting in a car (the player at the wheel) can't be reached: the blow
+	# lands on the car instead, until it is a wreck.
+	var car = target.get("vehicle") if target != null else null
+	if car != null and is_instance_valid(car) and car.has_method("take_damage") and not car.is_wrecked():
+		car.take_damage(float(weapon.get("damage", 0.0)) * CAR_SHARE)
+		return &"car"
 	var h = target.get("health") if target != null else null
 	if h == null or h.is_down():
 		return &""

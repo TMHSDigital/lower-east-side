@@ -12,6 +12,7 @@ const Damage := preload("res://scripts/combat/damage.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
+const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -64,6 +65,7 @@ func run(debug_tools: Node) -> void:
 	await _turf()
 	await _pushes()
 	await _driving()
+	await _pursuit()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -1058,7 +1060,8 @@ func _pushes() -> void:
 func _driving() -> void:
 	var p := _p
 	dt._calm_down()
-	var tcars := _tree.get_nodes_in_group("traffic")
+	# Traffic only: a patrol car can't be carjacked.
+	var tcars := _tree.get_nodes_in_group("traffic").filter(func(c): return not c.is_in_group("patrol"))
 	var network: Array = tcars[0].network if not tcars.is_empty() else []
 	dt._check(not network.is_empty(), "there are streets to drive")
 	# A parked car with a long run of street ahead of it, clear of buildings.
@@ -1172,6 +1175,153 @@ func _driving() -> void:
 	if is_instance_valid(j):
 		j.recycle()
 	dt._calm_down()
+
+## A car chase while Hunted: the patrol car comes after the player's car and closes in;
+## stopped, a patrol car boxes it in and it's a bust, out of the car first. Then,
+## back at the wheel, out of every patrol car's sight for the level's time (the patrol
+## cars are held far off and no cops on foot are sent, so nothing else can end it
+## first): "Lost them.", heat cooling again and the extra cars leaving.
+func _pursuit() -> void:
+	var p := _p
+	dt._calm_down()
+	var director: Node = dt.get_parent().get("_cops")
+	var tcars := _tree.get_nodes_in_group("traffic").filter(func(c): return not c.is_in_group("patrol"))
+	dt._check(director != null and director.patrol != null and not tcars.is_empty(), "the cop director runs a patrol car")
+	if director == null or director.patrol == null or tcars.is_empty():
+		return
+	var network: Array = tcars[0].network
+	var space := p.get_world_3d().direct_space_state
+	# No cops on foot this section (the director brings none without its places), so
+	# only the patrol cars can see, chase, box in or lose the car.
+	var places = director.places
+	director.places = null
+	_send_cops_away()
+	# A long clear street, nearest the middle of the map first.
+	var route := PackedVector2Array()
+	var cands := []
+	for st in network:
+		if st.w < 10.0:
+			continue
+		for i in st.pts.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, st.pts[i], st.pts[i + 1])
+			cands.append([q, (st.pts[i + 1] - st.pts[i]).normalized()])
+	cands.sort_custom(func(a, b): return a[0].length() < b[0].length())
+	for c in cands.slice(0, 30):
+		for way in [c[1], -c[1]]:
+			var r := DriveRoute.along_streets(network, c[0], way, 260.0)
+			if r.size() >= 2 and DriveRoute.clear_length(r, space) >= 200.0:
+				route = r
+				break
+		if not route.is_empty():
+			break
+	dt._check(route.size() >= 2, "a clear street for the chase")
+	if route.size() < 2:
+		director.places = places
+		return
+	# The car starts 70 m along the route, the patrol car at its start, behind it.
+	var k := 1
+	var along := 0.0
+	while k < route.size() - 2 and along < 70.0:
+		along += route[k - 1].distance_to(route[k])
+		k += 1
+	var f := (route[k] - route[k - 1]).normalized()
+	var car: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
+	car.transform = Transform3D(Basis(Vector3.UP, atan2(f.x, f.y)), Vector3(route[k - 1].x, 0.02, route[k - 1].y))
+	tcars[0].get_parent().add_child(car)
+	await _tree.physics_frame
+	dt._check(p.enter_car(car), "at the wheel for the chase")
+	var driver := DriveRoute.new()
+	driver.route = route.slice(k - 1)
+	driver.cruise = 6.0
+	car.scripted = func(c, dl): return driver.controls(c, dl)
+	var patrol: Node3D = director.patrol
+	var f0 := (route[1] - route[0]).normalized()
+	patrol.global_position = Vector3(route[0].x, 0.08, route[0].y)
+	patrol.rotation.y = atan2(f0.x, f0.y)
+	patrol.snap_to_road()
+	GameState.heat = 80.0
+	GameState.heat_changed.emit(GameState.heat)
+	var cash0 := GameState.cash
+	var saved_weapons: Dictionary = p.inventory.to_save()
+	var busts0 := GameState.busts
+	var boxed0: int = director.boxed_busts
+	var d0 := patrol.global_position.distance_to(car.global_position)
+	var t := 0.0
+	var closest := d0
+	while t < 20.0:
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+		_send_cops_away()
+		for c in director.patrol_cars():
+			closest = minf(closest, c.global_position.distance_to(car.global_position))
+		if closest < 12.0:
+			break
+	_log("patrol car %.0f m -> %.0f m behind in %.1f s, direct %s, lights %s, patrol cars %d" % [d0, closest, t, patrol.direct, patrol.lights, director.patrol_cars().size()])
+	dt._check(director.pursuit.chasing and patrol.pursuing and patrol.lights, "Hunted at the wheel: the patrol car gives chase, lights on")
+	dt._check(closest < 12.0 and closest < d0 - 30.0, "it closes in on the car (%.0f m -> %.0f m)" % [d0, closest])
+	dt._check(GameState.heat >= 79.0, "chased, heat holds (%.1f)" % GameState.heat)
+	# Stop the car: the patrol car boxes it in.
+	car.scripted = func(_c, _dl): return [-1.0, 0.0, true]
+	t = 0.0
+	while director.boxed_busts == boxed0 and t < 20.0:
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+		_send_cops_away()
+	_log("boxed in after %.1f s" % t)
+	dt._check(director.boxed_busts == boxed0 + 1 and GameState.busts == busts0 + 1, "stopped with a patrol car against it: boxed in and busted")
+	dt._check(not p.in_vehicle() and car.occupant == null and is_instance_valid(car), "busted on foot, the car left where it stopped")
+	dt._check(EnterExit.box_distance(car, p.global_position) < 6.0, "pulled out beside it (%.1f m)" % EnterExit.box_distance(car, p.global_position))
+	GameState.add_cash(cash0 - GameState.cash)
+	p.inventory.load_save(saved_weapons.weapons, saved_weapons.ammo)
+	await _tree.create_timer(0.5).timeout
+	# Back in, Hunted again, every patrol car held far off: lose them in 20 s.
+	dt._check(p.enter_car(car), "back at the wheel")
+	car.scripted = func(_c, _dl): return [-1.0, 0.0, true]
+	var far: Vector2 = route[route.size() - 1] if route[route.size() - 1].distance_to(route[0]) > 150.0 else route[0] - f * 180.0
+	patrol.global_position = Vector3(far.x, 0.08, far.y)
+	patrol.snap_to_road()
+	patrol.pinned = true
+	var toasts := []
+	var on_toast := func(s: String): toasts.append(s)
+	GameState.toast.connect(on_toast)
+	GameState.heat = 80.0
+	GameState.heat_changed.emit(GameState.heat)
+	t = 0.0
+	var extras_seen := 0
+	while not director.pursuit.lost and t < 30.0:
+		await _tree.create_timer(0.25).timeout
+		t += 0.25
+		_send_cops_away()
+		for c in director.patrol_cars():
+			c.pinned = true  # held where it came in, 120 m+ off: out of sight
+		extras_seen = maxi(extras_seen, director.extras.size())
+	var level_time: float = Pursuit.LOSE_AFTER[3]
+	_log("lost them after %.2f s (Hunted: %.0f s), extra cars %d, heat %.1f" % [t, level_time, extras_seen, GameState.heat])
+	dt._check(extras_seen >= 1, "Hunted brings a second patrol car")
+	dt._check(director.pursuit.lost and t >= level_time - 0.3 and t <= level_time + 1.0, "out of sight for 20 s while Hunted: lost them (%.2f s)" % t)
+	dt._check(GameState.heat >= 79.0, "heat held right up to then (%.1f)" % GameState.heat)
+	dt._check("Lost them." in toasts, "the HUD says \"Lost them.\"")
+	var heat_lost := GameState.heat
+	t = 0.0
+	while t < 9.0:
+		await _tree.create_timer(0.5).timeout
+		t += 0.5
+		_send_cops_away()
+	dt._check(GameState.heat < heat_lost - 1.0, "then heat cools as usual (%.1f -> %.1f)" % [heat_lost, GameState.heat])
+	dt._check(director.extras.is_empty(), "and the extra patrol cars leave")
+	GameState.toast.disconnect(on_toast)
+	patrol.pinned = false
+	director.places = places
+	car.scripted = Callable()
+	p.exit_car(true)
+	if is_instance_valid(car):
+		car.recycle()
+	dt._calm_down()
+
+## Any cops on foot leave, so a test of the car chase isn't ended by an arrest on foot.
+func _send_cops_away() -> void:
+	for c in _tree.get_nodes_in_group("cops"):
+		c.queue_free()
 
 func _route_len(r: PackedVector2Array) -> float:
 	var n := 0.0

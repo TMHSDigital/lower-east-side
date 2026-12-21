@@ -219,6 +219,14 @@ func bust(from_downing := false) -> void:
 	busted.emit(lost)
 	player_downed.emit(&"busted")
 
+## Keeps heat from cooling for now, as a fresh crime would, without adding any: the
+## police are on your car (cop_director.gd, while vehicles/pursuit.gd is chasing).
+func hold_heat() -> void:
+	var was_cooling := heat_cooling()
+	_since_crime = 0.0
+	if was_cooling:
+		heat_changed.emit(heat)  # the HUD drops its "(cooling)"
+
 ## Takes heat off straight away (laying low), never below zero.
 func cool(amount: float) -> void:
 	if heat <= 0.0:

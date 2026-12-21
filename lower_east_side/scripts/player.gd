@@ -741,8 +741,9 @@ func enter_car(car: Node3D) -> bool:
 	if _model:
 		_model.rotation.y = 0.0
 		Art.play(_model, &"car_enter", 1.7, 0.1)
+		var d_id := d.get_instance_id()  # by id: the car may be gone (recycled, a bust) by then
 		get_tree().create_timer(ENTER_ANIM, false).timeout.connect(func():
-			if vehicle == d and _model:
+			if vehicle != null and is_instance_valid(vehicle) and vehicle.get_instance_id() == d_id and _model:
 				_model.position.y = SIT_DROP
 				Art.play(_model, &"sit_drive", 1.0, 0.15))
 	_seat_visual()
@@ -784,10 +785,11 @@ func exit_car(force := false) -> bool:
 func force_exit() -> void:
 	exit_car(true)
 
-## F: out of the car if in one, else into the car in reach.
+## F: out of the car if in one, else into the car in reach. A wreck always lets you
+## out (forced), even with no clear spot beside it: it won't drive you anywhere else.
 func toggle_car() -> bool:
 	if vehicle != null:
-		return exit_car()
+		return exit_car(vehicle.is_wrecked())
 	var car := nearest_car()
 	return car != null and enter_car(car)
 

@@ -12,6 +12,7 @@ const RELOAD_TIME := 1.2  # seconds a reload keeps the gun from firing
 const TRACER_TIME := 0.06
 const FLASH_TIME := 0.05
 const SOUND_RATE := 22050
+const CAR_SHARE := 0.5  # of a shot's damage a car's body takes (a car has 100 health)
 
 static var _shot_sound: AudioStreamWAV
 
@@ -45,6 +46,9 @@ static func fire(from: Vector3, dir: Vector3, space: PhysicsDirectSpaceState3D, 
 	if hit.is_empty():
 		return {"hit": null, "point": to, "damage": 0.0}
 	var point: Vector3 = hit.position
+	var car := car_of(hit.collider)
+	if car != null:
+		return _hit_car(car, point, damage_at(weapon, from.distance_to(point)), source)
 	var target := body_of(hit.collider)
 	if target == null:
 		return {"hit": null, "point": point, "damage": 0.0}
@@ -52,17 +56,32 @@ static func fire(from: Vector3, dir: Vector3, space: PhysicsDirectSpaceState3D, 
 	target.health.take(dmg, Damage.GUN, source)
 	return {"hit": target, "point": point, "damage": dmg}
 
-## The node a collider belongs to that can be hurt (it or its parent has a `health`),
-## or null for a wall.
+## The node a collider belongs to that can be hurt (it or its parent has a `health`
+## node), or null for a wall. A car's `health` is a number, not a Health: see car_of.
 static func body_of(collider: Object) -> Node:
 	var n := collider as Node
 	for i in 2:
 		if n == null:
 			return null
-		if n.get("health") != null:
+		if n.get("health") is Object:
 			return n
 		n = n.get_parent()
 	return null
+
+## The drivable car (vehicles/drivable_car.gd) a collider is, or null.
+static func car_of(collider: Object) -> Node:
+	var n := collider as Node
+	return n if n != null and n.is_in_group("drivable") and n.has_method("take_damage") else null
+
+## A shot into a drivable car: the car takes CAR_SHARE of it, not whoever is inside,
+## until it is a wreck; then the shot reaches the driver. Same result shape as fire().
+static func _hit_car(car: Node, point: Vector3, dmg: float, source: Node) -> Dictionary:
+	var driver = car.get("occupant")
+	if car.is_wrecked() and driver != null and is_instance_valid(driver) and driver.get("health") is Object:
+		driver.health.take(dmg, Damage.GUN, source)
+		return {"hit": driver, "point": point, "damage": dmg}
+	car.take_damage(dmg * CAR_SHARE)
+	return {"hit": car, "point": point, "damage": dmg * CAR_SHARE}
 
 ## The tracer and muzzle flash for a shot from `from` to `to`, added under `parent`
 ## and freed a moment later. A thin glowing box and a short-lived light: cheap.

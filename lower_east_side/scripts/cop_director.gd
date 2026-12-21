@@ -5,9 +5,22 @@ extends Node
 ## driving, brings it back near the player if it wanders off, and while you're
 ## Wanted or worse has it pull over and let the next cop out at the curb, instead
 ## of the cop walking in from the ring.
+##
+## It also runs the car chase (vehicles/pursuit.gd): while you drive at Wanted or worse
+## the patrol cars pursue your car, heat holds, and Hunted and Manhunt bring a second
+## and third patrol car in from at least Pursuit.EXTRA_AWAY off. Stay out of every
+## patrol car's and cop's sight long enough and you've lost them ("Lost them."): the
+## extra cars leave and heat cools. Stopped with a patrol car up against you for long
+## enough, you're boxed in: pulled out of the car and busted.
 
 const Cop := preload("res://scripts/cop.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")
+const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+const LOST_TOAST := "Lost them."
+const FOUND_TOAST := "They're on you again."
+const CHASE_LOOK := 0.25  # seconds between two looks for the player's car
+const EXTRA_RING := 165.0  # an extra car joins between Pursuit.EXTRA_AWAY and this far off
+const LEAVE_SEEN := 60.0  # an extra car only leaves out of sight or this far off
 const PATROL_FAR := 170.0  # metres: further than this the patrol car is brought back
 const PATROL_NEAR := 50.0  # it comes back on a street between these two distances,
 const PATROL_RING := 130.0  # out of sight if it can
@@ -17,6 +30,13 @@ var city: Node3D  # cops are added here
 var places  # placement.gd, set once the city is built
 var verbose := false  # print each spawn (the autotest reads it)
 var patrol: Node3D  # patrol_car.gd, once the streets are known
+var extras: Array = []  # more patrol cars, while Hunted or worse and they haven't lost you
+var pursuit := Pursuit.new()
+var boxed_busts := 0  # busts by a box-in (the autotest reads it)
+
+var _chase_look := 0.0
+var _seen := false
+var _seen_near := false
 
 var _t := 0.0
 ## --pose=patrol / patrol_lights: park the patrol car in view for a screenshot. Set by
@@ -24,11 +44,94 @@ var _t := 0.0
 var pose := ""
 
 func _physics_process(delta: float) -> void:
+	_pursue(delta)
 	_t += delta
 	if _t > 1.0:
 		_t = 0.0
 		_keep_patrol()
+		_keep_extras()
 		_process_cops()
+
+## Every patrol car out now: the one car and the extras.
+func patrol_cars() -> Array:
+	var out := []
+	if _has_patrol():
+		out.append(patrol)
+	for e in extras:
+		if is_instance_valid(e) and e.is_inside_tree():
+			out.append(e)
+	return out
+
+## One step of the car chase: looks for the player's car, steps the pursuit, acts on a
+## loss, a box-in or a fresh sighting, and tells the patrol cars whether to give chase.
+func _pursue(delta: float) -> void:
+	if player == null or not player.is_inside_tree():
+		return
+	var level: int = GameState.heat_level()
+	var v = player.get("vehicle")
+	var car: Node3D = v if v != null and is_instance_valid(v) else null
+	var cars := patrol_cars()
+	_chase_look -= delta
+	if _chase_look <= 0.0:
+		_chase_look = CHASE_LOOK
+		_look_for(car if car != null else player, cars)
+	var gap := INF
+	if car != null:
+		for c in cars:
+			gap = minf(gap, Pursuit.footprint_gap(car.global_transform, c.global_transform))
+	var ev := pursuit.step(delta, level, car != null, _seen, _seen_near, float(car.speed) if car != null else 0.0, gap)
+	match ev:
+		&"lost":
+			GameState.toast.emit(LOST_TOAST)
+			if verbose:
+				print("PURSUIT lost them after %.1f s out of sight" % pursuit.LOSE_AFTER[clampi(level, 0, 4)])
+		&"found":
+			if car != null:
+				GameState.toast.emit(FOUND_TOAST)
+		&"boxed":
+			boxed_busts += 1
+			if verbose:
+				print("PURSUIT boxed in: busted")
+			if player.has_method("force_exit"):
+				player.force_exit()  # pulled out of the car first: the arrest is on the street
+			GameState.bust()
+			pursuit.reset()
+	if pursuit.chasing:
+		GameState.hold_heat()
+	for c in cars:
+		c.pursuing = pursuit.chasing and car != null
+		c.chase_target = car
+		c.gave_up = pursuit.lost
+
+## Whether any patrol car or cop on its feet has a clear line (walls only) to `target`
+## within Pursuit.SIGHT_RANGE, and within SPOT_RANGE. Nothing is looked for below Wanted.
+func _look_for(target: Node3D, cars: Array) -> void:
+	_seen = false
+	_seen_near = false
+	if GameState.heat_level() < 2:
+		return
+	var to := target.global_position + Vector3(0, 1.0, 0)
+	var skip: Array[RID] = [player.get_rid()]
+	if target != player and target is CollisionObject3D:
+		skip.append((target as CollisionObject3D).get_rid())
+	var lookers: Array = cars.duplicate()
+	for c in get_tree().get_nodes_in_group("cops"):
+		if c is CollisionObject3D and not _is_down(c):
+			lookers.append(c)
+	var space := player.get_world_3d().direct_space_state
+	for s in lookers:
+		var from: Vector3 = s.global_position + Vector3(0, 1.3, 0)
+		var d := from.distance_to(to)
+		if d > Pursuit.SIGHT_RANGE or (_seen and d > Pursuit.SPOT_RANGE):
+			continue
+		var ex := skip.duplicate()
+		ex.append(s.get_rid())
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1, ex)
+		if space.intersect_ray(q).is_empty():
+			_seen = true
+			if d <= Pursuit.SPOT_RANGE:
+				_seen_near = true
+				return
 
 ## Cops on foot wanted per heat level: none while Calm or Noticed, 2 Wanted, 4 Hunted,
 ## 5 in a Manhunt (and those armed).
@@ -80,7 +183,7 @@ func _has_patrol() -> bool:
 ## The curb beside the patrol car, if it can let a cop out there now: not too near the
 ## player nor too far, and the sidewalk there open.
 func _drop_spot(pp: Vector2) -> Variant:
-	if not _has_patrol() or patrol.dropping() or patrol.path.size() < 2:
+	if not _has_patrol() or patrol.dropping() or patrol.path.size() < 2 or patrol.pursuing:
 		return null
 	var here := Vector2(patrol.global_position.x, patrol.global_position.z)
 	if not PatrolCar.drop_ok(here.distance_to(pp)):
@@ -112,27 +215,70 @@ func _keep_patrol() -> void:
 			patrol.queue_free()
 			patrol = null
 		return
-	if patrol.hold or patrol.dropping():
+	if patrol.hold or patrol.pinned or patrol.dropping():
 		return
 	if patrol.global_position.distance_to(player.global_position) > PATROL_FAR:
 		_place_patrol()
 
+## Hunted or worse (and not lost): brings in more patrol cars, up to
+## Pursuit.cars_wanted(level) in all, one a second, each on a street at least
+## Pursuit.EXTRA_AWAY from the player and out of sight if it can be. Fewer wanted
+## (the heat fell, or they lost you): the farthest extra that is out of the player's
+## sight drives off, one a second.
+func _keep_extras() -> void:
+	extras = extras.filter(func(e): return is_instance_valid(e) and e.is_inside_tree() and not e.is_queued_for_deletion())
+	if not _has_patrol() or player == null or city == null:
+		return
+	var want := 0 if pursuit.lost else Pursuit.cars_wanted(GameState.heat_level()) - 1
+	if extras.size() < want:
+		var e = PatrolCar.new()
+		e.player = player
+		e.bounds = patrol.bounds
+		e.network = patrol.network
+		city.add_child(e)
+		if _place_car(e, Pursuit.EXTRA_AWAY, EXTRA_RING):
+			extras.append(e)
+			if verbose:
+				print("patrol car joins dist=%.0f cars=%d" % [e.global_position.distance_to(player.global_position), extras.size() + 1])
+		else:
+			e.queue_free()
+		return
+	if extras.size() > want:
+		var far := extras.duplicate()
+		far.sort_custom(func(a, b): return a.global_position.distance_to(player.global_position) > b.global_position.distance_to(player.global_position))
+		for e in far:
+			var d: float = e.global_position.distance_to(player.global_position)
+			if d > LEAVE_SEEN or not _can_see(Vector2(e.global_position.x, e.global_position.z), player.global_position):
+				extras.erase(e)
+				e.queue_free()
+				break
+		return
+	for e in extras:
+		if not e.pinned and e.global_position.distance_to(player.global_position) > PATROL_FAR:
+			_place_car(e, Pursuit.EXTRA_AWAY, EXTRA_RING)
+
 ## Starts the patrol car on a street segment PATROL_NEAR-PATROL_RING m from the
 ## player, out of their sight if one of a few tries is; else anywhere in the city.
 func _place_patrol() -> bool:
+	return _place_car(patrol, PATROL_NEAR, PATROL_RING)
+
+## Starts a patrol car on a street segment `near`-`ring` m from the player, out of
+## their sight if one of a few tries is; else anywhere further than `near`.
+func _place_car(car: Node3D, near: float, ring_far: float) -> bool:
 	var pp := Vector2(player.global_position.x, player.global_position.z)
 	var ring := []
 	var any := []
-	for st in patrol.network:
+	for st in car.network:
 		var pts: PackedVector2Array = st.pts
 		for k in pts.size() - 1:
 			var mid := (pts[k] + pts[k + 1]) * 0.5
-			if patrol.bounds.has_area() and not patrol.bounds.has_point(mid):
+			if car.bounds.has_area() and not car.bounds.has_point(mid):
 				continue
-			var d := mid.distance_to(pp)
-			if d > PATROL_NEAR and d < PATROL_RING:
+			# Its nearer end: the car starts at one end, so both are at least `near` off.
+			var d := minf(pts[k].distance_to(pp), pts[k + 1].distance_to(pp))
+			if d > near and d < ring_far:
 				ring.append([st, k, mid])
-			elif d > PATROL_NEAR:
+			elif d > near:
 				any.append([st, k, mid])
 	var pick = null
 	for i in mini(8, ring.size()):
@@ -144,7 +290,7 @@ func _place_patrol() -> bool:
 		pick = any[randi() % any.size()]
 	if pick == null:
 		return false
-	patrol.start(pick[0].pts, pick[0].w * 0.5, pick[1], 1 if randf() < 0.5 else -1)
+	car.start(pick[0].pts, pick[0].w * 0.5, pick[1], 1 if randf() < 0.5 else -1)
 	return true
 
 ## The screenshot poses: the patrol car stands on the street nearest the player,

@@ -186,6 +186,8 @@ static func horn_stream(kind: int) -> AudioStreamWAV:
 
 var path: PackedVector2Array  # street centreline
 var half_width := 5.0
+var cruise := CRUISE  # m/s the car drives at on an open street (a patrol car on a chase goes faster)
+var accel := 3.0  # m/s² it picks up speed at (a patrol car on a chase, harder)
 var _seg := 0
 var _t := 0.0  # metres along the current segment
 var _dir := 1  # 1 = forwards along path, -1 = backwards
@@ -543,7 +545,7 @@ func _physics_process(delta: float) -> void:
 			if _swerve_left <= 0.0:
 				_swerve = 0.0
 	_lane_shift = move_toward(_lane_shift, _swerve, SWERVE_RATE * delta)
-	var target := 0.0 if blocker != BLOCK_NONE else CRUISE
+	var target := 0.0 if blocker != BLOCK_NONE else cruise
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)
 	if corner < SIGNAL_LEAD and _plan.is_empty() and network.size() > 0:
@@ -564,7 +566,7 @@ func _physics_process(delta: float) -> void:
 	var honk := horn_step(_horn_state, blocker, _speed, delta, randf())
 	if honk != HONK_NONE:
 		_honk(honk)
-	_speed = move_toward(_speed, target, (14.0 if target < _speed else 3.0) * delta)
+	_speed = move_toward(_speed, target, (14.0 if target < _speed else accel) * delta)
 	_t += _speed * delta
 	var e := seg_ends()
 	var seg_len: float = e[0].distance_to(e[1])
@@ -586,4 +588,4 @@ func _physics_process(delta: float) -> void:
 		_plan = {}  # the corner it was heading for is behind it now
 	_apply()
 	if _engine:
-		_engine.pitch_scale = 0.7 + 0.5 * (_speed / CRUISE)
+		_engine.pitch_scale = 0.7 + 0.5 * clampf(_speed / CRUISE, 0.0, 2.0)
