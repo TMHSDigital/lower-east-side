@@ -41,13 +41,29 @@ static func attack_key() -> String:
 static func block_key() -> String:
 	return "LB" if using_pad else KeyBindings.key_name("block")
 
+## The button for aiming the gun (held): the right mouse button, or LT.
+static func aim_key() -> String:
+	return "LT" if using_pad else "Right mouse"
+
+## The button for firing: the left mouse button with the gun out, or RT.
+static func fire_key() -> String:
+	return "RT" if using_pad else "Left mouse"
+
+## The button for reloading: the bound key on a keyboard, B on a controller.
+static func reload_key() -> String:
+	return "B" if using_pad else KeyBindings.key_name("reload")
+
+## The button for switching the locked target: the bound key, or a right stick click.
+static func lock_key() -> String:
+	return "R3" if using_pad else KeyBindings.key_name("lock_cycle")
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
-		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, right stick look, Start pause and settings"
+		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, right stick look, Start pause and settings"
 	var k := func(action: String) -> String: return KeyBindings.key_name(action)
 	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(k)
 	# Single letters read as one word (WASD); longer names need separators.
 	var move: String = "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
-	return "%s move, %s sprint, %s jump, %s use, left mouse punch, hold %s block, mouse look, Esc pause and settings" % [
-		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block")]
+	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, mouse look, Esc pause and settings" % [
+		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle")]

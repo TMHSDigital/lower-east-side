@@ -412,6 +412,14 @@ static func _nearest(points: Array, to: Vector2) -> Vector2:
 			best = p
 	return best
 
+## A gunshot at `at`: every flock on the ground within `dist` metres takes off, away
+## from it. street_rules.gd calls this through the "pigeons" group.
+func hear_gunshot(at: Vector3, dist: float) -> void:
+	var from := _xz(at)
+	for f in flocks:
+		if (f.state == GROUND or f.state == LANDING) and f.c.distance_to(from) <= dist:
+			scatter(f, from, "gunshot")
+
 ## Sends a flock flying off along its street, away from `from`. One that leaves goes
 ## for good (the night or the rain) instead of landing again.
 func scatter(f: Dictionary, from: Vector2, reason: String, leave := false) -> void:

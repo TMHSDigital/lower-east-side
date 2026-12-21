@@ -69,6 +69,33 @@ func _step(dir: int) -> void:
 func spare(id: String) -> int:
 	return maxi(int(ammo.get(id, 0)) - int(loaded.get(id, 0)), 0)
 
+## Rounds in the gun's magazine (0 with no gun).
+func in_mag() -> int:
+	return int(loaded.get(gun, 0)) if gun != "" else 0
+
+## Spends one round from the gun's magazine. False (and nothing spent) with no gun or
+## an empty magazine. Emits `changed` so GameState.ammo, which the save keeps, follows.
+func fire_round() -> bool:
+	if gun == "" or in_mag() <= 0:
+		return false
+	loaded[gun] = in_mag() - 1
+	ammo[gun] = maxi(int(ammo.get(gun, 0)) - 1, 0)
+	changed.emit()
+	return true
+
+## Fills the magazine from the spare rounds. False when there is nothing to do: no
+## gun, a full magazine, or no spare rounds.
+func reload() -> bool:
+	if gun == "":
+		return false
+	var mag := int(WeaponCatalog.by_id(gun).get("mag", 0))
+	var fill := mini(mag, int(ammo.get(gun, 0)))
+	if fill <= in_mag():
+		return false
+	loaded[gun] = fill
+	changed.emit()
+	return true
+
 ## Death or a stripping: lose every weapon and round and fall back to fists.
 func strip_all() -> void:
 	melee = ""

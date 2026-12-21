@@ -9,6 +9,12 @@ const Pedestrian := preload("res://scripts/pedestrian.gd")
 const LAY_LOW_COP_DIST := 15.0  # a cop this close and a business won't hide you
 const SPRAY_COP_DIST := 15.0  # a cop this close and you stop spraying
 const PICKPOCKET_COP_DIST := 25.0  # a cop this close hears a shout
+## Heat for one gunshot. Two take Calm (0) to Wanted (50), day or night: a shot is loud
+## whatever the hour, so the night's lower heat share doesn't apply to it. 28, not 25: some
+## room for heat cooled between the shots (laying low at a business you own).
+const GUNFIRE_HEAT := 28.0
+const GUNFIRE_HEAR_DIST := 60.0  # fighters (rival crews, cops) this close hear a shot
+const GUNFIRE_SCARE_DIST := 40.0  # walkers this close run, pigeons this close take off
 
 ## True if any cop is within dist metres of pos on the ground plane. Cops not yet in
 ## the tree are measured by their local position, like a test's bare nodes.
@@ -35,3 +41,13 @@ static func crime(tree: SceneTree, pos: Vector3, heat: float, witness_heat := Pe
 	if seen:
 		GameState.add_heat(witness_heat)
 	return seen
+
+## A gunshot at pos: GUNFIRE_HEAT (unscaled by the hour), walkers within
+## GUNFIRE_SCARE_DIST run, pigeons that close take off, and every node in the
+## "hears_gunfire" group (fighters, from Task 15) gets on_gunfire(pos, GUNFIRE_HEAR_DIST)
+## to decide for itself whether it is close enough to come.
+static func gunfire(tree: SceneTree, pos: Vector3) -> void:
+	GameState.add_heat(GUNFIRE_HEAT, false)
+	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)

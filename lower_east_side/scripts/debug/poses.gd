@@ -33,22 +33,22 @@ static func stand_by_wall(dt: Node):
 			return Plane(n, hit.position)
 	return null
 
-## Puts a training dummy 1.1 m in front of the player, turning them to the first of
-## sixteen directions with 3 m of open ground at chest height, and the camera to look
-## along it. Debug only: the dummy never appears in normal play. Returns it, or null.
-static func place_dummy(dt: Node) -> Node3D:
+## Puts a training dummy `dist` m in front of the player, turning them to the first of
+## sixteen directions with `clear` m of open ground at chest height, and the camera to
+## look along it. Debug only: the dummy never appears in normal play. Returns it, or null.
+static func place_dummy(dt: Node, dist := 1.1, clear := 3.0) -> Node3D:
 	var player: CharacterBody3D = dt.player
 	var space := player.get_world_3d().direct_space_state
 	var from := player.global_position + Vector3(0, 1.2, 0)
 	for i in 16:
 		var a := TAU * i / 16.0
 		var dir := Vector3(sin(a), 0, cos(a))
-		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 3.0, 1, [player.get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * clear, 1, [player.get_rid()])
 		if not space.intersect_ray(q).is_empty():
 			continue
 		var dummy: Node3D = load("res://scripts/combat/training_dummy.gd").new()
 		dt.get_parent().add_child(dummy)
-		dummy.global_position = player.global_position + dir * 1.1
+		dummy.global_position = player.global_position + dir * dist
 		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(dummy.global_position + Vector3.UP * 2.0,
 			dummy.global_position + Vector3.DOWN * 3.0, 1, [player.get_rid()]))
 		if not down.is_empty():
@@ -154,6 +154,32 @@ func run(dt: Node) -> void:
 		await _pose_anims(dt)
 	if pose == "brawl":
 		await _pose_brawl(dt)
+	if pose == "aim":
+		await _pose_aim(dt)
+
+## --pose=aim: the handgun raised over the shoulder at a training dummy 7 m off, locked
+## on, so the aiming camera and the lock brackets show.
+func _pose_aim(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	for g in ["pedestrians", "traffic"]:
+		for n in dt.get_tree().get_nodes_in_group(g):
+			if n.global_position.distance_to(dt.player.global_position) < 15.0:
+				n.visible = false
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+	var dummy := place_dummy(dt, 7.0, 8.0)
+	if dummy == null:
+		print("POSE aim: no open ground")
+		_shoot(dt)
+		return
+	dt.player.inventory.give("handgun")
+	await dt.get_tree().create_timer(0.3).timeout
+	Input.action_press("aim")
+	await dt.get_tree().create_timer(0.8).timeout
+	var hud = dt.get_tree().get_first_node_in_group("hud")
+	print("POSE aim aiming=", dt.player.aiming, " locked=", dt.player.locked == dummy,
+		" marker=", hud != null and hud.aim_reticle.showing_lock())
+	_shoot(dt)
+	Input.action_release("aim")
 
 ## --pose=brawl: the player mid-punch beside a training dummy, the camera off to one
 ## side so both show.

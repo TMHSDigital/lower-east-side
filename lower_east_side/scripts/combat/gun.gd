@@ -1,0 +1,138 @@
+extends RefCounted
+## Gunfire rules: one hitscan shot, how hard it lands at a distance, and the cheap
+## look and sound of it (a tracer, a muzzle flash, a crack made in code). The ammo
+## itself lives in the Inventory; the heat and who hears it in StreetRules.gunfire.
+
+const Damage := preload("res://scripts/combat/damage.gd")
+const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
+
+const SHOT_MASK := 1 | 2  # the world (walls stop shots) and people
+const FULL_DAMAGE_RANGE := 15.0  # metres of full damage; it falls to half at the gun's range
+const RELOAD_TIME := 1.2  # seconds a reload keeps the gun from firing
+const TRACER_TIME := 0.06
+const FLASH_TIME := 0.05
+const SOUND_RATE := 22050
+
+static var _shot_sound: AudioStreamWAV
+
+## Damage of `weapon` (a WeaponCatalog entry) at `dist` metres: full up to 15 m, then
+## falling in a straight line to half at the gun's range. Nothing past the range.
+static func damage_at(weapon: Dictionary, dist: float) -> float:
+	var full := float(weapon.get("damage", 0.0))
+	var reach := float(weapon.get("range", 0.0))
+	if dist > reach:
+		return 0.0
+	if dist <= FULL_DAMAGE_RANGE or reach <= FULL_DAMAGE_RANGE:
+		return full
+	return full * lerpf(1.0, 0.5, (dist - FULL_DAMAGE_RANGE) / (reach - FULL_DAMAGE_RANGE))
+
+## One shot from `from` along `dir`, out to the gun's range, against the world and
+## people (`exclude` holds RIDs it passes through: the shooter). Whatever it hits that
+## has a `health` (the collider or its parent) takes damage_at() as GUN damage, with
+## `source` (the shooter) passed on so outcomes know who did it. A wall stops the shot.
+## Returns {hit: the hurt Node or null, point: where the shot ended, damage: dealt}.
+static func fire(from: Vector3, dir: Vector3, space: PhysicsDirectSpaceState3D, exclude: Array,
+		weapon: Dictionary = {}, source: Node = null) -> Dictionary:
+	if weapon.is_empty():
+		weapon = WeaponCatalog.by_id("handgun")
+	var reach := float(weapon.get("range", 0.0))
+	var to := from + dir.normalized() * reach
+	var rids: Array[RID] = []
+	for r in exclude:
+		rids.append(r)
+	var q := PhysicsRayQueryParameters3D.create(from, to, SHOT_MASK, rids)
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return {"hit": null, "point": to, "damage": 0.0}
+	var point: Vector3 = hit.position
+	var target := body_of(hit.collider)
+	if target == null:
+		return {"hit": null, "point": point, "damage": 0.0}
+	var dmg := damage_at(weapon, from.distance_to(point))
+	target.health.take(dmg, Damage.GUN, source)
+	return {"hit": target, "point": point, "damage": dmg}
+
+## The node a collider belongs to that can be hurt (it or its parent has a `health`),
+## or null for a wall.
+static func body_of(collider: Object) -> Node:
+	var n := collider as Node
+	for i in 2:
+		if n == null:
+			return null
+		if n.get("health") != null:
+			return n
+		n = n.get_parent()
+	return null
+
+## The tracer and muzzle flash for a shot from `from` to `to`, added under `parent`
+## and freed a moment later. A thin glowing box and a short-lived light: cheap.
+static func effects(parent: Node, from: Vector3, to: Vector3) -> void:
+	if not parent.is_inside_tree():
+		return
+	var span := from.distance_to(to)
+	if span > 0.3:
+		var tracer := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.025, 0.025, span)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.85, 0.5, 0.8)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		box.material = m
+		tracer.mesh = box
+		tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(tracer)
+		tracer.global_position = (from + to) * 0.5
+		tracer.look_at_from_position(tracer.global_position, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+		parent.get_tree().create_timer(TRACER_TIME, false).timeout.connect(tracer.queue_free)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.8, 0.45)
+	flash.light_energy = 4.0
+	flash.omni_range = 4.0
+	parent.add_child(flash)
+	flash.global_position = from
+	parent.get_tree().create_timer(FLASH_TIME, false).timeout.connect(flash.queue_free)
+
+## A gunshot made in code (no CC0 shot in assets/sfx): a hard crack of noise over a
+## falling low boom, with a short tail. Made once.
+static func shot_sound() -> AudioStreamWAV:
+	if _shot_sound != null:
+		return _shot_sound
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var n := int(SOUND_RATE * 0.5)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var phase := 0.0
+	for i in n:
+		var secs := float(i) / SOUND_RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * 0.12
+		phase += TAU * lerpf(110.0, 40.0, minf(secs / 0.25, 1.0)) / SOUND_RATE
+		var crack := white * exp(-secs * 60.0)
+		var body := low * exp(-secs * 9.0) * 1.8
+		var boom := sin(phase) * exp(-secs * 14.0) * 0.9
+		var s := crack + body + boom
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = SOUND_RATE
+	w.stereo = false
+	w.data = data
+	_shot_sound = w
+	return w
+
+## Plays the gunshot at `at`. Headless runs hear nothing.
+static func play_shot(at: Node3D) -> void:
+	if DisplayServer.get_name() == "headless" or not at.is_inside_tree():
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = shot_sound()
+	p.volume_db = 2.0
+	p.pitch_scale = randf_range(0.95, 1.05)
+	p.unit_size = 10.0
+	p.max_distance = 120.0
+	at.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)

@@ -125,8 +125,10 @@ func spend(amount: int) -> bool:
 	cash_changed.emit(cash)
 	return true
 
-func add_heat(amount: float) -> void:
-	heat = clamp(heat + (amount * heat_scale if amount > 0.0 else amount), 0.0, 100.0)
+## Adds (or with a negative amount takes off) heat. A crime's heat counts at
+## heat_scale (less at night) unless `scaled` is false: a gunshot is loud at any hour.
+func add_heat(amount: float, scaled := true) -> void:
+	heat = clamp(heat + (amount * heat_scale if amount > 0.0 and scaled else amount), 0.0, 100.0)
 	_since_crime = 0.0
 	heat_changed.emit(heat)
 

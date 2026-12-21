@@ -49,6 +49,7 @@ func run(debug_tools: Node) -> void:
 	await _pigeons()
 	await _outcomes()
 	await _melee()
+	await _gun()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -385,6 +386,49 @@ func _melee() -> void:
 	dt._check(is_equal_approx(p.health.hp, hp0 - 5.0) and p.attack() == &"", "blocking: a melee blow lands at half and you can't swing")
 	p.set_blocking(false)
 	p.health.revive(1.0)
+	dummy.queue_free()
+
+## Task 14: hold aim with the handgun and the lock snaps to a training dummy 6 m off;
+## two shots (24 each, full damage inside 15 m) down its 40 hp, killed, and take the
+## heat from Calm to Wanted. The lock lets go of the downed dummy; rounds are spent
+## and the save's ammo follows; a reload fills the magazine from the spare rounds.
+func _gun() -> void:
+	var p := _p
+	p.inventory.give("handgun")
+	GameState.heat = 0.0
+	var dummy := Poses.place_dummy(dt, 6.0, 7.0)
+	dt._check(dummy != null, "the gun's training dummy has open ground in front of the player")
+	if dummy == null:
+		return
+	await _tree.create_timer(0.2).timeout
+	Input.action_press("aim")
+	await _tree.process_frame
+	await _tree.process_frame
+	dt._check(p.aiming and p.locked == dummy, "holding aim locks on to the dummy (aiming %s)" % p.aiming)
+	var shots := 0
+	var tries := 0
+	while not dummy.health.is_down() and shots < 6 and tries < 300:
+		tries += 1
+		if p.shoot().is_empty():
+			await _tree.process_frame
+			continue
+		shots += 1
+		if shots == 2:
+			dt._check(GameState.heat_level() >= 2, "two shots take the heat from Calm to Wanted (heat %.1f)" % GameState.heat)
+	await _tree.process_frame
+	_log("gun shots=%d" % shots)
+	dt._check(dummy.health.is_down() and dummy.health.outcome() == &"killed", "the handgun kills the dummy")
+	dt._check(shots == 2, "it takes two shots at 6 m (took %d)" % shots)
+	dt._check(p.locked == null, "the lock lets go of a downed target")
+	dt._check(p.inventory.in_mag() == 10 and int(GameState.ammo.get("handgun", 0)) == 10, "two rounds spent, and the save's ammo follows (%s)" % [GameState.ammo])
+	Input.action_release("aim")
+	await _tree.process_frame
+	dt._check(not p.aiming, "letting go of aim lowers the gun")
+	p.inventory.add_ammo("handgun", 24)
+	await _tree.create_timer(0.4).timeout
+	dt._check(p.reload() and p.inventory.in_mag() == 12, "a reload fills the magazine from the spare rounds")
+	GameState.heat = 0.0
+	p.inventory.current = "fists"
 	dummy.queue_free()
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.

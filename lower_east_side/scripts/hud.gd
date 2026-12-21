@@ -6,6 +6,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Graffiti := preload("res://scripts/graffiti.gd")
 const CopAlert := preload("res://scripts/cop_alert.gd")
+const AimReticle := preload("res://scripts/aim_reticle.gd")
 const ZONE_WIDTH := 80.0
 const PERFECT_WIDTH := 16.0
 const ASSIST_SPEED := 0.65  # card game assist: needle at 65% speed...
@@ -58,11 +59,14 @@ var _heat_fill: StyleBoxFlat
 const HEAT_COLORS := [Color(0.95, 0.75, 0.2), Color(0.98, 0.55, 0.12), Color(0.92, 0.25, 0.12), Color(0.85, 0.08, 0.2)]
 const HEAT_NAMES := ["Calm", "Noticed", "Wanted: cops on foot", "Hunted: every cop in the area"]
 var cop_alert: Control  # cop_alert.gd: edge markers and the bust meter (#62)
+var aim_reticle: Control  # aim_reticle.gd: the crosshair, or the lock brackets, while aiming
 
 func _ready() -> void:
 	add_to_group("hud")
 	cop_alert = CopAlert.new()
 	add_child(cop_alert)  # first, so every other HUD element draws over it
+	aim_reticle = AimReticle.new()
+	add_child(aim_reticle)
 	var body := Art.font()
 	if body:
 		ThemeDB.fallback_font = body

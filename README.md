@@ -114,6 +114,10 @@ The map ships with the repo, so the game runs offline. If `data/les.json` is mis
 | Previous / next weapon | Z / Q | D-pad left / right |
 | Punch or swing (three quick presses make a combo) | Left mouse | RB |
 | Block (hold) | C | LB |
+| Aim the gun (hold: locks on to the nearest target in view) | Right mouse | LT |
+| Fire (from the hip when not aiming) | Left mouse, with the gun out | RT |
+| Reload | R | B |
+| Switch target while aiming | Tab | Click the right stick |
 | Pause, settings, quit | Esc | Start |
 | Fullscreen | F11 | |
 

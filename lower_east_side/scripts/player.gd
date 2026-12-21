@@ -28,9 +28,21 @@ const Health := preload("res://scripts/combat/health.gd")
 const Outcomes := preload("res://scripts/combat/outcomes.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
+const Gun := preload("res://scripts/combat/gun.gd")
+const Targeting := preload("res://scripts/combat/targeting.gd")
+const StreetRules := preload("res://scripts/street_rules.gd")
 const SWING_ARC := 100.0  # degrees: how wide a swing reaches either side of where you face
 const SNAP_EXTRA := 0.8  # metres past reach in which a swing turns you to face the nearest target
 const BLOCK_SPEED := 0.4  # share of walking speed while the guard is up
+const AIM_SPEED := 0.8  # share of walking speed while aiming (no sprint)
+const AIM_FOV := 52.0  # the view narrows to this while aiming
+const AIM_ARM := 2.1  # metres the camera sits behind the shoulder while aiming
+const SHOULDER := 0.6  # metres the aiming camera moves to the right, over the shoulder
+const AIM_BLEND := 10.0  # how fast the camera moves into and out of the aim, per second
+const LOCK_ANGLE := 30.0  # degrees either side of the view a lock can snap to
+const LOCK_BREAK := 90.0  # mouse pixels sideways in one go that pull off a lock into free aim
+const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per second
+const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -94,6 +106,11 @@ var blocking := false  # the guard is up (block held): melee blows land at half,
 var _swing_cool := 0.0  # seconds until the next swing may start (the weapon's rate)
 var _combo := -1  # the last swing's combo step, -1 before the first
 var _since_swing := 99.0  # seconds since the last swing
+var aiming := false  # aim is held with the gun in hand: over-the-shoulder view, crosshair or lock
+var locked: Node3D = null  # the target a lock holds, or null for free aim
+var _aim_blend := 0.0  # 0 (normal view) to 1 (aiming view), eased
+var _fire_cool := 0.0  # seconds until the gun may fire again (its rate, or a reload)
+var _lock_pull := 0.0  # mouse travel sideways since the lock was taken, to pull off it
 
 func _ready() -> void:
 	add_gamepad_bindings()
@@ -308,10 +325,26 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 		_cam_dist = arm_distance(_cam_dist, _arm.get_hit_length(), delta)
 	_visual.position = global_transform.basis.inverse() * (drawn - global_position)
 	var pivot := Transform3D(global_transform.basis, drawn) * _pivot.transform
-	_cam.global_transform = pivot * _arm.transform * Transform3D(Basis(), Vector3(0, 0, _cam_dist))
-	# A slight widening of the view at a sprint, for a sense of speed (#67).
+	# Aiming moves the camera in, over the right shoulder (as far as a wall there allows).
+	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
+	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
+	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
+	# A slight widening of the view at a sprint, for a sense of speed (#67); narrower to aim.
 	var hs := Vector2(velocity.x, velocity.z).length()
-	_cam.fov = lerpf(_cam.fov, sprint_fov(hs, walk_speed, sprint_speed), clampf(delta * 6.0, 0.0, 1.0))
+	var want := lerpf(sprint_fov(hs, walk_speed, sprint_speed), AIM_FOV, _aim_blend)
+	_cam.fov = lerpf(_cam.fov, want, clampf(delta * 6.0, 0.0, 1.0)) if _aim_blend < 0.01 else want
+
+## How far right of the pivot the aiming camera can sit: SHOULDER, or less when a wall
+## is closer than that on the right.
+func _shoulder_room(pivot: Transform3D) -> float:
+	if not is_inside_tree():
+		return SHOULDER
+	var right := pivot.basis.x.normalized()
+	var q := PhysicsRayQueryParameters3D.create(pivot.origin, pivot.origin + right * (SHOULDER + CAMERA_RADIUS), 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return SHOULDER
+	return maxf(pivot.origin.distance_to(hit.position) - CAMERA_RADIUS, 0.0)
 
 ## The player's Health ran out. Rival blows knock you out or kill you where you stand
 ## (you lie there `respawn_delay` seconds, then the outcome applies); a cop's knockout
@@ -335,6 +368,7 @@ func _on_downed(_kind: int, source: Node) -> void:
 		GameState.toast.emit(Outcomes.banner(outcome, cost))
 	frozen = true
 	set_blocking(false)
+	set_aiming(false)
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
 	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, cost))
@@ -382,9 +416,9 @@ func _sync_inventory() -> void:
 ## or swing, and lands it on the nearest target in the arc with a clear line of sight.
 ## A staggered target is taken down at once. Returns what happened: &"takedown",
 ## &"hit", &"miss" (a swing at nothing), or &"" if no swing could start (down, blocking,
-## or the last swing isn't over).
+## aiming, or the last swing isn't over).
 func attack() -> StringName:
-	if frozen or blocking or _swing_cool > 0.0:
+	if frozen or blocking or aiming or _swing_cool > 0.0:
 		return &""
 	var w := WeaponCatalog.by_id(inventory.current)
 	if w.is_empty() or w.kind != "melee":
@@ -428,7 +462,7 @@ func _swing_facing() -> Vector3:
 ## Raises or drops the guard. While it is up, melee blows land at half and you move
 ## slowly and can't swing; the block pose holds until you let go.
 func set_blocking(on: bool) -> void:
-	if on and frozen:
+	if on and (frozen or aiming):
 		return
 	if on == blocking:
 		return
@@ -440,10 +474,166 @@ func set_blocking(on: bool) -> void:
 		else:
 			Art.animate(_model, false)
 
+## True with the gun as the weapon in hand.
+func gun_in_hand() -> bool:
+	return inventory.gun != "" and inventory.current == inventory.gun
+
+## Raises or lowers the gun. Aiming needs the gun in hand and the player on their feet;
+## raising it drops a guard and snaps a lock to the nearest target in view
+## (Targeting.best), or leaves free aim with the crosshair if there is none.
+func set_aiming(on: bool) -> void:
+	on = on and not frozen and gun_in_hand()
+	if on == aiming:
+		return
+	aiming = on
+	if on:
+		set_blocking(false)
+		lock_on(_acquire())
+		if _model:
+			Art.play(_model, &"pistol_aim", 1.0, 0.1)
+	else:
+		locked = null
+		if _model:
+			Art.animate(_model, false)
+
+## Takes a lock on `target` (null for free aim).
+func lock_on(target: Node3D) -> void:
+	locked = target
+	_lock_pull = 0.0
+
+## The target a fresh lock would take: the nearest fightable in the view cone, in the
+## gun's range, with a clear line. Null if there is none.
+func _acquire() -> Node3D:
+	return Targeting.best(global_position + MUZZLE, _view_dir(), _fightables(), _gun_range(), LOCK_ANGLE,
+		get_world_3d().direct_space_state, [get_rid()])
+
+## Switch target: the next one along, left to right across the view, round to the
+## first; a lone target stays locked.
+func cycle_target() -> void:
+	if not aiming:
+		return
+	var ordered := Targeting.visible_targets(global_position + MUZZLE, _view_dir(), _fightables(), _gun_range(),
+		LOCK_ANGLE * 1.5, get_world_3d().direct_space_state, [get_rid()])
+	if locked != null and not ordered.has(locked) and Targeting.still_valid(global_position + MUZZLE, locked, _gun_range()):
+		ordered.append(locked)  # a lock you've circled out of the cone still counts
+	var next := Targeting.cycle(locked, ordered)
+	if next != null:
+		lock_on(next)
+
+func _fightables() -> Array:
+	return get_tree().get_nodes_in_group("fightable").filter(func(n): return n != self)
+
+func _gun_range() -> float:
+	return float(WeaponCatalog.by_id(inventory.gun).get("range", 0.0)) if inventory.gun != "" else 0.0
+
+## Where the camera looks, flat or not.
+func _view_dir() -> Vector3:
+	return -_cam.global_transform.basis.z
+
+## Which way a shot goes: at a locked target's chest; else at whatever is in the middle
+## of the screen (the crosshair), found by a ray from the camera, so the over-the-shoulder
+## view and the shot agree.
+func aim_direction() -> Vector3:
+	var muzzle := global_position + MUZZLE
+	if locked != null and is_instance_valid(locked):
+		return (Targeting.aim_point(locked) - muzzle).normalized()
+	var fwd := _view_dir()
+	var cam := _cam.global_position
+	var far := cam + fwd * (_gun_range() + ARM_LENGTH)
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(cam, far, Gun.SHOT_MASK, [get_rid()]))
+	var point: Vector3 = far if hit.is_empty() else hit.position
+	var dir := point - muzzle
+	if dir.length() < 0.5 or dir.dot(fwd) <= 0.0:
+		return fwd
+	return dir.normalized()
+
+## Fires the gun in hand: aimed, at the lock or the crosshair; from the hip (not aiming),
+## level and straight ahead where the camera looks. Spends a round (an empty magazine reloads
+## instead), turns the body to the shot, and the shot is heard: heat, walkers run,
+## fighters within 60 m come (StreetRules.gunfire). Returns Gun.fire's result, or {}
+## if no shot went off (no gun, down, empty, or the last shot or reload isn't done).
+func shoot() -> Dictionary:
+	if frozen or not gun_in_hand() or _fire_cool > 0.0:
+		return {}
+	if inventory.in_mag() <= 0:
+		reload()
+		return {}
+	var w := WeaponCatalog.by_id(inventory.gun)
+	inventory.fire_round()
+	_fire_cool = float(w.rate)
+	var dir := aim_direction() if aiming else _hip_dir()
+	var muzzle := global_position + MUZZLE
+	var res := Gun.fire(muzzle, dir, get_world_3d().direct_space_state, [get_rid()], w, self)
+	_face(dir)
+	if _model:
+		Art.play(_model, &"pistol_fire", 1.4, 0.05)
+	Gun.effects(get_parent(), muzzle + Vector3(dir.x, 0, dir.z).normalized() * 0.45, res.point)
+	Gun.play_shot(self)
+	StreetRules.gunfire(get_tree(), global_position)
+	return res
+
+## Fills the magazine from the spare rounds; the gun can't fire until it's done.
+## False if there was nothing to reload (or no gun in hand).
+func reload() -> bool:
+	if frozen or not gun_in_hand() or not inventory.reload():
+		return false
+	_fire_cool = Gun.RELOAD_TIME
+	if _model:
+		Art.play(_model, &"pistol_reload", 1.66 / Gun.RELOAD_TIME, 0.1)
+	return true
+
+## A shot from the hip: level, the way the camera faces (the resting camera tilts down,
+## and a hip shot shouldn't go into the pavement).
+func _hip_dir() -> Vector3:
+	var v := _view_dir()
+	v.y = 0.0
+	return v.normalized() if v.length() > 0.01 else Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y))
+
+## Turns the body (and model) to face along dir on the ground.
+func _face(dir: Vector3) -> void:
+	if Vector2(dir.x, dir.z).length() < 0.01:
+		return
+	_body.rotation.y = atan2(dir.x, dir.z)
+	if _model:
+		_model.rotation.y = _body.rotation.y
+
+## Brings held actions in line with what is actually held, every frame. A key let go
+## while the game was paused or the window was out of focus never sends its release
+## here, and the guard, the aim or a stash hold would stay stuck on.
+func sync_held_actions() -> void:
+	set_blocking(Input.is_action_pressed("block") and not frozen)
+	set_aiming(Input.is_action_pressed("aim") and not frozen)
+	if _stash_hold > 0.0 and not Input.is_action_pressed("stash"):
+		_stash_hold = 0.0
+		_stash_done = false
+
+## Keeps a lock honest each frame (a target that went down, ran out of range or behind
+## a wall is let go for the next nearest), turns the view onto it, and keeps the gun up
+## in the aiming pose between shots.
+func _update_aim(delta: float) -> void:
+	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, AIM_BLEND * delta)
+	if not aiming:
+		return
+	if locked != null and not Targeting.still_valid(global_position + MUZZLE, locked, _gun_range(),
+			get_world_3d().direct_space_state, [get_rid()]):
+		lock_on(_acquire())
+	if locked != null:
+		var to := Targeting.aim_point(locked) - global_position
+		if Vector2(to.x, to.z).length() > 0.3:
+			_pivot.rotation.y = lerp_angle(_pivot.rotation.y, atan2(-to.x, -to.z), clampf(delta * LOCK_TURN, 0.0, 1.0))
+	if _model:
+		var ap := Art.anim_player(_model)
+		if ap != null and not ap.is_playing():
+			Art.play(_model, &"pistol_aim", 1.0, 0.1)
+
 func _process(delta: float) -> void:
+	sync_held_actions()
 	stash_tick(delta)
 	_swing_cool = maxf(0.0, _swing_cool - delta)
+	_fire_cool = maxf(0.0, _fire_cool - delta)
 	_since_swing += delta
+	_update_aim(delta)
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	var hud = get_tree().get_first_node_in_group("hud")
 	if hud:
@@ -467,8 +657,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			and QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # the click that takes the mouse back isn't a punch
 		return
+	# The left mouse is both attack and fire: with the gun in hand it fires.
+	if event.is_action_pressed("fire") and gun_in_hand() and not frozen:
+		shoot()
+		return
 	if event.is_action_pressed("attack") and not frozen:
 		attack()
+		return
+	if event.is_action_pressed("reload") and not frozen:
+		reload()
+		return
+	if event.is_action_pressed("lock_cycle") and aiming:
+		cycle_target()
+		return
+	if event.is_action_pressed("aim"):
+		set_aiming(true)
 		return
 	if event.is_action_pressed("block"):
 		set_blocking(true)
@@ -489,7 +692,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = Settings.get_value("mouse_sensitivity")
-		_pivot.rotation.y -= event.relative.x * sens
+		if locked != null:
+			# The lock holds the view; a firm sideways pull lets go into free aim.
+			_lock_pull += absf(event.relative.x)
+			if _lock_pull > LOCK_BREAK:
+				lock_on(null)
+		else:
+			_pivot.rotation.y -= event.relative.x * sens
 		_tilt(event.relative.y * sens)
 	elif event is InputEventMouseButton and event.pressed and QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -510,7 +719,10 @@ func _physics_process(delta: float) -> void:
 	# Right stick looks around, like the mouse.
 	var look := stick_look(Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)))
 	if look != Vector2.ZERO:
-		_pivot.rotation.y -= look.x * stick_sensitivity * delta
+		if locked != null and absf(look.x) > 0.6:
+			lock_on(null)  # a firm push on the stick lets go of a lock into free aim
+		if locked == null:
+			_pivot.rotation.y -= look.x * stick_sensitivity * delta
 		_tilt(look.y * stick_sensitivity * delta)
 
 	if frozen:
@@ -528,6 +740,8 @@ func _physics_process(delta: float) -> void:
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 	if blocking:
 		speed = walk_speed * BLOCK_SPEED
+	elif aiming:
+		speed = walk_speed * AIM_SPEED
 	var target := Vector2(dir.x, dir.z) * speed
 	var flat := Vector2(velocity.x, velocity.z)
 	if is_on_floor():
@@ -536,13 +750,15 @@ func _physics_process(delta: float) -> void:
 		flat = approach_velocity(flat, target, air_accel, 0.0, delta)  # no input in the air: keep the jump's speed
 	velocity.x = flat.x
 	velocity.z = flat.y
-	if dir != Vector3.ZERO:
+	if aiming:
+		_face(aim_direction())  # face the shot, strafing while you move
+	elif dir != Vector3.ZERO:
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(dir.x, dir.z), 12.0 * delta)
 		if _model:
 			_model.rotation.y = _body.rotation.y
 	move_and_slide()
 	var hs := Vector2(velocity.x, velocity.z).length()
-	if _model and not blocking:
+	if _model and not blocking and not aiming:
 		Art.animate(_model, hs > 0.5, clamp(hs / 6.0, 0.7, 1.4) if hs > 0.5 else 1.0)
 	_footsteps(hs)
 
