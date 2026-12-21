@@ -1,0 +1,212 @@
+{
+	"ammo": {
+		"handgun": 32
+	},
+	"business_levels": {
+		"bodega": 3,
+		"laundromat": 2
+	},
+	"businesses": {
+		"bodega": {
+			"owned": true,
+			"register": 75
+		},
+		"laundromat": {
+			"owned": true,
+			"register": 210
+		},
+		"pizzeria": {
+			"owned": true,
+			"register": 480
+		}
+	},
+	"busts": 0,
+	"carrying": "phone",
+	"cars": {
+		"0": 50.0
+	},
+	"cars_hit": 0,
+	"cash": 1234,
+	"contacts_met": [
+		"dot",
+		"lenny"
+	],
+	"crews": {
+		"vesper": {
+			"hostile": true
+		}
+	},
+	"deliveries": 1,
+	"elapsed": 0.0,
+	"goods_sold": 0,
+	"hands_lost": 0,
+	"hands_won": 0,
+	"heat": 20.0,
+	"job": {},
+	"job_wait": {},
+	"jobs_done": [
+		"delivery",
+		"steal_order"
+	],
+	"milestones": [
+		"first_business",
+		"established",
+		"first_block"
+	],
+	"owned": [
+		"bodega",
+		"laundromat",
+		"pizzeria"
+	],
+	"pos": [
+		-236.400802612305,
+		0.300000011920929,
+		-103.199165344238
+	],
+	"protection": {
+		"z23": 120
+	},
+	"rep": 740,
+	"seed": 2621931546,
+	"since_defense": 9999.0,
+	"stash": 5678,
+	"tags": [
+		[
+			-184.147262573242,
+			-14.8158874511719
+		]
+	],
+	"turf": {
+		"z00": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z01": {
+			"biz": [
+				"laundromat"
+			],
+			"control": 100.0,
+			"owner": "player"
+		},
+		"z02": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z03": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z04": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z05": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z06": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z07": {
+			"biz": [
+				"bodega",
+				"pizzeria"
+			],
+			"control": 100.0,
+			"owner": "player"
+		},
+		"z08": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z09": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z10": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z11": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z12": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z13": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z14": {
+			"biz": [],
+			"control": 0.0,
+			"owner": "vesper"
+		},
+		"z15": {
+			"biz": [],
+			"control": 30.0,
+			"owner": "vesper"
+		},
+		"z16": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z17": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z18": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z19": {
+			"biz": [],
+			"control": 0.0,
+			"owner": "vesper"
+		},
+		"z20": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z21": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z22": {
+			"biz": [],
+			"control": 0.0,
+			"owner": ""
+		},
+		"z23": {
+			"biz": [],
+			"control": 100.0,
+			"owner": "player"
+		}
+	},
+	"version": 2,
+	"wallets": 0,
+	"weapons": [
+		"bat",
+		"handgun"
+	]
+}

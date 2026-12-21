@@ -14,18 +14,22 @@ concurrency:
 
 jobs:
   test:
-    name: Godot ${{ matrix.godot }}
+    name: Godot ${{ matrix.godot }}, ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        godot: ["4.5.2", "4.7.1"]
+        # The unit tests, the continue check, and each autotest part (PARTS in
+        # lower_east_side/scripts/debug/autotest.gd; a unit test checks they are all here).
+        check: [unit, continue, core]
         include:
           # The oldest version the README supports, and the current one. The checksums
           # come from each release's SHA512-SUMS.txt; update them with the version.
-          - godot: 4.5.2
+          - godot: "4.5.2"
             sha512: e3ce6194b6d4d2dcef5e5b5136752c084d9d8b9071c10bc2d2011b947ec7439a257c8d23c541cb30699f16d9edea6dff36e6e84d2bec14a8fe9b4e9aacbe5a8d
-          - godot: 4.7.1
+          - godot: "4.7.1"
             sha512: 4ccdab7a48eeccbe8819a2fc1f6262f8d72065d98601bcb3743fcbd7ebd39f373758a788ee3293a05ec5b2c48538266c437404312e372225cd2df273945a2de9
     env:
       GODOT_VERSION: ${{ matrix.godot }}
@@ -45,10 +49,13 @@ jobs:
         run: godot --headless --path lower_east_side --import
 
       - name: Unit tests
+        if: matrix.check == 'unit'
         run: godot --headless --path lower_east_side --script res://tests/run_tests.gd
 
-      - name: Autotest (full game loop)
-        run: timeout 300 godot --headless --path lower_east_side -- --autotest
+      - name: Autotest part
+        if: matrix.check != 'unit' && matrix.check != 'continue'
+        run: timeout 300 godot --headless --path lower_east_side -- --autotest=${{ matrix.check }}
 
       - name: Continue check (save, restart, same run)
+        if: matrix.check == 'continue'
         run: timeout 300 godot --headless --path lower_east_side -- --continue-check

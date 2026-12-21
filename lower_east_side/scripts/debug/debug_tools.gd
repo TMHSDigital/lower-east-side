@@ -1,6 +1,7 @@
 extends Node
 ## Debug-only hooks, driven by command-line switches after `--`:
-##   --autotest           play through the loop headless and exit 1 on any failure
+##   --autotest[=part]    play through the loop headless and exit 1 on any failure: one
+##                        part (autotest.gd's PARTS), or all of them one after another
 ##   --continue-check     buy the businesses, save, restart the scene from the save and
 ##                        check the run comes back the same: businesses, registers, cash,
 ##                        goods, heat, tags and looted cars, and a job on dropped (exit 1 if not)
@@ -202,14 +203,34 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 	_poses = Poses.new()
 	_poses.run_view(self, street_samples, bmax)
 	if switches.has("--autotest"):
-		_auto = Autotest.new()
-		_auto.run(self)
+		_start_autotest()
 	if switches.has("--continue-check"):
 		_continue = ContinueCheck.new()
 		_continue.run(self)
 	_poses.run(self)
 	if switches.has("--balance"):
 		_run_balance()
+
+## The autotest parts the switches ask for: all for a plain --autotest, one for
+## --autotest=<part>, and none for a name that isn't a part.
+static func parts_wanted(sw: Dictionary) -> Array[String]:
+	var asked = sw.get("--autotest")
+	if asked is bool:
+		return Autotest.PARTS
+	var out: Array[String] = []
+	if Autotest.PARTS.has(str(asked)):
+		out.append(str(asked))
+	return out
+
+## Runs the parts asked for. An unknown part fails the run: running nothing must not pass.
+func _start_autotest() -> void:
+	var parts := parts_wanted(switches)
+	if parts.is_empty():
+		_check(false, "--autotest=%s names a part (%s)" % [switches["--autotest"], ", ".join(Autotest.PARTS)])
+		_finish_autotest()
+		return
+	_auto = Autotest.new()
+	_auto.run(self, parts)
 
 ## --balance: prints the economy by numbers (balance.gd), measured on this map, and quits.
 func _run_balance() -> void:

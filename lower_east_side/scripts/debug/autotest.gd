@@ -2,6 +2,12 @@ extends RefCounted
 ## --autotest: plays through the loop headless, one section per system, each a
 ## sequence of `_check`s on the debug_tools.gd node that runs it. Reaches the game
 ## through dt._placed, dt.player, dt._places and public methods only.
+##
+## The sections are grouped into parts, so --autotest=<part> can run one alone.
+## tools/test.ps1 reads PARTS from this file (keep it on one line), and CI's matrix
+## (.github/workflows/tests.yml) lists the same names.
+
+const PARTS: Array[String] = ["core"]
 
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
@@ -40,13 +46,23 @@ func _log(msg) -> void:
 	dt._step = str(msg)
 	print("AUTOTEST ", msg, " | cash=", GameState.cash, " heat=", snappedf(GameState.heat, 0.1))
 
-func run(debug_tools: Node) -> void:
+## Runs these parts (names from PARTS) in turn, then ends the run.
+func run(debug_tools: Node, parts: Array[String]) -> void:
 	dt = debug_tools
 	_p = dt.player
 	_tree = dt.get_tree()
-	_log("start")
+	for part in parts:
+		_log("start of part " + part)
+		match part:
+			"core":
+				await _core()
+			_:
+				dt._check(false, "the %s part has steps to run" % part)
+	dt._finish_autotest()
+
+## The M0 and M1 systems: hustles, businesses, cops, turf, driving and jobs.
+func _core() -> void:
 	if not await _placement():
-		dt._finish_autotest()
 		return
 	await _cars_and_fence()
 	await _cards_and_dice()
@@ -78,7 +94,6 @@ func run(debug_tools: Node) -> void:
 	await _jobs()
 	await _map()
 	_milestones_once()
-	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
 ## Returns false if a place is missing, which ends the run.

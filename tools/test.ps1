@@ -4,7 +4,7 @@
   never takes over the screen, keyboard or mouse (issues #59, #60, #61).
 
 .DESCRIPTION
-  With no switch: unit tests, --autotest three times and --continue-check, all with
+  With no switch: unit tests, every autotest part three times and --continue-check, all with
   --headless --audio-driver Dummy (no window, no sound), stopping at the first failure.
   The map layout is fixed (scripts/world/world.gd), so every autotest must print the
   same PLACES line; the script fails if two runs disagree.
@@ -15,12 +15,17 @@
   position in the bottom-right corner, and the game itself (scripts/quiet_run.gd)
   moves the window off every screen on its first frame and never captures the mouse.
 
+  Each run has a temporary user folder of its own (APPDATA, or XDG_DATA_HOME on Linux,
+  set for Godot only), removed afterwards. The real one is never written to: a run fails
+  if a file at its top level changed meanwhile.
+
   Godot: $env:GODOT if set, else godot on PATH. Exits non-zero on any failure.
 
 .EXAMPLE
   ./tools/test.ps1
   ./tools/test.ps1 -Unit
   ./tools/test.ps1 -Autotest -Runs 3
+  ./tools/test.ps1 -Autotest -Part core   # one part (PARTS in scripts/debug/autotest.gd), not all
   ./tools/test.ps1 -Continue
   ./tools/test.ps1 -Autotest -Runs 1 -Seed 12345   # replay the weather, alarms and fence item a failed run printed
   ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain] [-RainAmount 0.5]
@@ -32,6 +37,7 @@
 param(
 	[switch]$Unit,
 	[switch]$Autotest,
+	[string]$Part,
 	[int]$Runs = 3,
 	[switch]$Continue,
 	[string]$Screenshot,
@@ -54,6 +60,43 @@ $godot = if ($env:GODOT) { $env:GODOT } else { 'godot' }
 $marker = '; written by tools/test.ps1, removed when the run ends'
 $script:placesLines = @()  # every PLACES line the autotests printed, to check the layout never changes
 
+## Every Godot run gets its own empty user folder (user://), so no test reads or writes
+## the owner's saves and settings, and none sees what the run before it left behind.
+if ($IsMacOS) { throw 'test.ps1 cannot give Godot a separate user folder on macOS; run the commands CI uses instead' }
+$dataVar = if ($IsWindows) { 'APPDATA' } else { 'XDG_DATA_HOME' }
+# From the system, not $env:APPDATA, which the caller may have pointed elsewhere.
+$realUser = if ($IsWindows) { Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Godot/app_userdata/Lower East Side Slice' }
+	else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'godot/app_userdata/Lower East Side Slice' }
+
+## Size, time and hash of each file directly in $Folder, by name. Only reads, and
+## shares the files, so a game the owner has open can still save.
+function Get-FolderState([string]$Folder) {
+	$state = @{}
+	foreach ($file in @(Get-ChildItem -LiteralPath $Folder -File -Force -ErrorAction SilentlyContinue)) {
+		$hash = 'unreadable'
+		try {
+			$stream = [IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+			try { $hash = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+		} catch { }  # locked or just replaced: its size and time still count
+		$state[$file.Name] = "$($file.Length) $($file.LastWriteTimeUtc.Ticks) $hash"
+	}
+	return $state
+}
+
+## The names of the files that were added, removed or changed between two states.
+function Compare-FolderState([hashtable]$Before, [hashtable]$After) {
+	return @(@($Before.Keys) + @($After.Keys) | Sort-Object -Unique | Where-Object { $Before[$_] -ne $After[$_] })
+}
+
+## Removes the user folder made for one run, waiting a little for Godot to let go of it.
+function Remove-UserFolder([string]$Folder) {
+	for ($i = 0; $i -lt 10 -and (Test-Path -LiteralPath $Folder); $i++) {
+		if ($i) { Start-Sleep -Milliseconds 200 }
+		Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+	}
+	if (Test-Path -LiteralPath $Folder) { Write-Warning "could not remove the temporary user folder $Folder" }
+}
+
 ## Runs Godot with a timeout. Prints the lines matching $Show; on failure, every
 ## FAIL line and the end of the log, then throws.
 function Invoke-Godot([string[]]$GodotArgs, [string]$Label, [string]$Show) {
@@ -61,14 +104,24 @@ function Invoke-Godot([string[]]$GodotArgs, [string]$Label, [string]$Show) {
 	$out = [IO.Path]::GetTempFileName()
 	$err = [IO.Path]::GetTempFileName()
 	$p = $null
+	$userData = Join-Path ([IO.Path]::GetTempPath()) "les_test_user_$([guid]::NewGuid().ToString('N'))"
+	$realBefore = Get-FolderState $realUser
 	try {
+		New-Item -ItemType Directory -Path $userData | Out-Null
 		# Start-Process joins the arguments with spaces, so quote any that hold one.
 		$quoted = $GodotArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
 		$start = @{ FilePath = $godot; ArgumentList = $quoted; PassThru = $true
 			RedirectStandardOutput = $out; RedirectStandardError = $err; WorkingDirectory = $repo }
 		# No console window either; the game window is handled by override.cfg and quiet_run.gd.
 		$start.WindowStyle = 'Hidden'
-		$p = Start-Process @start
+		# Only Godot sees the changed variable: the caller's value is back once it has started.
+		$callerData = [Environment]::GetEnvironmentVariable($dataVar)
+		try {
+			[Environment]::SetEnvironmentVariable($dataVar, $userData)
+			$p = Start-Process @start
+		} finally {
+			[Environment]::SetEnvironmentVariable($dataVar, $callerData)
+		}
 		$null = $p.Handle  # keeps ExitCode readable after the process ends
 		if (-not $p.WaitForExit($TimeoutSec * 1000)) {
 			& taskkill /PID $p.Id /T /F *> $null
@@ -89,7 +142,15 @@ function Invoke-Godot([string[]]$GodotArgs, [string]$Label, [string]$Show) {
 		# Also on Ctrl+C: don't leave Godot running.
 		if ($p -and -not $p.HasExited) { & taskkill /PID $p.Id /T /F *> $null }
 		Remove-Item $out, $err -ErrorAction SilentlyContinue
+		Remove-UserFolder $userData
+		$changed = Compare-FolderState $realBefore (Get-FolderState $realUser)
+		if ($changed) {
+			# Printed here too, so a run that failed for another reason still says so.
+			$note = "the real user folder changed during ${Label}: $($changed -join ', ') in $realUser (if nobody played the game meanwhile, a test wrote there)"
+			Write-Host $note -ForegroundColor Red
+		}
 	}
+	if ($changed) { throw $note }
 }
 
 function Invoke-Headless([string[]]$GodotArgs, [string]$Label, [string]$Show = '^(AUTOTEST|CONTINUE_CHECK) (PASSED|FAILED)|^RUN new seed=|^PLACES ') {
@@ -132,6 +193,14 @@ function Get-SeedArgs {
 	return @()
 }
 
+## The autotest's parts, in order, read from the script that runs them.
+function Get-AutotestParts {
+	$source = Get-Content (Join-Path $project 'scripts/debug/autotest.gd') -Raw
+	if ($source -notmatch '(?m)^const PARTS: Array\[String\] = \[(.+)\]') { throw 'no one-line PARTS list in scripts/debug/autotest.gd' }
+	return @([regex]::Matches($Matches[1], '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+}
+
+if ($Part -and -not $Autotest) { throw '-Part needs -Autotest' }
 $version = (& $godot --version 2>$null | Select-Object -Last 1)
 if (-not $version) { throw "Godot not found: set `$env:GODOT or put godot on PATH" }
 Write-Host "Godot $version"
@@ -143,7 +212,10 @@ $all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $B
 try {
 	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^TESTS ' }
 	if ($Autotest -or $all) {
-		for ($i = 1; $i -le $Runs; $i++) { Invoke-Headless (@('--', '--autotest') + (Get-SeedArgs)) "autotest $i/$Runs" }
+		$parts = if ($Part) { @($Part) } else { Get-AutotestParts }  # the game itself refuses an unknown part
+		for ($i = 1; $i -le $Runs; $i++) {
+			foreach ($name in $parts) { Invoke-Headless (@('--', "--autotest=$name") + (Get-SeedArgs)) "autotest $name $i/$Runs" }
+		}
 		if (@($script:placesLines | Select-Object -Unique).Count -gt 1) {
 			throw "the map layout changed between autotest runs (PLACES lines differ)"
 		}
