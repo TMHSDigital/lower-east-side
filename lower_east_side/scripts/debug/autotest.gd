@@ -1323,10 +1323,15 @@ func _driving() -> void:
 	driver.cruise = 12.0
 	d.scripted = func(c, dl): return driver.controls(c, dl)
 	var start: Vector3 = d.global_position
-	var t := 0.0
-	while d.odometer < 150.0 and t < 40.0:
-		await _tree.create_timer(0.25).timeout
-		t += 0.25
+	# The budget is 40 s of simulated driving, counted in physics steps: a slow runner
+	# drops frames and skips physics steps, so a game-time timer would give the car
+	# fewer steps (less distance) for the same 40 s.
+	var hz := float(Engine.physics_ticks_per_second)
+	var steps := 0
+	while d.odometer < 150.0 and steps < int(40.0 * hz):
+		await _tree.physics_frame
+		steps += 1
+	var t := steps / hz
 	await _tree.process_frame
 	_log("drove %.0f m in %.1f s, %.0f m from the start, health %.0f, %s" % [d.odometer, t, d.global_position.distance_to(start), d.health, hud.speed_label.text if hud else ""])
 	dt._check(d.odometer >= 150.0, "the car drove 150 m along the streets (%.0f m in %.1f s)" % [d.odometer, t])
@@ -1338,10 +1343,10 @@ func _driving() -> void:
 	dt._check(cam != null and cam.get_script() == load("res://scripts/vehicles/car_camera.gd") and cam.global_position.distance_to(d.global_position) < 12.0,
 		"the chase camera follows the car")
 	d.scripted = func(_c, _dl): return [-1.0, 0.0, true]
-	t = 0.0
-	while absf(d.speed) > 0.5 and t < 5.0:
-		await _tree.create_timer(0.1).timeout
-		t += 0.1
+	steps = 0
+	while absf(d.speed) > 0.5 and steps < int(5.0 * hz):  # 5 s of braking, in physics steps
+		await _tree.physics_frame
+		steps += 1
 	dt._check(p.exit_car(), "the player gets out")
 	await _tree.create_timer(0.3).timeout
 	var xz := Vector2(p.global_position.x, p.global_position.z)
