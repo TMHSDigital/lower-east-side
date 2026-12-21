@@ -38,7 +38,7 @@ param(
 	[switch]$Unit,
 	[switch]$Autotest,
 	[string]$Part,
-	[int]$Runs = 3,
+	[ValidateRange(1, 1000)][int]$Runs = 3,
 	[switch]$Continue,
 	[string]$Screenshot,
 	[switch]$Bench,
@@ -62,11 +62,16 @@ $script:placesLines = @()  # every PLACES line the autotests printed, to check t
 
 ## Every Godot run gets its own empty user folder (user://), so no test reads or writes
 ## the owner's saves and settings, and none sees what the run before it left behind.
-if ($IsMacOS) { throw 'test.ps1 cannot give Godot a separate user folder on macOS; run the commands CI uses instead' }
+if ($IsMacOS) { throw 'test.ps1 does not support macOS' }
 $dataVar = if ($IsWindows) { 'APPDATA' } else { 'XDG_DATA_HOME' }
-# From the system, not $env:APPDATA, which the caller may have pointed elsewhere.
-$realUser = if ($IsWindows) { Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Godot/app_userdata/Lower East Side Slice' }
-	else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'godot/app_userdata/Lower East Side Slice' }
+# The folder Godot uses when this script doesn't redirect it. On Windows it comes from the
+# system, not $env:APPDATA, which the caller may have pointed elsewhere. On Linux .NET
+# follows XDG_DATA_HOME, else ~/.local/share, as Godot does; DoNotVerify because it
+# otherwise returns '' while that folder doesn't exist yet.
+$userRoot = if ($IsWindows) { [Environment]::GetFolderPath('ApplicationData') }
+	else { [Environment]::GetFolderPath('LocalApplicationData', 'DoNotVerify') }
+if (-not $userRoot) { throw 'cannot tell where the real Godot user folder is, so cannot check that a run leaves it alone' }
+$realUser = Join-Path $userRoot "$(if ($IsWindows) { 'Godot' } else { 'godot' })/app_userdata/Lower East Side Slice"
 
 ## Size, time and hash of each file directly in $Folder, by name. Only reads, and
 ## shares the files, so a game the owner has open can still save.
@@ -120,7 +125,9 @@ function Invoke-Godot([string[]]$GodotArgs, [string]$Label, [string]$Show) {
 			[Environment]::SetEnvironmentVariable($dataVar, $userData)
 			$p = Start-Process @start
 		} finally {
-			[Environment]::SetEnvironmentVariable($dataVar, $callerData)
+			# SetEnvironmentVariable would turn a null into '', set but empty.
+			if ($null -eq $callerData) { Remove-Item "Env:$dataVar" -ErrorAction SilentlyContinue }
+			else { [Environment]::SetEnvironmentVariable($dataVar, $callerData) }
 		}
 		$null = $p.Handle  # keeps ExitCode readable after the process ends
 		if (-not $p.WaitForExit($TimeoutSec * 1000)) {

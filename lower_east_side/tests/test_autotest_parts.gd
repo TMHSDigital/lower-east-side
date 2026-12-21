@@ -33,4 +33,6 @@ static func run(t: SceneTree) -> void:
 	var listed := Array(checks.split(",")).map(func(c): return c.strip_edges())
 	for part in Autotest.PARTS:
 		t._check(part in listed, "CI's matrix runs the %s part (%s)" % [part, checks])
+		# The same list holds these two for its other steps, so a part by that name would never run.
+		t._check(part not in ["unit", "continue"], "no part is called %s, which CI uses for another step" % part)
 	t._finished.append(GROUP)
