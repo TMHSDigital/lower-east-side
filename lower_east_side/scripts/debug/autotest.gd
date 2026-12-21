@@ -50,6 +50,7 @@ func run(debug_tools: Node) -> void:
 	await _outcomes()
 	await _melee()
 	await _gun()
+	await _fighter()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -430,6 +431,50 @@ func _gun() -> void:
 	GameState.heat = 0.0
 	p.inventory.current = "fists"
 	dummy.queue_free()
+
+## Task 15: a hostile rival with bare fists 3 m off squares up, comes in and lands at
+## least one punch on the player; the player then knocks it out with a bat through
+## attack() (the first blow staggers, the second is a takedown). The fighter goes down
+## knocked out, says so, and drops out of "fightable".
+func _fighter() -> void:
+	var p := _p
+	GameState.heat = 0.0
+	p.health.revive(1.0)
+	p.inventory.give("bat")
+	p.inventory.current = "fists"
+	var f := Poses.place_fighter(dt, 3.0, 4.0, {"hostile": true})
+	dt._check(f != null, "the fighter has open ground in front of the player")
+	if f == null:
+		return
+	var outs := []
+	f.downed.connect(func(o): outs.append(o))
+	var hp0: float = p.health.hp
+	var waited := 0.0
+	while p.health.hp >= hp0 and waited < 10.0:
+		await _tree.create_timer(0.1).timeout
+		waited += 0.1
+	_log("fighter hit after %.1f s state=%s player_hp=%.0f" % [waited, f.state_name(), p.health.hp])
+	dt._check(p.health.hp < hp0, "a hostile fighter comes in and lands a punch (hp %.0f)" % p.health.hp)
+	dt._check(f.state == f.State.FIGHT, "the fighter is fighting (%s)" % f.state_name())
+	p.inventory.current = "bat"
+	var swings := 0
+	var results := []
+	var tries := 0
+	while not f.health.is_down() and swings < 8 and tries < 600:
+		tries += 1
+		var r: StringName = p.attack()
+		if r == &"":
+			await _tree.process_frame
+			continue
+		swings += 1
+		results.append(r)
+		await _tree.create_timer(0.85).timeout
+	_log("fighter bat swings=%d results=%s" % [swings, results])
+	dt._check(f.health.is_down() and outs == [&"knocked_out"], "the bat knocks the fighter out (%s)" % [outs])
+	dt._check(f.state == f.State.DOWN and not f.is_in_group("fightable"), "a downed fighter lies there, out of the fight")
+	p.health.revive(1.0)
+	p.inventory.current = "fists"
+	f.queue_free()
 
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:

@@ -57,6 +57,37 @@ static func place_dummy(dt: Node, dist := 1.1, clear := 3.0) -> Node3D:
 		return dummy
 	return null
 
+## Puts a fighter (scripts/npc/fighter.gd) `dist` m from the player, in the first of
+## sixteen directions with `clear` m of open ground at chest height, starting the search
+## `turn` of the way round so several can be spread out; it faces the player.
+## `opts`: hostile (bool), melee and gun (weapon ids), crew. Debug only: in normal
+## play the cop and crew spawners make fighters. Returns it, or null.
+static func place_fighter(dt: Node, dist := 3.0, clear := 4.0, opts := {}, turn := 0.0) -> Node3D:
+	var player: CharacterBody3D = dt.player
+	var space := player.get_world_3d().direct_space_state
+	var from := player.global_position + Vector3(0, 1.2, 0)
+	for i in 16:
+		var a := TAU * (turn + i / 16.0)
+		var dir := Vector3(sin(a), 0, cos(a))
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * clear, 1, [player.get_rid()])
+		if not space.intersect_ray(q).is_empty():
+			continue
+		var at := player.global_position + dir * dist
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0,
+			at + Vector3.DOWN * 3.0, 1, [player.get_rid()]))
+		if not down.is_empty():
+			at.y = down.position.y
+		var f: Node3D = load("res://scripts/npc/fighter.gd").new()
+		f.hostile_to_player = opts.get("hostile", false)
+		f.crew = opts.get("crew", "")
+		f.loadout = {"melee": opts.get("melee", ""), "gun": opts.get("gun", "")}
+		f.position = at
+		f.rotation.y = atan2(-dir.x, -dir.z)  # facing the player
+		dt.get_parent().add_child(f)
+		f.target = player
+		return f
+	return null
+
 ## Saves the frame and quits, when --screenshot is given.
 static func _shoot(dt: Node) -> void:
 	if dt.switches.has("--screenshot"):
@@ -76,7 +107,7 @@ func run_view(dt: Node, street_samples: Array, bmax: Vector2) -> void:
 					best = ss
 			player.global_position = Vector3(best.p.x, 0.6, best.p.y)
 			player.face_yaw(-PI / 2)
-		"street":
+		"street", "street_fight":
 			# Debug view: the same sidewalk every run, on the wide street nearest the map
 			# centre, looking down the street (for comparing lighting before and after).
 			var best_s = null
@@ -156,6 +187,55 @@ func run(dt: Node) -> void:
 		await _pose_brawl(dt)
 	if pose == "aim":
 		await _pose_aim(dt)
+	if pose == "fight":
+		await _pose_fight(dt)
+	if pose == "street_fight":
+		await _pose_street_fight(dt)
+
+## --pose=fight: a rival with a bat mid-swing at the player, who has the guard up; the
+## camera off to one side so both show.
+func _pose_fight(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	for g in ["pedestrians", "traffic"]:
+		for n in dt.get_tree().get_nodes_in_group(g):
+			if n.global_position.distance_to(dt.player.global_position) < 12.0:
+				n.visible = false
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+	var f := place_fighter(dt, 1.5, 3.0, {"hostile": true, "melee": "bat"})
+	if f == null:
+		print("POSE fight: no open ground")
+		_shoot(dt)
+		return
+	f.set_physics_process(false)  # hold the frame: no brain, no steps
+	var to: Vector3 = f.global_position - dt.player.global_position
+	dt.player.face_yaw(atan2(-to.x, -to.z) + 1.0)  # look across the swing
+	await dt.get_tree().create_timer(0.3).timeout
+	dt.player.set_blocking(true)
+	var model: Node3D = f._model
+	if model:
+		var ap := Art.anim_player(model)
+		Art.play(model, &"swing_1", 1.0, 0.0)
+		ap.seek(ap.get_animation(&"swing_1").length * 0.38, true)
+		ap.pause()
+	await dt.get_tree().create_timer(0.4).timeout
+	print("POSE fight fighter=", f.state_name(), " blocking=", dt.player.blocking)
+	_shoot(dt)
+	dt.player.set_blocking(false)
+
+## --pose=street_fight: the street pose with eight hostile fighters (two with handguns)
+## around the player, who can't be downed: for -Bench, to price a brawl against the
+## quiet street. Fighters spread over 5 to 14 m and come in.
+func _pose_street_fight(dt: Node) -> void:
+	var p = dt.player
+	p.health.max_hp = 1e9
+	p.health.hp = 1e9
+	var made := 0
+	for i in 8:
+		var opts := {"hostile": true, "crew": "bench", "melee": ["", "bat", "knuckles"][i % 3],
+			"gun": "handgun" if i % 4 == 3 else ""}
+		if place_fighter(dt, 5.0 + i * 1.2, 5.0 + i * 1.2, opts, i / 8.0) != null:
+			made += 1
+	print("POSE street_fight fighters=", made)
 
 ## --pose=aim: the handgun raised over the shoulder at a training dummy 7 m off, locked
 ## on, so the aiming camera and the lock brackets show.

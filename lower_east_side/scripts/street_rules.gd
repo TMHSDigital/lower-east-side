@@ -51,3 +51,11 @@ static func gunfire(tree: SceneTree, pos: Vector3) -> void:
 	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)
+
+## A shot fired by a fighter (a rival or a cop) at pos: as loud as the player's, so
+## walkers run, pigeons scatter and other fighters hear it, but it is not the player's
+## crime, so it adds no heat.
+static func npc_gunfire(tree: SceneTree, pos: Vector3) -> void:
+	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)

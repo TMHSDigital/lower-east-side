@@ -68,9 +68,10 @@ static func combo_step(prev_step: int, since_last: float) -> int:
 static func blocked(amount: float, kind: int, blocking: bool) -> float:
 	return amount * BLOCK_FACTOR if blocking and kind == Damage.MELEE else amount
 
-## True if a target is staggered: open to a takedown.
+## True if a target is staggered: open to a takedown. A target with no `staggered`
+## (the player) never is.
 static func is_staggered(target: Object) -> bool:
-	return target != null and bool(target.get("staggered"))
+	return target != null and target.get("staggered") == true
 
 ## Lands one swing of `weapon` (a WeaponCatalog entry) at combo `step` on `target`
 ## (anything with a `health`). A staggered target is taken down at once: its remaining

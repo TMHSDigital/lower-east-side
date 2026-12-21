@@ -84,6 +84,9 @@ static func run(t: SceneTree) -> void:
 	Melee.strike(e, bat, 0, null)
 	t._check(e.staggered and is_equal_approx(e.health.hp, 20.0), "a bat staggers on the first hit")
 	t._check(Melee.strike(null, fists, 0, null) == &"", "nothing to hit, nothing happens")
+	var plain := Node3D.new()
+	t._check(not Melee.is_staggered(plain), "a target with no stagger (the player) is never staggered")
+	plain.free()
 	t._check(Melee.swing_anim("bat", 1) == &"swing_2" and Melee.swing_anim("fists", 2) == &"punch_3", "bats swing, fists punch")
 
 	for n in [ahead, far, side, behind, wall, past, clear, d, e]:
