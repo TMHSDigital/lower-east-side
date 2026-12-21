@@ -6,6 +6,9 @@ extends RefCounted
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const CrewCatalog := preload("res://scripts/catalog/crews.gd")
+const Turf := preload("res://scripts/world/turf.gd")
+const Damage := preload("res://scripts/combat/damage.gd")
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -54,6 +57,7 @@ func run(debug_tools: Node) -> void:
 	await _fighter()
 	await _bystanders()
 	await _cops_fight()
+	await _turf()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -882,3 +886,92 @@ func _tags() -> void:
 	dt._check(GameState.tags.size() == spots.size() and GameState.cash == cash_all + fees + spots[0].BONUS,
 		"tagging every spot pays the fees and the $%d bonus" % spots[0].BONUS)
 	dt._calm_down()
+
+## Task 19: the rival crew's turf. The crew starts with 3 or 4 zones, none holding the
+## start, the safe spot, the fence or a business. Walking into its home zone brings out
+## 2 to 4 corner guys, who leave a rep-0 player be, and says "Entering ... turf". The
+## player downs them (melee, so knocked out: each is +15 control and the first blow
+## provokes the crew for good), the corner is refilled until control reaches 75, then a
+## job's worth (Turf.add_control, the stand-in until jobs exist) takes it to 100: the
+## zone flips to the player, `flipped` fires once, the rep for a zone is paid and the
+## guys walk off for good. The player is made tough for the section (some guys carry
+## handguns) and the crew's standing is put back afterwards.
+func _turf() -> void:
+	var p := _p
+	var main = dt.get_parent()
+	var turf = main.turf
+	dt._check(turf != null and turf.zones != null, "the turf zones are built")
+	if turf == null or turf.zones == null:
+		return
+	var start_crews: Dictionary = Turf.crew_zones(turf.zones, main._builder.start_anchor())
+	_log("turf zones=%d crew=%s" % [turf.zones.zones.size(), start_crews.keys()])
+	dt._check(start_crews.size() >= 3 and start_crews.size() <= 4, "the crew starts with 3 or 4 zones (%d)" % start_crews.size())
+	var keep := {"start": main._spawn_xz}
+	for key in ["safe_spot", "fence", "bodega", "laundromat", "pizzeria"]:
+		var n = dt._placed.get(key)
+		if n is Node3D:
+			keep[key] = Vector2(n.global_position.x, n.global_position.z)
+	for key in keep:
+		var at_zone: String = turf.zone_at(keep[key])
+		dt._check(at_zone != "" and not start_crews.has(at_zone), "the %s is outside crew turf (zone %s)" % [key, at_zone])
+	var zone := String(CrewCatalog.ALL[0].home_zone)
+	if not turf.crew_held(zone):
+		zone = turf.crew_zone_ids()[0] if not turf.crew_zone_ids().is_empty() else ""
+	var spots: Array = turf.corner_spots(zone) if zone != "" else []
+	dt._check(not spots.is_empty(), "the crew's home zone %s has a corner to stand on" % zone)
+	if spots.is_empty():
+		return
+	dt._calm_down()
+	var saved_crews: Dictionary = GameState.crews.duplicate(true)
+	var saved_hp: float = p.health.max_hp
+	GameState.crews = {}
+	p.health.max_hp = 1e9
+	p.health.hp = 1e9
+	var rep0 := GameState.rep
+	if GameState.rep_level() >= int(CrewCatalog.ALL[0].hostile_rep):
+		GameState.rep = 0  # below the crew's rep, so its guys leave a visitor be
+	var stand: Vector2 = spots[0][0] + Vector2(-spots[0][1].y, spots[0][1].x) * 6.0
+	p.global_position = Vector3(stand.x, 0.6, stand.y)
+	var waited := 0.0
+	while _holding(turf, zone).is_empty() and waited < 4.0:
+		await _tree.create_timer(0.25).timeout
+		waited += 0.25
+	await _tree.create_timer(0.6).timeout  # a hostility tick and a zone look
+	var corner := _holding(turf, zone)
+	_log("turf corner %s guys=%d after %.2f s, in %s" % [zone, corner.size(), waited, turf.in_crew_zone])
+	dt._check(corner.size() >= 2 and corner.size() <= 4, "2 to 4 corner guys come out in the crew's zone (%d)" % corner.size())
+	dt._check(turf.in_crew_zone == zone, "the player is in the crew's turf (%s)" % turf.in_crew_zone)
+	dt._check(corner.all(func(g): return not g.hostile_to_player), "at rep 0 and unprovoked they leave the player be")
+	var flips := []
+	turf.flipped.connect(func(id, who): flips.append([id, who]))
+	var downed := 0
+	var rounds := 0
+	while turf.control(zone) < 75.0 and rounds < 8:
+		var standing := _holding(turf, zone)
+		if standing.is_empty():
+			rounds += 1
+			turf.debug_refill(zone)
+			await _tree.physics_frame
+			continue
+		standing[0].health.take(1000.0, Damage.MELEE, p)
+		downed += 1
+		if downed == 1:
+			dt._check(CrewCatalog.provoked(CrewCatalog.ALL[0].id) and turf.control(zone) == 15.0,
+				"the first one down provokes the crew and is +15 control (%.0f)" % turf.control(zone))
+		await _tree.physics_frame
+	_log("turf downed=%d refills=%d control=%.0f" % [downed, rounds, turf.control(zone)])
+	dt._check(turf.control(zone) == 75.0 and turf.owner_of(zone) != "player", "five guys down: 75 control, still the crew's")
+	turf.add_control(zone, 25.0, &"job")
+	dt._check(turf.owner_of(zone) == "player" and flips == [[zone, "player"]], "a job's worth more flips the zone to the player (%s)" % [flips])
+	dt._check(GameState.rep >= GameState.RepCatalog.GAINS[&"zone_taken"], "and pays the zone's rep (%d)" % GameState.rep)
+	await _tree.create_timer(1.5).timeout
+	dt._check(_holding(turf, zone).is_empty(), "the crew's guys give up the corner")
+	dt._check(turf.in_crew_zone == "", "the player's zone is no longer crew turf")
+	GameState.crews = saved_crews
+	GameState.rep = maxi(GameState.rep, rep0)
+	p.health.max_hp = saved_hp
+	p.health.revive(1.0)
+	dt._calm_down()
+
+func _holding(turf, zone: String) -> Array:
+	return turf.guys.get(zone, []).filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion() and g.holding())

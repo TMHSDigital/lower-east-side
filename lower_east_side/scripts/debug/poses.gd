@@ -192,6 +192,36 @@ func run(dt: Node) -> void:
 		await _pose_fight(dt)
 	if pose == "street_fight":
 		await _pose_street_fight(dt)
+	if pose == "turf":
+		await _pose_turf(dt)
+
+## --pose=turf: on the sidewalk in the rival crew's home zone, a few metres down from
+## one of its corners, looking at the corner guys standing there (rep 0, so they leave
+## the player be). For screenshots and for -Bench, to price a manned corner.
+func _pose_turf(dt: Node) -> void:
+	var turf = dt.get_parent().turf
+	var zone := String(load("res://scripts/catalog/crews.gd").ALL[0].home_zone)
+	if turf != null and not turf.crew_held(zone) and not turf.crew_zone_ids().is_empty():
+		zone = turf.crew_zone_ids()[0]
+	var spots: Array = turf.corner_spots(zone) if turf != null else []
+	if spots.is_empty():
+		print("POSE turf: no corner in ", zone)
+		_shoot(dt)
+		return
+	var p = dt.player
+	var corner: Vector2 = spots[0][0]
+	var to_street: Vector2 = spots[0][1]
+	var along := Vector2(-to_street.y, to_street.x)
+	var stand := corner + along * 7.0
+	if not dt.get_parent().can_stand_at(stand):
+		stand = corner - along * 7.0
+	p.global_position = Vector3(stand.x, 0.6, stand.y)
+	var look := corner - stand + to_street * 0.8
+	p.face_yaw(atan2(-look.x, -look.y))
+	var made: int = turf.debug_refill(zone)
+	await dt.get_tree().create_timer(1.2).timeout
+	print("POSE turf zone=%s guys=%d in_crew=%s" % [zone, made, turf.in_crew_zone])
+	_shoot(dt)
 
 ## --pose=fight: a rival with a bat mid-swing at the player, who has the guard up; the
 ## camera off to one side so both show.

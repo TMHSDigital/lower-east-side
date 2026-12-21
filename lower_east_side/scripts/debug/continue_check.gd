@@ -73,13 +73,22 @@ func _first_pass(dt: Node, biz) -> void:
 	var cars: Array = placed.get("cars", [])
 	if not cars.is_empty():
 		cars[0].restore_looted(50.0)  # a car broken into a moment ago
+	# Turf: buying the bodega took its zone (a business takes a zone nobody holds);
+	# a crew zone part taken and the crew provoked must come back too.
+	var turf = dt.get_parent().turf
+	var biz_zone: String = turf.zone_at(Vector2(biz.global_position.x, biz.global_position.z))
+	var crew_zone: String = turf.crew_zone_ids()[0] if not turf.crew_zone_ids().is_empty() else ""
+	if crew_zone != "":
+		turf.add_control(crew_zone, 30.0, &"test")
+	GameState.crews = {"vesper": {"hostile": true}}
 	var start_at := player.global_position
 	var stood_at := _step_aside(dt)
 	GameState.heat = 0.0  # the tag's heat, witness or not, goes; the 20 below stays under Wanted
 	GameState.add_heat(20.0)  # below Wanted, so no cops come for the restored run
 	dt.get_parent().save_run()
 	expect = {"stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
-		"package": GameState.package.duplicate(), "tag": tag_at, "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
+		"package": GameState.package.duplicate(), "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
+		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
 	dt._check(biz.owned and FileAccess.file_exists(SaveGame.path), "the run with an owned bodega was saved")
 	if not dt._failures.is_empty():
@@ -154,4 +163,11 @@ func _second_pass(dt: Node, biz) -> void:
 			"the tag is still on its gate after the restart")
 		dt._check(GameState.tags.size() == 1 and spots2.filter(func(s): return s.tagged).size() == 1,
 			"only the tagged gate is tagged (%d tags)" % GameState.tags.size())
+	var turf2 = dt.get_parent().turf
+	dt._check(want.biz_zone != "" and turf2.owner_of(want.biz_zone) == "player",
+		"the zone the bodega took stays the player's (%s: %s)" % [want.biz_zone, turf2.owner_of(want.biz_zone)])
+	dt._check(want.crew_zone != "" and turf2.owner_of(want.crew_zone) == "vesper" and is_equal_approx(turf2.control(want.crew_zone), 30.0),
+		"the crew zone is still the crew's with the control taken (%.0f)" % turf2.control(want.crew_zone))
+	dt._check(GameState.turf == want.turf, "every zone's owner and control come back")
+	dt._check(GameState.crews == {"vesper": {"hostile": true}}, "the crew is still provoked (%s)" % [GameState.crews])
 	dt._finish_continue_check()

@@ -40,7 +40,7 @@ static func run(t: SceneTree) -> void:
 	a.stash = 700
 	a.rep = 2
 	a.crews = {"rivals": {"hostile": true}}
-	a.turf = {"zone_1": {"owner": "player", "control": 62.5}}
+	a.turf = {"zone_1": {"owner": "player", "control": 62.5, "biz": ["bodega"]}}
 	a.weapons = ["bat", "pistol"]
 	a.ammo = {"pistol": 12}
 	a.jobs_done = ["first_job"]
@@ -54,7 +54,7 @@ static func run(t: SceneTree) -> void:
 	b.load_save(JSON.parse_string(JSON.stringify(back)))
 	t._check(b.stash == 700 and b.rep == 2, "stash and rep come back")
 	t._check(b.crews == {"rivals": {"hostile": true}}, "crew standings come back")
-	t._check(b.turf == {"zone_1": {"owner": "player", "control": 62.5}}, "turf comes back")
+	t._check(b.turf == {"zone_1": {"owner": "player", "control": 62.5, "biz": ["bodega"]}}, "turf comes back")
 	t._check(b.weapons == ["bat", "pistol"] and b.ammo == {"pistol": 12}, "weapons and ammo come back")
 	t._check(b.jobs_done == ["first_job"] and b.contacts_met == ["fixer"], "jobs and contacts come back")
 	t._check(b.pos == [10.0, 0.3, -20.0] and b.business_levels == {"bodega": 2}, "position and business levels come back")
@@ -68,7 +68,7 @@ static func run(t: SceneTree) -> void:
 	b.load_save({"pos": [1, 2], "crews": {"x": 4, "y": {"hostile": "yes"}}, "turf": {"z": {"owner": 3, "control": 900}},
 		"ammo": {"pistol": -4, "x": "many"}, "weapons": ["bat", 5, "bat"]})
 	t._check(b.pos == [] and b.crews == {"y": {"hostile": false}}, "a short position and a malformed crew are dropped")
-	t._check(b.turf == {"z": {"owner": "", "control": 100.0}} and b.ammo == {"pistol": 0} and b.weapons == ["bat"],
+	t._check(b.turf == {"z": {"owner": "", "control": 100.0, "biz": []}} and b.ammo == {"pistol": 0} and b.weapons == ["bat"],
 		"turf is clamped, ammo never goes negative and weapons are strings")
 	var fresh := _state()
 	fresh.load_save({})

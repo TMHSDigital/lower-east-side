@@ -375,6 +375,10 @@ func show_toast(text: String) -> void:
 
 var _flash_id := 0  # the latest banner; an older banner's timer leaves a newer one up
 
+## A centre-screen banner for a moment (a zone taken, say), as the rep level-up shows.
+func banner(text: String, secs := 2.5) -> void:
+	_flash(text, secs)
+
 func _flash(text: String, secs: float) -> void:
 	_flash_id += 1
 	var id := _flash_id

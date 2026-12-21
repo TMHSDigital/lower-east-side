@@ -73,6 +73,7 @@ You start with nothing. **Own a business and bank $2,000 to win.**
 | **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $40 every 5 seconds, up to $600. | Bigger income |
 | **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the goal counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first. | Safe money |
 | **Reputation** | Your name on the street, shown as REP level and progress above the health bar. Hustles earn a little (sells, card and dice wins, deliveries, wallets, tags), buying a business earns more, and a bust (-15) or hurting a civilian (-5) costs. Levels start at 100, 300 and 700 rep and each shows a banner. | Standing |
+| **Turf** | The map is cut into turf zones of a few city blocks each. A rival crew, the **Vesper Boys** (dark teal jackets, teal knit caps), holds three or four zones in the south-east, far from where you start; a toast says when you step into or out of their turf. Take a zone and it's yours: a banner, +60 rep. In their zones each of their corner guys you put down moves the zone +15 your way, and owning a business there +40, until it reaches 100. A zone nobody holds is yours once you own a business in it. Jobs, which come later, count too. | Turf and rep |
 | **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $60 every 5 seconds, up to $900. | The biggest income, for after the goal |
 
 ### Heat
@@ -88,6 +89,10 @@ Every crime raises your **heat**. It starts to cool 6 seconds after your last on
 | 100 and up | **Manhunt** | Five cops, and they draw handguns. |
 
 Ordinary crimes stop short of a Manhunt. Hitting a cop, or shooting at one, is a **Manhunt** at once; killing one sends the heat to the top (150), so it lasts. Gunshots (28 heat each, day or night) and killings (40) can push you into one too.
+
+### Rival crew
+
+The Vesper Boys stand on the corners of their zones in twos, two to four to a zone, most with fists, knuckles or a bat and about one in three with a handgun. They show up as you come within about 120 m of their turf and are gone once you're 160 m off; a corner you clear fills again after 45 seconds. While your rep is under level 2 they leave you be, even on their corners; from rep level 2 they come for you on sight inside the zone they stand in. Hit any one of them and the whole crew is against you for good, anywhere you meet them, and that is saved with the run. Knocked out, they get up after a while and walk off; shot, they stay down. Lose a zone to you and its guys walk off.
 
 Below Wanted, cops leave you be. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few metres off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
 
@@ -209,13 +214,13 @@ Screenshots and `-Bench` need the GPU renderer, so they open a window, but a qui
 These are the headless commands the script runs (it also adds `--audio-driver Dummy` and a 300 s timeout); CI runs them on every push and pull request, on Godot 4.5.2 and 4.7.1:
 
 ```sh
-# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world
+# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world, turf zones from the city blocks, the rival crew and taking a zone
 godot --headless --path lower_east_side --script res://tests/run_tests.gd
 
-# Plays the whole loop (steal, sell, cards, dice, cops, bodega, goal, a package run, a graffiti tag, the patrol car, pigeons) and checks every step
+# Plays the whole loop (steal, sell, cards, dice, cops, bodega, goal, a package run, a graffiti tag, the patrol car, pigeons, a turf fight that takes a rival zone) and checks every step
 godot --headless --path lower_east_side -- --autotest
 
-# Buys the bodega, saves, restarts from the save and checks the run comes back the same, tags included
+# Buys the bodega, saves, restarts from the save and checks the run comes back the same, tags and turf included
 godot --headless --path lower_east_side -- --continue-check
 ```
 

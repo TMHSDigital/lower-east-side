@@ -10,12 +10,16 @@ extends Node3D
 ##   placement.gd     curbside and parking spots, open-ground checks
 ##   signs.gd         street-corner and shop signs
 ##   cop_director.gd  cops on foot by heat level, and the patrol car
+##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
+##                    and the rival crew's corner guys
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const World := preload("res://scripts/world/world.gd")
+const Zones := preload("res://scripts/world/zones.gd")
+const Turf := preload("res://scripts/world/turf.gd")
 const OVERPASS_URL := "https://overpass-api.de/api/interpreter"
 const BUNDLED_PATH := "res://data/les.json"
 const CACHE_PATH := "user://les_cache.json"
@@ -29,6 +33,7 @@ var hud
 var _builder  # city_builder.gd, once the map is built
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
+var turf: Node  # world/turf.gd, once the map is built
 var _debug_tools: Node  # debug_tools.gd, only when debug switches are given
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
@@ -311,6 +316,23 @@ func build_city(text: String) -> void:
 	# ms: parsing the map and building the city, so a bigger map's load time shows in every log.
 	print("CITY_BUILT buildings=%d roads=%d skipped=%d ms=%d" % [stats.buildings, stats.roads, stats.skipped,
 		Time.get_ticks_msec() - t0])
+	_build_turf()
+
+## Cuts the map into turf zones (world/zones.gd) and hands them to world/turf.gd, which
+## gives the rival crew its blocks on a new run and keeps the saved owners on a continued one.
+func _build_turf() -> void:
+	var t0 := Time.get_ticks_msec()
+	var bb: Dictionary = CityBuilder.BBOX
+	var nw: Vector2 = _builder.to_local_xz(bb.north, bb.west)
+	var se: Vector2 = _builder.to_local_xz(bb.south, bb.east)
+	var zones := Zones.new()
+	zones.build(_builder.roads, Rect2(nw, se - nw))
+	turf = Turf.new()
+	turf.name = "Turf"
+	turf.city = _city
+	add_child(turf)
+	turf.setup(zones, _builder.start_anchor())
+	print("ZONES blocks=%d zones=%d ms=%d" % [zones.blocks.size(), zones.zones.size(), Time.get_ticks_msec() - t0])
 
 ## Puts the player at the "start" place: a street point within the start's max_d of
 ## the start anchor (the first blocks, city_builder.gd's START_AT), drawn from the
@@ -453,6 +475,7 @@ func _spawn_gameplay() -> void:
 	placed["tags"] = _place_tags(shop_signs)
 	if _debug_tools:
 		_debug_tools.probe_sign(shop_signs)
+	turf.start(_player, _places, _builder.street_samples)
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)
 	_spawn_street_lights()

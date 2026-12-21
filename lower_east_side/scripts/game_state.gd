@@ -15,6 +15,8 @@ signal goal_reached
 signal rep_level_up(level: int)
 ## Any rep change, for the HUD readout.
 signal rep_changed(rep: int)
+## A business was bought (turf.gd counts it toward its zone).
+signal business_added(id: String)
 
 const SaveGame := preload("res://scripts/save_game.gd")
 
@@ -52,7 +54,7 @@ var heat_scale := 1.0  # share of a crime's heat that counts; day_night.gd lower
 var stash := 0  # cash kept safe at home; a bust or a death takes only what is on you
 var rep := 0  # how well known the player is on the street
 var crews := {}  # crew id -> {"hostile": bool}
-var turf := {}  # zone id -> {"owner": String, "control": float 0..100}
+var turf := {}  # zone id -> {"owner": String, "control": float 0..100, "biz": business ids counted there}
 var weapons: Array = []  # ids of the weapons owned
 var ammo := {}  # weapon id -> rounds
 var jobs_done: Array = []  # ids of the jobs finished
@@ -78,6 +80,7 @@ func add_business(id: String) -> void:
 		return  # a business that was never configured owns nothing
 	owned[id] = true
 	add_rep_for(&"business")
+	business_added.emit(id)
 	_check_goal()
 
 ## True for a moment after a bust, so things the bust cut short can skip their penalties.
@@ -331,7 +334,8 @@ static func saved_crews(d) -> Dictionary:
 				out[k] = {"hostile": typeof(h) == TYPE_BOOL and h}
 	return out
 
-## Turf from a save: zone id -> {"owner": String, "control": float 0..100}.
+## Turf from a save: zone id -> {"owner": String, "control": float 0..100, "biz":
+## the business ids already counted toward the zone, so none counts twice}.
 static func saved_turf(d) -> Dictionary:
 	var out := {}
 	if typeof(d) == TYPE_DICTIONARY:
@@ -340,7 +344,8 @@ static func saved_turf(d) -> Dictionary:
 				var z: Dictionary = d[k]
 				var c = z.get("control")
 				out[k] = {"owner": z.owner if typeof(z.get("owner")) == TYPE_STRING else "",
-					"control": clampf(float(c), 0.0, 100.0) if typeof(c) in [TYPE_INT, TYPE_FLOAT] else 0.0}
+					"control": clampf(float(c), 0.0, 100.0) if typeof(c) in [TYPE_INT, TYPE_FLOAT] else 0.0,
+					"biz": saved_strings(z.get("biz"))}
 	return out
 
 ## A saved position [x, y, z], or [] if it isn't three numbers.
