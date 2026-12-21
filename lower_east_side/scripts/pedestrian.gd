@@ -67,6 +67,7 @@ var _anim := -1.0  # speed scale of the current animation; -1 = idle
 var _flee := 0.0  # seconds of running left
 var _chase_t := 0.0
 var _respawn_t := 0.0
+var _parked := false  # recycled with no open spot near the player: hidden until one opens
 var pickpocket: Area3D  # pickpocket.gd: lift this walker's wallet with E
 var rain := 0.0  # the shower's strength as this walker last saw it, 0..1
 var has_umbrella := false  # carries one, put up while it rains
@@ -310,6 +311,9 @@ func respawn_near(pp: Vector2) -> bool:
 func _physics_process(delta: float) -> void:
 	if path.size() < 2:
 		return
+	if _parked:
+		_retry_respawn(delta)
+		return
 	if is_down():
 		tick_down(delta)
 		return
@@ -501,8 +505,9 @@ func _fade_out() -> void:
 		tw.tween_property(mi, "transparency", 1.0, FADE_TIME)
 	tw.chain().tween_callback(_recycle)
 
-## A faded body is replaced by a walker on a sidewalk near the player; with none to be had,
-## it is just removed.
+## A faded body is replaced by a walker on a sidewalk near the player. With no open spot
+## to be had it waits out of sight and tries again (see park()), so gun kills don't thin
+## the streets for good.
 func _recycle() -> void:
 	if not player or network.is_empty():
 		queue_free()
@@ -513,4 +518,34 @@ func _recycle() -> void:
 	if _model:
 		Art.animate(_model, false)
 	if not respawn_near(Vector2(player.global_position.x, player.global_position.z)):
-		queue_free()
+		park()
+
+## Hides the walker and takes it out of the street (fights, shots, witnesses, the
+## pickpocket) until a spot near the player opens up; it tries every RESPAWN_RETRY
+## seconds. Public for tests.
+func park() -> void:
+	_parked = true
+	visible = false
+	if _body:
+		_body.collision_layer = 0
+	remove_from_group("fightable")
+	remove_from_group("pedestrians")
+	_respawn_t = RESPAWN_RETRY
+
+func is_parked() -> bool:
+	return _parked
+
+func _retry_respawn(delta: float) -> void:
+	_respawn_t -= delta
+	if _respawn_t > 0.0:
+		return
+	_respawn_t = RESPAWN_RETRY
+	if player == null or not is_instance_valid(player):
+		return
+	if respawn_near(Vector2(player.global_position.x, player.global_position.z)):
+		_parked = false
+		visible = true
+		if _body:
+			_body.collision_layer = 2
+		add_to_group("fightable")
+		add_to_group("pedestrians")

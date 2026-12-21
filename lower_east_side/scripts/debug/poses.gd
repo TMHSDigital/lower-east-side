@@ -198,6 +198,8 @@ func run(dt: Node) -> void:
 		_pose_title(dt, pose == "title_confirm")
 	if pose == "milestone":
 		await _pose_milestone(dt)
+	if pose == "stash":
+		await _pose_stash(dt)
 	if pose == "anims":
 		await _pose_anims(dt)
 	if pose == "brawl":
@@ -239,6 +241,19 @@ func _pose_milestone(dt: Node) -> void:
 	await dt.get_tree().create_timer(0.3).timeout
 	dt.hud.show_milestone("established", 30.0)
 
+## --pose=stash: the HUD's top-right block at its fullest, to check it doesn't overlap:
+## five-figure cash, money in the stash (the STASH line between the cash and the heat
+## bar) and the heat at Wanted.
+func _pose_stash(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.3).timeout
+	GameState.add_cash(88888 - GameState.cash)
+	GameState.stash = 12500
+	GameState.stash_changed.emit(GameState.stash)
+	GameState.heat = 60.0
+	GameState.heat_changed.emit(GameState.heat)
+	await dt.get_tree().create_timer(1.5).timeout  # the cash readout finishes counting
+	_shoot(dt)
+
 ## --pose=chase: at the wheel, stopped on the drive pose's street while Hunted, a
 ## patrol car with its lights going right behind the car, the camera swung round in
 ## front to show both. Best with -Time night.
@@ -249,7 +264,7 @@ func _pose_chase(dt: Node) -> void:
 	if car == null:
 		return
 	car.scripted = func(_c, _dl): return [0.0, 0.0, true]
-	GameState.heat = 80.0
+	GameState.heat = 60.0
 	GameState.heat_changed.emit(GameState.heat)
 	var patrol := await _wait_for_patrol(dt)
 	if patrol == null:
@@ -561,6 +576,13 @@ func _pose_pause_keys(dt: Node) -> void:
 	var menu := dt.get_tree().get_first_node_in_group("pause_menu")
 	if menu:
 		menu.open()
+		await dt.get_tree().process_frame
+		await dt.get_tree().process_frame
+		# Scroll the keys heading to the top, so every rebind row, the mouse labels and
+		# Reset keys show (all of them fit at 1600x900; a smaller window shows less).
+		var first: Control = menu._key_buttons.values()[0]
+		var heading: Control = first.get_parent().get_parent().get_child(first.get_parent().get_index() - 1)
+		menu._scroll.scroll_vertical += int(heading.global_position.y - menu._scroll.global_position.y)
 	await dt.get_tree().create_timer(0.5).timeout
 	_shoot(dt)
 

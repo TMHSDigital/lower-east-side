@@ -3,7 +3,8 @@ extends RefCounted
 ## 40 m sends walkers running, farther off they stroll on; hurting one as the player costs
 ## "assault_civilian" heat and 5 rep once per downing; a hit walker is knocked down, gets up
 ## after a few seconds and runs; a gun kill is the "kill" event and fades; walkers never fight
-## back; a lock prefers a fighter to a walker.
+## back; a lock prefers a fighter to a walker. A faded body with no open spot to come back
+## at waits hidden and tries again, so the streets don't thin out (Task 28).
 
 const GROUP := "bystanders"
 const Ped := preload("res://scripts/pedestrian.gd")
@@ -35,6 +36,7 @@ static func run(t: SceneTree) -> void:
 	_downing(t, gs)
 	_no_fight_back(t)
 	_lock(t)
+	_respawn_retry(t)
 	gs.heat = saved[0]
 	gs.heat_scale = saved[1]
 	gs.rep = saved[2]
@@ -145,3 +147,30 @@ static func _lock(t: SceneTree) -> void:
 	t._check(Targeting.prefer_fighters(both) == [thug] and Targeting.prefer_fighters([w]) == [w], "switching target skips walkers while a fighter is in view")
 	w.queue_free()
 	thug.queue_free()
+
+## Task 28: a killed walker whose respawn finds no open spot is parked (hidden, out of
+## every group) and tries again, instead of being freed for good.
+static func _respawn_retry(t: SceneTree) -> void:
+	var player := _player(t)
+	var v: Node3D = _walker(t, 3.0)
+	v.player = player
+	v.network = [{"pts": PackedVector2Array([Vector2(-200, 60), Vector2(200, 60)]), "w": 10.0}]
+	var open := [false]
+	v.open_check = func(_p: Vector2) -> bool: return open[0]
+	v.health.take(60.0, Damage.GUN, null)
+	t._check(v.is_down() and v.health.outcome() == &"killed", "the walker is killed")
+	v._recycle()  # what the fade ends in
+	t._check(is_instance_valid(v) and not v.is_queued_for_deletion() and v.is_parked() and not v.visible,
+		"with no open spot the body isn't freed: it waits, hidden")
+	t._check(not v.is_in_group("fightable") and not v.is_in_group("pedestrians"),
+		"a parked walker is out of fights, shots and witness counts")
+	v._physics_process(Ped.RESPAWN_RETRY + 0.1)
+	t._check(v.is_parked(), "still parked while no spot is open")
+	open[0] = true
+	v._physics_process(Ped.RESPAWN_RETRY + 0.1)
+	var d := Vector2(v.position.x, v.position.z).length()
+	t._check(not v.is_parked() and v.visible and v.is_in_group("fightable") and v.is_in_group("pedestrians")
+		and not v.is_down() and d >= Ped.NEAR_MIN - 1.0 and d <= Ped.NEAR_MAX + 1.0,
+		"once a spot opens the walker comes back near the player, whole (%.1f m)" % d)
+	for n in [v, player]:
+		n.queue_free()

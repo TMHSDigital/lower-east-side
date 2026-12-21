@@ -16,6 +16,7 @@ static func run(t: SceneTree) -> void:
 	await _hud_banner(t)
 	_title(t)
 	_backup_failure(t)
+	_pause_new_run(t)
 	_launch(t)
 	t._finished.append(GROUP)
 
@@ -322,6 +323,53 @@ static func _backup_failure(t: SceneTree) -> void:
 	title.free()
 	gs.free()
 	SaveGame.rename_fn = real_rename
+	SaveGame.copy_fn = real_copy
+	DirAccess.remove_absolute(backup)
+	SaveGame.erase()
+	SaveGame.path = real_path
+
+## Task 28: the pause menu's New run keeps the run as the backup file, the same safe
+## way as the title (SaveGame.back_up()), and changes nothing when it can't.
+static func _pause_new_run(t: SceneTree) -> void:
+	var SaveGame = load("res://scripts/save_game.gd")
+	var Strings = load("res://scripts/ui/strings.gd")
+	var real_path: String = SaveGame.path
+	var real_copy: Callable = SaveGame.copy_fn
+	SaveGame.path = SAVE_SCRATCH
+	var backup: String = SaveGame.backup_path()
+	if FileAccess.file_exists(backup):
+		DirAccess.remove_absolute(backup)
+	# Through GameState.new_run on a scratch state (no scene reload).
+	var gs: Node = load("res://scripts/game_state.gd").new()
+	SaveGame.write({"cash": 777})
+	gs.cash = 777
+	t._check(gs.new_run(false), "New run goes through when the backup can be made")
+	var kept = JSON.parse_string(FileAccess.get_file_as_string(backup)) if FileAccess.file_exists(backup) else null
+	t._check(typeof(kept) == TYPE_DICTIONARY and int(kept.get("cash", 0)) == 777 and not SaveGame.exists(),
+		"the old run is in the backup file and the save is cleared")
+	t._check(gs.cash == 0 and gs.start_mode == &"play", "the run is reset, straight into play")
+	SaveGame.write({"cash": 778})
+	gs.cash = 778
+	SaveGame.copy_fn = func(_a: String, _b: String) -> int: return ERR_CANT_OPEN
+	t._check(not gs.new_run(false), "New run says so when no backup can be made")
+	t._check(gs.cash == 778 and SaveGame.exists() and int(SaveGame.read().get("cash", 0)) == 778
+		and int(JSON.parse_string(FileAccess.get_file_as_string(backup)).get("cash", 0)) == 777,
+		"a failed backup neither resets nor erases the run, and the old backup stays")
+	gs.free()
+	# Through the pause menu's button (the live GameState; the backup still fails, so
+	# nothing in it changes).
+	var live: Node = t.root.get_node("GameState")
+	var cash0: int = live.cash
+	var menu: CanvasLayer = load("res://scripts/pause_menu.gd").new()
+	menu._build()
+	menu.visible = true
+	menu._on_new_run()
+	t._check(menu._new_run.text == Strings.t("pause_new_run_confirm") and SaveGame.exists(),
+		"the first press only asks, and says the run is kept")
+	menu._on_new_run()
+	t._check(menu._new_run.text == Strings.t("pause_new_run_failed") and menu.visible and SaveGame.exists()
+		and live.cash == cash0, "a failed backup keeps the menu up, says so and keeps the run")
+	menu.free()
 	SaveGame.copy_fn = real_copy
 	DirAccess.remove_absolute(backup)
 	SaveGame.erase()

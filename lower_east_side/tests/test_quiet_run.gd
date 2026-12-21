@@ -13,6 +13,12 @@ static func run(t: SceneTree) -> void:
 		t._check(Q.is_quiet_run({s: true}), "%s makes the run quiet" % s)
 	t._check(Q.is_quiet_run({"--screenshot": "out.png", "--pose": "street"}), "a screenshot with a pose is quiet")
 	t._check(not Q.is_quiet_run({}), "a normal run (no switches) is not quiet")
+	var project := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
+	t._check(Q.window_size({}) == project, "no --window-size: the project's window size")
+	t._check(Q.window_size({"--window-size": "1280x720"}) == Vector2i(1280, 720), "--window-size=1280x720 asks for that size")
+	t._check(Q.window_size({"--window-size": "big"}) == project and Q.window_size({"--window-size": "10x10"}) == project
+		and Q.window_size({"--window-size": true}) == project, "a size that doesn't parse, or is tiny, is ignored")
 	t._check(not Q.is_quiet_run({"--something-else": true}), "an unknown switch alone is not quiet")
 	t._check(Q.is_quiet_run({}, true), "the unit test runner is quiet")
 	# Where the window goes: fully left of every screen.

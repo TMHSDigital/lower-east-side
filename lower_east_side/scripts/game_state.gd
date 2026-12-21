@@ -473,13 +473,19 @@ func reset() -> void:
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
 
-## Deletes the save and rebuilds the city for a fresh run, straight into play.
-func new_run() -> void:
-	SaveGame.erase()
+## Starts a fresh run, straight into play: the save is kept as the backup file first,
+## the same safe way the title's New Empire does it (SaveGame.back_up()), then the city
+## is rebuilt. If no backup can be made nothing changes and this returns false.
+## `restart` false skips the scene reload (for tests).
+func new_run(restart := true) -> bool:
+	if not SaveGame.back_up():
+		return false
 	reset()
 	start_mode = &"play"
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	if restart:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	return true
 
 func _process(delta: float) -> void:
 	if on_title:

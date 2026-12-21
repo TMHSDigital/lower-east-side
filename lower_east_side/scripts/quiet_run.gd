@@ -35,6 +35,21 @@ static func offscreen_position(screens: Array[Rect2i], size: Vector2i) -> Vector
 		top = mini(top, r.position.y)
 	return Vector2i(left - size.x - MARGIN, top)
 
+## The window size a quiet run asks for with --window-size=WxH (tools/test.ps1 -Size),
+## for checking a layout at a smaller window; the project's size without it, or when
+## the value doesn't parse.
+static func window_size(switches: Dictionary) -> Vector2i:
+	var size := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var v = switches.get("--window-size")
+	if typeof(v) != TYPE_STRING:
+		return size
+	var parts: PackedStringArray = String(v).to_lower().split("x")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return size
+	var asked := Vector2i(parts[0].to_int(), parts[1].to_int())
+	return asked if asked.x >= 320 and asked.y >= 200 else size
+
 ## Whether the game may capture the mouse: only in a windowed, non-quiet run.
 static func may_capture_mouse() -> bool:
 	return not active and DisplayServer.get_name() != "headless"
@@ -52,14 +67,14 @@ static func engage(switches: Dictionary, test_runner := false) -> bool:
 	active = true
 	mute_all()
 	if DisplayServer.get_name() != "headless":
-		_park_window()
+		_park_window(window_size(switches))
 	return true
 
-## No focus, not on top, mouse free, windowed, and off every screen, at the project's
-## window size (tools/test.ps1 starts the window tiny so little of it shows before
-## this runs). An off-screen window still renders (only a minimized one stops
-## drawing), so screenshots work.
-static func _park_window() -> void:
+## No focus, not on top, mouse free, windowed, and off every screen, at `size` (the
+## project's window size unless --window-size asks for another; tools/test.ps1 starts
+## the window tiny so little of it shows before this runs). An off-screen window still
+## renders (only a minimized one stops drawing), so screenshots work.
+static func _park_window(size: Vector2i) -> void:
 	var w := DisplayServer.MAIN_WINDOW_ID
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if DisplayServer.window_get_mode(w) != DisplayServer.WINDOW_MODE_WINDOWED:
@@ -69,8 +84,6 @@ static func _park_window() -> void:
 	var screens: Array[Rect2i] = []
 	for i in DisplayServer.get_screen_count():
 		screens.append(Rect2i(DisplayServer.screen_get_position(i), DisplayServer.screen_get_size(i)))
-	var size := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),
-		ProjectSettings.get_setting("display/window/size/viewport_height"))
 	DisplayServer.window_set_position(offscreen_position(screens, size), w)
 	if DisplayServer.window_get_size(w) != size:
 		DisplayServer.window_set_size(size, w)  # grown only once it is off-screen

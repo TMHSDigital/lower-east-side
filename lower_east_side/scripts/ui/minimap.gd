@@ -103,7 +103,7 @@ func _draw() -> void:
 	var half := size * 0.5
 	var rim := half.x - 9.0
 	_op()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(PAPER, 0.82))
+	draw_rect(Rect2(Vector2.ZERO, size), PAPER)  # opaque, so no world line shows through
 	var mesh := map_mesh()
 	if mesh != null:
 		_op()

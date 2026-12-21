@@ -56,7 +56,9 @@ func _build() -> void:
 
 	panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.05, 0.06, 0.92)
+	# Opaque: a see-through panel let world labels and the HUD's help text bleed into
+	# the ledger and the settings.
+	sb.bg_color = Color(0.05, 0.05, 0.06, 1.0)
 	sb.set_corner_radius_all(4)
 	sb.set_content_margin_all(24)
 	panel.add_theme_stylebox_override("panel", sb)
@@ -115,7 +117,7 @@ func _build() -> void:
 	_add_check(Strings.t("setting_top_arrow"), "top_arrow")
 	_add_check(Strings.t("setting_minimap"), "minimap")
 	_add_keys()
-	_new_run = add_button("New run", _on_new_run)
+	_new_run = add_button(Strings.t("pause_new_run"), _on_new_run)
 	_quit_title = add_button(Strings.t("pause_quit_to_title"), quit_to_title)
 	_quit = add_button("Save and quit", _quit_game)
 	about = Label.new()
@@ -315,7 +317,7 @@ func open() -> void:
 		return
 	visible = true
 	show_menu()
-	_new_run.text = "New run"
+	_new_run.text = Strings.t("pause_new_run")
 	_waiting = ""
 	_refresh_keys()
 	_show_about()
@@ -405,13 +407,23 @@ func _input(event: InputEvent) -> void:
 		open()
 		get_viewport().set_input_as_handled()
 
-## New run throws the current run away, so it asks for a second press.
+## New run starts over, so it asks for a second press. The run is saved first, then kept
+## as the backup file (GameState.new_run()); if the backup fails, nothing changes and the
+## button says so.
 func _on_new_run() -> void:
-	if _new_run.text == "New run":
-		_new_run.text = "New run: press again to lose this run"
+	if _new_run.text == Strings.t("pause_new_run"):
+		_new_run.text = Strings.t("pause_new_run_confirm")
+		return
+	if _new_run.text == Strings.t("pause_new_run_failed"):
+		_new_run.text = Strings.t("pause_new_run_confirm")
+		return
+	var main := get_tree().current_scene if is_inside_tree() else null
+	if main != null and main.has_method("save_run"):
+		main.save_run()  # the backup should hold the run as it is now
+	if not GameState.new_run(is_inside_tree()):
+		_new_run.text = Strings.t("pause_new_run_failed")
 		return
 	visible = false
-	GameState.new_run()
 
 func _quit_game() -> void:
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)

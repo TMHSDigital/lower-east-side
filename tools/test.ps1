@@ -24,6 +24,7 @@
   ./tools/test.ps1 -Continue
   ./tools/test.ps1 -Autotest -Runs 1 -Seed 12345   # replay the weather, alarms and fence item a failed run printed
   ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain] [-RainAmount 0.5]
+  ./tools/test.ps1 -Screenshot shots/keys_small.png -Pose pause_keys -Size 1280x720   # a smaller window
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
 #>
 [CmdletBinding()]
@@ -39,6 +40,7 @@ param(
 	[switch]$Rain,
 	[double]$RainAmount = -1,
 	[long]$Seed = -1,
+	[ValidatePattern('^(\d+x\d+)?$')][string]$Size = '',
 	[int]$TimeoutSec = 300
 )
 
@@ -116,6 +118,7 @@ function Get-PoseArgs {
 	if ($Time) { $a += "--time=$Time" }
 	if ($RainAmount -ge 0) { $a += "--rain=$RainAmount" } elseif ($Rain) { $a += '--rain' }
 	if ($Seed -ge 0) { $a += "--seed=$Seed" }
+	if ($Size) { $a += "--window-size=$Size" }  # the game's window size instead of 1600x900
 	return $a
 }
 
