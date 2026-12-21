@@ -14,6 +14,7 @@ var zone_id := ""
 var turf: Node
 
 var _cap: Node3D
+var _credited := false  # his downing has counted toward the zone: once per guy, however often he gets up
 var _head: BoneAttachment3D
 
 ## Sets the crew, its colours and the guy's weapons before he enters the tree.
@@ -77,7 +78,8 @@ func _on_hurt(amount: float, kind: int, source: Node) -> void:
 
 func _downed_by_player(outcome: StringName) -> void:
 	super._downed_by_player(outcome)
-	if turf != null and is_instance_valid(turf):
+	if not _credited and turf != null and is_instance_valid(turf):
+		_credited = true
 		turf.corner_down(zone_id)
 
 func _make_cap() -> void:

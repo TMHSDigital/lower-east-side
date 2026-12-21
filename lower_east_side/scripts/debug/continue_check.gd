@@ -73,10 +73,14 @@ func _first_pass(dt: Node, biz) -> void:
 	var cars: Array = placed.get("cars", [])
 	if not cars.is_empty():
 		cars[0].restore_looted(50.0)  # a car broken into a moment ago
-	# Turf: buying the bodega took its zone (a business takes a zone nobody holds);
-	# a crew zone part taken and the crew provoked must come back too.
+	# Turf: the bodega counts toward its zone, and a job's worth there takes it (a
+	# business and work take a zone nobody holds); a crew zone part taken and the crew
+	# provoked must come back too.
 	var turf = dt.get_parent().turf
 	var biz_zone: String = turf.zone_at(Vector2(biz.global_position.x, biz.global_position.z))
+	dt._check(turf.control(biz_zone) >= 50.0, "owning the bodega counts toward its zone (%.0f)" % turf.control(biz_zone))
+	if turf.owner_of(biz_zone) != "player":
+		turf.credit(biz_zone, &"job")
 	var crew_zone: String = turf.crew_zone_ids()[0] if not turf.crew_zone_ids().is_empty() else ""
 	if crew_zone != "":
 		turf.add_control(crew_zone, 30.0, &"test")
@@ -165,7 +169,7 @@ func _second_pass(dt: Node, biz) -> void:
 			"only the tagged gate is tagged (%d tags)" % GameState.tags.size())
 	var turf2 = dt.get_parent().turf
 	dt._check(want.biz_zone != "" and turf2.owner_of(want.biz_zone) == "player",
-		"the zone the bodega took stays the player's (%s: %s)" % [want.biz_zone, turf2.owner_of(want.biz_zone)])
+		"the bodega's zone, taken before the save, stays the player's (%s: %s)" % [want.biz_zone, turf2.owner_of(want.biz_zone)])
 	dt._check(want.crew_zone != "" and turf2.owner_of(want.crew_zone) == "vesper" and is_equal_approx(turf2.control(want.crew_zone), 30.0),
 		"the crew zone is still the crew's with the control taken (%.0f)" % turf2.control(want.crew_zone))
 	dt._check(GameState.turf == want.turf, "every zone's owner and control come back")

@@ -24,8 +24,9 @@ const FLIP_AT := 100.0
 ## Control for each way of taking a zone a crew holds: a corner guy down, a job done
 ## there, a business owned there (counted once per business).
 const GAINS := {&"corner_down": 15.0, &"job": 25.0, &"business": 40.0}
-## A zone nobody holds has no corner guys: a business, or two jobs, take it.
-const NEUTRAL_GAINS := {&"job": 50.0, &"business": 100.0}
+## A zone nobody holds has no corner guys: it is taken by owning a business there and
+## doing work there (a business and a job), or by two jobs. A business alone is half.
+const NEUTRAL_GAINS := {&"job": 50.0, &"business": 50.0}
 const SPAWN_DIST := 120.0
 const DESPAWN_DIST := 160.0
 const MIN_GUYS := 2

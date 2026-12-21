@@ -2,8 +2,9 @@ extends RefCounted
 ## Task 19: turf zones. Zones are built from the city blocks between the streets,
 ## each block in exactly one zone of 2 to 5 blocks, the same every time; zone_at finds
 ## each block's zone from its centre. Control: a corner guy down +15, a job +25, a
-## business +40 (once) in a crew's zone; a business or two jobs take a zone nobody
-## holds; at 100 the zone flips to the player with zone_taken rep and `flipped`. The
+## business +40 (once) in a crew's zone, and a guy counts once however often he is
+## downed; a business and a job, or two jobs, take a zone nobody holds (a business
+## alone does not); at 100 the zone flips to the player with zone_taken rep and `flipped`. The
 ## bundled map gives the crew 3 or 4 zones away from the start. Turf saves and loads.
 
 const GROUP := "turf"
@@ -80,6 +81,28 @@ static func run(t: SceneTree) -> void:
 	t._check(not crew_ids.has(z.zone_at(Vector2(50, 50))), "never the start's zone")
 	var cz: String = crew_ids[0]
 	t._check(turf.owner_of(cz) == "vesper" and turf.control(cz) == 0.0, "a crew zone starts the crew's, at 0")
+	# One corner guy counts once: knocked out, up again, hit and knocked out again is still +15.
+	var player := Node3D.new()
+	player.add_to_group("player")
+	t.root.add_child(player)
+	var g = load("res://scripts/npc/crew_member.gd").new()
+	g.setup("vesper", cz, {"melee": "", "gun": ""})
+	g.turf = turf
+	t.root.add_child(g)
+	g.set_physics_process(false)
+	g.target = player
+	var Damage = load("res://scripts/combat/damage.gd")
+	g.health.take(1000.0, Damage.MELEE, player)
+	t._check(g.health.is_down() and turf.control(cz) == 15.0, "a corner guy down is +15 (%.0f)" % turf.control(cz))
+	g._get_up()
+	g.health.take(1.0, Damage.MELEE, player)
+	t._check(g.holding(), "hit again after getting up, he is back in the fight")
+	g.health.take(1000.0, Damage.MELEE, player)
+	t._check(g.health.is_down() and turf.control(cz) == 15.0, "downing the same guy again adds nothing (%.0f)" % turf.control(cz))
+	g.free()
+	player.free()
+	gs.crews = {}
+	gs.turf[cz].control = 0.0
 	var flips := []
 	turf.flipped.connect(func(id, who): flips.append([id, who]))
 	turf.corner_down(cz)
@@ -117,7 +140,33 @@ static func run(t: SceneTree) -> void:
 			other = q.id
 			break
 	turf.credit(other, &"business")
-	t._check(other != "" and turf.owner_of(other) == "player", "a business alone takes a neutral zone")
+	t._check(other != "" and turf.owner_of(other) == "" and turf.control(other) == 50.0, "a business alone takes a neutral zone only halfway")
+	turf.credit(other, &"job")
+	t._check(turf.owner_of(other) == "player", "a business and a job there take it")
+
+	# A business counts once, also across a save: the zone keeps its id in "biz".
+	var third := ""
+	for q in z.zones:
+		if turf.owner_of(q.id) == "":
+			third = q.id
+			break
+	var src := GDScript.new()
+	src.source_code = "extends Node3D\nvar id := \"bodega\"\n"
+	src.reload()
+	var shop: Node3D = src.new()
+	t.root.add_child(shop)
+	shop.global_position = Vector3(z.by_id(third).center.x, 0, z.by_id(third).center.y)
+	turf._credit_business(shop)
+	turf._credit_business(shop)
+	t._check(third != "" and turf.control(third) == 50.0, "the same business counts once (%.0f)" % turf.control(third))
+	gs.turf = gs.saved_turf(JSON.parse_string(JSON.stringify(gs.turf)))
+	var turf_b := Turf.new()
+	t.root.add_child(turf_b)
+	turf_b.setup(z, Vector2(50, 50))
+	turf_b._credit_business(shop)
+	t._check(turf_b.control(third) == 50.0 and turf_b.owner_of(third) == "", "a loaded run doesn't count it again, so no free flip (%.0f)" % turf_b.control(third))
+	turf_b.free()
+	shop.free()
 
 	t._check(Turf.guys_for("z00") >= 2 and Turf.guys_for("z01") <= 4 and Turf.guys_for("z02") >= 2
 		and range(30).all(func(i): return Turf.guys_for("z%02d" % i) >= 2 and Turf.guys_for("z%02d" % i) <= 4),
