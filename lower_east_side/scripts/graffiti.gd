@@ -384,6 +384,7 @@ func finish() -> void:
 	_set_bar(-1.0)
 	_show()
 	GameState.tags.append(spot_xz())
+	GameState.add_rep_for(&"hustle")
 	var seen := StreetRules.crime(get_tree(), global_position, HEAT, Pedestrian.WITNESS_HEAT, Pedestrian.WITNESS_DIST)
 	var n := tally(get_tree())
 	var left := n.y - n.x

@@ -123,6 +123,7 @@ func use(player) -> void:
 	cooldown = COOLDOWN
 	var amount := rng.randi_range(PAY_MIN, PAY_MAX)
 	GameState.wallets += 1
+	GameState.add_rep_for(&"hustle")
 	Art.sfx(get_tree(), "cash")
 	var noticed := rng.randf() < notice_chance
 	# Bystanders close by saw it; the victim is counted apart, by whether they noticed.

@@ -72,6 +72,7 @@ You start with nothing. **Own a business and bank $2,000 to win.**
 | **The bodega** | Buy it for $600. The register fills by $25 every 5 seconds, up to $400. Come back and collect. | Steady income |
 | **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $40 every 5 seconds, up to $600. | Bigger income |
 | **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the goal counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first. | Safe money |
+| **Reputation** | Your name on the street, shown as REP level and progress above the health bar. Hustles earn a little (sells, card and dice wins, deliveries, wallets, tags), buying a business earns more, and a bust (-15) or hurting a civilian (-5) costs. Levels start at 100, 300 and 700 rep and each shows a banner. | Standing |
 | **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $60 every 5 seconds, up to $900. | The biggest income, for after the goal |
 
 ### Heat

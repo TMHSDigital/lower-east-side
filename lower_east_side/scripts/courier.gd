@@ -288,6 +288,7 @@ func deliver() -> void:
 	GameState.package = {}
 	GameState.courier_wait = COOLDOWN
 	GameState.deliveries += 1
+	GameState.add_rep_for(&"hustle")
 	_show_drop()
 	GameState.add_cash(pay, "package delivered")
 

@@ -38,6 +38,7 @@ func use(player) -> void:
 		_cooldown = COOLDOWN
 		if hit:
 			GameState.hands_won += 1
+			GameState.add_rep_for(&"hustle")
 			var win := 90 if perfect else 55
 			GameState.add_heat(HEAT_WIN)
 			GameState.add_cash(win, "perfect hustle" if perfect else "mark paid up")

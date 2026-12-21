@@ -2,6 +2,7 @@ extends Node
 ## Global run state: cash, heat, owned businesses. Autoloaded as GameState.
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
+const RepCatalog := preload("res://scripts/catalog/rep.gd")
 signal cash_changed(amount: int)
 signal stash_changed(amount: int)
 signal heat_changed(heat: float)
@@ -10,6 +11,10 @@ signal busted(lost: int)
 ## The player went down: &"knocked_out", &"killed" or &"busted". Jobs listen to fail.
 signal player_downed(outcome: StringName)
 signal goal_reached
+## Fires once for every rep level reached, so a gain that skips a level fires for each.
+signal rep_level_up(level: int)
+## Any rep change, for the HUD readout.
+signal rep_changed(rep: int)
 
 const SaveGame := preload("res://scripts/save_game.gd")
 
@@ -72,6 +77,7 @@ func add_business(id: String) -> void:
 	if id == "":
 		return  # a business that was never configured owns nothing
 	owned[id] = true
+	add_rep_for(&"business")
 	_check_goal()
 
 ## True for a moment after a bust, so things the bust cut short can skip their penalties.
@@ -156,10 +162,26 @@ func add_heat_event(event: StringName) -> void:
 		heat = maxf(heat, HEAT_LEVELS[level - 1])
 	add_heat(float(rules.get("heat", 0.0)), bool(rules.get("scaled", true)), bool(rules.get("top", false)))
 
-## Adds (or with a negative amount takes off) rep, never below 0. `why` is for the log.
-## A minimal version: the rep levels and the toast come with the rep system (Task 18).
-func add_rep(points: int, _why := "") -> void:
+## Adds (or with a negative amount takes off) rep, never below 0, and fires
+## `rep_level_up` for each level crossed upward (falling gives no banner).
+func add_rep(points: int, why := "") -> void:
+	var before := RepCatalog.level_for(rep)
 	rep = maxi(rep + points, 0)
+	if why != "":
+		print("REP %+d (%s) -> %d" % [points, why, rep])
+	rep_changed.emit(rep)
+	for lvl in range(before + 1, RepCatalog.level_for(rep) + 1):
+		rep_level_up.emit(lvl)
+
+## Adds the rep an event is worth (RepCatalog.GAINS), so call sites name the event.
+func add_rep_for(key: StringName) -> void:
+	if not RepCatalog.GAINS.has(key):
+		push_warning("unknown rep event %s" % key)
+		return
+	add_rep(int(RepCatalog.GAINS[key]), String(key))
+
+func rep_level() -> int:
+	return RepCatalog.level_for(rep)
 
 ## Takes every weapon and round. Goes through the player's inventory when there is one
 ## (so the HUD and save follow), else clears the saved lists directly.
@@ -181,6 +203,7 @@ func bust(from_downing := false) -> void:
 			return
 	_bust_grace = BUST_GRACE
 	busts += 1
+	add_rep_for(&"bust")
 	var lost := int(cash * 0.5)
 	cash -= lost
 	heat = 0.0

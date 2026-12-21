@@ -517,7 +517,7 @@ func _bystanders() -> void:
 	dt._check(walker.is_down() and swings == 2, "two punches knock a walker down (%d)" % swings)
 	var assault: float = StreetRules.HEAT_EVENTS[&"assault_civilian"].heat * GameState.heat_scale
 	dt._check(absf(raised - assault) < 0.5, "the assault adds its heat once (+%.1f, expected %.1f)" % [raised, assault])
-	dt._check(GameState.rep == maxi(rep_before - 1, 0), "and costs 1 rep (%d)" % GameState.rep)
+	dt._check(GameState.rep == maxi(rep_before + GameState.RepCatalog.GAINS[&"civilian"], 0), "and costs the civilian rep (%d)" % GameState.rep)
 	dt._check(p.health.hp == p.health.max_hp, "the walker never hit back")
 	walker.set_physics_process(true)
 	await _tree.create_timer(walker.KO_GET_UP + 1.0).timeout

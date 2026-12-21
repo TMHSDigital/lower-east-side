@@ -403,7 +403,7 @@ func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 	if by_player and not _assaulted:
 		_assaulted = true
 		GameState.add_heat_event(&"assault_civilian")
-		GameState.add_rep(-1, "hurt a civilian")
+		GameState.add_rep_for(&"civilian")
 	if health.is_down():
 		return
 	if kind == Damage.MELEE:

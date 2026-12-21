@@ -31,6 +31,7 @@ var spray_bar: ProgressBar
 var tags_label: Label
 var stash_label: Label  # money banked in the stash, under the cash, while there is any
 var weapon_label: Label  # the weapon in hand and its rounds, bottom right
+var rep_label: Label  # street rep level and progress, bottom right above the health bar
 var health_bar: ProgressBar  # the player's hit points, above the weapon line
 var inventory  # the player's Inventory, bound by bind_player
 var health  # the player's Health node
@@ -123,6 +124,9 @@ func _ready() -> void:
 	_anchor(weapon_label, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -52), Vector2(260, 34))
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	weapon_label.text = "FISTS"
+	rep_label = _label(16, Color(0.95, 0.8, 0.45))
+	_anchor(rep_label, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -94), Vector2(260, 22))
+	rep_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	health_bar = ProgressBar.new()
 	health_bar.show_percentage = false
 	health_bar.max_value = 100
@@ -183,6 +187,11 @@ func _ready() -> void:
 	_build_timing()
 
 	GameState.cash_changed.connect(_on_cash)
+	GameState.rep_changed.connect(_on_rep)
+	_on_rep(GameState.rep)
+	GameState.rep_level_up.connect(func(level: int):
+		Art.sfx(get_tree(), "goal")
+		_flash("REP LEVEL %d" % level, 2.5))
 	GameState.stash_changed.connect(_on_stash)
 	_on_stash(GameState.stash)
 	GameState.heat_changed.connect(_on_heat)
@@ -228,6 +237,10 @@ static func bust_text(lost: int) -> String:
 
 var _cash_tween: Tween
 var _shown_cash := 0
+
+## The rep line above the health bar: level and progress to the next one.
+func _on_rep(rep: int) -> void:
+	rep_label.text = GameState.RepCatalog.readout(rep)
 
 ## The stash line under the cash, hidden at $0. The goal line counts it too.
 func _on_stash(amount: int) -> void:

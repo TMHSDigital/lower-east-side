@@ -1,7 +1,7 @@
 extends RefCounted
 ## Bystanders (scripts/pedestrian.gd, Task 17): a blow within 15 m (anyone's) or a shot within
 ## 40 m sends walkers running, farther off they stroll on; hurting one as the player costs
-## "assault_civilian" heat and 1 rep once per downing; a hit walker is knocked down, gets up
+## "assault_civilian" heat and 5 rep once per downing; a hit walker is knocked down, gets up
 ## after a few seconds and runs; a gun kill is the "kill" event and fades; walkers never fight
 ## back; a lock prefers a fighter to a walker.
 
@@ -30,7 +30,7 @@ static func run(t: SceneTree) -> void:
 	var saved := [gs.heat, gs.heat_scale, gs.rep]
 	gs.heat_scale = 1.0
 	gs.heat = 0.0
-	gs.rep = 5
+	gs.rep = 20
 	_radii(t)
 	_downing(t, gs)
 	_no_fight_back(t)
@@ -79,12 +79,12 @@ static func _downing(t: SceneTree, gs: Node) -> void:
 	var rep0: int = gs.rep
 	Melee.strike(w, fists, 0, player)
 	var one: float = gs.heat
-	t._check(is_equal_approx(one, StreetRules.HEAT_EVENTS[&"assault_civilian"].heat) and gs.rep == rep0 - 1 and w.fleeing() and w.staggered,
-		"the first punch: assault heat %.1f once, -1 rep, and the walker runs, flinching" % one)
+	t._check(is_equal_approx(one, StreetRules.HEAT_EVENTS[&"assault_civilian"].heat) and gs.rep == rep0 - 5 and w.fleeing() and w.staggered,
+		"the first punch: assault heat %.1f once, -5 rep, and the walker runs, flinching" % one)
 	var r := Melee.strike(w, fists, 1, player)
 	t._check(r == &"takedown" and w.is_down() and w.health.outcome() == &"knocked_out" and not w.is_in_group("fightable"),
 		"a second punch takes a flinching walker down, knocked out")
-	t._check(is_equal_approx(gs.heat, one) and gs.rep == rep0 - 1, "the downing adds no more heat or rep (heat %.1f)" % gs.heat)
+	t._check(is_equal_approx(gs.heat, one) and gs.rep == rep0 - 5, "the downing adds no more heat or rep (heat %.1f)" % gs.heat)
 	w.health.take(5.0, Damage.MELEE, player)
 	t._check(is_equal_approx(gs.heat, one), "blows on a body already down do nothing")
 	w.tick_down(Ped.KO_GET_UP - 0.5)
@@ -93,7 +93,7 @@ static func _downing(t: SceneTree, gs: Node) -> void:
 	t._check(not w.is_down() and w.health.hp == w.health.max_hp and w.is_in_group("fightable") and w.fleeing(), "after %d s the walker gets up, whole, and runs" % Ped.KO_GET_UP)
 	# A new beating is a new assault.
 	Melee.strike(w, fists, 0, player)
-	t._check(gs.heat > one + 1.0 and gs.rep == rep0 - 2, "hurting them again after they got up costs again")
+	t._check(gs.heat > one + 1.0 and gs.rep == rep0 - 10, "hurting them again after they got up costs again")
 	# A gun kill: "kill" event once, no get-up.
 	gs.heat = 0.0
 	var v: Node3D = _walker(t, 3.0)

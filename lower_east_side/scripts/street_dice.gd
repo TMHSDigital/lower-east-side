@@ -54,6 +54,7 @@ func _settle(player, result: Dictionary) -> void:
 	_cooldown = COOLDOWN
 	GameState.add_heat(HEAT)
 	if result.win:
+		GameState.add_rep_for(&"hustle")
 		GameState.add_cash(result.stake, "won at dice")
 	else:
 		GameState.add_cash(-result.stake, "lost at dice")
