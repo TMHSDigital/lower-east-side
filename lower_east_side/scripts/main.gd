@@ -16,7 +16,8 @@ extends Node3D
 ##   world/zones.gd   turf zones from the city blocks; world/turf.gd who holds them,
 ##                    and the rival crew's corner guys; world/pushes.gd the crew's pushes
 ##                    on your zones and the protection points they pay into
-##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger
+##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger,
+##                    and the title screen the game opens on (title_screen.gd)
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
@@ -55,6 +56,12 @@ var _seed_switch := -1  # --seed=N: a new run's seed (weather, alarms, the fence
 var _saved_cars := {}  # car index -> seconds until it can be broken into again (#83)
 var _start_rng: RandomNumberGenerator  # the "start" place's own generator (world.gd)
 var _rain_switch := -1.0  # weather.gd's `forced`: below 0 follows the shower schedule
+var title: CanvasLayer  # ui/title_screen.gd while the game is on the title, else null
+var _has_save := false  # the run was continued from a save (the title offers Continue)
+var _autosave: Timer
+var _frozen := {}  # node -> its process_mode, for what the title holds still
+var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
+var _info := ""  # the HUD's goal, controls and credits block, shown once play starts
 
 const CarTarget := preload("res://scripts/car_target.gd")
 const Fence := preload("res://scripts/fence.gd")
@@ -90,6 +97,7 @@ const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Waypoint := preload("res://scripts/waypoint.gd")
 const Minimap := preload("res://scripts/ui/minimap.gd")
 const MapScreen := preload("res://scripts/ui/map_screen.gd")
+const TitleScreen := preload("res://scripts/ui/title_screen.gd")
 const Results := preload("res://scripts/results.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
@@ -110,6 +118,12 @@ func _ready() -> void:
 		_rain_switch = 0.0
 	if switches.has("--continue-check"):
 		DebugTools.begin_continue_check()  # saves to a scratch file, never the player's
+	var on_title := shows_title(switches, GameState.start_mode)
+	GameState.start_mode = &""
+	GameState.on_title = on_title
+	# A screenshot pose shows only what it is for: milestones it reaches are recorded
+	# without a banner, except on the pose that shows the banner.
+	GameState.quiet_milestones = switches.has("--pose") and str(switches["--pose"]) != "milestone"
 	_start_run()
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we and Art.apply_sky(we.environment):
@@ -118,9 +132,11 @@ func _ready() -> void:
 	KeyBindings.apply_saved()
 	hud = HUD.new()
 	add_child(hud)
-	if GameState.queued_toast != "":  # the old-save notice, raised before the HUD existed
-		GameState.toast.emit(GameState.queued_toast)
-		GameState.queued_toast = ""
+	if not on_title:
+		_show_queued_toast()
+	if on_title:
+		hud.visible = false  # the HUD and the minimap wait until play starts
+		_open_title()
 	add_child(PauseMenu.new())
 	var results := Results.new()
 	results.record = _saving and not switches.has("--continue-check")
@@ -160,6 +176,22 @@ static func saves_run(switches: Dictionary) -> bool:
 	return switches.has("--continue-check") or not QuietRun.is_quiet_run(switches)
 
 ## The seed asked for with --seed=N, or -1 for a random one. Only whole numbers count.
+## Whether a launch opens on the title screen: a plain launch does. The autotest, the
+## continue check (and the scene it reloads), screenshots, benchmarks, every other --pose
+## and --play (manual testing) go straight into play; --pose=title shows it. A reload
+## asked for by the game itself (start_mode) wins: &"play" after New Empire or a new run,
+## &"title" after quitting to the title.
+static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
+	if start_mode == &"play":
+		return false
+	if str(switches.get("--pose", "")) in ["title", "title_confirm"]:
+		return true
+	if switches.has("--continue-check") or switches.has("--autotest"):
+		return false
+	if start_mode == &"title":
+		return true
+	return not switches.has("--play") and not QuietRun.is_quiet_run(switches)
+
 static func seed_switch(switches: Dictionary) -> int:
 	var s := str(switches.get("--seed", ""))
 	return int(s) if s.is_valid_int() and int(s) >= 0 else -1
@@ -170,6 +202,7 @@ static func seed_switch(switches: Dictionary) -> int:
 func _start_run() -> void:
 	randomize()
 	var data := SaveGame.read() if _saving else {}
+	_has_save = not data.is_empty()
 	if data.is_empty():
 		GameState.reset()
 		GameState.run_seed = _seed_switch if _seed_switch >= 0 else randi()
@@ -181,15 +214,28 @@ func _start_run() -> void:
 		_saved_cars = saved_cars(data)
 		print("RUN continued seed=%d cash=%d" % [GameState.run_seed, GameState.cash])
 	if _saving:
-		var t := Timer.new()
-		t.wait_time = AUTOSAVE_SECS
-		t.autostart = true
-		t.timeout.connect(save_run)
-		add_child(t)
+		_autosave = Timer.new()
+		_autosave.wait_time = AUTOSAVE_SECS
+		_autosave.autostart = not GameState.on_title  # no autosave on the title
+		_autosave.timeout.connect(save_run)
+		add_child(_autosave)
+	# Each milestone is saved as it is reached (the banner shows once, ever).
+	GameState.milestone_reached.connect(_on_milestone)
 
-## Writes the run to disk. Does nothing until the gameplay objects exist.
+func _on_milestone(_id: String) -> void:
+	save_run.call_deferred()
+
+## A notice raised before the HUD existed (the old-save one, a dropped job), shown once
+## the HUD is up and play has started.
+func _show_queued_toast() -> void:
+	if GameState.queued_toast != "":
+		GameState.toast.emit(GameState.queued_toast)
+		GameState.queued_toast = ""
+
+## Writes the run to disk. Does nothing until the gameplay objects exist, or on the
+## title, where the run isn't being played.
 func save_run() -> void:
-	if not _saving or not _placed.has("bodega"):
+	if not _saving or not _placed.has("bodega") or GameState.on_title:
 		return
 	var at := _player.global_position
 	if _player.in_vehicle():
@@ -297,6 +343,8 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, body: P
 
 func _download_failed(why: String) -> void:
 	_loading_label.text = "Map download failed (%s). Check your connection and press R to try again." % why
+	if title != null:
+		title.set_status(_loading_label.text)
 	_can_retry = true
 	_map_failed("download failed: " + why)
 
@@ -339,7 +387,9 @@ func build_city(text: String) -> void:
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
-	hud.set_info("Lower East Side, NYC. Goal: own a business and bank $%d.\n{controls}\nMap data (c) OpenStreetMap contributors. Character: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH)
+	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. Character: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH
+	if title == null:
+		hud.set_info(_info)
 	_spawn_gameplay.call_deferred()
 	var stats: Dictionary = _builder.stats
 	# ms: parsing the map and building the city, so a bigger map's load time shows in every log.
@@ -569,8 +619,90 @@ func _spawn_gameplay() -> void:
 	_spawn_street_lights()
 	_spawn_pigeons()
 	_start_ambience()
+	if title != null:
+		_hold_for_title()
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
+
+# ---------------------------------------------------------------- title screen
+
+## Puts the title screen up (ui/title_screen.gd), with Continue when a run was loaded.
+func _open_title() -> void:
+	title = TitleScreen.new()
+	title.state = GameState
+	add_child(title)
+	title.set_save(_has_save, TitleScreen.summary_text(TitleScreen.summary_of(GameState)) if _has_save else "")
+	_loading_label.visible = false  # the title says it is loading
+	title.continue_chosen.connect(begin_play)
+	title.new_empire_chosen.connect(_on_new_empire)
+	title.settings_chosen.connect(func():
+		var menu = get_tree().get_first_node_in_group("pause_menu")
+		if menu:
+			menu.open_settings(title.settings_closed))
+	title.quit_chosen.connect(func(): get_tree().quit())
+	print("TITLE shown save=%s" % _has_save)
+
+## Once the city and its people are in place behind the title: hold the run still (the
+## player, the police, turf, pushes, jobs, the businesses and anyone who fights), hide
+## the player and the floating titles, and start the camera pan. Traffic, walkers, pigeons, weather and the lights
+## go on as they are.
+func _hold_for_title() -> void:
+	var still: Array[Node] = [_player, _cops, turf, pushes, jobs]
+	for n in get_tree().get_nodes_in_group("fighters"):
+		still.append(n)
+	for n in _city.get_children():
+		if n is Interactable:
+			still.append(n)
+			# Its floating title would hang over the aerial view like a sticker.
+			if n.label != null and n.label.visible:
+				n.label.visible = false
+				_hidden_titles.append(n.label)
+	for n in still:
+		if n != null and is_instance_valid(n) and not _frozen.has(n):
+			_frozen[n] = n.process_mode
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+	_player.visible = false
+	title.start_pan(self, Vector3(_spawn_xz.x, 0.0, _spawn_xz.y))
+	title.set_ready(true)
+
+## Leaves the title for play: everything held goes again, the HUD and the player come
+## back with the player's camera, and the autosave starts. Continue calls this, and New
+## Empire when there was no run to set aside.
+func begin_play() -> void:
+	if title == null:
+		return
+	GameState.on_title = false
+	for n in _frozen:
+		if is_instance_valid(n):
+			n.process_mode = _frozen[n]
+	_frozen.clear()
+	for l in _hidden_titles:
+		if is_instance_valid(l):
+			l.visible = true
+	_hidden_titles.clear()
+	_player.visible = true
+	_player._cam.current = true
+	title.dismiss()
+	title = null
+	hud.visible = true
+	if _info != "":
+		hud.set_info(_info)
+	_show_queued_toast()
+	if _autosave != null:
+		_autosave.start()
+	if QuietRun.may_capture_mouse():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	print("TITLE play")
+
+## New Empire: with a run set aside (the title kept it as the backup), the city is built
+## again from nothing, straight into play; without one, the new run behind the title
+## simply starts.
+func _on_new_empire(had_save: bool) -> void:
+	if not had_save:
+		begin_play()
+		return
+	GameState.start_mode = &"play"
+	get_tree().reload_current_scene()
 
 ## The node for one place in places.gd (not "start" or "cars"), or null for an id
 ## this build has no script for.

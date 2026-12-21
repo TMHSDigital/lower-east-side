@@ -1,12 +1,19 @@
 extends CanvasLayer
-## Builds the HUD in code: cash, heat, the job's objective and time left, prompts, toasts,
-## the card-game timing bar and the bar for spraying a tag.
+## Builds the HUD in code: cash, heat, the next milestone, the job's objective and time
+## left, prompts, toasts, the milestone banner, the card-game timing bar and the bar for
+## spraying a tag. main.gd keeps it hidden while the title screen is up.
 
 const Settings := preload("res://scripts/settings.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Graffiti := preload("res://scripts/graffiti.gd")
 const CopAlert := preload("res://scripts/cop_alert.gd")
 const AimReticle := preload("res://scripts/aim_reticle.gd")
+const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
+const Strings := preload("res://scripts/ui/strings.gd")
+const MILESTONE_SECS := 4.0  # how long a milestone banner stays up
+## The milestone banner's top edge: under the waypoint arrow and its line (waypoint.gd,
+## 100 px down), and ending above the rep level-up text, which starts 160 px over the centre.
+const MILESTONE_TOP := 158.0
 const ZONE_WIDTH := 80.0
 const PERFECT_WIDTH := 16.0
 const ASSIST_SPEED := 0.65  # card game assist: needle at 65% speed...
@@ -39,7 +46,12 @@ var car_bar: ProgressBar  # the car's condition while driving, under the speed
 var _car_fill: StyleBoxFlat
 var inventory  # the player's Inventory, bound by bind_player
 var health  # the player's Health node
-var goal_label: Label  # progress toward the goal, until it's reached (#68)
+var goal_label: Label  # the next milestone and the progress toward it (#68)
+var milestone_panel: PanelContainer  # the milestone banner, a band above the centre
+var _milestone_title: Label
+var _milestone_desc: Label
+var milestone_log: Array[String] = []  # every milestone banner shown, by id, for checks that each fires once
+var _milestone_id := 0
 var prompt_label: Label
 var info_label: Label
 var toast_box: VBoxContainer
@@ -208,6 +220,7 @@ func _ready() -> void:
 	center_label.visible = false
 
 	_build_timing()
+	_build_milestone_banner(display)
 
 	GameState.cash_changed.connect(_on_cash)
 	GameState.rep_changed.connect(_on_rep)
@@ -227,10 +240,7 @@ func _ready() -> void:
 		Art.sfx(get_tree(), "bust")
 		_screen_flash(Color(1.0, 0.15, 0.1, 0.55), 0.9)
 		_flash(bust_text(lost), 3.0))
-	GameState.goal_reached.connect(func():
-		Art.sfx(get_tree(), "goal")
-		var secs := int(GameState.elapsed)
-		_flash("YOU'RE ESTABLISHED\nOwn a business and $%d banked in %d:%02d" % [GameState.GOAL_CASH, secs / 60, secs % 60], 2.5))  # then results.gd
+	GameState.milestone_reached.connect(show_milestone)  # "established" then opens results.gd's panel
 	cash_label.text = "$%d" % GameState.cash  # a continued run starts with its cash
 	_shown_cash = GameState.cash
 	_last_cash = GameState.cash
@@ -324,11 +334,79 @@ static func heat_text(level: int, cooling: bool) -> String:
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
 
-## The goal line: cash toward GOAL_CASH and whether a business is owned yet, in words
-## as well as colour (#68).
-static func goal_text(cash: int, owned: int, goal_cash: int) -> String:
-	var money := "$%s / $%s" % [_commas(cash), _commas(goal_cash)]
-	return "GOAL  %s  +  %s" % [money, "BUSINESS OWNED" if owned > 0 else "OWN A BUSINESS"]
+## The goal line: the next active milestone and its progress, in words (#68), such as
+## "NEXT  Established: $1,540 / $2,000", or how many are done once they all are.
+static func goal_text(reached: Array, snap: Dictionary) -> String:
+	return MilestoneCatalog.hud_line(reached, snap)
+
+## The milestone banner: a dark band edged in gold above the centre, with MILESTONE, the
+## milestone's name in the display face and its line. Apart from the rep level-up's
+## plain centre text, and above it, so the two can show together.
+func _build_milestone_banner(display: Font) -> void:
+	milestone_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.04, 0.05, 0.84)
+	sb.border_color = Color(1, 0.85, 0.45)
+	sb.border_width_top = 3
+	sb.border_width_bottom = 3
+	sb.content_margin_left = 40
+	sb.content_margin_right = 40
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 10
+	milestone_panel.add_theme_stylebox_override("panel", sb)
+	milestone_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(milestone_panel, Control.PRESET_CENTER_TOP, Vector2(-340, MILESTONE_TOP), Vector2(680, 0))
+	add_child(milestone_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	milestone_panel.add_child(box)
+	var kicker := Label.new()
+	kicker.text = Strings.t("milestone_kicker")
+	var bold := Art.font(true)
+	if bold:
+		kicker.add_theme_font_override("font", bold)
+	kicker.add_theme_font_size_override("font_size", 15)
+	kicker.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(kicker)
+	_milestone_title = Label.new()
+	if display:
+		_milestone_title.add_theme_font_override("font", display)
+	_milestone_title.add_theme_font_size_override("font_size", 54 if display else 36)
+	_milestone_title.add_theme_color_override("font_color", Color(0.96, 0.93, 0.86))
+	_milestone_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_milestone_title)
+	_milestone_desc = Label.new()
+	_milestone_desc.add_theme_font_size_override("font_size", 19)
+	_milestone_desc.add_theme_color_override("font_color", Color(0.9, 0.9, 0.85))
+	_milestone_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_milestone_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_milestone_desc.custom_minimum_size = Vector2(600, 0)
+	box.add_child(_milestone_desc)
+	milestone_panel.visible = false
+
+## Shows a milestone's banner for `secs`, with a toast and the goal sound. GameState
+## fires milestone_reached once per milestone, and never for one a save already had.
+func show_milestone(id: String, secs := MILESTONE_SECS) -> void:
+	var m := MilestoneCatalog.by_id(id)
+	if m.is_empty():
+		return
+	milestone_log.append(id)
+	if is_inside_tree():
+		Art.sfx(get_tree(), "goal")
+	_milestone_title.text = String(m.title).to_upper()
+	_milestone_desc.text = m.desc
+	milestone_panel.visible = true
+	show_toast(Strings.t("milestone_toast") % m.title)
+	if info_label.modulate.a > 0.0:
+		info_label.modulate.a = 0.0  # the info block would run under the band
+	_milestone_id += 1
+	if is_inside_tree():
+		get_tree().create_timer(secs).timeout.connect(_end_milestone.bind(_milestone_id))
+
+func _end_milestone(id: int) -> void:
+	if id == _milestone_id:
+		milestone_panel.visible = false
 
 static func _commas(n: int) -> String:
 	var s := str(absi(n))
@@ -569,10 +647,8 @@ func _process(delta: float) -> void:
 		health_bar.value = health.hp
 	_show_job()
 	_show_tags(Graffiti.tally(get_tree()))
-	goal_label.visible = not GameState.goal_done
-	if goal_label.visible:
-		goal_label.text = goal_text(GameState.cash_total(), GameState.owned.size(), GameState.GOAL_CASH)
-		goal_label.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if GameState.cash_total() >= GameState.GOAL_CASH else Color(0.9, 0.9, 0.82))
+	goal_label.text = goal_text(GameState.milestones, MilestoneCatalog.snapshot(GameState))
+	goal_label.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if MilestoneCatalog.next_active(GameState.milestones).is_empty() else Color(0.9, 0.9, 0.82))
 	_layout_column()
 	if _timing:
 		_t += delta

@@ -3,6 +3,7 @@ extends Node
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const RepCatalog := preload("res://scripts/catalog/rep.gd")
+const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 signal cash_changed(amount: int)
 signal stash_changed(amount: int)
 signal heat_changed(heat: float)
@@ -10,7 +11,9 @@ signal toast(text: String)
 signal busted(lost: int)
 ## The player went down: &"knocked_out", &"killed" or &"busted". Jobs listen to fail.
 signal player_downed(outcome: StringName)
-signal goal_reached
+## Fires once per run for each milestone reached (catalog/milestones.gd), never for one
+## a loaded save already had: the HUD's banner, results.gd's panel and the autosave.
+signal milestone_reached(id: String)
 ## Fires once for every rep level reached, so a gain that skips a level fires for each.
 signal rep_level_up(level: int)
 ## Any rep change, for the HUD readout.
@@ -20,7 +23,7 @@ signal business_added(id: String)
 
 const SaveGame := preload("res://scripts/save_game.gd")
 
-const GOAL_CASH := 2000
+const GOAL_CASH := MilestoneCatalog.ESTABLISHED_CASH  # the "established" milestone, the old single goal
 const HEAT_DECAY_PER_SEC := 1.2
 const HEAT_DECAY_DELAY := 6.0  # seconds after a crime before heat starts dropping
 const BUST_GRACE := 3.0  # seconds after a bust during which further busts are ignored
@@ -34,7 +37,19 @@ const HUNTED_CEILING := 99.5
 var cash := 0
 var heat := 0.0
 var owned := {}  # business id -> true
-var goal_done := false
+var milestones: Array = []  # ids of the milestones reached (catalog/milestones.gd), saved
+## True while the title screen is up (ui/title_screen.gd): the run isn't being played,
+## so the clock, heat and milestones stand still. main.gd sets it.
+var on_title := false
+## Milestones reached are recorded without banners (screenshot poses other than the
+## milestone one, so a pose's frame shows only what it is for). main.gd sets it.
+var quiet_milestones := false
+## How the next load of the main scene starts: &"play" skips the title (a new empire
+## from the title, a new run), &"title" shows it (quit to title). main.gd reads and
+## clears it; &"" leaves it to the launch switches.
+var start_mode := &""
+const MILESTONE_POLL := 0.5  # seconds between milestone checks (turf and the stash change elsewhere)
+var _milestone_poll := 0.0
 var elapsed := 0.0  # seconds of play in this run (pauses with the game)
 var busts := 0
 # How the run was played, for the results screen.
@@ -77,28 +92,47 @@ func add_cash(amount: int, reason := "") -> void:
 	cash_changed.emit(cash)
 	if reason != "":
 		toast.emit(("+$%d  %s" if amount >= 0 else "-$%d  %s") % [abs(amount), reason])
-	_check_goal()
+	check_milestones()
 
-## Records a business as owned. Buying one can complete the goal when the
-## cash left over is already enough, so check it here as well as on income.
+## Records a business as owned. Buying one can reach a milestone (and "established"
+## when the cash left over is already enough), so check here as well as on income.
 func add_business(id: String) -> void:
 	if id == "":
 		return  # a business that was never configured owns nothing
 	owned[id] = true
 	add_rep_for(&"business")
 	business_added.emit(id)
-	_check_goal()
+	check_milestones()
 
 ## True for a moment after a bust, so things the bust cut short can skip their penalties.
 func just_busted() -> bool:
 	return _bust_grace > 0.0
 
-func _check_goal() -> void:
-	if not goal_done and cash_total() >= GOAL_CASH and owned.size() > 0:
-		goal_done = true
-		goal_reached.emit()
+## Records every active milestone met now and not reached before, in catalog order,
+## and fires milestone_reached for each (quietly, without the signal, while
+## quiet_milestones is on). Nothing happens on the title. Returns the ids recorded.
+func check_milestones() -> Array:
+	if on_title:
+		return []
+	var found := MilestoneCatalog.newly_met(milestones, MilestoneCatalog.snapshot(self))
+	for id in found:
+		milestones.append(id)
+		print("MILESTONE %s" % id)
+		if not quiet_milestones:
+			milestone_reached.emit(id)
+	return found
 
-## Cash on you plus the stash: what the goal and the milestones count.
+## Records, without any signal, every active milestone already met: a loaded save
+## never replays a banner, and a save from before milestones gets the ones it earned.
+func catch_up_milestones() -> void:
+	for id in MilestoneCatalog.newly_met(milestones, MilestoneCatalog.snapshot(self)):
+		milestones.append(id)
+
+## Whether the milestone with this id has been reached in this run.
+func reached(id: String) -> bool:
+	return milestones.has(id)
+
+## Cash on you plus the stash: what the "established" milestone counts.
 func cash_total() -> int:
 	return cash + stash
 
@@ -252,7 +286,7 @@ func heat_level() -> int:
 
 ## What GameState keeps in the save file.
 func to_save() -> Dictionary:
-	return {"cash": cash, "owned": owned.keys(), "goal_done": goal_done,
+	return {"cash": cash, "owned": owned.keys(), "milestones": milestones,
 		"elapsed": elapsed, "busts": busts, "seed": run_seed, "heat": heat,
 		"cars_hit": cars_hit, "goods_sold": goods_sold, "hands_won": hands_won, "hands_lost": hands_lost,
 		"job": job, "job_wait": job_wait, "deliveries": deliveries, "wallets": wallets,
@@ -285,7 +319,10 @@ func load_save(d: Dictionary) -> void:
 				# Saves from before the catalog stored display names ("BODEGA").
 				var named := BusinessCatalog.id_for_name(id)
 				owned[named if named != "" else id] = true
-	goal_done = d.get("goal_done") == true
+	milestones = saved_milestones(d.get("milestones"))
+	# A save from before milestones that had reached the old goal is established.
+	if d.get("goal_done") == true and not milestones.has("established"):
+		milestones.append("established")
 	var secs = d.get("elapsed")
 	elapsed = maxf(float(secs), 0.0) if typeof(secs) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	run_seed = SaveGame.num(d, "seed")
@@ -324,10 +361,15 @@ func load_save(d: Dictionary) -> void:
 	heat = clampf(float(h), 0.0, HEAT_MAX) if typeof(h) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	if heat > 0.0:
 		_since_crime = 0.0
+	catch_up_milestones()  # after turf and the stash, which the conditions read
 	cash_changed.emit(cash)
 	stash_changed.emit(stash)
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
+
+## Milestone ids from a save: known ids only (catalog/milestones.gd), each once.
+static func saved_milestones(list) -> Array:
+	return saved_strings(list).filter(func(id): return not MilestoneCatalog.by_id(id).is_empty())
 
 ## A list of strings from a save; other entries are skipped.
 static func saved_strings(list) -> Array:
@@ -397,7 +439,8 @@ func reset() -> void:
 	cash = 0
 	heat = 0.0
 	owned = {}
-	goal_done = false
+	milestones = []
+	_milestone_poll = 0.0
 	elapsed = 0.0
 	run_seed = 0
 	busts = 0
@@ -430,15 +473,22 @@ func reset() -> void:
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
 
-## Deletes the save and rebuilds the city for a fresh run.
+## Deletes the save and rebuilds the city for a fresh run, straight into play.
 func new_run() -> void:
 	SaveGame.erase()
 	reset()
+	start_mode = &"play"
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 func _process(delta: float) -> void:
+	if on_title:
+		return  # the title isn't a run: no clock, no heat cooling, no milestones
 	elapsed += delta
+	_milestone_poll += delta
+	if _milestone_poll >= MILESTONE_POLL:
+		_milestone_poll = 0.0
+		check_milestones()
 	_bust_grace = max(_bust_grace - delta, 0.0)
 	_since_crime += delta
 	if heat > 0.0 and _since_crime > HEAT_DECAY_DELAY:

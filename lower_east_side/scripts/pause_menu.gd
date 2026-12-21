@@ -1,9 +1,11 @@
 extends CanvasLayer
 ## Esc (or Start on a controller) pauses the game and shows this panel:
 ## resume, mouse sensitivity, invert Y, volume, card game assist, fullscreen, the top arrow and
-## the minimap, keys, new run, quit. Settings save as
-## they change; Quit saves the run first (main.gd listens for the close request).
-## A second tab, the ledger (ui/ledger.gd), lists what you own and what it makes.
+## the minimap, keys, new run, quit to title, quit. Settings save as
+## they change; Quit saves the run first (main.gd listens for the close request), and so
+## does quitting to the title. A second tab, the ledger (ui/ledger.gd), lists what you
+## own and what it makes. The title screen's Settings opens this panel too, without
+## the tabs, the run's buttons or a pause (open_settings).
 
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
@@ -18,9 +20,10 @@ var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "hea
 
 ## Whether losing window focus should pause: in a real windowed game, yes; headless,
 ## or in a debug run (a screenshot, a pose, a benchmark), no, or another window
-## popping up would freeze the run before it saves its frame.
+## popping up would freeze the run before it saves its frame. --play (a manual run that
+## skips the title) plays like a normal launch, so it pauses too.
 static func pauses_on_focus_loss(headless: bool, switches: Dictionary) -> bool:
-	return not headless and switches.is_empty()
+	return not headless and switches.keys().all(func(k): return k == "--play")
 var _box: VBoxContainer  # the menu tab: resume, settings, keys, new run, quit
 var ledger: VBoxContainer  # the ledger tab (ui/ledger.gd)
 var _menu_tab: Button
@@ -30,6 +33,11 @@ var _resume: Button
 var _fullscreen: CheckBox
 var about: Label  # goal, controls and credits, from the HUD
 var _new_run: Button
+var _quit_title: Button  # save and quit to the title screen
+var _quit: Button
+var _tabs: HBoxContainer
+var _heading: Label
+var _from_title := Callable()  # while the title's Settings is open: what to call on Back
 var _key_buttons := {}  # action -> its button in the keys grid
 var _waiting := ""  # the action waiting for a new key, if any
 
@@ -78,9 +86,11 @@ func _build() -> void:
 	title.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pages.add_child(title)
+	_heading = title
 
 	# Two tabs: the menu and the ledger. One shows at a time.
 	var tabs := HBoxContainer.new()
+	_tabs = tabs
 	tabs.add_theme_constant_override("separation", 8)
 	pages.add_child(tabs)
 	var group := ButtonGroup.new()
@@ -106,7 +116,8 @@ func _build() -> void:
 	_add_check(Strings.t("setting_minimap"), "minimap")
 	_add_keys()
 	_new_run = add_button("New run", _on_new_run)
-	add_button("Save and quit", _quit)
+	_quit_title = add_button(Strings.t("pause_quit_to_title"), quit_to_title)
+	_quit = add_button("Save and quit", _quit_game)
 	about = Label.new()
 	about.add_theme_font_size_override("font_size", 14)
 	about.add_theme_color_override("font_color", Color(0.8, 0.8, 0.78))
@@ -298,8 +309,9 @@ func is_open() -> bool:
 	return visible
 
 func open() -> void:
-	# Only pause a running game: another screen may already hold the pause.
-	if visible or get_tree().paused:
+	# Only pause a running game: another screen may already hold the pause, and the
+	# title screen has no game to pause (its Settings uses open_settings).
+	if visible or get_tree().paused or GameState.on_title:
 		return
 	visible = true
 	show_menu()
@@ -317,11 +329,45 @@ func _show_about() -> void:
 	about.text = hud.info_text() if hud else ""
 	about.visible = about.text != ""
 
+## The settings alone, for the title screen: no tabs, no Resume, New run or Quit (Back
+## instead), no run text, and no pause, so the title's camera keeps turning behind.
+## `back` is called when the panel closes.
+func open_settings(back: Callable) -> void:
+	if visible:
+		return
+	_from_title = back
+	visible = true
+	show_menu()
+	_title_mode(true)
+	_waiting = ""
+	_refresh_keys()
+	about.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_resume.grab_focus.call_deferred()
+
+## Switches the panel between the pause menu and the title's settings.
+func _title_mode(on: bool) -> void:
+	_tabs.visible = not on
+	_new_run.visible = not on
+	_quit_title.visible = not on
+	_quit.visible = not on
+	_resume.text = Strings.t("settings_back") if on else "Resume"
+	_heading.text = Strings.t("title_settings").to_upper() if on else "PAUSED"
+
+func is_title_settings() -> bool:
+	return _from_title.is_valid()
+
 func close() -> void:
 	if not visible:
 		return
 	visible = false
 	_waiting = ""
+	if _from_title.is_valid():
+		var back := _from_title
+		_from_title = Callable()
+		_title_mode(false)
+		back.call()
+		return
 	get_tree().paused = false
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -367,6 +413,16 @@ func _on_new_run() -> void:
 	visible = false
 	GameState.new_run()
 
-func _quit() -> void:
+func _quit_game() -> void:
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 	get_tree().quit()
+
+## Saves the run and goes back to the title screen, which offers Continue.
+func quit_to_title() -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("save_run"):
+		main.save_run()
+	visible = false
+	GameState.start_mode = &"title"
+	get_tree().paused = false
+	get_tree().reload_current_scene()

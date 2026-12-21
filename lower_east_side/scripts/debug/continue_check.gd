@@ -36,7 +36,7 @@ func run(dt: Node) -> void:
 	if expect.is_empty():
 		_first_pass(dt, biz)
 		return
-	_second_pass(dt, biz)
+	await _second_pass(dt, biz)
 
 ## First pass: buy the bodega, put something in the register, save, restart.
 func _first_pass(dt: Node, biz) -> void:
@@ -104,13 +104,17 @@ func _first_pass(dt: Node, biz) -> void:
 		car_at = player.global_position
 	GameState.heat = 0.0  # the tag's and the car's heat go; the 20 below stays under Wanted
 	GameState.add_heat(20.0)  # below Wanted, so no cops come for the restored run
+	GameState.check_milestones()  # the zone was taken just now, before GameState's next check
 	dt.get_parent().save_run()
 	var stood_at := Vector3(GameState.pos[0], GameState.pos[1], GameState.pos[2])
 	if drove != null:
 		dt._check(player.in_vehicle() and Vector2(stood_at.x, stood_at.z).distance_to(Vector2(car_at.x, car_at.z)) < 25.0
 			and dt.get_parent().can_stand_at(Vector2(stood_at.x, stood_at.z)),
 			"saved at the wheel: the save holds a spot to stand beside the car (%s, car at %s)" % [stood_at, car_at])
-	expect = {"stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
+	# Task 27: the milestones reached so far (the bodega bought, the zone taken) are saved.
+	dt._check(GameState.reached("first_business") and GameState.reached("first_block"),
+		"the first pass has reached first_business and first_block (%s)" % [GameState.milestones])
+	expect = {"milestones": GameState.milestones.duplicate(), "stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
 		"job": GameState.job.get("id", ""), "job_people": job_people, "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
@@ -205,4 +209,11 @@ func _second_pass(dt: Node, biz) -> void:
 		"the crew zone is still the crew's with the control taken (%.0f)" % turf2.control(want.crew_zone))
 	dt._check(GameState.turf == want.turf, "every zone's owner and control come back")
 	dt._check(GameState.crews == {"vesper": {"hostile": true}}, "the crew is still provoked (%s)" % [GameState.crews])
+	# Task 27: the milestones come back, and loading them shows no banner again, even
+	# after a few of GameState's checks.
+	await dt.get_tree().create_timer(GameState.MILESTONE_POLL * 3.0).timeout
+	dt._check(GameState.milestones == want.milestones and not want.milestones.is_empty(),
+		"the milestones reached survive the restart (%s, saved %s)" % [GameState.milestones, want.milestones])
+	dt._check(hud != null and hud.milestone_log.is_empty(), "no milestone banner fires again on load (%s)" % [hud.milestone_log if hud else "no hud"])
+	dt._check(not GameState.on_title and dt.get_parent().title == null, "the reloaded scene goes straight into play, no title")
 	dt._finish_continue_check()

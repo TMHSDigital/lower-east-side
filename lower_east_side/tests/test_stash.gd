@@ -7,7 +7,7 @@ const GROUP := "stash"
 static func run(t: SceneTree) -> void:
 	var gs: Node = t.root.get_node("GameState")
 	var Places = load("res://scripts/catalog/places.gd")
-	var saved := [gs.cash, gs.stash, gs.owned.duplicate(), gs.goal_done, gs.heat, gs._bust_grace, gs.busts]
+	var saved := [gs.cash, gs.stash, gs.owned.duplicate(), gs.milestones.duplicate(), gs.heat, gs._bust_grace, gs.busts]
 
 	gs.cash = 500
 	gs.stash = 100
@@ -38,16 +38,16 @@ static func run(t: SceneTree) -> void:
 	t._check(gs.spend_anywhere(300, true) and gs.cash == 0 and gs.stash == 240, "at an owned business cash goes first, then the stash (cash %d, stash %d)" % [gs.cash, gs.stash])
 	t._check(not gs.spend_anywhere(241, true) and gs.stash == 240, "too little in both takes nothing")
 
-	# The goal counts both.
-	gs.goal_done = false
+	# The "established" milestone (the old goal) counts both.
+	gs.milestones = ["first_business"]
 	gs.owned = {"bodega": true}
 	gs.cash = 1200
 	gs.stash = 0
-	gs._check_goal()
-	t._check(not gs.goal_done, "$1,200 alone is short of the goal")
+	gs.check_milestones()
+	t._check(not gs.reached("established"), "$1,200 alone is short of established")
 	gs.stash = gs.GOAL_CASH - 1200
-	gs._check_goal()
-	t._check(gs.goal_done, "cash plus stash reaching the goal completes it")
+	gs.check_milestones()
+	t._check(gs.reached("established"), "cash plus stash reaching $2,000 makes you established")
 
 	# The lockup is a place of its own, appended so no other place moves.
 	var spec: Dictionary = Places.by_id("safe_spot")
@@ -69,7 +69,7 @@ static func run(t: SceneTree) -> void:
 	gs.cash = saved[0]
 	gs.stash = saved[1]
 	gs.owned = saved[2]
-	gs.goal_done = saved[3]
+	gs.milestones = saved[3]
 	gs.heat = saved[4]
 	gs._bust_grace = saved[5]
 	gs.busts = saved[6]

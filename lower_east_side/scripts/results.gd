@@ -1,14 +1,20 @@
 extends CanvasLayer
-## Results screen shown a moment after the goal: time, cash, busts, the best
-## time and how the run was played (cars, goods, card hands, deliveries, wallets, tags), with "Keep playing" and "New run". Pauses the game while it is up.
+## The run summary, shown once a moment after the "established" milestone (the old single
+## goal, catalog/milestones.gd): time, cash, busts, the best time and how the run was
+## played (cars, goods, card hands, deliveries, wallets, tags). Reaching it no longer
+## ends anything: the panel pauses the game until "Keep playing" dismisses it, and the
+## empire goes on toward the next milestone.
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
+const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
+const Strings := preload("res://scripts/ui/strings.gd")
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
-const DELAY := 2.5  # seconds of the goal banner before this opens
+const DELAY := 2.5  # seconds of the milestone banner before this opens
 
 var record := true  # false in the autotest and screenshot runs, so they don't set best times
 var body: Label
+var next_label: Label  # what comes next, now the game goes on
 var _keep: Button
 
 func _ready() -> void:
@@ -19,7 +25,11 @@ func _ready() -> void:
 	visible = false
 	# A connection rather than an await, so a New run that frees this screen during
 	# the delay drops it cleanly.
-	GameState.goal_reached.connect(func(): get_tree().create_timer(DELAY, false).timeout.connect(open))
+	GameState.milestone_reached.connect(_on_milestone)
+
+func _on_milestone(id: String) -> void:
+	if id == "established" and is_inside_tree():
+		get_tree().create_timer(DELAY, false).timeout.connect(open)
 
 func _build() -> void:
 	var dim := ColorRect.new()
@@ -53,10 +63,12 @@ func _build() -> void:
 	body.add_theme_font_size_override("font_size", 24)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(body)
-	_keep = _button(box, "Keep playing", close)
-	_button(box, "New run", func():
-		visible = false
-		GameState.new_run())
+	next_label = Label.new()
+	next_label.add_theme_font_size_override("font_size", 20)
+	next_label.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
+	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(next_label)
+	_keep = _button(box, Strings.t("results_keep"), close)
 
 func _button(box: Container, text: String, action: Callable) -> Button:
 	var b := Button.new()
@@ -84,6 +96,11 @@ func summary() -> String:
 		GameState.cars_hit, GameState.goods_sold, GameState.hands_won, GameState.hands_lost, GameState.deliveries, GameState.wallets,
 		tags_text()]
 
+## The line under the stats: the next milestone to go for, since the game goes on.
+static func next_text(reached: Array) -> String:
+	var m := MilestoneCatalog.next_active(reached)
+	return Strings.t("results_goes_on") % m.title if not m.is_empty() else Strings.t("results_all_done")
+
 ## "3 of 10" while the run has tag spots, or just the count without them.
 func tags_text() -> String:
 	var total := get_tree().get_nodes_in_group("tag_spots").size() if is_inside_tree() else 0
@@ -94,6 +111,7 @@ func open() -> void:
 	for menu in get_tree().get_nodes_in_group("pause_menu"):
 		menu.visible = false
 	body.text = summary()
+	next_label.text = next_text(GameState.milestones)
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -13,6 +13,7 @@ const Pushes := preload("res://scripts/world/pushes.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 
 ## A walker punched in _bystanders stands at least this far from every business, so the
 ## player behind it is out of the business's use area (2.2 m) and isn't laying low.
@@ -49,7 +50,7 @@ func run(debug_tools: Node) -> void:
 	await _bodega()
 	await _laundromat_buy()
 	_traffic_and_walkers()
-	await _goal()
+	await _milestones()
 	await _pizzeria()
 	await _stash()
 	await _night()
@@ -72,6 +73,7 @@ func run(debug_tools: Node) -> void:
 	await _pursuit()
 	await _jobs()
 	await _map()
+	_milestones_once()
 	dt._finish_autotest()
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
@@ -320,16 +322,43 @@ func _traffic_and_walkers() -> void:
 	dt._check(walked >= _peds.size() / 2, "people walk the sidewalks (%d of %d moved)" % [walked, _peds.size()])
 	dt._check(indoors.is_empty(), "nobody walks inside a building %s" % str(indoors))
 
-## Reaching the goal opens the results screen, which pauses the game until closed (#14).
-func _goal() -> void:
+## Task 27: buying the bodega reached "first_business"; $2,000 with it reaches
+## "established" (the old goal). Each banner shows once, however often the condition is
+## met again; established opens the run summary, which pauses until dismissed (#14), and
+## the game goes on with the goal line on the next milestone.
+func _milestones() -> void:
+	var hud = dt.hud
+	dt._check(GameState.reached("first_business") and hud.milestone_log.count("first_business") == 1,
+		"buying the bodega reaches the first_business milestone, with one banner (%s)" % [hud.milestone_log])
 	GameState.add_cash(GameState.GOAL_CASH)
-	_log("goal_done=%s" % GameState.goal_done)
-	dt._check(GameState.goal_done, "owning a business with $%d reaches the goal" % GameState.GOAL_CASH)
+	_log("milestones=%s" % [GameState.milestones])
+	dt._check(GameState.reached("established") and hud.milestone_log.count("established") == 1,
+		"owning a business with $%d reaches established, with one banner" % GameState.GOAL_CASH)
+	dt._check(hud.toast_log.has("Milestone: Established"), "a toast names the milestone")
 	var results := _tree.get_first_node_in_group("results")
 	await _tree.create_timer(results.DELAY + 0.5).timeout
-	dt._check(results.visible and _tree.paused, "the results screen opens after the goal and pauses the game")
+	dt._check(results.visible and _tree.paused, "the run summary opens after established and pauses the game")
+	dt._check("Next milestone" in results.next_label.text or "Every slice" in results.next_label.text,
+		"the summary says the game goes on (%s)" % results.next_label.text)
 	results.close()
 	dt._check(not _tree.paused, "keep playing resumes the game")
+	# Still met: a check by hand, cash coming in, the next polls. No second banner.
+	GameState.check_milestones()
+	GameState.add_cash(0)
+	await _tree.create_timer(GameState.MILESTONE_POLL * 2.5).timeout
+	dt._check(hud.milestone_log.count("first_business") == 1 and hud.milestone_log.count("established") == 1 and not results.visible,
+		"meeting first_business and established again shows no second banner (%s)" % [hud.milestone_log])
+	var line: String = hud.goal_label.text
+	dt._check(hud.goal_label.visible and line == MilestoneCatalog.hud_line(GameState.milestones, MilestoneCatalog.snapshot(GameState))
+		and not line.contains("Established"), "the goal line moves on to the next milestone (%s)" % line)
+
+## At the end of the run: every milestone reached had exactly one banner, whichever step
+## reached it (taking a block in the turf section reaches first_block).
+func _milestones_once() -> void:
+	var hud = dt.hud
+	var each := GameState.milestones.all(func(id): return hud.milestone_log.count(id) == 1)
+	dt._check(each and hud.milestone_log.size() == GameState.milestones.size(),
+		"every milestone reached showed its banner once (%s, banners %s)" % [GameState.milestones, hud.milestone_log])
 
 ## #49: with the laundromat owned, the pizzeria is next. Empty the other registers
 ## first, so collecting them doesn't come before it.

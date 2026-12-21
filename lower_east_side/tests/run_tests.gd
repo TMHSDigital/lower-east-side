@@ -138,13 +138,15 @@ func _test_cash() -> void:
 func _test_goal() -> void:
 	var gs := _state()
 	var fired := [0]
-	gs.goal_reached.connect(func(): fired[0] += 1)
+	gs.milestone_reached.connect(func(id):
+		if id == "established":
+			fired[0] += 1)
 	gs.add_cash(gs.GOAL_CASH)
-	_check(fired[0] == 0, "goal needs a business as well as cash")
+	_check(fired[0] == 0, "established needs a business as well as cash")
 	gs.owned["bodega"] = true
 	gs.add_cash(1)
 	gs.add_cash(1)
-	_check(fired[0] == 1 and gs.goal_done, "goal fires once when cash and a business are both there")
+	_check(fired[0] == 1 and gs.reached("established"), "established fires once when cash and a business are both there")
 	gs.free()
 	_finished.append("goal")
 
@@ -266,7 +268,7 @@ func _test_glitches() -> void:
 	gs.cash = gs.GOAL_CASH + 600
 	_check(gs.spend(600), "spend works with enough cash")
 	gs.add_business("bodega")
-	_check(gs.goal_done, "buying a business with $%d left reaches the goal" % gs.GOAL_CASH)
+	_check(gs.reached("established"), "buying a business with $%d left reaches established" % gs.GOAL_CASH)
 	# #10: a bust is visible for a moment, so a cancelled card game skips its penalty.
 	_check(not gs.just_busted(), "no bust yet")
 	gs.bust()
@@ -505,7 +507,7 @@ func _test_save() -> void:
 		f.close()
 		_check(SaveGame.read().is_empty(), "a corrupt or unknown save is ignored: %s" % junk.left(20))
 	gs2.load_save({"version": 1.0, "cash": "lots", "owned": "BODEGA", "seed": null, "elapsed": -5})
-	_check(gs2.cash == 0 and gs2.owned.is_empty() and gs2.elapsed == 0.0 and not gs2.goal_done,
+	_check(gs2.cash == 0 and gs2.owned.is_empty() and gs2.elapsed == 0.0 and gs2.milestones.is_empty(),
 		"wrong-typed fields in a save fall back to a fresh run")
 	gs2.free()
 	# The bodega takes its saved state without charging for it.
@@ -1101,7 +1103,7 @@ func _test_dice() -> void:
 func _test_business() -> void:
 	# #44: buying, earning and collecting move exactly the right money.
 	var state: Node = root.get_node("GameState")
-	var saved := [state.cash, state.owned.duplicate(), state.goal_done]
+	var saved := [state.cash, state.owned.duplicate(), state.milestones.duplicate()]
 	var biz: Node3D = load("res://scripts/business.gd").new()
 	biz.configure("bodega")
 	root.add_child(biz)
@@ -1131,7 +1133,7 @@ func _test_business() -> void:
 	_check(not biz.owned and biz.register == 0, "a business restored as not owned has an empty register")
 	state.cash = saved[0]
 	state.owned = saved[1]
-	state.goal_done = saved[2]
+	state.milestones = saved[2]
 	biz.free()
 	_finished.append("business")
 

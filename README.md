@@ -58,7 +58,15 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
 
 ## The hustle
 
-You start with nothing. **Own a business and bank $2,000 to win.**
+You start with nothing. The game opens on its title screen, over a slow pan across the neighbourhood: **Continue** picks up your saved run (it shows your cash on you, the stash, your rep level, the businesses you own, the blocks you hold and the time played), **New Empire** starts over (with a run saved, it asks first and keeps the old save as `save_backup.json`), and **Settings** and **Quit** do what they say. Keys, mouse and a controller all work there.
+
+Then build an empire, one **milestone** at a time. The line under the heat, top right, shows the next one and how close you are ("NEXT  Established: $1,540 / $2,000"):
+
+1. **First business**: own a business.
+2. **Established**: own a business and have $2,000, the stash counted. The run summary comes up (your time, best time, busts and how you played), and the game goes on.
+3. **First block**: hold a zone of turf.
+
+Each milestone shows a banner and a toast once, the first time, and saves the run. Two more, **Crew beaten** and **Run the neighbourhood**, come in later milestones of the build.
 
 | Hustle | How it works | Pays |
 |---|---|---|
@@ -72,11 +80,11 @@ You start with nothing. **Own a business and bank $2,000 to win.**
 | **Graffiti tags** | A street crew wants its name up. Ten shut shop gates around the map are marked with chalk and a spray can. Stand at one and press E: spraying takes 2.5 seconds, with a hiss and a bar, and walking off or a cop coming close stops it. The HUD shows how many gates the crew has left, and the arrow points to the nearest one once there's nothing more pressing. It draws a little heat, more if someone sees it. The tag stays on the gate for the rest of the run. | $40 to $80, more on the wide streets, and $150 for tagging every gate |
 | **The bodega** | Buy it for $600. The register fills by $25 every 5 seconds, up to $400. Come back and collect. | Steady income |
 | **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $40 every 5 seconds, up to $600. | Bigger income |
-| **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the goal counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first; upgrades can take from the stash. | Safe money |
+| **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the Established milestone counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first; upgrades can take from the stash. | Safe money |
 | **Reputation** | Your name on the street, shown as REP level and progress above the health bar. Hustles earn a little (sells, card and dice wins, deliveries, wallets, tags), buying a business earns more, and a bust (-15) or hurting a civilian (-5) costs. Levels start at 100, 300 and 700 rep and each shows a banner. | Standing |
 | **Turf** | The map is cut into turf zones of a few city blocks each. A rival crew, the **Vesper Boys** (dark teal jackets, teal knit caps), holds three or four zones in the south-east, far from where you start; a toast says when you step into or out of their turf. Take a zone and it's yours: a banner, +60 rep. Hustles in a zone you hold draw a quarter less heat: car break-ins, pickpocketing (a mark who notices and shouts too), tags, the card game and street dice. Gunfire, fights, car theft, carjacking and killings don't get the cut, and nor do jobs or package runs. In their zones each of their corner guys you put down moves the zone +15 your way, and owning a business there +40, until it reaches 100. A zone nobody holds is yours once you own a business there and do work there (a business and a job, or two jobs); businesses alone, however many, get it only halfway. Package runs don't count toward a zone; the back rent and the beat-down count toward the zone they're done in (+25 control). | Turf and rep |
 | **Protection** | Every zone you hold has a PROTECTION point on a sidewalk near its middle: the blocks pay $15 every 10 seconds into it, up to $300. Press E there to collect it into the cash on you. The arrow points to one worth collecting once nothing more pressing is on. Lose the zone and what was waiting goes with it. | Income from turf |
-| **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $60 every 5 seconds, up to $900. | The biggest income, for after the goal |
+| **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $60 every 5 seconds, up to $900. | The biggest income, for after Established |
 | **Upgrades** | Every business you own has two upgrades, bought at its door: hold E (X) for a second, one level at a time. Level 2 costs half the business's price and makes the register hold half as much again and pay a quarter more each time (the bodega: $300, up to $600, $31 every 5 seconds). Level 3 costs the full price and makes laying low there cool heat six times as fast instead of four, keeping level 2's register and income. The prompt shows the next level's price and what it does. You pay from the cash on you first, then the stash. Each upgrade is +25 rep. An upgraded storefront's sign changes colour (gold at level 2, mint at level 3) and its title shows LV 2 or LV 3. | Bigger income, a better hideout |
 | **The ledger** | A second tab in the pause menu (Esc, then Ledger): every business you own with its level, income a minute and what's in its register; every zone you hold with its control and any push on it, with the time left; the protection money waiting; and your cash on you, stash and total income a minute. | Your empire at a glance |
 | **The map** | Press M (Back on a controller) for the full map; the game pauses while it's up, and M, Esc or B closes it. It shows the streets, each block washed in the colour of whoever holds it (gold for you, teal for the Vesper Boys, faint for nobody), your businesses and the ones for sale, the contacts you're known to, the job's next stop, a push on your turf (its blocks pulse red), protection money waiting, the LOCKUP and you, pointing the way the camera looks. A small key in the corner names the marks. Zoom with the mouse wheel or +/- (LB/RB or the triggers), pan by dragging or with WASD, the arrows or the left stick. Click to set a waypoint, click it again to clear it (A at the cross in the middle on a controller). A waypoint comes before everything else the arrow would show, a push or a job included, and clears itself once you're within 10 m. It isn't saved. | Find your way |
@@ -153,14 +161,15 @@ The map ships with the repo, so the game runs offline. If `data/les.json` is mis
 | On the map: zoom | Mouse wheel, + / - | LB / RB, or the triggers |
 | On the map: pan | Drag, WASD or the arrows | Left stick |
 | On the map: set a waypoint, or clear it | Click, or click on it | A (at the cross in the middle) |
-| Pause, settings, the ledger, quit | Esc | Start |
+| Pause, settings, the ledger, quit to the title, quit | Esc | Start |
+| On the title: choose, select | Arrows or mouse, Enter or click | D-pad, A |
 | Fullscreen | F11 | |
 
 The keyboard keys can be changed in the pause menu under Keys: select an action, then press the new key. The pause menu also has two switches, both on to start with: **Top arrow** (the arrow at the top of the screen that points where to go next) and **Minimap**.
 
 You get up to speed and stop over a fraction of a second rather than instantly, and steer only a little in mid-jump. On a controller, a slight push of the stick walks slowly. The view widens a little at a sprint. The right stick turns slowly near the middle, for aiming, and at full speed at the rim. The camera keeps clear of walls and passing cars: it pulls in at once when something gets in the way and eases back out afterwards.
 
-The run saves every 30 seconds and when you quit, and picks up where you left off next time, down to the goods in your hands and your heat. Esc > New run starts over. The game also pauses when its window loses focus.
+The run saves every 30 seconds, at each milestone and when you quit, and Continue on the title picks up where you left off, down to the goods in your hands and your heat. Esc > New run starts over at once; Esc > Save and quit to title goes back to the title. The game also pauses when its window loses focus.
 
 <a id="how-it-works"></a>
 
@@ -191,7 +200,8 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`street_lights.gd`](lower_east_side/scripts/street_lights.gd) | Street lamps that glow at night; only the nearest few cast real light |
 | [`cop_director.gd`](lower_east_side/scripts/cop_director.gd) | Sends cops in, or away, as your heat changes, runs the patrol cars and the car chase |
 | [`patrol_car.gd`](lower_east_side/scripts/patrol_car.gd) | The police cruiser: drives like traffic, spots you when you're Noticed or worse, flashes its lights, whoops its siren, drops cops at the curb, and chases your car |
-| [`game_state.gd`](lower_east_side/scripts/game_state.gd) | Cash, heat, busts, run counts and the goal; the `GameState` autoload every script reads |
+| [`game_state.gd`](lower_east_side/scripts/game_state.gd) | Cash, heat, busts, run counts and the milestones reached; the `GameState` autoload every script reads |
+| [`catalog/milestones.gd`](lower_east_side/scripts/catalog/milestones.gd) | The empire's milestones as data, each with a pure condition on a snapshot of the run |
 | [`player.gd`](lower_east_side/scripts/player.gd) | Movement, camera and controller bindings |
 | [`hud.gd`](lower_east_side/scripts/hud.gd) | Cash, heat, prompts and the card game's timing bar |
 | [`street_dice.gd`](lower_east_side/scripts/street_dice.gd) | The dice stoop; its panel is `dice_panel.gd` and its rules `dice_rules.gd` |
@@ -209,11 +219,12 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`ui/map_view.gd`](lower_east_side/scripts/ui/map_view.gd) | The map drawn flat: streets and turf tints as one cached mesh, the marks, the world-to-map transform |
 | [`ui/map_screen.gd`](lower_east_side/scripts/ui/map_screen.gd) | The full-screen map on M: pause, zoom, pan, the key, setting and clearing the waypoint |
 | [`ui/minimap.gd`](lower_east_side/scripts/ui/minimap.gd) | The corner minimap: 120 m round you, turned with the camera, cops, fighters, the job and the arrow's target |
-| [`ui/strings.gd`](lower_east_side/scripts/ui/strings.gd) | The map's and minimap's words in one table, for a later translation |
+| [`ui/title_screen.gd`](lower_east_side/scripts/ui/title_screen.gd) | The title screen: Continue with its summary, New Empire and its confirm panel, Settings, Quit, over a camera pan of the city |
+| [`ui/strings.gd`](lower_east_side/scripts/ui/strings.gd) | The words of the map, the minimap, the title screen and the milestone banner in one table, for a later translation |
 | [`key_bindings.gd`](lower_east_side/scripts/key_bindings.gd) | Rebindable keyboard keys, saved in `settings.cfg` |
 | [`settings.gd`](lower_east_side/scripts/settings.gd) | Settings, key bindings and the best time, kept in `settings.cfg` |
 | [`save_game.gd`](lower_east_side/scripts/save_game.gd) | Saving and continuing a run |
-| [`results.gd`](lower_east_side/scripts/results.gd) | The results screen after the goal |
+| [`results.gd`](lower_east_side/scripts/results.gd) | The run summary when you're Established |
 | [`debug/debug_tools.gd`](lower_east_side/scripts/debug/debug_tools.gd) | The switches, watchdog and error catcher for the debug tools (debug builds only); the only script that reads the command line. It runs [`autotest.gd`](lower_east_side/scripts/debug/autotest.gd), [`continue_check.gd`](lower_east_side/scripts/debug/continue_check.gd), [`poses.gd`](lower_east_side/scripts/debug/poses.gd) and [`bench.gd`](lower_east_side/scripts/debug/bench.gd) beside it |
 | [`interactable.gd`](lower_east_side/scripts/interactable.gd) | The base for everything you press E at: its use area, prompt and floating title |
 | [`business.gd`](lower_east_side/scripts/business.gd), [`fence.gd`](lower_east_side/scripts/fence.gd), [`card_table.gd`](lower_east_side/scripts/card_table.gd), [`car_target.gd`](lower_east_side/scripts/car_target.gd) | The businesses (and their upgrades), the fence, the card game and the parked cars (with their alarms) |
@@ -239,7 +250,10 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain]
 ./tools/test.ps1 -Bench
 ./tools/test.ps1 -Autotest -Runs 1 -Seed 12345   # replay the seed a failed check printed
+./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
 ```
+
+The autotest, the continue check, screenshots, the bench, the unit tests and every `--pose` skip the title screen (`--pose=title` shows it). To skip it by hand, run the game with `--play` (from a terminal: `godot --path lower_east_side -- --play`); that run saves and continues like a normal one.
 
 The map layout is fixed: every place (the start, the businesses, the hustles, the contacts, the parked cars and the tag gates) comes from its own generator on one world seed (`scripts/world/world.gd`), so every run and every player gets the same neighbourhood, and the autotests must all print the same `PLACES` line. Every new run still prints its own seed (`RUN new seed=...`), which decides the weather, the car alarms and the fence's wanted item; `-Seed` (or `--seed=N` by hand) replays those, so a check that failed on one seed can be run again.
 
@@ -248,13 +262,13 @@ Screenshots and `-Bench` need the GPU renderer, so they open a window, but a qui
 These are the headless commands the script runs (it also adds `--audio-driver Dummy` and a 300 s timeout); CI runs them on every push and pull request, on Godot 4.5.2 and 4.7.1:
 
 ```sh
-# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, contacts and the job framework (every job validates, each kind of step, failing on the clock, a knockout or a bust, paid once, a saved job dropped on load), the five slice jobs (the special order's own car and its wreck, the back rent paid outright or after a fight, a knockout paying in full and a killing half, the defense's waves and its need of a zone, a fighter downed early still counting, going down on a job costing once), witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world, turf zones from the city blocks, the rival crew and taking a zone, pushes and protection income, driving (handling, damage and wrecks, flip and edge recovery, getting out onto open ground, running into people, stealing and carjacking, traffic swerving), car chases (losing them, boxing in, the patrol car's pursuit and rams, extra patrol cars, blows and bullets on a car), business upgrades (prices, each level's effects, paying from the stash, the top level, the save), the ledger's rows, the turf heat cut for hustles, and the map and minimap (the map transform round trip, a map waypoint outranking a job and clearing within 10 m, turf tints by owner, the minimap's draw budget)
+# Unit tests: game rules, map data checks, card timing and assist, cop spawns and counts, settings, pause, saves, waypoint, results, keys, street dice, businesses, card game outcomes, car break-ins and the fence, the pizzeria, car alarms, laying low, the fence's wanted item, pedestrians, day and night, package runs, contacts and the job framework (every job validates, each kind of step, failing on the clock, a knockout or a bust, paid once, a saved job dropped on load), the five slice jobs (the special order's own car and its wreck, the back rent paid outright or after a fight, a knockout paying in full and a killing half, the defense's waves and its need of a zone, a fighter downed early still counting, going down on a job costing once), witnesses, street lamps and car lights, rain showers, pickpocketing, walkers in the rain and pickpocket pay, graffiti tags, car horns, brake lights and turn signals, no honking at the sidewalk, pickpocket hints, gates left and the spray hiss, the patrol car, pigeons, every place from its own generator on a fixed world, turf zones from the city blocks, the rival crew and taking a zone, pushes and protection income, driving (handling, damage and wrecks, flip and edge recovery, getting out onto open ground, running into people, stealing and carjacking, traffic swerving), car chases (losing them, boxing in, the patrol car's pursuit and rams, extra patrol cars, blows and bullets on a car), business upgrades (prices, each level's effects, paying from the stash, the top level, the save), the ledger's rows, the turf heat cut for hustles, the map and minimap (the map transform round trip, a map waypoint outranking a job and clearing within 10 m, turf tints by owner, the minimap's draw budget), and the milestones and the title screen (each condition, banners once, a loaded save catching up silently, the save round trip, the Continue summary, New Empire's confirm panel and backup, which launches show the title)
 godot --headless --path lower_east_side --script res://tests/run_tests.gd
 
-# Plays the whole loop (steal, sell, cards, dice, cops, bodega and its level 2 upgrade, goal, a package run taken from the courier as a job, the second contact showing up at rep level 2, a graffiti tag, the patrol car, pigeons, a turf fight that takes a rival zone, a push on it beaten and one left to drain, stealing a parked car and driving it 150 m, a carjacking, a car chase that ends boxed in and one where you lose them, then the special order, the back rent, the beat-down and the defense, each taken from its contact and done, then the map: opened paused, a waypoint set by a click that the arrow and minimap point to, cleared within 10 m) and checks every step
+# Plays the whole loop (steal, sell, cards, dice, cops, bodega and its level 2 upgrade, the first two milestones and their banners, once each, a package run taken from the courier as a job, the second contact showing up at rep level 2, a graffiti tag, the patrol car, pigeons, a turf fight that takes a rival zone, a push on it beaten and one left to drain, stealing a parked car and driving it 150 m, a carjacking, a car chase that ends boxed in and one where you lose them, then the special order, the back rent, the beat-down and the defense, each taken from its contact and done, then the map: opened paused, a waypoint set by a click that the arrow and minimap point to, cleared within 10 m) and checks every step
 godot --headless --path lower_east_side -- --autotest
 
-# Buys the bodega and upgrades it to level 2, takes Dot's beat-down, saves at the wheel of a stolen car, restarts from the save and checks the run comes back the same (on foot beside the car, weapons kept), tags and turf included, with the job dropped, offered again and nobody it brought left
+# Buys the bodega and upgrades it to level 2, takes Dot's beat-down, saves at the wheel of a stolen car, restarts from the save and checks the run comes back the same (on foot beside the car, weapons kept), tags, turf and milestones included (no banner again), with the job dropped, offered again and nobody it brought left
 godot --headless --path lower_east_side -- --continue-check
 ```
 
@@ -279,6 +293,7 @@ There are more debug switches, such as screenshot poses, in [`lower_east_side/RE
 - [x] Save and continue a run
 - [x] A waypoint to the fence and the bodega
 - [x] Results screen and new run
+- [x] Title screen, and milestones in place of the single goal
 - [x] Street dice
 - [x] A second business: the laundromat
 - [x] A third business: the pizzeria

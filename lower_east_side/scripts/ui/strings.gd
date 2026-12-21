@@ -1,6 +1,7 @@
 extends RefCounted
-## The words the map screen, the minimap and the map waypoint show, in one place, so a
-## later translation pass has a single table to work through. Look a line up with
+## The words the map screen, the minimap, the map waypoint, the title screen and the
+## milestone banner show, in one place, so a later translation pass has a single table
+## to work through. Look a line up with
 ## Strings.t("key"); a key that is missing comes back as itself, so a typo shows on screen
 ## instead of failing silently.
 
@@ -29,6 +30,28 @@ const TEXT := {
 	"lockup": "LOCKUP",
 	"setting_top_arrow": "Top arrow",
 	"setting_minimap": "Minimap",
+	"title_name": "LOWER EAST SIDE",
+	"title_tagline": "Hustle your way up on real New York streets.",
+	"title_continue": "Continue",
+	"title_new": "New Empire",
+	"title_settings": "Settings",
+	"title_quit": "Quit",
+	"title_loading": "Loading the neighbourhood...",
+	"title_hint_keys": "Arrow keys or mouse to choose   Enter to select",
+	"title_hint_pad": "D-pad to choose   A to select",
+	"title_credit": "Map data (c) OpenStreetMap contributors",
+	"title_summary": "%s on you   %s stashed\nRep level %d   %s   %s\n%s played",
+	"title_confirm_head": "Start a new empire?",
+	"title_confirm_body": "Your current run is kept as a backup file, %s, but the game won't load it again.",
+	"title_confirm_yes": "Start fresh",
+	"title_confirm_no": "Keep my run",
+	"settings_back": "Back",
+	"pause_quit_to_title": "Save and quit to title",
+	"milestone_kicker": "MILESTONE",
+	"milestone_toast": "Milestone: %s",
+	"results_keep": "Keep playing",
+	"results_goes_on": "The game goes on. Next milestone: %s.",
+	"results_all_done": "The game goes on. Every slice milestone is done.",
 }
 
 ## The line for a key, or the key itself when the table has no such line.

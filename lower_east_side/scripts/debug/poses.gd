@@ -194,6 +194,10 @@ func run(dt: Node) -> void:
 		await _pose_ledger(dt)
 	if pose == "map":
 		await _pose_map(dt)
+	if pose in ["title", "title_confirm"]:
+		_pose_title(dt, pose == "title_confirm")
+	if pose == "milestone":
+		await _pose_milestone(dt)
 	if pose == "anims":
 		await _pose_anims(dt)
 	if pose == "brawl":
@@ -214,6 +218,26 @@ func run(dt: Node) -> void:
 		await _pose_chase(dt)
 	if pose == "chase_drive":
 		await _pose_chase_drive(dt)
+
+## --pose=title: the title screen over its camera pan (main.gd opens it for this pose),
+## with Continue and a sample run's summary, as a returning player sees it. Best with
+## -Time dusk or night. The pose's run isn't saved, so the summary is made up here.
+## --pose=title_confirm also opens New Empire's confirm panel.
+func _pose_title(dt: Node, confirm: bool) -> void:
+	var title = dt.get_parent().title
+	if title == null:
+		push_warning("--pose=title: no title screen")
+		return
+	title.set_save(true, title.summary_text({"cash": 1540, "stash": 800, "rep_level": 2, "businesses": 2,
+		"blocks": 1, "elapsed": 2052.0}))
+	if confirm:
+		title.choose_new_empire()
+
+## --pose=milestone: the "established" milestone's banner (and its toast) over the street,
+## shown by the HUD as play shows it, held up long enough for the frame.
+func _pose_milestone(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.3).timeout
+	dt.hud.show_milestone("established", 30.0)
 
 ## --pose=chase: at the wheel, stopped on the drive pose's street while Hunted, a
 ## patrol car with its lights going right behind the car, the camera swung round in

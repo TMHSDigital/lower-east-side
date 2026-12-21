@@ -52,6 +52,30 @@ static func _retire_v1(file: String) -> void:
 		state.queued_toast = OLD_RUN_NOTICE
 		state.toast.emit(OLD_RUN_NOTICE)
 
+## The file a New Empire over an existing run keeps that run in, beside the save.
+static func backup_path() -> String:
+	return path.get_base_dir().path_join("save_backup.json")
+
+## Whether there is a saved run to continue (one read() would load).
+static func exists() -> bool:
+	return not read().is_empty()
+
+## Starting a new empire over a saved run: keep the old save as save_backup.json beside
+## it (replacing an older backup, as the v1 backup does), then clear the save. Returns
+## false if the old save couldn't be kept; the save is cleared either way.
+static func back_up() -> bool:
+	var file := path if FileAccess.file_exists(path) else path + ".tmp"
+	var ok := true
+	if FileAccess.file_exists(file):
+		var backup := backup_path()
+		if FileAccess.file_exists(backup):
+			DirAccess.remove_absolute(backup)
+		ok = DirAccess.rename_absolute(file, backup) == OK
+		if not ok:
+			push_warning("Could not keep the old save %s as a backup" % file)
+	erase()
+	return ok
+
 static func erase() -> void:
 	for file in [path, path + ".tmp"]:
 		if FileAccess.file_exists(file):

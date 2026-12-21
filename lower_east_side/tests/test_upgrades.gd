@@ -18,7 +18,7 @@ const Turf := preload("res://scripts/world/turf.gd")
 static func run(t: SceneTree) -> void:
 	var gs: Node = t.root.get_node("GameState")
 	var saved := {"cash": gs.cash, "stash": gs.stash, "owned": gs.owned.duplicate(), "levels": gs.business_levels.duplicate(),
-		"rep": gs.rep, "heat": gs.heat, "goal": gs.goal_done, "turf": gs.turf.duplicate(true),
+		"rep": gs.rep, "heat": gs.heat, "goal": gs.milestones.duplicate(), "turf": gs.turf.duplicate(true),
 		"protection": gs.protection.duplicate(), "scale": gs.heat_scale,
 		"won": gs.hands_won, "lost": gs.hands_lost}
 
@@ -243,7 +243,7 @@ static func run(t: SceneTree) -> void:
 	gs.business_levels = saved.levels
 	gs.rep = saved.rep
 	gs.heat = saved.heat
-	gs.goal_done = saved.goal
+	gs.milestones = saved.goal
 	gs.turf = saved.turf
 	gs.protection = saved.protection
 	gs.heat_scale = saved.scale

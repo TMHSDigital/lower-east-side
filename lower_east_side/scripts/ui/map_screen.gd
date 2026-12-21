@@ -91,9 +91,9 @@ func is_open() -> bool:
 	return visible
 
 ## Opens the map on the player, paused. Does nothing while something else holds the
-## pause (the pause menu, the results) or before the map is built.
+## pause (the pause menu, the results), on the title screen or before the map is built.
 func open() -> bool:
-	if visible or get_tree().paused or view.roads == null:
+	if visible or get_tree().paused or view.roads == null or GameState.on_title:
 		return false
 	visible = true
 	view.mark_dirty()
