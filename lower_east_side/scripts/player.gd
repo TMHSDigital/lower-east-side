@@ -314,23 +314,26 @@ func _on_downed(_kind: int, source: Node) -> void:
 	_down_handled = true
 	var outcome: StringName = health.outcome()
 	var by: StringName = &"cop" if source != null and source.is_in_group("cops") else &"rival"
-	if outcome == &"knocked_out" and by == &"cop" and GameState.heat_level() >= 2:
-		Outcomes.apply(outcome, by)  # becomes a bust: today's banner and flow
+	# The cost lands now, not after the fall, so nothing during the fall (a cop's catch,
+	# a save) can take a second one or skip it.
+	var cost := Outcomes.apply(outcome, by)
+	if cost.kind == &"busted" and cost.applied:
+		# Became an arrest: today's banner and flow, back on your feet at once.
 		health.revive(0.5)
 		_down_handled = false
 		return
+	if cost.applied:
+		GameState.toast.emit(Outcomes.banner(outcome, cost))
 	frozen = true
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
-	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, by))
+	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, cost))
 
-## After the fall: apply the cost, move a dead player to the nearest owned business (or
-## the lockup), and get back up.
-func _finish_down(outcome: StringName, by: StringName) -> void:
+## After the fall: move a dead player to the nearest owned business (or the lockup),
+## and get back up. The cost was applied when they went down.
+func _finish_down(outcome: StringName, cost: Dictionary) -> void:
 	if not is_inside_tree():
 		return
-	var cost := Outcomes.apply(outcome, by)
-	GameState.toast.emit(Outcomes.banner(outcome, cost))
 	if cost.respawn == &"nearest_owned_or_safe":
 		global_position = respawn_point()
 		velocity = Vector3.ZERO

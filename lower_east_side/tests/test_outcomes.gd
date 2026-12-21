@@ -54,6 +54,12 @@ static func run(t: SceneTree) -> void:
 	player.health.take(500.0, 0, rival)  # a melee blow: knocked out
 	player.health.downed.emit(0, rival)  # a second source in the same frame
 	t._check(player.frozen, "a downed player is frozen while on the ground")
+	t._check(gs.cash == 300 and gs.to_save().cash == 300, "the cost lands at once, so saving during the fall already has it (cash %d)" % gs.cash)
+	var busts0: int = gs.busts
+	gs.heat = 80.0
+	gs.bust()  # a cop's catch while they lie there
+	t._check(gs.busts == busts0 and gs.cash == 300 and downs == [&"knocked_out"], "a cop's catch on a downed player does nothing (busts %d, cash %d, %s)" % [gs.busts, gs.cash, downs])
+	gs.heat = 0.0
 	await t.create_timer(0.3).timeout
 	t._check(gs.cash == 300 and downs == [&"knocked_out"], "two downings in one frame apply once (cash %d, %s)" % [gs.cash, downs])
 	t._check(not player.frozen and player.health.hp == 50.0, "after a knockout they get up at half health (hp %s)" % player.health.hp)
@@ -63,6 +69,8 @@ static func run(t: SceneTree) -> void:
 	downs.clear()
 	player.health.take(500.0, 0, cop)
 	t._check(downs == [&"busted"] and gs.cash == 200 and not player.frozen, "a Hunted cop knockout is an immediate bust, no fall")
+	var again: Dictionary = Outcomes.apply(&"busted", &"cop")  # still in the bust grace
+	t._check(not again.applied and again.cash_lost == 0 and not again.weapons_lost and downs == [&"busted"] and gs.cash == 200, "a bust inside the grace takes nothing and reports nothing lost")
 	_setup(gs, 0.0)
 	downs.clear()
 	player.health.take(500.0, 1, rival)  # a gun: killed

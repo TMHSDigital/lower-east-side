@@ -139,10 +139,15 @@ func strip_weapons() -> void:
 	weapons = []
 	ammo = {}
 
-func bust() -> void:
+func bust(from_downing := false) -> void:
 	# Several cops can reach the player in the same moment; one arrest per chase.
 	if _bust_grace > 0.0:
 		return
+	# A player already on the ground has had their outcome; no second one on top.
+	if not from_downing:
+		var who := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+		if who != null and who.get("health") != null and who.health.is_down():
+			return
 	_bust_grace = BUST_GRACE
 	busts += 1
 	var lost := int(cash * 0.5)

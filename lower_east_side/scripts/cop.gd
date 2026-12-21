@@ -128,7 +128,7 @@ func _physics_process(delta: float) -> void:
 		Art.animate(_model, true, 1.1)
 
 	# Only a cop on an active chase can make an arrest; after a bust heat is 0.
-	if dist < CATCH_DIST and GameState.heat_level() >= 2:
+	if dist < CATCH_DIST and GameState.heat_level() >= 2 and not (target.get("health") != null and target.health.is_down()):
 		_catch += delta
 		if _catch >= CATCH_TIME:
 			_catch = 0.0

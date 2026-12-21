@@ -7,7 +7,7 @@ const KO_CASH_SHARE := 0.25  # of the cash on you, lost when a rival knocks you 
 const RESPAWN_DELAY := 4.0  # seconds on the ground before a knockout or death resolves
 
 ## Applies the outcome to GameState and the player's weapons and goods, and returns what
-## it cost: {cash_lost, goods_lost, weapons_lost, respawn}. `kind` is &"knocked_out",
+## it cost: {kind (busted if a cop's knockout turned into an arrest), applied (false when a bust was already in its grace and nothing was taken), cash_lost, goods_lost, weapons_lost, respawn}. `kind` is &"knocked_out",
 ## &"killed" or &"busted"; `by` is &"rival" or &"cop". A cop's knockout while Wanted or
 ## worse is an arrest, so it turns into &"busted". Emits GameState.player_downed so a
 ## running job can fail. Call it once per downing; the player guards that.
@@ -16,7 +16,7 @@ static func apply(kind: StringName, by: StringName) -> Dictionary:
 		kind = &"busted"
 	var player := _player()
 	var had_goods: bool = player != null and player.carrying != ""
-	var out := {"cash_lost": 0, "goods_lost": had_goods, "weapons_lost": false, "respawn": &"here"}
+	var out := {"kind": kind, "applied": true, "cash_lost": 0, "goods_lost": had_goods, "weapons_lost": false, "respawn": &"here"}
 	match kind:
 		&"knocked_out":
 			out.cash_lost = int(GameState.cash * KO_CASH_SHARE)
@@ -27,8 +27,12 @@ static func apply(kind: StringName, by: StringName) -> Dictionary:
 			out.weapons_lost = true
 			out.respawn = &"nearest_owned_or_safe"
 		&"busted":
+			if GameState.just_busted():  # one arrest per chase: nothing more to take
+				out.applied = false
+				out.goods_lost = false
+				return out
 			var before := GameState.cash
-			GameState.bust()  # half the cash, the weapons and the goods; emits player_downed
+			GameState.bust(true)  # half the cash, the weapons and the goods; emits player_downed
 			out.cash_lost = before - GameState.cash
 			out.weapons_lost = true
 			return out
