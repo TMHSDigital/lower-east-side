@@ -3,12 +3,15 @@ extends Interactable
 ## have, take it with E again or walk away to pass. One job is offered at a time: the
 ## first of theirs not done yet (or a repeatable one off its cooldown) whose rep level
 ## is met. Below the contact's own rep level they aren't on the street at all.
-## The first talk adds them to GameState.contacts_met.
+## The first talk adds them to GameState.contacts_met. A contact who sells weapons
+## (contacts.gd `sells`/`ammo`, jobs/arms.gd) shows a second line, "Hold E: Buy ...",
+## and holding the use key buys it, alongside whatever the tap does.
 
 const Controls := preload("res://scripts/controls.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
+const Arms := preload("res://scripts/jobs/arms.gd")
 
 var contact_id := ""
 var runner: Node  # jobs/job_runner.gd; main.gd sets it
@@ -76,9 +79,37 @@ func _jobs() -> Array:
 func _line(key: String) -> String:
 	return "%s: \"%s\"" % [info.get("name", ""), info.get("lines", {}).get(key, "")]
 
-func prompt(_player) -> String:
+func prompt(player) -> String:
 	if not available():
 		return ""
+	var line := _job_prompt()
+	var item := ware(player)
+	return line if item.is_empty() else "%s\n%s" % [line, Controls.buy_prompt(Arms.label(item), item.price)]
+
+## What this contact would sell the player now (jobs/arms.gd), or {}.
+func ware(player) -> Dictionary:
+	if player == null or not ("inventory" in player) or player.inventory == null:
+		return {}
+	return Arms.ware(info, player.inventory, GameState.rep_level())
+
+## Holding the use key buys the ware (player.gd asks before the tap's use).
+func can_hold_use() -> bool:
+	var p = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	return available() and not ware(p).is_empty()
+
+## Buys the ware with the cash on you; a toast says what came of it.
+func hold_use(player) -> void:
+	var item := ware(player)
+	if item.is_empty():
+		return
+	var why := Arms.buy(item, player.inventory, GameState)
+	if why != "":
+		GameState.toast.emit("%s: \"%s\"" % [info.get("name", ""), why])
+		return
+	Art.sfx(get_tree(), "cash")
+	GameState.toast.emit("Bought %s for $%d." % [Arms.label(item).to_lower(), item.price])
+
+func _job_prompt() -> String:
 	if runner != null and runner.active():
 		var on: Dictionary = runner.current()
 		if on.get("contact") == contact_id:

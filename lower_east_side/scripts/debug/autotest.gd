@@ -768,6 +768,44 @@ func _courier() -> void:
 			dt._check("come back" in courier.prompt(p).to_lower(), "the courier waits out a cooldown before the next run")
 		dt._calm_down()
 	await _contacts()
+	_arms()
+
+## Buying weapons: knuckles from Lenny at rep 0, then (rep set to level 2) the handgun from
+## Dot, each by holding use, paid from the cash on you. The run's weapons, cash and rep
+## are put back afterwards.
+func _arms() -> void:
+	var lenny = dt._placed.get("courier")
+	var dot = dt._placed.get("dot")
+	dt._check(lenny != null and dot != null, "both contacts are placed for the weapons step")
+	if lenny == null or dot == null:
+		return
+	var p := _p
+	var kept: Dictionary = p.inventory.to_save()
+	var cash0 := GameState.cash
+	var rep0 := GameState.rep
+	p.inventory.strip_all()
+	GameState.rep = 0
+	GameState.rep_changed.emit(GameState.rep)
+	GameState.add_cash(1000 - GameState.cash)
+	p.global_position = lenny.global_position + Vector3(1.2, 0.5, 0)
+	dt._check("Buy KNUCKLES" in lenny.prompt(p) and lenny.can_hold_use(), "Lenny offers knuckles: " + lenny.prompt(p).replace("\n", " / "))
+	lenny.hold_use(p)
+	dt._check(p.inventory.melee == "knuckles" and GameState.cash == 1000 - 80 and GameState.weapons.has("knuckles"),
+		"holding use buys them: knuckles in hand, $80 paid, the save's weapons follow (%s)" % [GameState.weapons])
+	dt._check(not ("Buy" in lenny.prompt(p)), "at rep 0 he has nothing more to sell")
+	GameState.rep = GameState.RepCatalog.LEVELS[2]
+	GameState.rep_changed.emit(GameState.rep)
+	p.global_position = dot.global_position + Vector3(1.2, 0.5, 0)
+	dt._check("Buy HANDGUN" in dot.prompt(p), "at rep 2 Dot offers the handgun: " + dot.prompt(p).replace("\n", " / "))
+	dot.hold_use(p)
+	dt._check(p.inventory.gun == "handgun" and p.inventory.in_mag() == 12 and GameState.cash == 1000 - 80 - 600
+		and int(GameState.ammo.get("handgun", 0)) == 12, "the handgun is bought with a full magazine (%s)" % [GameState.ammo])
+	dt._check("rounds" in dot.prompt(p), "then she sells rounds: " + dot.prompt(p).replace("\n", " / "))
+	p.inventory.load_save(kept.get("weapons", []), kept.get("ammo", {}))
+	p.inventory.changed.emit()
+	GameState.add_cash(cash0 - GameState.cash)
+	GameState.rep = rep0
+	GameState.rep_changed.emit(GameState.rep)
 
 ## Contact 2: placed outside the crew's turf, not about until rep level 2.
 func _contacts() -> void:

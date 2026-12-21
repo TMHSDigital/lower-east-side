@@ -442,7 +442,26 @@ func _on_downed(_kind: int, source: Node) -> void:
 	remove_from_group("hears_gunfire")
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
+	if drops_gun():
+		_drop_gun()
 	downed.emit(outcome)
+
+## Whether this fighter leaves its gun on the ground when it goes down: any armed rival
+## (crew members, job enemies), never a cop.
+func drops_gun() -> bool:
+	return _has_gun() and not is_in_group("cops")
+
+## Puts a gun pickup (combat/gun_pickup.gd) where the fighter fell. It gets up, if it
+## does, without the gun.
+func _drop_gun() -> void:
+	var gun := String(loadout.get("gun", ""))
+	loadout["gun"] = ""
+	if not is_inside_tree() or get_parent() == null:
+		return
+	var pick: Node3D = load("res://scripts/combat/gun_pickup.gd").new()
+	pick.gun = gun
+	get_parent().add_child(pick)
+	pick.global_position = global_position + global_basis.x * 0.6
 
 ## The heat for being put down by the player: a killing is the "kill" event; a
 ## knockout of a rival costs nothing here. Cops override it.

@@ -77,6 +77,10 @@ static func talk_prompt(who: String) -> String:
 static func take_job_prompt(title: String, pay: String) -> String:
 	return "%s: Take the job: %s (%s). Walk away to pass." % [use_key(), title, pay]
 
+## A contact's second line when they sell something: hold use to buy it.
+static func buy_prompt(what: String, price: int) -> String:
+	return "Hold %s: Buy %s ($%d)" % [use_key(), what, price]
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
