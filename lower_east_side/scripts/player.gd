@@ -23,6 +23,8 @@ const TELEPORT := 2.0  # metres in one physics step that can only be a respawn o
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
+const Inventory := preload("res://scripts/combat/inventory.gd")
+const Health := preload("res://scripts/combat/health.gd")
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -78,9 +80,16 @@ var _stash_hold := 0.0  # > 0 while the stash key is down
 var _stash_done := false  # the hold already withdrew, so letting go deposits nothing
 var _steps: AudioStreamPlayer
 var frozen := false
+var inventory := Inventory.new()  # fists, one melee slot, one gun slot; saved in GameState.weapons/ammo
+var health: Node  # Health, max 100
 
 func _ready() -> void:
 	add_gamepad_bindings()
+	health = Health.new()
+	health.name = "Health"
+	add_child(health)
+	inventory.load_save(GameState.weapons, GameState.ammo)
+	inventory.changed.connect(_sync_inventory)
 	# The cops take any stolen goods along with the cash (#67).
 	GameState.busted.connect(func(_lost):
 		if carrying != "":
@@ -291,11 +300,19 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	_cam.fov = lerpf(_cam.fov, sprint_fov(hs, walk_speed, sprint_speed), clampf(delta * 6.0, 0.0, 1.0))
 
+## Mirrors the inventory into GameState, which is what the save writes.
+func _sync_inventory() -> void:
+	var d := inventory.to_save()
+	GameState.weapons = d.weapons
+	GameState.ammo = d.ammo
+
 func _process(delta: float) -> void:
 	stash_tick(delta)
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	var hud = get_tree().get_first_node_in_group("hud")
 	if hud:
+		if hud.inventory != inventory:
+			hud.bind_player(inventory, health)
 		var t = nearest_interactable()
 		hud.set_prompt("" if frozen or t == null else t.prompt(self))
 
@@ -309,6 +326,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_released("stash"):
 		stash_release()
+		return
+	if event.is_action_pressed("weapon_next") and not frozen:
+		inventory.next()
+		return
+	if event.is_action_pressed("weapon_prev") and not frozen:
+		inventory.prev()
 		return
 	if event.is_action_pressed("interact") and not frozen:
 		var t = nearest_interactable()

@@ -58,6 +58,9 @@ func _first_pass(dt: Node, biz) -> void:
 		pz.register = 480
 	player.carry("phone")
 	GameState.stash = 340  # banked money survives the restart too
+	player.inventory.give("bat")
+	player.inventory.give("handgun")
+	player.inventory.add_ammo("handgun", 20)
 	var cr = placed.get("courier")
 	if cr:
 		cr.use(player)  # a package run on the clock
@@ -114,6 +117,8 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(pz2 != null and pz2.owned and pz2.register == 480 and GameState.owned.has("pizzeria"),
 		"the pizzeria is still owned with its register")
 	dt._check(GameState.stash == want.stash and want.stash > 0, "the stash is restored (%d, saved %d)" % [GameState.stash, want.stash])
+	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
+		"the bat and the handgun with 32 rounds are restored (%s)" % [player.inventory.to_save()])
 	dt._check(GameState.cash == want.cash, "the cash is restored (%d, saved %d)" % [GameState.cash, want.cash])
 	dt._check(player.global_position.distance_to(want.stood) < 1.0 and want.stood.distance_to(want.start) > 1.0,
 		"the player is back where they stood (%s, saved %s)" % [player.global_position, want.stood])

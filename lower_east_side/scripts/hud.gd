@@ -29,6 +29,10 @@ var package_label: Label
 var spray_bar: ProgressBar
 var tags_label: Label
 var stash_label: Label  # money banked in the stash, under the cash, while there is any
+var weapon_label: Label  # the weapon in hand and its rounds, bottom right
+var health_bar: ProgressBar  # the player's hit points, above the weapon line
+var inventory  # the player's Inventory, bound by bind_player
+var health  # the player's Health node
 var goal_label: Label  # progress toward the goal, until it's reached (#68)
 var prompt_label: Label
 var info_label: Label
@@ -105,6 +109,24 @@ func _ready() -> void:
 	_anchor(stash_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 62), Vector2(240, 20))
 	stash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stash_label.visible = false
+	weapon_label = _label(26, Color(0.95, 0.92, 0.8))
+	_anchor(weapon_label, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -52), Vector2(260, 34))
+	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	weapon_label.text = "FISTS"
+	health_bar = ProgressBar.new()
+	health_bar.show_percentage = false
+	health_bar.max_value = 100
+	health_bar.value = 100
+	_anchor(health_bar, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -70), Vector2(260, 14))
+	var hp_fill := StyleBoxFlat.new()
+	hp_fill.bg_color = Color(0.35, 0.8, 0.4)
+	health_bar.add_theme_stylebox_override("fill", hp_fill)
+	var hp_track := StyleBoxFlat.new()
+	hp_track.bg_color = Color(0.1, 0.1, 0.1, 0.75)
+	hp_track.border_color = Color(1, 1, 1, 0.5)
+	hp_track.set_border_width_all(1)
+	health_bar.add_theme_stylebox_override("background", hp_track)
+	add_child(health_bar)
 	goal_label = _label(17, Color(0.9, 0.9, 0.82))
 	_anchor(goal_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 128), Vector2(420, 24))
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -435,7 +457,17 @@ func resolve_timing() -> void:
 	var perfect := x >= _zone.position.x + _perfect.position.x - 2 and x <= _zone.position.x + _perfect.position.x + _perfect.size.x + 2
 	_timing_cb.call(hit, perfect)
 
+## Points the health bar and weapon line at the player's Health and Inventory.
+func bind_player(inv, hp_node) -> void:
+	inventory = inv
+	health = hp_node
+
 func _process(delta: float) -> void:
+	if inventory != null:
+		weapon_label.text = inventory.readout()
+	if health != null and is_instance_valid(health):
+		health_bar.max_value = health.max_hp
+		health_bar.value = health.hp
 	var pkg: Dictionary = GameState.package
 	package_label.visible = not pkg.is_empty()
 	if package_label.visible:

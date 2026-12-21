@@ -29,6 +29,10 @@ static func use_key() -> String:
 static func stash_key() -> String:
 	return "D-pad down" if using_pad else KeyBindings.key_name("stash")
 
+## The buttons for cycling weapons: the bound keys on a keyboard, the d-pad sides on a controller.
+static func weapon_keys() -> String:
+	return "D-pad left/right" if using_pad else "%s/%s" % [KeyBindings.key_name("weapon_prev"), KeyBindings.key_name("weapon_next")]
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:

@@ -109,6 +109,7 @@ The map ships with the repo, so the game runs offline. If `data/les.json` is mis
 | Jump | Space | A |
 | Use, steal, buy | E | X |
 | Stash cash (hold to take it out) | G | D-pad down |
+| Previous / next weapon | Z / Q | D-pad left / right |
 | Pause, settings, quit | Esc | Start |
 | Fullscreen | F11 | |
 
