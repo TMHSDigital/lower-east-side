@@ -75,7 +75,7 @@ func use(player) -> void:
 		return
 	looted = true
 	_timer = RESPAWN
-	Art.play(get_tree(), "break_in")
+	Art.sfx(get_tree(), "break_in")
 	_paint = marker.mesh.material.albedo_color
 	marker.mesh.material.albedo_color = _paint.darkened(0.5)
 	var pool: Array = ALARM_LOOT if alarm else LOOT
@@ -88,7 +88,7 @@ func use(player) -> void:
 	var seen := StreetRules.crime(get_tree(), global_position, ALARM_HEAT if alarm else HEAT)
 	var told := " Someone saw you!" if seen else ""
 	if alarm:
-		Art.play(get_tree(), "alert")
+		Art.sfx(get_tree(), "alert")
 		GameState.toast.emit("The alarm is going off! Grabbed a %s. Get it to the fence.%s" % [item, told])
 	else:
 		GameState.toast.emit("Grabbed a %s. Take it to the fence.%s" % [item, told])

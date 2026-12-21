@@ -369,7 +369,7 @@ func use(player) -> void:
 		return
 	_sprayer = player
 	progress = 0.0
-	Art.play(get_tree(), "click")
+	Art.sfx(get_tree(), "click")
 	_hiss_on(true)
 	_show()
 

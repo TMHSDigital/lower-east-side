@@ -105,7 +105,8 @@ static func _aabb(n: Node, xf: Transform3D) -> AABB:
 			first_box = false
 	return out
 
-static func play(tree: SceneTree, name: String, volume_db := 0.0) -> void:
+## Plays assets/sfx/<name>.ogg (or .wav) once, if the file is there.
+static func sfx(tree: SceneTree, name: String, volume_db := 0.0) -> void:
 	var stream: AudioStream = first([SFX + name + ".ogg", SFX + name + ".wav"])
 	if stream == null:
 		return
@@ -180,24 +181,63 @@ static func person(tints: Dictionary, height := 1.8) -> Node3D:
 	holder.add_child(blob)
 	var ap := anim_player(holder)
 	if ap:
+		_add_actions(ap)
 		for n in ap.get_animation_list():
 			if n.ends_with("idle") or n.ends_with("run"):
 				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return holder
 
+## The fighting, gun, fall and car animations (assets/anims/actions.res, retargeted from
+## Quaternius' Universal Animation Library by assets/anims/retarget_anims.gd), added to
+## the mannequin's own library. Every person shares that library, so this runs once.
+## punch_3 is the mannequin's own fight_punch, so a three-hit combo ends on a different swing.
+static func _add_actions(ap: AnimationPlayer) -> void:
+	if not ap.has_animation_library(""):
+		return
+	var lib := ap.get_animation_library("")
+	if lib.has_animation("punch_1"):
+		return
+	var actions := res("res://assets/anims/actions.res") as AnimationLibrary
+	if actions:
+		for n in actions.get_animation_list():
+			lib.add_animation(n, actions.get_animation(n))
+	if lib.has_animation("fight_punch") and not lib.has_animation("punch_3"):
+		lib.add_animation("punch_3", lib.get_animation("fight_punch"))
+
 static func anim_player(n: Node) -> AnimationPlayer:
 	var found := n.find_children("*", "AnimationPlayer", true, false)
 	return found[0] if not found.is_empty() else null
 
+## Plays one of a person's animations by name (idle, walk, run, punch_1..3, swing_1..2,
+## block, hit, fall_ko, get_up, fall_dead, pistol_idle/aim/fire/reload, car_enter,
+## car_exit, sit_drive), blending from the current one over `blend` seconds.
+## A one-shot asked for again while it plays starts over, so repeated punches land.
+## An unknown name is a warning, not a crash, so a missing clip never stops the game.
+static func play(holder: Node, anim: StringName, speed := 1.0, blend := 0.15) -> void:
+	var ap := anim_player(holder)
+	if ap == null:
+		return
+	if not ap.has_animation(anim):
+		push_warning("Art.play: no animation '%s'" % anim)
+		return
+	ap.speed_scale = 1.0
+	var again := ap.current_animation == String(anim) and ap.get_animation(anim).loop_mode == Animation.LOOP_NONE
+	ap.play(anim, blend, speed)
+	if again:
+		ap.seek(0.0, true)
+
+## Idle or run by whether the person moves. Leaves a one-shot (a punch, a fall) that is
+## still playing alone, so movement code can call this every frame without cutting it off.
 static func animate(holder: Node, moving: bool, speed_scale := 1.0) -> void:
 	var ap := anim_player(holder)
 	if ap == null:
 		return
-	var want := ""
-	for n in ap.get_animation_list():
-		if n.ends_with("run" if moving else "idle"):
-			want = n
-	if want != "" and ap.current_animation != want:
+	if ap.is_playing() and ap.current_animation != "" and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_NONE:
+		return
+	var want := "run" if moving else "idle"
+	if not ap.has_animation(want):
+		return
+	if ap.current_animation != want:
 		ap.play(want, 0.2)
 	ap.speed_scale = speed_scale
 

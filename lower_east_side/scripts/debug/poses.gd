@@ -126,6 +126,50 @@ func run(dt: Node) -> void:
 		await _pose_tag(dt, pose == "tagged")
 	if pose == "pause_keys":
 		await _pose_pause_keys(dt)
+	if pose == "anims":
+		await _pose_anims(dt)
+
+## --pose=anims: four people in a row ahead of the camera, frozen mid-punch, mid-swing,
+## aiming a pistol and falling, to check the retargeted animations (assets/anims) read
+## right on the mannequin: no T-pose, no twisted limbs, feet on the ground.
+func _pose_anims(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	for g in ["pedestrians", "traffic"]:
+		for n in dt.get_tree().get_nodes_in_group(g):
+			n.visible = false
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam: Camera3D = dt.get_viewport().get_camera_3d()
+	var f := -cam.global_basis.z
+	f = Vector3(f.x, 0, f.z).normalized()
+	var right := Vector3(-f.z, 0, f.x)
+	var space: PhysicsDirectSpaceState3D = dt.player.get_world_3d().direct_space_state
+	var base: Vector3 = dt.player.global_position + f * 0.6
+	dt.player.visible = false  # the camera stays behind where they stand
+	# [clip, how far through it (0..1), tints]
+	var shots := [
+		["punch_2", 0.45, Color(0.55, 0.1, 0.1)],
+		["swing_1", 0.3, Color(0.15, 0.3, 0.55)],
+		["pistol_aim", 0.5, Color(0.07, 0.1, 0.24)],
+		["fall_ko", 0.55, Color(0.25, 0.45, 0.2)],
+	]
+	for i in shots.size():
+		var guy := Art.person({"Azul": shots[i][2], "Blanco": Color(0.75, 0.72, 0.65), "Negro": Color(0.1, 0.1, 0.1)})
+		dt.get_parent().add_child(guy)
+		var at: Vector3 = base + right * (-1.8 + i * 1.2)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, 1, [dt.player.get_rid()]))
+		if not hit.is_empty():
+			at.y = hit.position.y
+		guy.global_position = at
+		# Three-quarters on to the camera, alternately left and right, so the arms show.
+		var facing := (-f).rotated(Vector3.UP, -1.0 if i % 2 == 0 else 1.0)
+		guy.rotation.y = atan2(facing.x, facing.z)
+		var ap := Art.anim_player(guy)
+		Art.play(guy, shots[i][0], 1.0, 0.0)
+		ap.seek(ap.get_animation(shots[i][0]).length * shots[i][1], true)
+		ap.pause()
+	print("POSE anims ", shots.map(func(s): return s[0]))
+	await dt.get_tree().create_timer(0.4).timeout
+	_shoot(dt)
 
 ## --pose=pause_keys: the pause menu open, to see that the keys list fits the screen.
 func _pose_pause_keys(dt: Node) -> void:

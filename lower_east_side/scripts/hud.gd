@@ -153,11 +153,11 @@ func _ready() -> void:
 			_timing = false
 			timing_panel.visible = false
 			_timing_cb.call(false, false)
-		Art.play(get_tree(), "bust")
+		Art.sfx(get_tree(), "bust")
 		_screen_flash(Color(1.0, 0.15, 0.1, 0.55), 0.9)
 		_flash(bust_text(lost), 3.0))
 	GameState.goal_reached.connect(func():
-		Art.play(get_tree(), "goal")
+		Art.sfx(get_tree(), "goal")
 		var secs := int(GameState.elapsed)
 		_flash("YOU'RE ESTABLISHED\nOwn a business and $%d banked in %d:%02d" % [GameState.GOAL_CASH, secs / 60, secs % 60], 2.5))  # then results.gd
 	cash_label.text = "$%d" % GameState.cash  # a continued run starts with its cash
@@ -195,7 +195,7 @@ var _shown_cash := 0
 func _on_cash(c: int) -> void:
 	var gain := c > _last_cash
 	if gain:
-		Art.play(get_tree(), "cash")
+		Art.sfx(get_tree(), "cash")
 	_last_cash = c
 	if _cash_tween:
 		_cash_tween.kill()
@@ -230,7 +230,7 @@ func _on_heat(h: float) -> void:
 	heat_bar.value = h
 	var lvl := GameState.heat_level()
 	if lvl > _last_level:
-		Art.play(get_tree(), "alert")
+		Art.sfx(get_tree(), "alert")
 	elif lvl <= 1 and _last_level >= 2:
 		show_toast("You lost them. Keep your head down and the heat fades.")  # #69
 	_last_level = lvl
@@ -381,7 +381,7 @@ func _build_timing() -> void:
 
 func start_timing(cb: Callable) -> void:
 	_timing_cb = cb
-	Art.play(get_tree(), "click")
+	Art.sfx(get_tree(), "click")
 	_t = 0.0
 	setup_round(Settings.get_value("card_assist"))
 	_set_timing_text()

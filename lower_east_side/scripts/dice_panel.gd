@@ -103,7 +103,7 @@ func roll_dice() -> void:
 	_i = 0
 	_t = 0.0
 	if is_inside_tree():
-		Art.play(get_tree(), "click")
+		Art.sfx(get_tree(), "click")
 	_refresh()
 
 func walk_away() -> void:
