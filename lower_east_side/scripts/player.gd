@@ -41,6 +41,7 @@ const SHOULDER := 0.6  # metres the aiming camera moves to the right, over the s
 const AIM_BLEND := 10.0  # how fast the camera moves into and out of the aim, per second
 const LOCK_ANGLE := 30.0  # degrees either side of the view a lock can snap to
 const LOCK_BREAK := 90.0  # mouse pixels sideways in one go that pull off a lock into free aim
+const LOCK_PULL_DECAY := 300.0  # pixels a second the pull forgets, so slow small corrections never add up to a break
 const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per second
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 
@@ -496,6 +497,16 @@ func set_aiming(on: bool) -> void:
 		if _model:
 			Art.animate(_model, false)
 
+## Sideways mouse travel (pixels) while locked. A firm pull, over LOCK_BREAK in about one
+## go, lets go into free aim; the tally drains at LOCK_PULL_DECAY a second, so small
+## corrections spread over time keep the lock.
+func pull_lock(dx: float) -> void:
+	if locked == null:
+		return
+	_lock_pull += absf(dx)
+	if _lock_pull > LOCK_BREAK:
+		lock_on(null)
+
 ## Takes a lock on `target` (null for free aim).
 func lock_on(target: Node3D) -> void:
 	locked = target
@@ -613,6 +624,7 @@ func sync_held_actions() -> void:
 ## in the aiming pose between shots.
 func _update_aim(delta: float) -> void:
 	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, AIM_BLEND * delta)
+	_lock_pull = move_toward(_lock_pull, 0.0, LOCK_PULL_DECAY * delta)
 	if not aiming:
 		return
 	if locked != null and not Targeting.still_valid(global_position + MUZZLE, locked, _gun_range(),
@@ -694,9 +706,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens: float = Settings.get_value("mouse_sensitivity")
 		if locked != null:
 			# The lock holds the view; a firm sideways pull lets go into free aim.
-			_lock_pull += absf(event.relative.x)
-			if _lock_pull > LOCK_BREAK:
-				lock_on(null)
+			pull_lock(event.relative.x)
 		else:
 			_pivot.rotation.y -= event.relative.x * sens
 		_tilt(event.relative.y * sens)

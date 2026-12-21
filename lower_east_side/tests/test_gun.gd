@@ -130,6 +130,37 @@ static func run(t: SceneTree) -> void:
 	await t.process_frame
 	t._check(player._stash_hold == 0.0, "a stash hold with the key up is let go, taking nothing out")
 	t._check(player.shoot().is_empty(), "no gun in hand: no shot")
+
+	# A lock lets go only for a firm pull: small corrections spread over time keep it.
+	var ground := StaticBody3D.new()
+	var fcs := CollisionShape3D.new()
+	var fbox := BoxShape3D.new()
+	fbox.size = Vector3(30, 1, 30)
+	fcs.shape = fbox
+	ground.add_child(fcs)
+	t.root.add_child(ground)
+	ground.global_position = Vector3(400, -0.5, 0)
+	player.global_position = Vector3(400, 0.1, 0)
+	player.face_yaw(0.0)  # looking along -z
+	var target := _dummy(t, Vector3(400, 0, -6))
+	player.inventory.current = "handgun"
+	await t.physics_frame
+	await t.physics_frame
+	await t.process_frame  # the camera turns to the new yaw
+	await t.process_frame
+	Input.action_press("aim")
+	await t.process_frame
+	t._check(player.aiming and player.locked == target, "aim locks on to the dummy ahead (aiming %s, locked %s)" % [player.aiming, player.locked])
+	for i in 8:
+		player.pull_lock(30.0)  # 240 px in all, 30 at a time over about 1.5 s
+		await t.create_timer(0.2).timeout
+	t._check(player.locked == target, "small sideways corrections over time keep the lock")
+	player.pull_lock(100.0)
+	t._check(player.locked == null, "one firm pull lets go into free aim")
+	Input.action_release("aim")
+	await t.process_frame
+	target.queue_free()
+	ground.queue_free()
 	player.queue_free()
 
 	gs.heat = saved[0]
