@@ -47,6 +47,7 @@ static func run(t: SceneTree) -> void:
 	_steps(t, gs)
 	_failures(t, gs)
 	_contacts(t, gs)
+	_repeat_order(t, gs)
 	_waypoint_and_hud(t)
 	gs.cash = saved[0]
 	gs.rep = saved[1]
@@ -71,7 +72,7 @@ static func _catalogs(t: SceneTree) -> void:
 	for j in Jobs.ALL:
 		var bad: Array = Jobs.problems(j)
 		t._check(bad.is_empty(), "job %s validates %s" % [j.id, bad])
-	for j in FIXTURES:
+	for j in FIXTURES + REPEAT_FIXTURES:
 		t._check(Jobs.problems(j).is_empty(), "fixture %s validates (tokens and places.gd ids both count) %s" % [j.id, Jobs.problems(j)])
 	t._check(Jobs.ALL.size() == 1 and Jobs.ALL[0].id == "delivery", "M1's one real job so far is the delivery (Task 24 adds the rest)")
 	var d: Dictionary = Jobs.by_id("delivery")
@@ -252,6 +253,54 @@ static func _contacts(t: SceneTree, gs: Node) -> void:
 	t._check(not "Lenny" in dot.prompt(player) and dot.prompt(player).begins_with("Get to the spot"), "the job's own contact says what's next: " + dot.prompt(player))
 	r.fail("stopped")
 	lenny.free()
+	dot.free()
+	player.free()
+	r.free()
+	gs.job = {}
+	gs.job_wait = {}
+
+## A contact with a repeatable job listed before a one-off: the one-off comes first, the
+## repeatable one once the one-off is done, and its cooldown never hides a one-off.
+const REPEAT_FIXTURES: Array[Dictionary] = [
+	{"id": "fx_again", "contact": "dot", "type": &"delivery", "title": "Again", "brief": "Over and over.",
+		"rep_req": 0, "pay": 20, "rep_gain": 1, "heat": 0.0, "zone": "", "seconds": 0.0, "repeat": true, "cooldown": 30.0,
+		"steps": [{"kind": &"go", "place": "fence", "seconds": 0.0, "count": 0}]},
+	{"id": "fx_once", "contact": "dot", "type": &"collect", "title": "Once", "brief": "Just this once.",
+		"rep_req": 0, "pay": 80, "rep_gain": 5, "heat": 0.0, "zone": "", "seconds": 0.0,
+		"steps": [{"kind": &"go", "place": "bodega", "seconds": 0.0, "count": 0}]},
+	{"id": "fx_once_later", "contact": "dot", "type": &"collect", "title": "Once more", "brief": "Later on.",
+		"rep_req": 3, "pay": 90, "rep_gain": 5, "heat": 0.0, "zone": "", "seconds": 0.0,
+		"steps": [{"kind": &"go", "place": "bodega", "seconds": 0.0, "count": 0}]},
+]
+
+static func _repeat_order(t: SceneTree, gs: Node) -> void:
+	var r := _runner(t)
+	r.jobs = REPEAT_FIXTURES
+	var Contact = load("res://scripts/jobs/contact.gd")
+	var dot: Node3D = Contact.new()
+	dot.configure("dot")
+	dot.runner = r
+	t.root.add_child(dot)
+	var player := Node3D.new()
+	gs.rep = 300  # level 2: dot is about, fx_once_later (level 3) is not yet
+	gs.heat = 0.0
+	gs.jobs_done = []
+	gs.job_wait = {}
+	gs.rep_changed.emit(gs.rep)
+	t._check(dot.next_job() == "fx_once", "a one-off job is offered before a repeatable one listed ahead of it")
+	gs.job_wait = {"fx_again": 20.0}
+	t._check(dot.next_job() == "fx_once" and not "come back" in dot.prompt(player).to_lower(),
+		"while the repeatable job cools down, the one-off is still offered: " + dot.prompt(player))
+	dot.use(player)
+	dot.use(player)
+	r.tick(0.0, _at(SPOTS.bodega), false)
+	t._check(gs.jobs_done.has("fx_once") and gs.job.is_empty(), "the one-off is taken and done")
+	t._check(dot.next_job() == "fx_again", "with the one-off done, the repeatable job is offered")
+	t._check("come back" in dot.prompt(player).to_lower(), "and only then does its cooldown say come back: " + dot.prompt(player))
+	gs.job_wait = {}
+	t._check("talk to" in dot.prompt(player).to_lower(), "off cooldown it is on offer again")
+	gs.rep = 700  # level 3
+	t._check(dot.next_job() == "fx_once_later", "a one-off that unlocks later comes before the repeatable job again")
 	dot.free()
 	player.free()
 	r.free()

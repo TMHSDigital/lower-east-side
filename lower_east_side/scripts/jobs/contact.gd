@@ -54,15 +54,21 @@ func _show_for_rep() -> void:
 		if on and is_inside_tree() and GameState.elapsed > 1.0:
 			GameState.toast.emit("Word is %s wants to meet you." % info.get("name", "someone"))
 
-## The job this contact would offer now: the first of theirs that isn't done (or
-## repeats) and whose rep level is met, or "" for none. Ignores cooldowns.
+## The job this contact would offer now: the first of theirs that isn't done, doesn't
+## repeat and whose rep level is met; failing that, the first repeatable one whose rep
+## level is met (a package run), so a repeat job never hides a one-off behind it. ""
+## for none. Ignores cooldowns: prompt() says "come back" for the one chosen.
 func next_job() -> String:
+	var repeat := ""
 	for j in JobCatalog.for_contact(contact_id, _jobs()):
 		if GameState.rep_level() < j.rep_req:
 			continue
-		if j.get("repeat", false) or not GameState.jobs_done.has(j.id):
+		if j.get("repeat", false):
+			if repeat == "":
+				repeat = j.id
+		elif not GameState.jobs_done.has(j.id):
 			return j.id
-	return ""
+	return repeat
 
 func _jobs() -> Array:
 	return runner.jobs if runner != null else JobCatalog.ALL
