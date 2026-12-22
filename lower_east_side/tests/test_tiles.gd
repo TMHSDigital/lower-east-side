@@ -246,14 +246,23 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	# The lamps: posts stop where they are too thin to see; the light they give never does.
 	StreetLights.glow(1.0)
 	lamps._update(true)
-	var dark := lamps.by_tile.keys().filter(func(k): return tiles.detail_at(k) == D.FAR and not (lamps.by_tile[k].head.visible and lamps.by_tile[k].pool.visible))
-	t._check(dark.is_empty() and lamps.pools_visible(), "at night far lamps still glow (%d tiles dark)" % dark.size())
+	var all: int = lamps.heads.size()
+	t._check(_drawn(lamps._heads) == all and _drawn(lamps._pools) == all and lamps.pools_visible(), "at night every lamp in the city glows (%d of %d)" % [_drawn(lamps._heads), all])
+	t._check(lamps._heads.get_child_count() == 1 and lamps._pools.get_child_count() == 1, "in one draw each for the heads and the pools")
 	StreetLights.glow(0.0)
 	lamps._update(true)
-	var lit := lamps.by_tile.keys().filter(func(k): return (tiles.detail_at(k) == D.FAR) == lamps.by_tile[k].head.visible)
-	t._check(lit.is_empty(), "by day only the nearer ones are drawn (%d tiles wrong)" % lit.size())
+	var bare: Array = lamps.by_tile.keys().filter(func(k): return tiles.detail_at(k) != D.FAR and not lamps.by_tile[k].visible)
+	t._check(bare.is_empty(), "every lamp up to 480 m off has its post (%d tiles bare)" % bare.size())
+	t._check(_drawn(lamps._posts) < all / 2 and lamps._posts.get_child_count() < 30, "most of the posts further off aren't drawn (%d of %d, in %d sets)" % [_drawn(lamps._posts), all, lamps._posts.get_child_count()])
 	tiles.free()
 	await t.physics_frame
+
+## How many lamps the visible batches under `holder` draw.
+static func _drawn(holder: Node3D) -> int:
+	var n := 0
+	for m in holder.get_children():
+		n += m.multimesh.instance_count if m.visible else 0
+	return n
 
 ## nearest() looks round the player only, and must find the very lamps a search of the whole
 ## city would, in the middle of it, off its edge and with more asked for than are close by.
