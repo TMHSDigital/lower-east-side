@@ -32,7 +32,7 @@
   ./tools/test.ps1 -Screenshot shots/keys_small.png -Pose pause_keys -Size 1280x720   # a smaller window
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
   ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
-  ./tools/test.ps1 -BakeWorld   # add places and turf zones that aren't baked yet to data/places.json and data/zones.json (scripts/debug/bake.gd); never changes what is there
+  ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and write data/zones.json only if it is missing (scripts/debug/bake.gd); never changes what is there
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]

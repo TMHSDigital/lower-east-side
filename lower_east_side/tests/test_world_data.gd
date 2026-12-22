@@ -20,12 +20,14 @@ const DIR := "user://_test_world_data"
 
 static func run(t: SceneTree) -> void:
 	WorldData.forget()
+	print("test_world_data: warnings and errors that name %s are expected (missing and damaged files, read on purpose)" % DIR)
 	_origin(t)
 	_places(t)
 	_zones(t)
 	_m1_save(t)
 	_bad_files(t)
 	_baking(t)
+	_bake_run(t)
 	t._finished.append(GROUP)
 
 static func _origin(t: SceneTree) -> void:
@@ -205,6 +207,59 @@ static func _baking(t: SceneTree) -> void:
 	t._check(Bake.refusal(DIR + "/bad.json", {}) != "", "a damaged one can't")
 	t._check(Bake.refusal(DIR + "/baked.json", {"--unbaked": true}) != "" and Bake.refusal(DIR + "/baked.json", {"--world-seed": "2"}) != "",
 		"and nothing is baked from a trial layout")
+
+## What Bake.run() reads from main.gd: the layout on the ground, with every place in it.
+class FakeMain extends Node:
+	var layout := {}
+	var tag_gates: Array = []
+	var turf := FakeTurf.new()
+
+class FakeTurf extends RefCounted:
+	var zones := Zones.new()
+
+## A whole bake, into files of the test's own: it adds the one place missing, changes no
+## byte the second time, and leaves both files alone when it fails.
+static func _bake_run(t: SceneTree) -> void:
+	var main := FakeMain.new()
+	for id in PlaceCatalog.ids():
+		main.layout[id] = WorldData.place(id)
+	main.tag_gates = WorldData.tag_gates()
+	main.turf.zones.load_baked(WorldData.zones_data())
+	var full := FileAccess.get_file_as_string(WorldData.places_path)
+	var zones := FileAccess.get_file_as_string(WorldData.zones_path)
+	var lacking: Dictionary = JSON.parse_string(full)
+	lacking.places.erase("garage")
+	lacking.places.bodega.xz = [1.0, 2.0]  # not where the layout has it: the file's entry must win
+	var keep := [WorldData.places_path, WorldData.zones_path]
+	WorldData.places_path = DIR + "/run_places.json"
+	WorldData.zones_path = DIR + "/run_zones.json"
+	WorldData.forget()
+	_write(WorldData.places_path, Bake.to_text(lacking))
+	if FileAccess.file_exists(WorldData.zones_path):
+		DirAccess.remove_absolute(WorldData.zones_path)
+
+	t._check(Bake.run(main, {}) == 0, "a bake with one place missing succeeds")
+	var after: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(WorldData.places_path))
+	t._check(after.places.size() == lacking.places.size() + 1 and WorldData.place("garage") == main.layout.garage, "it adds that place, where it stands")
+	after.places.erase("garage")
+	t._check(after == lacking, "and changes nothing else in the file")
+	t._check(FileAccess.get_file_as_string(WorldData.zones_path) == zones, "with no zones file it writes the zones")
+
+	var places_bytes := FileAccess.get_file_as_bytes(WorldData.places_path)
+	var zones_bytes := FileAccess.get_file_as_bytes(WorldData.zones_path)
+	t._check(Bake.run(main, {}) == 0 and FileAccess.get_file_as_bytes(WorldData.places_path) == places_bytes
+		and FileAccess.get_file_as_bytes(WorldData.zones_path) == zones_bytes, "a second bake changes no bytes")
+
+	# A place to add, but the zones file is damaged: neither file is touched.
+	_write(WorldData.places_path, Bake.to_text(lacking))
+	_write(WorldData.zones_path, "{\"rows\": [")
+	t._check(Bake.run(main, {}) == 1, "a bake with a damaged file fails")
+	t._check(FileAccess.get_file_as_string(WorldData.places_path) == Bake.to_text(lacking)
+		and FileAccess.get_file_as_string(WorldData.zones_path) == "{\"rows\": [", "and leaves both files as they were")
+	WorldData.places_path = keep[0]
+	WorldData.zones_path = keep[1]
+	WorldData.forget()
+	main.free()
 
 static func _write(path: String, text: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)

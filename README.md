@@ -259,7 +259,7 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
 ./tools/test.ps1 -Screenshot shots/keys.png -Pose pause_keys -Size 1280x720   # a smaller window
 ./tools/test.ps1 -Balance            # the economy by numbers: cash a minute from hustles, jobs and businesses
-./tools/test.ps1 -BakeWorld          # write places and turf zones that aren't in data/places.json and data/zones.json yet
+./tools/test.ps1 -BakeWorld          # add places that aren't in data/places.json yet; write data/zones.json only if it is missing
 ./tools/test.ps1 -Autotest -Runs 1 -WorldSeed 2   # try another layout, drawn from the map (-Unbaked: from the usual seed)
 ```
 

@@ -2,7 +2,8 @@ extends RefCounted
 ## --bake-world (tools/test.ps1 -BakeWorld): writes the layout this run drew into
 ## data/places.json and data/zones.json, for world/world_data.gd to read back. The game
 ## itself places everything (main.gd): what is baked from the files, the rest live. This
-## only adds what the files don't have yet and never changes an entry that is there, so
+## adds the places the file lacks, and writes the zones only when their file is missing:
+## it can't add a zone to one that is there. It never changes an entry that is there, so
 ## baking again with nothing missing leaves both files alone. For developers: the files
 ## are checked in, and a unit test fails while a catalog place isn't in them.
 
