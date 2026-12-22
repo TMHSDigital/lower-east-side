@@ -44,7 +44,7 @@ func run(dt: Node) -> void:
 		_first_pass(dt, biz)
 		return
 	if from_m1:
-		_m1_pass(dt)
+		await _m1_pass(dt)
 		return
 	await _second_pass(dt, biz)
 
@@ -274,11 +274,25 @@ func _m1_pass(dt: Node) -> void:
 	var hud = dt.get_tree().get_first_node_in_group("hud")
 	dt._check(hud != null and hud.toast_log.has(SaveGame.GROWN_NOTICE), "a toast says the neighbourhood got bigger")
 	dt._check(FileAccess.get_file_as_bytes(SaveGame.v2_backup_path()) == FileAccess.get_file_as_bytes(M1_FIXTURE), "the M1 save is kept beside it")
-	dt.get_parent().save_run()
+	var main = dt.get_parent()
+	main.save_run()
+	dt._check(SaveGame.has_notice(SaveGame.read()), "a save before the notice has been seen keeps it for next time")
+	dt._check(await _wait_for_notice(dt), "the notice counts as seen after %.0f s in play" % main.NOTICE_SECS)
+	main.save_run()
 	var saved: Dictionary = SaveGame.read()
+	dt._check(not saved.has("notice"), "and then a save drops it")
 	dt._check(saved.get("version") == 3.0 and SaveGame.num(saved, "cash") == 1234 and saved.get("job_runs") == {"delivery": 1.0, "steal_order": 1.0},
 		"the run saves as version 3 (%s)" % [saved.get("job_runs")])
 	dt._finish_continue_check()
+
+## Waits until main.gd says the notice was seen: false if it takes much more than its time.
+func _wait_for_notice(dt: Node) -> bool:
+	var main = dt.get_parent()
+	var steps := 0
+	while main._notice_unseen and steps < (main.NOTICE_SECS + 5.0) * Engine.physics_ticks_per_second:
+		await dt.get_tree().physics_frame
+		steps += 1
+	return not main._notice_unseen and steps > (main.NOTICE_SECS - 2.0) * Engine.physics_ticks_per_second
 
 ## Clears up after the last pass, so the next check starts from nothing.
 static func finish() -> void:

@@ -35,6 +35,7 @@ static func run(t: SceneTree) -> void:
 	_turf(t, gs)
 	_position(t)
 	_title(t)
+	await _title_focus(t)
 	catcher.capture(false)
 	OS.remove_logger(catcher)
 	t._check(catcher.caught().is_empty(), "no script errors on the way (%s)" % [catcher.caught().slice(0, 3)])
@@ -132,8 +133,33 @@ static func _opens(t: SceneTree, gs: Node) -> void:
 		"the notice waits for the HUD")
 	t._check(_folder().size() == 2, "no working files are left (%s)" % [_folder().keys()])
 	gs.queued_toast = ""
-	t._check(_is_the_run(SaveGame.read()) and gs.queued_toast == "", "opened again it is just loaded: no second notice")
+	t._check(_is_the_run(SaveGame.read()) and gs.queued_toast == SaveGame.GROWN_NOTICE, "opened again before a save, the notice is still waiting")
 	gs.queued_toast = ""
+	var run: Node = load("res://scripts/game_state.gd").new()
+	run.load_save(SaveGame.read())
+	gs.queued_toast = ""
+	t._check(not run.to_save().has("notice"), "the run itself doesn't carry the notice")
+	# main.gd adds it to every save until the notice has been up for its time.
+	var main: Node = load("res://scripts/main.gd").new()
+	main._notice_unseen = SaveGame.has_notice(SaveGame.read())
+	gs.queued_toast = ""
+	var early: Dictionary = run.to_save()
+	main._mark_notice(early)
+	SaveGame.write(early)
+	SaveGame.read()
+	t._check(gs.queued_toast == SaveGame.GROWN_NOTICE, "saved before it was seen, it comes again")
+	gs.queued_toast = ""
+	main._on_notice_seen()
+	var late: Dictionary = run.to_save()
+	main._mark_notice(late)
+	SaveGame.write(late)
+	t._check(_is_the_run(SaveGame.read()) and gs.queued_toast == "", "saved after, it doesn't")
+	main.free()
+	run.free()
+	for odd in [5, null, ["grown"], "other"]:
+		SaveGame.write({"cash": 1, "notice": odd})
+		SaveGame.read()
+		t._check(gs.queued_toast == "", "a notice of %s is nobody's" % [odd])
 
 ## Review Focus 1, by failing calls: each file step fails in turn.
 static func _failing_steps(t: SceneTree, gs: Node) -> void:
@@ -523,6 +549,21 @@ static func _position(t: SceneTree) -> void:
 	t._check(main.standing_spot(Vector2(50, 2)) == null, "with no sidewalk at all there is none, and the start place is used")
 	main.free()
 
+## In the tree the menu takes the focus: Quit with a save that can't be opened, never New
+## Empire, which would set it aside.
+static func _title_focus(t: SceneTree) -> void:
+	for bad in [true, false]:
+		var title: CanvasLayer = load("res://scripts/ui/title_screen.gd").new()
+		t.root.add_child(title)
+		title.set_save(false)
+		title.set_unreadable(bad)
+		title.set_ready(true)
+		await t.process_frame
+		await t.process_frame
+		var want: Button = title.quit_button if bad else title.new_button
+		t._check(want.has_focus(), "%s has the focus %s" % [want.text, "with a save that can't be opened" if bad else "with no save"])
+		title.free()
+
 static func _title(t: SceneTree) -> void:
 	_clean()
 	_put_text(SaveGame.path, "junk")
@@ -540,6 +581,7 @@ static func _title(t: SceneTree) -> void:
 	title.new_empire_chosen.connect(func(had): chosen.append(had))
 	t._check(title.continue_button.visible and title.continue_button.disabled and title.summary_label.get_parent().visible
 		and title.summary_label.text == Strings.t("title_unreadable"), "the title shows Continue greyed out and says why")
+	t._check("Restarting the game may help" in title.summary_label.text, "with a hint")
 	title.choose_continue()
 	t._check(chosen.is_empty(), "Continue does nothing")
 	title.choose_new_empire()

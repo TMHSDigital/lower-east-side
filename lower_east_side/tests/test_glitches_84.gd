@@ -21,5 +21,12 @@ static func run(t: SceneTree) -> void:
 	var live: Array = hud.toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
 	t._check(live.size() == hud.MAX_TOASTS, "a burst of 9 toasts shows only the newest %d (%d)" % [hud.MAX_TOASTS, live.size()])
 	t._check(live[-1].text == "Toast number 8", "the newest toast is kept")
+	# A notice that stays up to be read isn't pushed out by the burst after it.
+	hud.show_toast("Read this", 9.0)
+	for i in 9:
+		hud.show_toast("Later toast %d" % i)
+	live = hud.toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	t._check(live.size() == hud.MAX_TOASTS and live[0].text == "Read this" and live[-1].text == "Later toast 8",
+		"a longer notice outlasts a burst (%s)" % [live.map(func(c): return c.text)])
 	hud.free()
 	t._finished.append(GROUP)

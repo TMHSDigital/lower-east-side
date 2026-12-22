@@ -66,6 +66,7 @@ static func read() -> Dictionary:
 	if found.file != path and not _move_into_place(found.file):
 		if FileAccess.file_exists(path):
 			return _refuse("Can't move the newer save %s into place" % found.file)
+	_queue_notice(found.data)
 	return found.data
 
 ## The file holding the run and what is in it: {file, kind, data}, with the kind
@@ -139,7 +140,7 @@ static func _convert(found: Dictionary) -> Dictionary:
 	if not MapData.replace_file(path, JSON.stringify(found.data, "\t").to_utf8_buffer(), rename_fn) and FileAccess.file_exists(path):
 		_drop(path + ".tmp")
 		return _refuse("Couldn't put the converted save in place of %s" % path)
-	_queue_notice(GROWN_NOTICE)
+	_queue_notice(found.data)
 	return found.data
 
 ## Moves a finished temp file to save.json, after keeping the save.json it replaces as
@@ -177,12 +178,16 @@ static func _refuse(why: String) -> Dictionary:
 static func _is_refused() -> bool:
 	return _refused == path and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"))
 
-## Holds a notice in GameState until the HUD exists (main.gd shows it).
-static func _queue_notice(text: String) -> void:
+## Whether the player still has to be told that this converted M1 run has changed.
+static func has_notice(d: Dictionary) -> bool:
+	return d.get("notice") is String and d.notice == "grown"
+
+## Holds that notice in GameState until the HUD exists (main.gd shows it).
+static func _queue_notice(d: Dictionary) -> void:
 	# Not the GameState identifier: scripts run by the test harness don't see autoloads by name.
 	var state = Engine.get_main_loop().root.get_node_or_null("GameState")
-	if state != null:
-		state.queued_toast = text
+	if state != null and has_notice(d):
+		state.queued_toast = GROWN_NOTICE
 
 ## Version 1 saves are not migrated. Keep the file as save_v1_backup.json beside the
 ## save (once, so the notice shows once) and tell the player; GameState holds the

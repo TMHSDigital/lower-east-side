@@ -68,6 +68,7 @@ var _rain_switch := -1.0  # weather.gd's `forced`: below 0 follows the shower sc
 var title: CanvasLayer  # ui/title_screen.gd while the game is on the title, else null
 var _has_save := false  # the run was continued from a save (the title offers Continue)
 var _autosave: Timer
+var _notice_unseen := false  # the save says the player hasn't seen the conversion notice yet
 var _save_failed := false  # the last save didn't work, and the player has been told
 var _frozen := {}  # node -> its process_mode, for what the title holds still
 var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
@@ -231,6 +232,7 @@ func _start_run() -> void:
 		print("RUN new seed=%d" % GameState.run_seed)  # so a failed check's weather, alarms and fence item can be replayed with --seed
 	else:
 		GameState.load_save(data)
+		_notice_unseen = SaveGame.has_notice(data)
 		_saved_businesses = saved_businesses(data)
 		_saved_item = saved_item(data)
 		_saved_cars = saved_cars(data)
@@ -247,12 +249,26 @@ func _start_run() -> void:
 func _on_milestone(_id: String) -> void:
 	save_run.call_deferred()
 
+const NOTICE_SECS := 9.0  # long enough to read two or three sentences while finding your feet
+
 ## A notice raised before the HUD existed (the old-save one, a dropped job), shown once
-## the HUD is up and play has started.
+## the HUD is up and play has started. The conversion notice counts as seen when it has
+## been up for its whole time in play (a pause stops the clock).
 func _show_queued_toast() -> void:
 	if GameState.queued_toast != "":
-		GameState.toast.emit(GameState.queued_toast)
+		hud.show_toast(GameState.queued_toast, NOTICE_SECS)
 		GameState.queued_toast = ""
+	if _notice_unseen:
+		get_tree().create_timer(NOTICE_SECS, false).timeout.connect(_on_notice_seen)
+
+func _on_notice_seen() -> void:
+	_notice_unseen = false
+
+## Marks a save as the conversion does while the notice hasn't been seen, so leaving
+## before then shows it again next time.
+func _mark_notice(data: Dictionary) -> void:
+	if _notice_unseen:
+		data["notice"] = "grown"
 
 ## Writes the run to disk. Does nothing until the gameplay objects exist, or on the
 ## title, where the run isn't being played.
@@ -282,6 +298,7 @@ func save_run() -> void:
 		if placed_cars[i].time_left() > 0.0:
 			cars[str(i)] = placed_cars[i].time_left()
 	data["cars"] = cars
+	_mark_notice(data)
 	_note_save(SaveGame.write(data))
 
 ## Tells the player when the run can't be saved: once, not at every autosave, until a

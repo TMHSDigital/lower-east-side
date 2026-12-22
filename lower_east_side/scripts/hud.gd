@@ -462,11 +462,14 @@ func set_spray(frac: float) -> void:
 	spray_bar.value = clampf(frac, 0.0, 1.0)
 
 const MAX_TOASTS := 4
+const TOAST_SECS := 3.0
 var toast_log: Array[String] = []  # the last 20 toasts shown, for checks that a notice came up
 var _last_toast := ""
 var _last_toast_t := -10.0
 
-func show_toast(text: String) -> void:
+## Shows a line for `secs`. One that stays longer than usual is there to be read, so a
+## burst of others doesn't push it out.
+func show_toast(text: String, secs := TOAST_SECS) -> void:
 	# Don't stack the same message twice in a row (two cops arriving, say).
 	var now := Time.get_ticks_msec() / 1000.0
 	if text == _last_toast and now - _last_toast_t < 4.0:
@@ -492,10 +495,15 @@ func show_toast(text: String) -> void:
 	# (#84): the oldest goes first.
 	var live := toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
 	while live.size() >= MAX_TOASTS:
-		live.pop_front().queue_free()
+		var short := live.filter(func(c): return not c.has_meta("long"))
+		var oldest: Control = short[0] if not short.is_empty() else live[0]
+		live.erase(oldest)
+		oldest.queue_free()
+	if secs > TOAST_SECS:
+		l.set_meta("long", true)
 	toast_box.add_child(l)
 	var tw := create_tween()
-	tw.tween_interval(3.0)
+	tw.tween_interval(secs)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
 

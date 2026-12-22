@@ -322,7 +322,8 @@ func refresh() -> void:
 	summary_label.text = Strings.t("title_unreadable") if unreadable else summary
 	summary_label.get_parent().visible = unreadable or (has_save and summary != "")
 	if _ready_to_play and not confirm.visible:
-		_focus(continue_button if has_save and not unreadable else new_button)
+		# With a save that can't be opened, restarting may help: not New Empire by default.
+		_focus(quit_button if unreadable else continue_button if has_save else new_button)
 
 ## The Continue summary for a run's state: cash on you, the stash, rep level, the
 ## businesses owned, the blocks held and the time played.

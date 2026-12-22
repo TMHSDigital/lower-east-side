@@ -7,6 +7,8 @@ extends RefCounted
 ##   turf_rev   0: no crew that came after M1 has been given its turf yet (turf.gd)
 ##   job_runs   how often each job was done: once for every id in jobs_done
 ##   bills      {}: nothing is owed
+##   notice     "grown": the player hasn't been told yet what changed. main.gd writes it
+##              again with each save until they have been
 ## The M1 zones have the same ids today, so turf carries over as it is. `zone_ids` are the
 ## map's zones; one the map doesn't have is dropped, and the protection money waiting there
 ## goes to the stash. A field of the wrong type is left for GameState.load_save(), which
@@ -19,6 +21,7 @@ static func v2_to_v3(d: Dictionary, zone_ids: Array) -> Dictionary:
 	out["version"] = 3
 	out["turf_rev"] = 0
 	out["bills"] = {}
+	out["notice"] = "grown"
 	var runs := {}
 	if out.get("jobs_done") is Array:
 		for id in out.jobs_done:
