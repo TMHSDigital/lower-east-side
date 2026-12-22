@@ -2,6 +2,8 @@ extends RefCounted
 ## The screenshot poses (--pose=...): stand somewhere useful and, with --screenshot,
 ## save a frame and quit. Run by debug_tools.gd once the gameplay objects are in place.
 
+const Strings := preload("res://scripts/ui/strings.gd")
+
 ## Stands the player 0.8 m from the nearest facade, with the camera arm grazing the
 ## wall at a shallow angle, where a thin camera ray let the view clip into it.
 ## Looks from where the player stands first; if no wall is within 12 m there (the
@@ -190,6 +192,8 @@ func run(dt: Node) -> void:
 		await _pose_tag(dt, pose == "tagged")
 	if pose == "pause_keys":
 		await _pose_pause_keys(dt)
+	if pose == "pause_unsaved":
+		await _pose_pause_unsaved(dt)
 	if pose == "ledger":
 		await _pose_ledger(dt)
 	if pose == "map":
@@ -587,6 +591,20 @@ func _pose_pause_keys(dt: Node) -> void:
 		var first: Control = menu._key_buttons.values()[0]
 		var heading: Control = first.get_parent().get_parent().get_child(first.get_parent().get_index() - 1)
 		menu._scroll.scroll_vertical += int(heading.global_position.y - menu._scroll.global_position.y)
+	await dt.get_tree().create_timer(0.5).timeout
+	_shoot(dt)
+
+## --pose=pause_unsaved: the pause menu's three ways out as they read after a failed
+## save, to see that the longer labels fit. Nothing is saved, or tried.
+func _pose_pause_unsaved(dt: Node) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	var menu := dt.get_tree().get_first_node_in_group("pause_menu")
+	if menu:
+		menu.open()
+		menu._new_run.text = Strings.t("pause_new_run_save_failed")
+		menu._quit_title.text = Strings.t("pause_save_failed")
+		menu._quit.text = Strings.t("pause_save_failed")
+		menu._quit.grab_focus.call_deferred()  # scrolls to it
 	await dt.get_tree().create_timer(0.5).timeout
 	_shoot(dt)
 

@@ -2,8 +2,8 @@ extends CanvasLayer
 ## Esc (or Start on a controller) pauses the game and shows this panel:
 ## resume, mouse sensitivity, invert Y, volume, card game assist, fullscreen, the top arrow and
 ## the minimap, keys, new run, quit to title, quit. Settings save as
-## they change; Quit saves the run first (main.gd listens for the close request), and so
-## does quitting to the title. A second tab, the ledger (ui/ledger.gd), lists what you
+## they change. The three ways out of a run (new run, quit to title, quit) save it first,
+## and ask before leaving one that couldn't be saved. A second tab, the ledger (ui/ledger.gd), lists what you
 ## own and what it makes. The title screen's Settings opens this panel too, without
 ## the tabs, the run's buttons or a pause (open_settings).
 
@@ -119,7 +119,7 @@ func _build() -> void:
 	_add_keys()
 	_new_run = add_button(Strings.t("pause_new_run"), _on_new_run)
 	_quit_title = add_button(Strings.t("pause_quit_to_title"), quit_to_title)
-	_quit = add_button("Save and quit", _quit_game)
+	_quit = add_button(Strings.t("pause_quit"), _quit_game)
 	about = Label.new()
 	about.add_theme_font_size_override("font_size", 14)
 	about.add_theme_color_override("font_color", Color(0.8, 0.8, 0.78))
@@ -318,6 +318,8 @@ func open() -> void:
 	visible = true
 	show_menu()
 	_new_run.text = Strings.t("pause_new_run")
+	_quit_title.text = Strings.t("pause_quit_to_title")
+	_quit.text = Strings.t("pause_quit")
 	_waiting = ""
 	_refresh_keys()
 	_show_about()
@@ -408,8 +410,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 ## New run starts over, so it asks for a second press. The run is saved first, then kept
-## as the backup file (GameState.new_run()); if the backup fails, nothing changes and the
-## button says so.
+## as the backup file (GameState.new_run()); if either fails, nothing changes and the
+## button says so. After a failed save a further press goes ahead, and the backup is then
+## of the last save that worked.
 func _on_new_run() -> void:
 	if _new_run.text == Strings.t("pause_new_run"):
 		_new_run.text = Strings.t("pause_new_run_confirm")
@@ -417,23 +420,42 @@ func _on_new_run() -> void:
 	if _new_run.text == Strings.t("pause_new_run_failed"):
 		_new_run.text = Strings.t("pause_new_run_confirm")
 		return
-	var main := get_tree().current_scene if is_inside_tree() else null
-	if main != null and main.has_method("save_run"):
-		main.save_run()  # the backup should hold the run as it is now
-	if not GameState.new_run(is_inside_tree()):
+	if not _saved_or_agreed(_new_run, Strings.t("pause_new_run_save_failed")):
+		return  # the backup should hold the run as it is now
+	if not _start_over():
 		_new_run.text = Strings.t("pause_new_run_failed")
 		return
 	visible = false
 
+## Saves the run before `button` leaves it. When that fails the button says `failed` and
+## this is false; pressed again, it tries once more and is true either way.
+func _saved_or_agreed(button: Button, failed: String) -> bool:
+	var main := get_tree().current_scene if is_inside_tree() else null
+	if main == null or not main.has_method("save_run") or main.save_run() or button.text == failed:
+		return true
+	button.text = failed
+	return false
+
+## Saves the run and closes the game. Closing the window saves as well (main.gd), but
+## can't be held up by a failed save.
 func _quit_game() -> void:
-	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
-	get_tree().quit()
+	if _saved_or_agreed(_quit, Strings.t("pause_save_failed")):
+		_quit_now()
 
 ## Saves the run and goes back to the title screen, which offers Continue.
 func quit_to_title() -> void:
-	var main := get_tree().current_scene
-	if main != null and main.has_method("save_run"):
-		main.save_run()
+	if _saved_or_agreed(_quit_title, Strings.t("pause_save_failed")):
+		_to_title()
+
+# Leaving itself, on its own so that tests can stay.
+
+func _quit_now() -> void:
+	get_tree().quit()
+
+func _start_over() -> bool:
+	return GameState.new_run(is_inside_tree())
+
+func _to_title() -> void:
 	visible = false
 	GameState.start_mode = &"title"
 	get_tree().paused = false

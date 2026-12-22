@@ -4,6 +4,7 @@ extends RefCounted
 ## third starts from a real M1 save (tests/fixtures) and checks it is converted.
 
 const SaveGame := preload("res://scripts/save_game.gd")
+const MapData := preload("res://scripts/map_data.gd")
 const CONTINUE_SAVE := "user://_continue_check.json"
 
 ## The M1 save's scratch copy: in a folder of its own, because converting it leaves a
@@ -275,7 +276,11 @@ func _m1_pass(dt: Node) -> void:
 	dt._check(hud != null and hud.toast_log.has(SaveGame.GROWN_NOTICE), "a toast says the neighbourhood got bigger")
 	dt._check(FileAccess.get_file_as_bytes(SaveGame.v2_backup_path()) == FileAccess.get_file_as_bytes(M1_FIXTURE), "the M1 save is kept beside it")
 	var main = dt.get_parent()
-	main.save_run()
+	var real_write: Callable = MapData.write_fn
+	MapData.write_fn = func(_file: String, _bytes: PackedByteArray) -> void: pass
+	dt._check(not main.save_run(), "a save that fails says so to the pause menu")
+	MapData.write_fn = real_write
+	dt._check(main.save_run(), "and so does one that works")
 	dt._check(SaveGame.has_notice(SaveGame.read()), "a save before the notice has been seen keeps it for next time")
 	dt._check(await _wait_for_notice(dt), "the notice counts as seen after %.0f s in play" % main.NOTICE_SECS)
 	main.save_run()

@@ -270,11 +270,12 @@ func _mark_notice(data: Dictionary) -> void:
 	if _notice_unseen:
 		data["notice"] = "grown"
 
-## Writes the run to disk. Does nothing until the gameplay objects exist, or on the
-## title, where the run isn't being played.
-func save_run() -> void:
+## Writes the run to disk. False if it couldn't. Does nothing until the gameplay objects
+## exist, or on the title, where the run isn't being played: that is true, as nothing is
+## lost by leaving then.
+func save_run() -> bool:
 	if not _saving or not _placed.has("bodega") or GameState.on_title:
-		return
+		return true
 	var at: Vector3 = _player.save_spot()  # a killed player in the fall saves where they'll wake
 	if _player.in_vehicle():
 		# A run saved at the wheel comes back on foot beside where the car was (the car
@@ -299,7 +300,9 @@ func save_run() -> void:
 			cars[str(i)] = placed_cars[i].time_left()
 	data["cars"] = cars
 	_mark_notice(data)
-	_note_save(SaveGame.write(data))
+	var ok: bool = SaveGame.write(data)
+	_note_save(ok)
+	return ok
 
 ## Tells the player when the run can't be saved: once, not at every autosave, until a
 ## save has worked again.
