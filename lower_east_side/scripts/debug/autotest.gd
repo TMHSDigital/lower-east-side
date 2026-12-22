@@ -300,6 +300,10 @@ func _bodega() -> void:
 	# #51: standing in the bodega you own cools heat fast. add_heat starts the usual
 	# 6 s wait, so any drop in the next second comes from laying low.
 	dt._calm_down()
+	# A patrol car driving past the door would add its own sighting's heat (SPOT_HEAT, about
+	# what a second in here takes off), so for now each has only just looked.
+	for car in _tree.get_nodes_in_group("patrol"):
+		car._spot_cool = car.SPOT_COOLDOWN
 	GameState.add_heat(40.0)
 	_log("lay low prompt: " + bodega.prompt(p).replace("\n", " / "))
 	await _tree.create_timer(1.0).timeout
@@ -1590,11 +1594,14 @@ func _pursuit() -> void:
 	GameState.toast.connect(on_toast)
 	GameState.heat = 80.0
 	GameState.heat_changed.emit(GameState.heat)
+	# Counted in physics steps, as the pursuit counts them: each wait below runs over by up
+	# to a frame, which on a busy machine added up to more than a second over the 20.
+	var since := Engine.get_physics_frames()
 	t = 0.0
 	var extras_seen := 0
 	while not director.pursuit.lost and t < 30.0:
 		await _tree.create_timer(0.25).timeout
-		t += 0.25
+		t = float(Engine.get_physics_frames() - since) / Engine.physics_ticks_per_second
 		_send_cops_away()
 		for c in director.patrol_cars():
 			c.pinned = true  # held where it came in, 120 m+ off: out of sight
@@ -1788,6 +1795,15 @@ func _job_collect(jobs, lenny) -> void:
 		var friends: Array = jobs.spawned.duplicate()
 		dt._check(friends.size() == 2 and friends.all(func(g): return g.is_in_group("crew_members") and g.hostile_to_player),
 			"the owner made a call: two of the crew show up (%d)" % friends.size())
+		# Away from the door first: anyone still standing in it when the last one goes down
+		# has collected the rent a moment later, and there is no step left to look at.
+		var away := shop + Vector2.RIGHT * JobCatalog.REACH * 2.0
+		for k in 16:
+			var q := shop + Vector2.RIGHT.rotated(TAU * k / 16.0) * JobCatalog.REACH * 2.0
+			if dt.get_parent().can_stand_at(q):
+				away = q
+				break
+		p.global_position = Vector3(away.x, 0.6, away.y)
 		for g in friends:
 			g.health.take(1000.0, Damage.MELEE, p)
 		await _tree.create_timer(0.3).timeout
