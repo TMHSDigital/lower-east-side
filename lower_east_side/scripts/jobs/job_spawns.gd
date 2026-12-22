@@ -22,7 +22,7 @@ var holder: Node  # where spawned things go (main.gd's City)
 var player: Node3D
 var placed: Dictionary = {}  # main.gd's placed things, for a place's facing
 var turf: Node  # world/turf.gd: which crew, and where it comes from
-## xz (Vector2) -> true where a person can stand (main.gd's can_stand_at).
+## xz (Vector2) -> true where a crew member can be put down (main.gd's can_place_crew).
 var can_stand := func(_p: Vector2) -> bool: return true
 
 var _rng := RandomNumberGenerator.new()

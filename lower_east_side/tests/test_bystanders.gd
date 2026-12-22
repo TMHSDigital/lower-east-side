@@ -108,8 +108,39 @@ static func _shop_fronts(t: SceneTree) -> void:
 		w._physics_process(1.0 / 60.0)
 		nearest = minf(nearest, w.position.distance_to(player.position))
 	t._check(w._dir == -1 and nearest > 0.9, "a running walker turns round at the player (%.1f m off)" % nearest)
+	# Caught between the player and the front, with nowhere to run: they stand still.
+	_caught(t, w, player, 25.0, "a shop front")
+	shop.position.x = 900.0
+	w.open_check = func(p: Vector2) -> bool: return p.x > 301.8
+	_caught(t, w, player, 25.0, "a wall")
+	w.open_check = Callable()
+	_caught(t, w, player, 2.0, "the end of the street")
 	for n in [shop, w, player]:
 		n.free()
+
+## A running walker who came from `from` metres along the street and got as far back as
+## `what` lets them, with the player just ahead: no turning on the spot. Once the player
+## steps away they run on.
+static func _caught(t: SceneTree, w: Node3D, player: Node3D, from: float, what: String) -> void:
+	w.start(PackedVector2Array([Vector2(280, 0), Vector2(320, 0)]), 5.0, 0, 1.0, -1, from)
+	for i in 100:
+		if w._dir == -1:
+			w.advance(0.05)
+	var x0 := w.position.x
+	player.position = Vector3(x0 + 0.6, 0, 6.8)
+	w._flee = 5.0
+	var turns := 0
+	var dir: int = w._dir
+	for i in 30:
+		w._physics_process(1.0 / 60.0)
+		turns += int(w._dir != dir)
+		dir = w._dir
+	t._check(turns == 0 and absf(w.position.x - x0) < 0.1 and w._anim == -1.0,
+		"a running walker caught between the player and %s stands still, not running on the spot (%d turns)" % [what, turns])
+	player.position.x += 20.0
+	for i in 30:
+		w._physics_process(1.0 / 60.0)
+	t._check(w.position.x > x0 + 1.0, "and runs on once the player steps away (%.1f m)" % (w.position.x - x0))
 
 static func _downing(t: SceneTree, gs: Node) -> void:
 	var player := _player(t)

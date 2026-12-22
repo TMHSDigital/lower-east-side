@@ -521,6 +521,11 @@ func _draw_start() -> void:
 func can_stand_at(p: Vector2) -> bool:
 	return _places.is_open(p) and not _places.on_road(p, 0.0)
 
+## True where a job can put one of its crew down: a place to stand with nobody and no car
+## in the way. can_stand_at looks past the player, so it could put them on top of each other.
+func can_place_crew(p: Vector2) -> bool:
+	return _places.is_open(p, true) and not _places.on_road(p, 0.0)
+
 ## The nearest place to stand (can_stand_at: open, off the street) within 25 m of p,
 ## searched in rings; p itself if there is none.
 func foot_spot_near(p: Vector2) -> Vector2:
@@ -570,7 +575,7 @@ func _spawn_gameplay() -> void:
 	_job_spawns.player = _player
 	_job_spawns.turf = turf
 	_job_spawns.placed = placed
-	_job_spawns.can_stand = can_stand_at
+	_job_spawns.can_stand = can_place_crew
 	jobs.spawner = _job_spawns.make
 	jobs.done.connect(func(_id): save_run())  # autosave after each job
 	add_child(jobs)

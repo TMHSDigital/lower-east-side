@@ -1798,11 +1798,14 @@ func _job_collect(jobs, lenny) -> void:
 		# Away from the door first: anyone still standing in it when the last one goes down
 		# has collected the rent a moment later, and there is no step left to look at.
 		var away := shop + Vector2.RIGHT * JobCatalog.REACH * 2.0
+		var clear := false
 		for k in 16:
 			var q := shop + Vector2.RIGHT.rotated(TAU * k / 16.0) * JobCatalog.REACH * 2.0
 			if dt.get_parent().can_stand_at(q):
 				away = q
+				clear = true
 				break
+		dt._check(clear, "there is somewhere to stand away from the shop door (%s)" % away)
 		p.global_position = Vector3(away.x, 0.6, away.y)
 		for g in friends:
 			g.health.take(1000.0, Damage.MELEE, p)

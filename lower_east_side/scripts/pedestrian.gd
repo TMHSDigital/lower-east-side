@@ -28,6 +28,7 @@ const NEAR_MIN := 40.0
 const NEAR_MAX := 90.0
 const LOOK := 1.0  # metres ahead checked for a building or a shop front before each step
 const BODY := 0.3  # metres: half a walker's width, kept clear of a shop front
+const TURN_ROOM := 1.0  # metres: with less than this behind them, a walker the player blocks doesn't turn to run
 const RUN_SPEED := 4.0  # m/s, running from trouble
 const SCARE_DIST := 12.0  # a crime or chase this close sends a walker running
 const FLEE_TIME := 4.0  # seconds a scared walker runs before strolling again
@@ -250,14 +251,30 @@ func _open(seg: int) -> bool:
 ## carjacked driver can) walks on out of it.
 func advance(dist: float) -> void:
 	var was := [_seg, _t, _dir]
-	var started_in := _front_at(_t)
-	_step(dist)
-	var ahead := _t + _dir * LOOK
-	if not (_open_at(_t) and _open_at(ahead)) or (not started_in and (_front_at(_t) or _front_at(ahead))):
+	if not _step_clear(dist):
 		_seg = was[0]
 		_t = was[1]
 		_dir = -was[2]
 	_place()
+
+## Takes a step and returns whether the way is clear there and LOOK metres on. The
+## caller puts the walker back if it isn't.
+func _step_clear(dist: float) -> bool:
+	var started_in := _front_at(_t)
+	_step(dist)
+	var ahead := _t + _dir * LOOK
+	return _open_at(_t) and _open_at(ahead) and (started_in or not (_front_at(_t) or _front_at(ahead)))
+
+## Whether the walker could turn round and go TURN_ROOM metres before a building, a shop
+## front or the end of the street.
+func _room_behind() -> bool:
+	var was := [_seg, _t, _dir]
+	_dir = -_dir
+	var clear: bool = _step_clear(TURN_ROOM) and _dir == -was[2]
+	_seg = was[0]
+	_t = was[1]
+	_dir = was[2]
+	return clear
 
 func _open_at(t: float) -> bool:
 	return not open_check.is_valid() or open_check.call(_sidewalk_at(t))
@@ -373,7 +390,10 @@ func _physics_process(delta: float) -> void:
 		_flee -= delta
 		speed = RUN_SPEED
 		if player and blocked_by(player.global_position):
-			_dir = -_dir  # the other way, not through the player
+			if _room_behind():
+				_dir = -_dir  # the other way, not through the player
+			else:
+				speed = 0.0  # caught, with nowhere to run
 	elif player and blocked_by(player.global_position):
 		speed = 0.0
 	if speed > 0.0:
