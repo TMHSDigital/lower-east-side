@@ -7,7 +7,7 @@ extends RefCounted
 ## tools/test.ps1 reads PARTS from this file (keep it on one line), and CI's matrix
 ## (.github/workflows/tests.yml) lists the same names.
 
-const PARTS: Array[String] = ["core"]
+const PARTS: Array[String] = ["core", "city"]
 
 const Outline := preload("res://scripts/world/outline.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
@@ -21,6 +21,9 @@ const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
+const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
+const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
@@ -63,6 +66,8 @@ func run(debug_tools: Node, parts: Array[String]) -> void:
 		match part:
 			"core":
 				await _core()
+			"city":
+				await _city()
 			_:
 				dt._check(false, "the %s part has steps to run" % part)
 	dt._finish_autotest()
@@ -107,8 +112,127 @@ func _core() -> void:
 	var rescues: int = load("res://scripts/vehicles/drivable_car.gd").rescues
 	dt._check(rescues == 0, "no car had to be rescued from inside a building (%d were)" % rescues)
 
+## The city past the first blocks: down the FDR and South St by car, into the railing, and
+## over a footbridge to the river. Two seconds of the game go by in each second, in the same
+## small steps, so there is time for the whole way.
+func _city() -> void:
+	Engine.physics_ticks_per_second = 120
+	Engine.time_scale = 2.0
+	dt._calm_down()
+	await _down_the_drive()
+	await _into_the_railing()
+	await _over_a_footbridge()
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	dt._check(DrivableCar.rescues == 0, "no car had to be rescued from inside a building (%d were)" % DrivableCar.rescues)
+
+const STEPS := 60  # physics steps in a second of the game, whatever the clock does
+
+## A car for the player at `at`, facing `way`, with them at the wheel.
+func _at_the_wheel(at: Vector2, way: Vector2) -> Node3D:
+	var car: Node3D = DrivableCar.new()
+	car.transform = Transform3D(Basis(Vector3.UP, atan2(way.x, way.y)), Vector3(at.x, 0.05, at.y))
+	_p.get_parent().add_child(car)
+	_p.global_position = car.global_position + Vector3(0, 0.5, 0)
+	await _tree.physics_frame
+	dt._check(_p.enter_car(car), "the player is at the wheel at %s" % at.round())
+	return car
+
+## From Houston St to the Brooklyn Bridge, on what a car can drive.
+func _down_the_drive() -> void:
+	var tcars := _tree.get_nodes_in_group("traffic")
+	var network: Array = tcars[0].network
+	var route := DriveRoute.between(network, Vector2(1006, 137), Vector2(-894, 1101))
+	dt._check(_route_len(route) > 2000.0, "there is a way by road from Houston St to the Brooklyn Bridge (%.0f m)" % _route_len(route))
+	if route.size() < 2:
+		return
+	var car := await _at_the_wheel(route[0], (route[1] - route[0]).normalized())
+	var driver := DriveRoute.new()
+	driver.route = route
+	var fast: Array = network.filter(func(tp): return tp.fast)
+	car.scripted = func(c, dl): return driver.controls(c, dl)
+	var steps := 0
+	var top := 0.0
+	var on_drive := 0
+	var still := 0
+	var longest := 0
+	while not driver.done and steps < 240 * STEPS and _p.in_vehicle() and not car.is_wrecked():
+		var at := _xz(car)
+		var here := false
+		if steps % 10 == 0:
+			for tp in fast:
+				for i in tp.pts.size() - 1:
+					here = here or Geometry2D.get_closest_point_to_segment(at, tp.pts[i], tp.pts[i + 1]).distance_to(at) < tp.w * 0.5
+			driver.cruise = 24.0 if here else 16.0
+			on_drive += 10 if here else 0
+		top = maxf(top, car.speed)
+		still = still + 1 if absf(car.speed) < 0.5 else 0
+		longest = maxi(longest, still)
+		await _tree.physics_frame
+		steps += 1
+	_log("Houston St to the Brooklyn Bridge: %.0f m in %d s, %d s of it on the FDR, up to %.0f m/s, held up %d s at most, health %.0f" % [car.odometer, steps / STEPS, on_drive / STEPS, top, longest / STEPS, car.health])
+	dt._check(driver.done, "the player drives from Houston St to the Brooklyn Bridge (at %s after %d s)" % [_xz(car).round(), steps / STEPS])
+	dt._check(on_drive > 20 * STEPS and top > 18.0, "by the FDR (%d s on it, up to %.0f m/s)" % [on_drive / STEPS, top])
+	dt._check(not car.is_wrecked(), "with the car in one piece (health %.0f)" % car.health)
+	dt._check(_xz(car).distance_to(Vector2(-894, 1101)) < 25.0, "and stands under the bridge (%s)" % _xz(car).round())
+	_p.exit_car()
+	car.queue_free()
+	await _tree.physics_frame
+
+## Flat out at the railing, straight on and at a slant: the car stays on land.
+func _into_the_railing() -> void:
+	for turn in [0.0, 0.7]:
+		var on := Outline.SHORE[2].lerp(Outline.SHORE[3], 0.5)
+		var out := (Outline.SHORE[3] - Outline.SHORE[2]).normalized().orthogonal()
+		var way := out.rotated(turn)
+		var car := await _at_the_wheel(on - way * 16.0, way)
+		var hit := 0.0
+		car.scripted = func(_c, _dl): return [1.0, 0.0, false]
+		car.velocity = Vector3(way.x, 0, way.y) * 28.0
+		car.speed = 28.0
+		var far := INF
+		for i in 4 * STEPS:
+			hit = maxf(hit, car.speed)
+			await _tree.physics_frame
+			far = minf(far, (on - _xz(car)).dot(out))
+			if car.is_wrecked():
+				break
+		dt._check(hit > 26.0, "a car goes at the railing at %.0f m/s" % hit)
+		dt._check(far > 0.5 and Outline.contains(_xz(car)) and not Waterfront.is_wet(_xz(car)) and absf(car.global_position.y) < 1.0,
+			"and stays on land (never nearer the edge than %.1f m, at y %.1f)" % [far, car.global_position.y])
+		if _p.in_vehicle():
+			_p.exit_car()
+		await _tree.physics_frame
+		dt._check(not _p.in_vehicle() and Outline.contains(_xz(_p)) and not Waterfront.is_wet(_xz(_p)), "its driver gets out on the promenade")
+		car.queue_free()
+		await _tree.physics_frame
+
+## On foot, keys and all, over the FDR to the promenade.
+func _over_a_footbridge() -> void:
+	var line: Array = Waterfront.Data.FOOTBRIDGES[1]
+	var before: Vector2 = line[0] + (line[0] - line[1]).normalized() * 4.0
+	var on := Waterfront.nearest_shore(line[3])
+	var stops: Array = [line[0], line[1], line[2], line[3], on.move_toward(line[3], 3.0)]
+	_p.global_position = Vector3(before.x, 0.3, before.y)
+	await _tree.physics_frame
+	var steps := 0
+	var high := 0.0
+	Input.action_press("move_forward")
+	for stop: Vector2 in stops:
+		while _xz(_p).distance_to(stop) > 0.8 and steps < 90 * STEPS:
+			var way := stop - _xz(_p)
+			_p.face_yaw(atan2(-way.x, -way.y))
+			await _tree.physics_frame
+			steps += 1
+			high = maxf(high, _p.global_position.y)
+	Input.action_release("move_forward")
+	_log("over a footbridge in %d s, up to %.1f m" % [steps / STEPS, high])
+	dt._check(high > 5.0 and _xz(_p).distance_to(stops[-1]) < 1.0 and absf(_p.global_position.y) < 0.4,
+		"the player walks over a footbridge to the promenade (at %s after %d s, up to %.1f m)" % [_p.global_position, steps / STEPS, high])
+
 ## The map's edge (world/outline.gd): put out in the river, or north of Houston St, the
-## player is back inside at the next step, on the ground.
+## player is back inside at the next step, on the ground: from the river, on the promenade
+## behind the railing.
 func _edge() -> void:
 	var p := _p
 	var back := p.global_position
@@ -117,7 +241,8 @@ func _edge() -> void:
 		for i in 4:
 			await _tree.physics_frame
 		var at := Vector2(p.global_position.x, p.global_position.z)
-		dt._check(Outline.contains(at) and at.distance_to(Outline.nearest_inside(out)) < 3.0 and p.global_position.y > -0.5,
+		var river := Waterfront.is_wet(out)
+		dt._check(Outline.contains(at) and at.distance_to(Outline.nearest_inside(out)) < (8.0 if river else 3.0) and not (river and Waterfront.past_railing(at)) and p.global_position.y > -0.5,
 			"nobody gets off the map at %s (held at %s)" % [out, p.global_position])
 		dt._check(dt.get_parent()._tiles.live_at(at), "and the city there is up in full")
 	p.global_position = back

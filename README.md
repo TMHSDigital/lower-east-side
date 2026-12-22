@@ -184,7 +184,7 @@ The run saves every 30 seconds, at each milestone and when you quit, and Continu
 There are no hand-built levels. At startup the game reads an OpenStreetMap export of the whole Lower East Side, from East Houston Street and the Bowery down past Chatham Square to the Brooklyn Bridge and east to the river (about 2.4 km by 1.8 km), and builds the neighborhood from it:
 
 - **More than 2,000 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
-- **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map.
+- **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map on land. On the river side there is a promenade with a railing, the East River and its far shore. You can drive the FDR Drive from Houston Street down to South Street; the rest of it runs overhead, like the Williamsburg, Manhattan and Brooklyn Bridges, which are closed.
 - **Gameplay is placed by searching the map**, not by hand. The bodega, laundromat, pizzeria, card table, dice stoop, fence and courier go on open sidewalk at the building line, cars park at the curb, and corner signs go where there's room for the plate.
 - **Rain showers** roll in every few minutes and last a minute or two. The sky goes grey, the streets turn wet and glossy and reflect the street lamps and shop windows, rings spread on the puddles, and the rain hisses. The sky greys a little before a shower and clears a little after. Walkers hurry, and about half of them put up an umbrella. It's only atmosphere: nothing about the game changes in the rain.
 - **Traffic** honks at you if you stand in its way on the road (never on the sidewalk): a short double beep after about a second, a longer honk if you stay put. Brake lights glow as cars slow, and an amber blinker flashes before a car turns at a corner. The horn is made in code, with no sound files.
@@ -220,6 +220,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`catalog/contacts.gd`](lower_east_side/scripts/catalog/contacts.gd), [`catalog/jobs.gd`](lower_east_side/scripts/catalog/jobs.gd) | The contacts and the jobs, as data, with the check that a job's places and step kinds exist |
 | [`pickpocket.gd`](lower_east_side/scripts/pickpocket.gd) | Lifting a wallet from someone on the sidewalk |
 | [`graffiti.gd`](lower_east_side/scripts/graffiti.gd) | Tag spots: finding the gates, spraying, pay and heat; `shaders/graffiti.gdshader` draws the shutter, chalk and tag |
+| [`world/waterfront.gd`](lower_east_side/scripts/world/waterfront.gd), [`catalog/waterfront.gd`](lower_east_side/scripts/catalog/waterfront.gd) | The river side: promenade, railing, water and far shore, the three bridges, the raised FDR, the barriers and the footbridges; where they go, as data |
 | [`pigeons.gd`](lower_east_side/scripts/pigeons.gd) | Flocks of pigeons that peck, scatter from runners, cars, chases and crimes, and land again; one MultiMesh, animated by `shaders/pigeon.gdshader` |
 | [`weather.gd`](lower_east_side/scripts/weather.gd) | Rain showers: streaks, wet streets, greyer light and the rain sound |
 | [`pause_menu.gd`](lower_east_side/scripts/pause_menu.gd) | Pause menu, settings and key rebinding |

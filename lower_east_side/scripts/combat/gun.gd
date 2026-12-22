@@ -5,8 +5,9 @@ extends RefCounted
 
 const Damage := preload("res://scripts/combat/damage.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 
-const SHOT_MASK := 1 | 2  # the world (walls stop shots) and people
+const SHOT_MASK := 1 | 2 | Waterfront.OVERHEAD  # the world (walls and decks stop shots) and people
 const FULL_DAMAGE_RANGE := 15.0  # metres of full damage; it falls to half at the gun's range
 const RELOAD_TIME := 1.2  # seconds a reload keeps the gun from firing
 const TRACER_TIME := 0.06

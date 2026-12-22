@@ -50,6 +50,7 @@ const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, ab
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Controls := preload("res://scripts/controls.gd")
 const SIT_DROP := -0.42  # the model's drop in the seat: the sitting clip keeps standing hip height
 const ENTER_ANIM := 0.75  # seconds of the getting-in clip before the sitting pose
@@ -178,7 +179,9 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
 	add_child(_pivot)
+	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL
 	_arm = SpringArm3D.new()
+	_arm.collision_mask = 1 | Waterfront.OVERHEAD
 	_arm.spring_length = ARM_LENGTH
 	# A ball, not a thin ray: a ray grazing a wall let the camera end up inside it.
 	var probe := SphereShape3D.new()
@@ -787,6 +790,13 @@ func _foot_prompt() -> String:
 static var edge := PackedVector2Array()
 
 func _stay_in() -> void:
+	var xz := Vector2(global_position.x, global_position.z)
+	if not edge.is_empty() and Waterfront.is_wet(xz):
+		# Over the railing somehow, or put there: back on the promenade, none the worse.
+		var dry := Waterfront.dry_spot(xz)
+		global_position = Vector3(dry.x, 0.3, dry.y)
+		velocity = Vector3.ZERO
+		return
 	var held := keep_in(global_position, velocity, edge)
 	if held[0] != global_position:
 		global_position = held[0]

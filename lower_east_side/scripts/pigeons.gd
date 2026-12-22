@@ -101,6 +101,14 @@ static func spots_from(street_samples: Array, sign_spots: Array) -> Array:
 			out.append({"p": c.p - c.dir * 2.0 + side * k * (c.w * 0.5 + CURB + 0.4), "dir": c.dir})
 	return out
 
+## Spots along the riverside walk's clear stretches (city_builder.gd's promenade), about 16 m apart.
+static func spots_along(lines: Array) -> Array:
+	var out := []
+	for line in lines:
+		for i in range(1, line.size() - 1, 4):
+			out.append({"p": line[i], "dir": (line[i + 1] - line[i]).normalized()})
+	return out
+
 ## How many flocks there should be for darkness d (0 day, 1 night) and rain r.
 static func wanted_flocks(d: float, r: float) -> int:
 	if r >= RAIN_HIDE:

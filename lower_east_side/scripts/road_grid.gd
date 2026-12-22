@@ -7,7 +7,7 @@ extends RefCounted
 const CELL := 20.0
 const PAD := 2.0
 
-var segs: Array = []  # [a, b, half_width]
+var segs: Array = []  # [a, b, half_width], and a fourth value, false, where nobody walks along it
 var _grid := {}  # Vector2i cell -> Array of indices into segs
 
 func cell_of(p: Vector2) -> Vector2i:

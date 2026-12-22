@@ -18,10 +18,15 @@ const LEVEL_HEIGHT := 3.3
 const M_PER_LAT := 110540.0
 
 const ROAD_WIDTHS := {
+	"motorway": 11.0, "motorway_link": 6.0, "trunk": 14.0, "primary_link": 8.0, "secondary_link": 8.0,
 	"primary": 16.0, "secondary": 14.0, "tertiary": 12.0, "residential": 10.0,
 	"unclassified": 9.0, "service": 5.0, "living_street": 7.0,
 	"pedestrian": 6.0, "footway": 2.5, "cycleway": 2.0, "path": 2.0,
 }
+## The roads that are driven one way only, in the order of their points (OpenStreetMap maps
+## each side of the FDR Drive, and each ramp, as a way of its own).
+const ONE_WAY := ["motorway", "motorway_link", "trunk", "primary_link", "secondary_link"]
+const NO_FOOT := ["motorway", "motorway_link", "trunk"]  # nobody walks along these
 const FACADE_COLORS := [
 	Color(0.55, 0.30, 0.24), Color(0.62, 0.38, 0.29), Color(0.48, 0.27, 0.22),
 	Color(0.70, 0.62, 0.52), Color(0.58, 0.56, 0.52), Color(0.42, 0.33, 0.28),
@@ -37,6 +42,7 @@ const Outline := preload("res://scripts/world/outline.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 
 var stats := {"buildings": 0, "roads": 0, "skipped": 0, "road_length": 0.0}  # road_length: metres of street and path drawn
 ## Tile -> its Node3D, which holds its Buildings and Roads meshes and one static collider for
@@ -50,7 +56,15 @@ var roads := RoadGrid.new()  # every street surface
 ## untrimmed: what alternates along a street goes by it, so a trimmed street elsewhere
 ## doesn't move the lamps on the rest.
 var street_samples: Array = []
-var traffic_paths: Array = []  # [{pts: PackedVector2Array, w: float}] for drivable streets
+## The drivable streets: [{pts: PackedVector2Array, w: float, oneway: bool, fast: bool, foot: bool}].
+## A oneway one is driven in the order of its points, traffic does TrafficCar.FAST on a fast
+## one (the FDR Drive), and nobody walks beside one that isn't `foot`.
+var traffic_paths: Array = []
+## The streets people walk along, for the walkers: traffic_paths' `foot` ones, and what
+## world/waterfront.gd adds along the river.
+var foot_paths: Array = []
+var promenade: Array = []  # clear stretches of the riverside walk, as lines (world/waterfront.gd)
+var no_foot := RoadGrid.new()  # the roads nobody walks on: the FDR Drive and its ramps
 var spawn_candidates: Array[Vector2] = []  # points on wide streets, for the player start
 var bmin := Vector2(INF, INF)  # extent of the mapped buildings
 var bmax := Vector2(-INF, -INF)
@@ -63,6 +77,7 @@ var _walls := {}  # the footprints, for looking up (street_trim.gd)
 var _building_faces := {}  # tile -> Faces, while building
 var _road_faces := {}
 var _building_count := {}
+var _paint := 0.0  # how the street being drawn is painted: 1 for the FDR's edge lines
 
 ## The triangles of one mesh being put together.
 class Faces extends RefCounted:
@@ -109,6 +124,7 @@ func build(data: Dictionary, city: Node3D) -> void:
 	_draw_area = Outline.grown(DRAW_PAST)
 	var footprints := []
 	var streets := []
+	var parks := []  # the riverside ones, for the grass
 	for el in data.elements:
 		if typeof(el) != TYPE_DICTIONARY or el.get("type") != "way" or not el.has("geometry"):
 			continue
@@ -117,6 +133,8 @@ func build(data: Dictionary, city: Node3D) -> void:
 		if pts.is_empty():
 			stats.skipped += 1  # malformed geometry (a downloaded or edited file): leave the way out
 			continue
+		if int(el.get("id", 0)) in Waterfront.Data.GREENS:
+			parks.append(pts)
 		if tags.has("building") and (String(tags.building) in ["roof", "canopy", "carport"] or StreetTrim.is_underground(tags)):
 			continue
 		if not (tags.has("building") or ROAD_WIDTHS.has(tags.get("highway"))) or not Outline.touches(pts):
@@ -135,54 +153,75 @@ func build(data: Dictionary, city: Node3D) -> void:
 		elif StreetTrim.length_of(pts) > 0.1:
 			streets.append({"pts": pts, "w": ROAD_WIDTHS[tags.highway], "tags": tags})
 	_walls = StreetTrim.index_of(footprints)
+	var stubs := StreetTrim.bridge_stubs(streets.filter(func(way): return way.w >= 8.0))
 	var count := 0
 	for way in streets:
-		count = _add_street(way, count)
-	traffic_paths = StreetTrim.drop_scraps(traffic_paths, SCRAP)
+		count = _add_street(way, count, stubs.has(way))
+	if not no_foot.segs.is_empty():
+		var turn := PackedVector2Array(Waterfront.Data.TURNAROUND)
+		_add_road(turn, 7.0, 0.08, true)
+		_add_segs(turn, 7.0, false)
+		traffic_paths.append({"pts": turn, "w": 7.0, "oneway": true, "fast": false, "foot": false})
+		Waterfront.lay_ground(self, parks)
+	traffic_paths = StreetTrim.drop_dead_ends(StreetTrim.drop_scraps(traffic_paths, SCRAP))
+	foot_paths = traffic_paths.filter(func(tp): return tp.foot)
 
 	roads.build()
+	no_foot.build()
 	_add_backdrop()
 	_add_ground()
 	_add_tiles()
 
 ## Draws a street or path and takes what gameplay needs from it, without the stretches
 ## inside buildings (street_trim.gd). `count` is how many samples the streets before it
-## had; returns that with its own.
-func _add_street(way: Dictionary, count: int) -> int:
+## had; returns that with its own. A `stub` led only to a bridge: it is drawn, but closed.
+func _add_street(way: Dictionary, count: int, stub := false) -> int:
 	var w: float = way.w
-	var bridge := not str(way.tags.get("bridge", "no")) in ["no", ""]
-	# The bridges are still to be built (M2 Task 8). The foot of the Williamsburg Bridge was
-	# drawn flat on the first map, and stays; the rest is left out.
-	if StreetTrim.is_hidden(way.tags) or (bridge and not _in_m1(way.pts)):
-		return count + (_samples_on(way).size() if w >= 9.0 else 0)
+	var kind: String = way.tags.highway
+	var drive := kind in ONE_WAY  # the FDR and the ramps: for cars only, or too short for anything else
+	var fast := kind == "motorway"
+	# The bridges and the raised part of the FDR are world/waterfront.gd's.
+	if StreetTrim.is_bridge(way.tags) or (StreetTrim.is_hidden(way.tags) and not fast):
+		return count + (_samples_on(way).size() if w >= 9.0 and not drive else 0)
 	# Only streets are trimmed: a path into a building is a doorstep, and nobody drives on it.
 	var pieces := StreetTrim.trim_one(way, _walls) if w >= 5.0 else [way]
+	if fast:
+		var ramp := Waterfront.viaduct_foot()
+		pieces = StreetTrim.without(way, StreetTrim.spans_in(way.pts, func(_box): return [ramp]))
 	var near_line := Outline.side(way.pts) != Outline.ALL_IN
+	var foot := not kind in NO_FOOT
 	var drawn := false
+	_paint = 1.0 if fast else 0.0
 	for piece in pieces:
 		for bit in StreetTrim.clip(piece, _draw_area) if near_line else [piece]:
 			drawn = true
 			# Ground is y 0. Footways and streets sit well apart so they never z-fight.
 			_add_road(bit.pts, w, 0.08 if w >= 5.0 else 0.04, w >= 5.0, bit.get("from", 0.0))
 			if w >= 5.0:
-				for i in bit.pts.size() - 1:
-					roads.segs.append([bit.pts[i], bit.pts[i + 1], w * 0.5])
+				_add_segs(bit.pts, w, foot)
+	_paint = 0.0
 	stats.roads += 1 if drawn else 0
-	if w < 9.0:
+	if w < 9.0 and not drive:
 		return count
 	var kept := []
 	for piece in pieces:
 		kept.append_array(StreetTrim.clip(piece, Outline.POLY) if near_line else [piece])
+	if drive:
+		for piece in kept:
+			for lane in StreetTrim.lanes(piece, _walls, TrafficCar.lane_of(w * 0.5)):
+				traffic_paths.append({"pts": lane.pts, "w": w, "oneway": true, "fast": fast, "foot": foot})
+		return count
 	for s in _samples_on(way):
-		if kept.any(func(k): return s.at >= k.from and s.at <= k.to) and not StreetTrim.inside(s.p, _walls):
+		if not stub and kept.any(func(k): return s.at >= k.from and s.at <= k.to) and not StreetTrim.inside(s.p, _walls):
 			street_samples.append({"p": s.p, "dir": s.dir, "w": w, "i": count})
 		count += 1
+	if stub:
+		return count
 	for piece in kept:
 		for p in piece.pts:
 			spawn_candidates.append(p)
-		if not bridge:
-			for lane in StreetTrim.lanes(piece, _walls, TrafficCar.lane_of(w * 0.5)):
-				traffic_paths.append({"pts": lane.pts, "w": w})
+		for lane in StreetTrim.lanes(piece, _walls, TrafficCar.lane_of(w * 0.5)):
+			traffic_paths.append({"pts": lane.pts, "w": w, "oneway": false, "fast": false, "foot": true})
 		if way.tags.has("name"):
 			var last: int = piece.pts.size() - 1
 			for e in [0, last]:
@@ -191,9 +230,14 @@ func _add_street(way: Dictionary, count: int) -> int:
 					sign_spots.append({"name": String(way.tags.name), "p": piece.pts[e], "dir": (piece.pts[e] - piece.pts[nb]).normalized(), "w": w})
 	return count
 
-func _in_m1(pts: PackedVector2Array) -> bool:
-	var box := m1_box()
-	return Array(pts).any(func(p): return box.has_point(p))
+## Adds a line of road surface to the lookups. A fourth value false means nobody walks there.
+func _add_segs(pts: PackedVector2Array, w: float, foot: bool) -> void:
+	for i in pts.size() - 1:
+		if foot:
+			roads.segs.append([pts[i], pts[i + 1], w * 0.5])
+		else:
+			roads.segs.append([pts[i], pts[i + 1], w * 0.5, false])
+			no_foot.segs.append([pts[i], pts[i + 1], w * 0.5])
 
 ## A street's samples, about every 15 m: {p, dir, at: metres along it}.
 func _samples_on(way: Dictionary) -> Array:
@@ -349,7 +393,7 @@ func _backdrop_block(a: Vector2, b: Vector2, depth: float) -> PackedVector2Array
 
 func _backdrop_fits(quad: PackedVector2Array, off_streets: bool) -> bool:
 	var box := StreetTrim.box_of(quad)
-	for poly in [Outline.POLY] + StreetTrim.near(box, _walls):
+	for poly in [Outline.POLY] + Waterfront.kept_clear() + StreetTrim.near(box, _walls):
 		if not Geometry2D.intersect_polygons(quad, poly).is_empty():
 			return false
 	if not off_streets:
@@ -420,6 +464,12 @@ func _add_flat(pts: PackedVector2Array, uvs: PackedVector2Array, uv2: float, y: 
 				column = halves[1]
 			_add_piece(Vector2i(x, z), piece[0], piece[1], uv2, y, col)
 
+## Adds a flat piece of ground in a colour of its own (shaders/street.gdshader), convex.
+func add_flat(pts: PackedVector2Array, y: float, col: Color) -> void:
+	var uvs := PackedVector2Array()
+	uvs.resize(pts.size())
+	_add_flat(pts, uvs, -1.0, y, col)
+
 func _add_piece(tile: Vector2i, pts: PackedVector2Array, uvs: PackedVector2Array, uv2: float, y: float, col: Color) -> void:
 	if pts.size() < 3:
 		return
@@ -430,7 +480,7 @@ func _add_piece(tile: Vector2i, pts: PackedVector2Array, uvs: PackedVector2Array
 			f.normals.append(Vector3.UP)
 			f.colors.append(col)
 			f.uvs.append(uvs[k])
-			f.uvs2.append(Vector2(uv2, 0))
+			f.uvs2.append(Vector2(uv2, _paint))
 
 ## A convex shape cut in two along x = at (axis 0) or y = at (axis 1): [[pts, uvs] below,
 ## [pts, uvs] above]. Both halves get the very same points on the line, so no crack shows.
@@ -461,15 +511,18 @@ func _add_ground() -> void:
 	var area := Outline.bounds().grow(GROUND_PAST)
 	var size := area.size
 	var mid := Vector3(area.get_center().x, 0, area.get_center().y)
-	var mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = size
-	plane.material = Art.street_material(false)  # sidewalk concrete everywhere off-street
-	street_materials.append(plane.material)
-	mi.mesh = plane
-	mi.name = "Ground"
-	mi.position = mid
-	_city.add_child(mi)
+	# Sidewalk concrete everywhere off-street, as far as the river. The collider runs on under
+	# the water: whoever gets out there is put back (player.gd, drivable_car.gd), not dropped.
+	var mat := Art.street_material(false)
+	street_materials.append(mat)
+	var f := Faces.new()
+	var rect := PackedVector2Array([area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)])
+	for land in Geometry2D.clip_polygons(rect, Waterfront.water_area()):
+		for i in Geometry2D.triangulate_polygon(land):
+			f.verts.append(Vector3(land[i].x, 0, land[i].y))
+			f.normals.append(Vector3.UP)
+			f.colors.append(Color.WHITE)
+	_add_mesh(_city, f.mesh(mat), "Ground")
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -488,8 +541,7 @@ func _add_tiles() -> void:
 	for tile in _building_faces.keys() + _road_faces.keys():
 		if tiles.has(tile):
 			continue
-		var node := Node3D.new()
-		node.name = "Tile_%d_%d" % [tile.x, tile.y]
+		var node := tile_node(tile)
 		node.set_meta("buildings", _building_count.get(tile, 0))
 		# Its points are in map metres, as the shaders take them, so the node stays at the origin.
 		if _building_faces.has(tile):
@@ -506,10 +558,21 @@ func _add_tiles() -> void:
 		if _road_faces.has(tile):
 			# Flat on the ground, they have no shadow to cast.
 			_add_mesh(node, _road_faces[tile].mesh(street_mat), "Roads").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_city.add_child(node)
-		tiles[tile] = node
 	_building_faces.clear()
 	_road_faces.clear()
+
+## A tile's node, made if there is nothing in it yet.
+func tile_node(tile: Vector2i) -> Node3D:
+	if not tiles.has(tile):
+		var node := Node3D.new()
+		node.name = "Tile_%d_%d" % [tile.x, tile.y]
+		_city.add_child(node)
+		tiles[tile] = node
+	return tiles[tile]
+
+## True if p is inside a building.
+func in_building(p: Vector2) -> bool:
+	return StreetTrim.inside(p, _walls)
 
 static func _add_mesh(parent: Node3D, mesh: ArrayMesh, node_name: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

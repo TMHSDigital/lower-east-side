@@ -186,6 +186,8 @@ func _has_patrol() -> bool:
 func _drop_spot(pp: Vector2) -> Variant:
 	if not _has_patrol() or patrol.dropping() or patrol.path.size() < 2 or patrol.pursuing:
 		return null
+	if not patrol.street.get("foot", true):
+		return null  # nobody gets out on the FDR
 	var here := Vector2(patrol.global_position.x, patrol.global_position.z)
 	if not PatrolCar.drop_ok(here.distance_to(pp)):
 		return null

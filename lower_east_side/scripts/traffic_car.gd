@@ -12,7 +12,9 @@ const StreetLights := preload("res://scripts/street_lights.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const LENGTH := 4.4
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
-const LOOKAHEAD := 9.0
+const FAST := 16.0  # on the FDR Drive
+const LOOKAHEAD := 9.0  # metres it looks for something in its way; further the faster it goes (look_ahead)
+const OVER := 3.0  # metres up from which someone is over the road, on a footbridge, not on it
 const BEAM := 8.0  # how far ahead the headlights light the road
 
 # Turn signals: the blinker comes on this far before the corner (about 2 s at cruise),
@@ -46,6 +48,14 @@ const STRAY_CHECK := 3.0  # seconds between looks
 enum { HONK_NONE, HONK_DOUBLE, HONK_LONG }
 enum { BLOCK_NONE, BLOCK_PLAYER, BLOCK_TRAFFIC, BLOCK_PARKED }
 const HORN_RATE := 22050
+
+## How far ahead a car at `speed` looks: far enough to stop short of what it sees.
+static func look_ahead(speed: float) -> float:
+	return maxf(LOOKAHEAD, LENGTH + 2.0 + speed * speed / 28.0)
+
+## Whether a car may drive a street of the network in this direction (1 along its points).
+static func allows(st: Dictionary, dir: int) -> bool:
+	return dir == 1 or not st.get("oneway", false)
 
 ## How lit the car lights are, 0 by day to 1 at night. day_night.gd sets it through lights_on().
 static var lit := 0.0
@@ -199,7 +209,10 @@ var _speed := 0.0
 var _engine: AudioStreamPlayer3D
 var player: Node3D
 var bounds := PackedVector2Array()  # turn around when leaving this (world/outline.gd); empty for no edge
-var network: Array = []  # every drivable street: [{pts, w}], for turning at corners
+## Every drivable street, for turning at corners: [{pts, w}], and what city_builder.gd's
+## traffic_paths say about each: oneway, fast, foot, and a `speed` limit if it has its own.
+var network: Array = []
+var street := {}  # the one the car is on
 var light_mesh: MeshInstance3D  # headlights, tail lights and their beam, shown only after dark
 var brake_mesh: MeshInstance3D  # brake lights by day; after dark the tail lights turn brake-bright instead
 var blinker_meshes: Array[MeshInstance3D] = []  # [left, right] amber blinkers
@@ -346,12 +359,23 @@ static func signal_meshes(body: AABB) -> Array:
 func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	path = p
 	half_width = hw
+	street = _street_with(p)
 	_seg = seg
-	_dir = dir
+	_dir = dir if allows(street, dir) else 1
 	_t = 0.0
 	_plan = {}
 	_set_signal(0)
 	_apply()
+
+func _street_with(pts: PackedVector2Array) -> Dictionary:
+	for st in network:
+		if st.pts == pts:
+			return st
+	return {}
+
+## The speed the car keeps to on a street of the network when nothing is in its way.
+func speed_on(st: Dictionary) -> float:
+	return st.get("speed", maxf(cruise, FAST) if st.get("fast", false) else cruise)
 
 ## How fast the car is going, m/s.
 func current_speed() -> float:
@@ -370,7 +394,7 @@ func respawn_away(from: Vector2) -> void:
 	for st in network:
 		var pts: PackedVector2Array = st.pts
 		for i in pts.size() - 1:
-			for dir in [1, -1]:
+			for dir in [1, -1] if allows(st, -1) else [1]:
 				var at: Vector2 = pts[i] if dir == 1 else pts[i + 1]  # where start() puts the car
 				var d := at.distance_to(from)
 				if d >= RESPAWN_AWAY and Outline.within(bounds, at):
@@ -431,12 +455,15 @@ func _blocker() -> int:
 	var d2: Vector2 = (e[1] - e[0]).normalized()
 	var fwd := Vector3(d2.x, 0, d2.y)
 	var here := global_position
+	var reach := look_ahead(_speed)
 	var check := func(other: Vector3) -> bool:
 		var to := other - here
+		if to.y > OVER:
+			return false
 		to.y = 0
 		var ahead := to.dot(fwd)
 		var side := (to - fwd * ahead).length()
-		return ahead > 0.5 and ahead < LOOKAHEAD and side < 2.2
+		return ahead > 0.5 and ahead < reach and side < 2.2
 	if player and check.call(player.global_position):
 		# Only a player out on the road holds the car up; the sidewalk is theirs.
 		var streets := network if not network.is_empty() else [{"pts": path, "w": half_width * 2.0}]
@@ -462,6 +489,14 @@ func _pick_next() -> Dictionary:
 	var end_p: Vector2 = path[path.size() - 1] if _dir == 1 else path[0]
 	var heading: Vector2 = (path[path.size() - 1] - path[path.size() - 2]) if _dir == 1 else (path[0] - path[1])
 	heading = heading.normalized()
+	var opts := _corner_options(end_p, heading)
+	if opts.is_empty():
+		return {"opt": [], "side": -1}  # a U-turn swings out to the left
+	var o: Array = opts[randi() % opts.size()]
+	return {"opt": o, "side": turn_side(heading, o[3])}
+
+## The streets the car can take at the end of this OSM way: [street, dir, seg, out].
+func _corner_options(end_p: Vector2, heading: Vector2) -> Array:
 	var opts := []
 	for st in network:
 		var pts: PackedVector2Array = st.pts
@@ -475,14 +510,11 @@ func _pick_next() -> Dictionary:
 				var out := (pts[k + 1] - pts[k]).normalized()
 				if out.dot(heading) > -0.5:
 					opts.append([st, 1, k, out])
-			if k > 0:
+			if k > 0 and allows(st, -1):
 				var out := (pts[k - 1] - pts[k]).normalized()
 				if out.dot(heading) > -0.5:
 					opts.append([st, -1, k - 1, out])
-	if opts.is_empty():
-		return {"opt": [], "side": -1}  # a U-turn swings out to the left
-	var o: Array = opts[randi() % opts.size()]
-	return {"opt": o, "side": turn_side(heading, o[3])}
+	return opts
 
 func _next_street() -> void:
 	# At the end of this OSM way: take the street picked on the way to the corner.
@@ -492,12 +524,22 @@ func _next_street() -> void:
 		_signal_off = 0.6  # the blinker goes off just after the turn
 	var o: Array = plan.opt
 	if o.is_empty():
-		_dir = -_dir
+		_turn_back()
 		return
+	street = o[0]
 	path = o[0].pts
 	half_width = o[0].w * 0.5
 	_dir = o[1]
 	_seg = o[2]
+
+## Round and back the way it came; on a one-way street, which has nowhere to do that, off
+## to another street. (The network's one-way streets all lead on, so that is only for the
+## edge of the map.)
+func _turn_back() -> void:
+	if allows(street, -_dir):
+		_dir = -_dir
+	else:
+		respawn_away(Vector2(global_position.x, global_position.z))
 
 ## Metres left to the end of this OSM way, or `cap` if it is further than that.
 func _to_corner(cap: float) -> float:
@@ -572,7 +614,7 @@ func _physics_process(delta: float) -> void:
 			if _swerve_left <= 0.0:
 				_swerve = 0.0
 	_lane_shift = move_toward(_lane_shift, _swerve, SWERVE_RATE * delta)
-	var target := 0.0 if blocker != BLOCK_NONE else cruise
+	var target := 0.0 if blocker != BLOCK_NONE else speed_on(street)
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)
 	if corner < SIGNAL_LEAD and _plan.is_empty() and network.size() > 0:
@@ -581,6 +623,10 @@ func _physics_process(delta: float) -> void:
 		_signal_off = 0.0
 		if _plan.side != 0 and corner < SLOW_LEAD:
 			target = minf(target, TURN_SPEED)
+		if not _plan.opt.is_empty():
+			# Down in time to what the next street is driven at.
+			var next_speed := speed_on(_plan.opt[0])
+			target = minf(target, sqrt(next_speed * next_speed + 20.0 * corner))
 	elif _signal_off > 0.0:
 		_signal_off -= delta
 	_blink_t += delta
@@ -610,8 +656,9 @@ func _physics_process(delta: float) -> void:
 	if not Outline.within(bounds, here) and _t > 1.0 and _heading_out(e, here):
 		# Past the edge of the city: U-turn in place, back the way we came. Once turned,
 		# the car heads back in, so this doesn't fire again while it is still outside.
-		_t = maxf(seg_len - _t, 0.0)
-		_dir = -_dir
+		if allows(street, -_dir):
+			_t = maxf(seg_len - _t, 0.0)
+		_turn_back()
 		_plan = {}  # the corner it was heading for is behind it now
 	_apply()
 	if _engine:

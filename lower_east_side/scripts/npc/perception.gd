@@ -3,7 +3,7 @@ extends RefCounted
 ## the fighter brain and the tests share them: a sight cone with a line-of-sight ray on
 ## the world layer, and hearing by distance against how far a sound carries.
 
-const WORLD_MASK := 1  # buildings, walls, parked cars: what blocks a line of sight
+const WORLD_MASK := 1 | 8  # buildings, walls, traffic, and decks overhead (waterfront.gd): what blocks a line of sight
 const SIGHT_FOV := 110.0  # degrees, the whole cone, centred on the way the fighter faces
 const SIGHT_RANGE := 25.0  # metres
 const NEAR_TARGET := 0.6  # a sight ray that stops this close to the target got there

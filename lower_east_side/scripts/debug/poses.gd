@@ -98,7 +98,8 @@ static func _shoot(dt: Node) -> void:
 		dt.get_tree().quit()
 
 ## Views of the map itself, by pose: {at: map metres, look: map direction} stands the player
-## on the nearest wide-street sidewalk, looking that way; {at, from: metres up, tilt:
+## on the nearest wide-street sidewalk, looking that way; {stand, look} on that very spot,
+## `up` metres up if it is on something; {at, from: metres up, tilt:
 ## degrees down} looks from the air, facing north.
 const VIEWS := {
 	"area_bowery": {"at": Vector2(-560, -100), "look": Vector2(0.3, -1)},
@@ -113,6 +114,16 @@ const VIEWS := {
 	"area_delancey": {"at": Vector2(-165, 5), "look": Vector2(1, 0.38)},
 	"area_delancey_essex": {"at": Vector2(-60, 47), "look": Vector2(1, 0.38)},
 	"area_essex": {"at": Vector2(-98, 92), "look": Vector2(0.4, -1)},
+	"area_delancey_end": {"stand": Vector2(196, 170), "look": Vector2(1, 0.38)},
+	"waterfront": {"stand": Vector2(1012, 497), "look": Vector2(0.5, 1)},
+	"fdr": {"stand": Vector2(877, 523), "up": 5.7, "look": Vector2(0.42, -1)},
+	"viaduct": {"stand": Vector2(250, 948), "look": Vector2(-1, 0.05)},
+	"bridge": {"stand": Vector2(-330, 1119), "look": Vector2(-1, 0.3)},
+	"aerial_river": {"at": Vector2(760, 640), "from": 260.0, "tilt": 40.0},
+	"aerial_houston_end": {"at": Vector2(1030, 100), "from": 180.0, "tilt": 60.0},
+	"aerial_viaduct": {"at": Vector2(330, 930), "from": 200.0, "tilt": 45.0},
+	"aerial_williamsburg": {"at": Vector2(330, 230), "from": 220.0, "tilt": 45.0},
+	"aerial_bridges": {"at": Vector2(-700, 1050), "from": 420.0, "tilt": 38.0},
 	"aerial_seam": {"at": Vector2(-250, 390), "from": 420.0, "tilt": 90.0},
 	"aerial_delancey": {"at": Vector2(-20, 40), "from": 300.0, "tilt": 90.0},
 	"aerial_tiles": {"at": Vector2(-60, 60), "from": 600.0, "tilt": 50.0},
@@ -130,6 +141,10 @@ func _view_area(dt: Node, samples: Array, v: Dictionary) -> void:
 		cam.rotation.x = -deg_to_rad(v.tilt)
 		cam.make_current()
 		dt.hud.visible = false
+		return
+	if v.has("stand"):
+		player.global_position = Vector3(v.stand.x, v.get("up", 0.1), v.stand.y)
+		player.face_yaw(atan2(-v.look.x, -v.look.y))
 		return
 	var best = null
 	for ss in samples:

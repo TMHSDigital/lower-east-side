@@ -23,7 +23,7 @@ jobs:
         godot: ["4.5.2", "4.7.1"]
         # The unit tests, the continue check, and each autotest part (PARTS in
         # lower_east_side/scripts/debug/autotest.gd; a unit test checks they are all here).
-        check: [unit, continue, core]
+        check: [unit, continue, core, city]
         include:
           # The oldest version the README supports, and the current one. The checksums
           # come from each release's SHA512-SUMS.txt; update them with the version.

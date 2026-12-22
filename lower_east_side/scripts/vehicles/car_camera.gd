@@ -6,6 +6,7 @@ extends Camera3D
 ## the camera in front of it. Placed every frame at the car's drawn position (between
 ## physics steps), so it is smooth at any frame rate.
 
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const NEAR_DIST := 6.2  # metres behind the car at a standstill...
 const FAR_DIST := 8.8  # ...and at top speed
 const NEAR_HEIGHT := 2.3
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 	var want := pivot - back * f.x * cos(_tilt) + Vector3(0, f.y - 1.4 + f.x * sin(_tilt), 0)
 	var space := car.get_world_3d().direct_space_state
 	var skip: Array[RID] = [car.get_rid()]
-	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1, skip)
+	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1 | Waterfront.OVERHEAD, skip)
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		want = hit.position + (pivot - want).normalized() * RADIUS

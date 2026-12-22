@@ -26,7 +26,9 @@ const GIVE_WAY := 3.2  # metres: the car stops for the player this close in fron
 const SIREN_RATE := 22050
 const TOAST := "Patrol car spotted you."
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const CHASE_SPEED := 17.0  # m/s along the streets on a chase: a fast player car (28) can pull away
+const CHASE_FAST := 24.0  # and on the FDR Drive
 const CHASE_ACCEL := 7.0  # m/s² on a chase (traffic picks up at 3)
 const DIRECT_RANGE := 35.0  # metres: this close, with a clear line, it drives straight at the car
 const DIRECT_LEAVE := 55.0  # and back to the streets past this, or once the line is blocked
@@ -345,27 +347,6 @@ func _whoop() -> void:
 		add_child(_siren_player)
 	_siren_player.play()
 
-## The streets the car can take at the end of this OSM way: [street, dir, seg, out].
-## The same search as traffic_car.gd's _pick_next.
-func _corner_options(end_p: Vector2, heading: Vector2) -> Array:
-	var opts := []
-	for st in network:
-		var pts: PackedVector2Array = st.pts
-		if pts == path:
-			continue
-		for k in pts.size():
-			if pts[k].distance_to(end_p) > 3.0:
-				continue
-			if k < pts.size() - 1:
-				var out := (pts[k + 1] - pts[k]).normalized()
-				if out.dot(heading) > -0.5:
-					opts.append([st, 1, k, out])
-			if k > 0:
-				var out := (pts[k - 1] - pts[k]).normalized()
-				if out.dot(heading) > -0.5:
-					opts.append([st, -1, k - 1, out])
-	return opts
-
 func _pick_next() -> Dictionary:
 	# Cruising, it turns at random like any car. On a chase it mostly takes the
 	# street that heads towards the player.
@@ -405,7 +386,7 @@ func _physics_process(delta: float) -> void:
 	_look(delta)
 	var chase := pursuing and chase_target != null and is_instance_valid(chase_target) and chase_target.is_inside_tree()
 	set_lights(lights_for(GameState.heat_level(), _since_spotted) or _drop_t > 0.0 or show_lights or chase)
-	cruise = CHASE_SPEED if chase else CRUISE
+	cruise = CRUISE if not chase else CHASE_FAST if street.get("fast", false) else CHASE_SPEED
 	accel = CHASE_ACCEL if chase else 3.0
 	if chase:
 		_whoop_t -= delta
@@ -503,7 +484,7 @@ func ram(closing: float) -> void:
 func _wall_ahead(fwd: Vector3) -> bool:
 	var from := global_position + Vector3(0, 0.8, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (LENGTH * 0.5 + 0.6 + _speed * 0.3))
-	q.collision_mask = 1
+	q.collision_mask = 1 | Waterfront.LOW_WALL
 	q.exclude = _skip()
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -548,6 +529,9 @@ func snap_to_road() -> void:
 	var pts: PackedVector2Array = best[0].pts
 	var k: int = best[1]
 	var dir := 1 if (pts[k + 1] - pts[k]).dot(facing) >= 0.0 else -1
+	if not allows(best[0], dir):
+		dir = 1
+	street = best[0]
 	path = pts
 	half_width = best[0].w * 0.5
 	_seg = k

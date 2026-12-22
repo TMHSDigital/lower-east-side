@@ -107,15 +107,45 @@ static func _spawn(from: Node3D, model: Node3D) -> Node3D:
 static func _driver_flees(tc: Node3D, player: Node3D) -> void:
 	if tc.path.size() < 2:
 		return
+	var walk: Array = [tc.path, tc.half_width] if tc.street.get("foot", true) else _verge(tc)
+	if walk.is_empty():
+		return  # nowhere to run to that isn't roadway
 	var ped: Node3D = Pedestrian.new()
 	ped.rng.randomize()
 	ped.player = player
-	ped.network = tc.network
+	ped.network = tc.network.filter(func(st): return st.get("foot", true))
 	ped.open_check = tc.open_check
 	ped.leave_when_far = true
 	tc.get_parent().add_child(ped)
-	var seg: int = tc._seg
-	var seg_len: float = tc.path[seg].distance_to(tc.path[seg + 1])
-	var t: float = tc._t if tc._dir == 1 else seg_len - tc._t
-	ped.start(tc.path, tc.half_width, seg, 1.0 if tc._dir == 1 else -1.0, tc._dir, clampf(t, 0.0, seg_len))
+	if walk[0] != tc.path:
+		ped.start(walk[0], walk[1], 0, 1.0, 1, VERGE_BACK)
+	else:
+		var seg: int = tc._seg
+		var seg_len: float = tc.path[seg].distance_to(tc.path[seg + 1])
+		var t: float = tc._t if tc._dir == 1 else seg_len - tc._t
+		ped.start(tc.path, tc.half_width, seg, 1.0 if tc._dir == 1 else -1.0, tc._dir, clampf(t, 0.0, seg_len))
 	ped.flee_from(player.global_position, Pedestrian.GET_UP_FLEE)
+
+const VERGE_BACK := 10.0  # metres
+const VERGE_ON := 45.0
+
+## On the FDR Drive nobody runs along the roadway: the nearest line beside it, along the way
+## the car was going, that is open ground and no road, as [line, the half width that puts a
+## walker on it]; [] if there is none.
+static func _verge(tc: Node3D) -> Array:
+	var e: Array = tc.seg_ends()
+	var fwd: Vector2 = (e[1] - e[0]).normalized()
+	var here := Vector2(tc.global_position.x, tc.global_position.z)
+	for off in range(6, 26):
+		for side in [1.0, -1.0]:
+			var a: Vector2 = here + fwd.orthogonal() * float(off) * side - fwd * VERGE_BACK
+			var b: Vector2 = a + fwd * (VERGE_BACK + VERGE_ON)
+			var clear := true
+			for k in 12:
+				var p: Vector2 = a.lerp(b, k / 11.0)
+				if (DrivableCar.roads != null and DrivableCar.roads.on_road(p, 0.5)) or (tc.open_check.is_valid() and not tc.open_check.call(p)):
+					clear = false
+					break
+			if clear:
+				return [PackedVector2Array([a, b]), -Pedestrian.CURB]
+	return []

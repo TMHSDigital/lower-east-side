@@ -71,10 +71,13 @@ static func street_graph(segs: Array, is_open := Callable()) -> Dictionary:
 ## The segments you can walk down: the map has some street surface with buildings
 ## standing on it, and a walk can't go through those. A segment is left out when
 ## two or more points along its middle, BLOCK_STEP apart, are not open ground
-## (is_open(p) is placement.gd's check), so one stray post doesn't close a street.
+## (is_open(p) is placement.gd's check), so one stray post doesn't close a street. Nor can
+## you walk along the FDR Drive: a fourth value false in a segment says so (road_grid.gd).
 static func walkable_segs(segs: Array, is_open: Callable) -> Array:
 	var out := []
 	for s in segs:
+		if s.size() > 3 and not s[3]:
+			continue
 		var a: Vector2 = s[0]
 		var b: Vector2 = s[1]
 		var n := maxi(int(a.distance_to(b) / BLOCK_STEP), 1)

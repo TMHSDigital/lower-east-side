@@ -1,0 +1,525 @@
+extends RefCounted
+## The river side (scripts/world/waterfront.gd): you can walk to the river and drive to the
+## Brooklyn Bridge, the bridges and the viaduct are scenery with room to pass under, nobody
+## ends up in the water, and nobody but the player walks on the FDR Drive.
+
+const GROUP := "waterfront"
+const Waterfront := preload("res://scripts/world/waterfront.gd")
+const Data := preload("res://scripts/catalog/waterfront.gd")
+const CityBuilder := preload("res://scripts/city_builder.gd")
+const StreetTrim := preload("res://scripts/world/street_trim.gd")
+const Outline := preload("res://scripts/world/outline.gd")
+const WorldData := preload("res://scripts/world/world_data.gd")
+const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const Placement := preload("res://scripts/placement.gd")
+const DriveRoute := preload("res://scripts/debug/drive_route.gd")
+const TrafficCar := preload("res://scripts/traffic_car.gd")
+const PatrolCar := preload("res://scripts/patrol_car.gd")
+const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
+const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
+const Player := preload("res://scripts/player.gd")
+const Pigeons := preload("res://scripts/pigeons.gd")
+const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Courier := preload("res://scripts/courier.gd")
+const StreetLights := preload("res://scripts/street_lights.gd")
+
+const HOUSTON := Vector2(1006, 137)  # where the FDR's frontage road leads on to it
+const FAR_STUB := 46189291  # a way named for the Manhattan Bridge that joins nothing
+
+static func run(t: SceneTree) -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/les.json"))
+	var b := CityBuilder.new()
+	var city := Node3D.new()
+	t.root.add_child(city)
+	b.build(data, city)
+	Waterfront.build(b, city)
+	var saved := [DrivableCar.edge, DrivableCar.roads, Player.edge]
+	DrivableCar.edge = Outline.POLY
+	Player.edge = Outline.POLY
+	DrivableCar.roads = b.roads
+	await t.physics_frame
+	await t.physics_frame
+	var places := Placement.new(city.get_world_3d(), b.roads, b.street_samples)
+	places.no_foot = b.no_foot
+	_water(t, b)
+	_crossings(t, b, places)
+	_drive(t, data, b)
+	_closed(t, b, city, places)
+	_people(t, b, places)
+	_saves(t, b, places)
+	_way_up(t)
+	_traffic(t, b)
+	_flows(t, b)
+	_chased(t, b)
+	await _swims(t, b, city)
+	await _by_the_railing(t, city)
+	await _driver_runs(t, b, city, places)
+	DrivableCar.edge = saved[0]
+	DrivableCar.roads = saved[1]
+	Player.edge = saved[2]
+	city.queue_free()
+	await t.process_frame
+	t._finished.append(GROUP)
+
+static func _water(t: SceneTree, b) -> void:
+	t._check(not Waterfront.is_wet(WorldData.place("start").xz), "dry land")
+	t._check(PlaceCatalog.ids().all(func(id): return not Waterfront.is_wet(WorldData.place(id).xz)), "no place is in the river")
+	t._check(Waterfront.is_wet(b.to_local_xz(40.7120, -73.9700)) and Waterfront.is_wet(Vector2(100, 1300)), "the river is wet")
+	t._check(not Waterfront.is_wet(Vector2(900, -300)) and not Waterfront.is_wet(Vector2(-900, 300)), "past the land edges is no river")
+	var bad := []
+	for x in range(-1000, 1500, 60):
+		for y in range(-20, 1500, 60):
+			var p := Vector2(x, y)
+			if Waterfront.is_wet(p):
+				var q := Waterfront.dry_spot(p)
+				if not Outline.contains(q, -1.5) or Waterfront.past_railing(q) or b.in_building(q):
+					bad.append(p)
+	t._check(bad.is_empty(), "from anywhere in it there is a dry spot on the promenade (not from %s)" % [bad.slice(0, 3)])
+
+## Metres along the drivable FDR from each way across it to the next.
+static func gaps_along_fdr(crossings: Array[Vector2]) -> Array:
+	var line := PackedVector2Array(Data.MEDIAN)
+	line.reverse()
+	var at := []
+	for c in crossings:
+		at.append(Waterfront._along(Array(line), c))
+	var out := []
+	for i in at.size() - 1:
+		out.append(at[i + 1] - at[i])
+	# The last lies on past the end of the drivable part, under the viaduct.
+	out.append(StreetTrim.length_of(line) - at[-2] + line[-1].distance_to(crossings[-1]))
+	return out
+
+## Whether there is a way on foot from a to b in 4 m steps, going round buildings and never
+## onto the FDR or its ramps: only over it, by the footbridges.
+static func path_on_foot(a: Vector2, b: Vector2, builder, bridges := true) -> bool:
+	const STEP := 4.0
+	var box := Rect2(560, 40, 560, 900)  # south of Houston St's end, so not round by there
+	var goal := Vector2i((b / STEP).round())
+	var from := Vector2i((a / STEP).round())  # or the nearest open ground, if that is in a building
+	for r in 12:
+		var near := range(-r, r + 1).filter(func(k): return not builder.in_building(Vector2(from.x + k, from.y) * STEP))
+		if not near.is_empty():
+			from.x += near[0]
+			break
+	var seen := {from: true}
+	var todo: Array = seen.keys()
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		if (c - goal).length() <= 1.5:
+			return true
+		var next := [c + Vector2i.LEFT, c + Vector2i.RIGHT, c + Vector2i.UP, c + Vector2i.DOWN]
+		for line in Data.FOOTBRIDGES if bridges else []:
+			for ends in [[line[0], line[3]], [line[3], line[0]]]:
+				if (Vector2(c) * STEP).distance_to(ends[0]) < STEP * 1.5:
+					next.append(Vector2i((ends[1] / STEP).round()))
+		for n in next:
+			var p := Vector2(n) * STEP
+			if seen.has(n) or not box.has_point(p) or not Outline.contains(p) or builder.no_foot.on_road(p, 0.5) or builder.in_building(p):
+				continue
+			seen[n] = true
+			todo.append(n)
+	return false
+
+static func _crossings(t: SceneTree, b, places) -> void:
+	var gaps := gaps_along_fdr(Waterfront.CROSSINGS)
+	t._check(gaps.max() <= 400.0 and gaps.min() > 0.0, "a way across at least every 400 m (%s)" % [gaps.map(func(g): return roundi(g))])
+	var from: Vector2 = b.to_local_xz(40.7150, -73.9790)
+	var middle := Waterfront.dry_spot(Vector2(1060, 500))
+	t._check(path_on_foot(from, middle, b), "you can walk to the river")
+	t._check(not path_on_foot(from, middle, b, false), "but only over the footbridges")
+	var space: PhysicsDirectSpaceState3D = places.world.direct_space_state
+	for line in Data.FOOTBRIDGES:
+		for end in [line[0], line[3]]:
+			var on: Vector2 = end + (end - (line[1] if end == line[0] else line[2])).normalized() * 1.5
+			t._check(places.is_open(on) and not b.roads.on_road(on, 0.0) and Outline.contains(on), "the ramp at %s starts on open pavement" % end.round())
+		# All the way over there is something to stand on, and headroom.
+		var holes := []
+		var length := StreetTrim.length_of(PackedVector2Array(line))
+		var high := 0.0
+		for k in 60:
+			var p := Waterfront._point(line, length * (k + 0.5) / 60.0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 60, p.y), Vector3(p.x, -1, p.y), 1 | Waterfront.OVERHEAD))
+			if hit.is_empty() or hit.position.y < 0.05 or absf(hit.position.y - high) > 0.6 or hit.position.y > Data.FOOTBRIDGE_TOP + 0.1:
+				holes.append(p.round())
+			high = hit.position.y if not hit.is_empty() else 0.0
+		t._check(holes.is_empty(), "the footbridge at %s has no gap or step (%s)" % [line[1].round(), holes.slice(0, 3)])
+		var mid: Vector2 = (line[1] + line[2]) * 0.5
+		t._check(places.is_open(mid), "and cars go under it")
+
+static func fdr_leads_onto(street: String, data: Dictionary, b) -> bool:
+	var route := DriveRoute.between(b.traffic_paths, HOUSTON, Vector2(-900, 1100))
+	var drives: Array = b.traffic_paths.filter(func(tp): return tp.fast)
+	var on_drive := 0.0
+	for i in route.size() - 1:
+		var mid := (route[i] + route[i + 1]) * 0.5
+		if drives.any(func(tp): return _off(mid, tp.pts) < 6.0):
+			on_drive += route[i].distance_to(route[i + 1])
+	var named := []
+	for el in data.elements:
+		if el.tags.get("name") == street and el.tags.has("highway"):
+			named.append(b._way_points(el.geometry))
+	return on_drive > 700.0 and named.any(func(pts): return _off(route[-1], pts) < 12.0)
+
+static func _off(p: Vector2, line: PackedVector2Array) -> float:
+	var best := INF
+	for i in line.size() - 1:
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
+	return best
+
+static func _drive(t: SceneTree, data: Dictionary, b) -> void:
+	t._check(CityBuilder.ROAD_WIDTHS.motorway == 11.0 and CityBuilder.ROAD_WIDTHS.motorway_link == 6.0 and CityBuilder.ROAD_WIDTHS.trunk == 14.0
+		and CityBuilder.ROAD_WIDTHS.primary_link == 8.0 and CityBuilder.ROAD_WIDTHS.secondary_link == 8.0, "the FDR and the ramps have their widths")
+	t._check(b.traffic_paths.all(func(tp): return tp.oneway is bool and tp.fast is bool and tp.foot is bool), "every path says how it is driven")
+	t._check(b.traffic_paths.any(func(tp): return tp.fast) and b.traffic_paths.all(func(tp): return not tp.fast or (tp.oneway and not tp.foot)), "the FDR is fast, one way each side, and nobody walks along it")
+	var points := {}
+	for tp in b.traffic_paths:
+		for p in tp.pts:
+			points[Vector2i(p.round())] = true
+	var on := []
+	var up := 0
+	for el in data.elements:
+		if CityBuilder.ROAD_WIDTHS.has(el.tags.get("highway")) and CityBuilder.ROAD_WIDTHS[el.tags.highway] >= 6.0 and (StreetTrim.is_bridge(el.tags) or el.id == FAR_STUB):
+			up += 1
+			for p in b._way_points(el.geometry).slice(1, -1) if el.id != FAR_STUB else [Vector2(-640, 462)]:
+				if points.has(Vector2i(p.round())):
+					on.append(el.id)
+	t._check(up > 20 and on.is_empty(), "bridges and the viaduct carry no traffic (%d ways, %s)" % [up, on.slice(0, 3)])
+	t._check(b.traffic_paths.all(func(tp): return _off(Vector2(-640, 462), tp.pts) > 12.0), "nor does what led only to the Manhattan Bridge")
+	t._check(fdr_leads_onto("South Street", data, b), "the drivable FDR joins South St")
+	var back := DriveRoute.between(b.traffic_paths, Vector2(300, 915), Vector2(1046, 100))
+	t._check(not back.is_empty() and back.size() > 10, "and you can get on it from there and go back north")
+
+## The one-way streets are a loop you can always get on along.
+static func _traffic(t: SceneTree, b) -> void:
+	var car: Node = TrafficCar.new()
+	t.root.add_child(car)
+	car.set_physics_process(false)
+	car.network = b.traffic_paths
+	seed(7)
+	var wrong := []
+	var fast := 0
+	for i in b.traffic_paths.size():
+		var tp: Dictionary = b.traffic_paths[i]
+		if not tp.oneway:
+			continue
+		fast += 1
+		car.start(tp.pts, tp.w * 0.5, tp.pts.size() - 2, -1)
+		for k in 30:
+			if car.street.get("oneway", false) and car._dir != 1:
+				wrong.append(car.path[0])
+			var opts: Array = car._corner_options(car.path[-1] if car._dir == 1 else car.path[0], ((car.path[-1] - car.path[-2]) if car._dir == 1 else (car.path[0] - car.path[1])).normalized())
+			if opts.is_empty() and car.street.get("oneway", false):
+				wrong.append(car.path[-1])
+			car._next_street()
+	t._check(fast > 15 and wrong.is_empty(), "a car on a one-way street always goes its way and has one to go on to (%d streets, not at %s)" % [fast, wrong.slice(0, 3)])
+	for i in 80:
+		car.respawn_away(Vector2(900, 500))
+		if car.street.oneway and car._dir != 1:
+			wrong.append(car.path[0])
+	t._check(wrong.is_empty(), "nor does one come back the wrong way round")
+	var drive: Dictionary = b.traffic_paths.filter(func(tp): return tp.fast)[0]
+	car.start(drive.pts, 5.5, 0, 1)
+	t._check(car.speed_on(car.street) == 16.0 and car.speed_on({}) == TrafficCar.CRUISE, "traffic does 16 m/s on the FDR and no more elsewhere")
+	t._check(TrafficCar.look_ahead(16.0) > 16.0 * 16.0 / 28.0 + TrafficCar.LENGTH and TrafficCar.look_ahead(TrafficCar.CRUISE) == TrafficCar.LOOKAHEAD, "and looks far enough ahead to stop, without changing how it does in the streets")
+	car.free()
+	var cop: Node = PatrolCar.new()
+	t.root.add_child(cop)
+	cop.set_physics_process(false)
+	cop.network = b.traffic_paths
+	cop.global_position = Vector3(drive.pts[1].x, 0.08, drive.pts[1].y)
+	cop.rotation.y = atan2(drive.pts[0].x - drive.pts[1].x, drive.pts[0].y - drive.pts[1].y)
+	cop.snap_to_road()
+	t._check(cop.street.get("fast", false) and cop._dir == 1, "a patrol car back on the FDR goes its way too")
+	cop.free()
+
+## Traffic left to itself on the FDR and South St for two and a half minutes: it gets on, keeps
+## up its speed, gets off, and never stands about.
+static func _flows(t: SceneTree, b) -> void:
+	seed(11)
+	var cars := []
+	var fast: Array = b.traffic_paths.filter(func(tp): return tp.fast)
+	for i in 12:
+		var tp: Dictionary = fast[i % fast.size()]
+		var car: Node3D = TrafficCar.new()
+		car.network = b.traffic_paths
+		t.root.add_child(car)
+		car.set_physics_process(false)
+		car.start(tp.pts, tp.w * 0.5, clampi(i / fast.size() * 6, 0, tp.pts.size() - 2), 1)
+		cars.append(car)
+	var stood := {}
+	var worst := 0
+	var top := 0.0
+	var where := ""
+	var changes := 0
+	var was := cars.map(func(c): return c.street.fast)
+	for step in 150 * 60:
+		for i in cars.size():
+			var car = cars[i]
+			car._physics_process(1.0 / 60.0)
+			top = maxf(top, car._speed)
+			changes += 1 if car.street.fast != was[i] else 0
+			was[i] = car.street.fast
+			stood[car] = stood.get(car, 0) + 1 if car._speed < 0.3 else 0
+			if stood[car] > worst:
+				worst = stood[car]
+				where = str(car.global_position.round())
+	t._check(top > 15.0 and top <= 16.5, "traffic gets up to 16 m/s on the FDR (%.1f)" % top)
+	t._check(changes >= 12, "and gets on and off it by itself (%d times)" % changes)
+	t._check(worst < 30 * 60, "nobody stands still for half a minute (%.0f s at most, at %s)" % [worst / 60.0, where])
+	for car in cars:
+		car.free()
+
+## A police car after the player down the FDR at 20 m/s keeps up with them, its own way along
+## the road; and when they are gone over to the other side it drives on, and leaves by a ramp.
+static func _chased(t: SceneTree, b) -> void:
+	seed(5)
+	var way := DriveRoute.between(b.traffic_paths, HOUSTON, Vector2(620, 880))
+	var target := Node3D.new()
+	t.root.add_child(target)
+	var cop: Node3D = PatrolCar.new()
+	cop.network = b.traffic_paths
+	t.root.add_child(cop)
+	cop.set_physics_process(false)
+	cop.global_position = Vector3(way[4].x, 0.08, way[4].y)
+	var on := way[5] - way[4]
+	cop.rotation.y = atan2(on.x, on.y)
+	cop.snap_to_road()
+	cop.pursuing = true
+	cop.chase_target = target
+	var at := 0.0
+	for i in 6:
+		at += way[i].distance_to(way[i + 1])
+	var length := StreetTrim.length_of(way)
+	var furthest := 0.0
+	var wrong := 0
+	var steps := 0
+	while at < length:
+		var p := Waterfront._point(Array(way), at)
+		target.global_position = Vector3(p.x, 0.1, p.y)
+		cop._physics_process(1.0 / 60.0)
+		wrong += 1 if not cop.direct and not TrafficCar.allows(cop.street, cop._dir) else 0
+		at += 20.0 / 60.0
+		steps += 1
+		furthest = maxf(furthest, cop.global_position.distance_to(target.global_position))
+	var gap := cop.global_position.distance_to(target.global_position)
+	t._check(steps > 25 * 60 and gap < 60.0, "a patrol car keeps up with a car down the FDR (%.0f m behind after %d s, %.0f at most)" % [gap, steps / 60, furthest])
+	target.global_position = Vector3(850, 0.1, 640)
+	var stood := 0
+	var longest := 0
+	var left := false
+	for i in 60 * 60:
+		cop.pursuing = i < 20 * 60
+		cop._physics_process(1.0 / 60.0)
+		wrong += 1 if not cop.direct and not TrafficCar.allows(cop.street, cop._dir) else 0
+		stood = stood + 1 if cop._speed < 0.3 else 0
+		longest = maxi(longest, stood)
+		left = left or (not cop.direct and not cop.street.get("fast", false))
+	t._check(left and longest < 20 * 60 and wrong == 0, "and when they get away it drives on and off the FDR (still %d s at most, %d steps the wrong way)" % [longest / 60, wrong])
+	target.free()
+	cop.free()
+
+static func _closed(t: SceneTree, b, city: Node3D, places) -> void:
+	var space: PhysicsDirectSpaceState3D = places.world.direct_space_state
+	# Under the viaduct, wherever South St runs below it.
+	var low := INF
+	var under := 0
+	var shut := []
+	for s in b.street_samples:
+		var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(s.p.x, 0.2, s.p.y), Vector3(s.p.x, 60, s.p.y), 1 | Waterfront.OVERHEAD))
+		if up.is_empty():
+			continue
+		if up.collider.collision_layer == Waterfront.OVERHEAD:
+			under += 1
+			low = minf(low, up.position.y)
+			if not places.is_open(s.p):
+				shut.append(s.p.round())
+	t._check(under > 10 and low >= 5.0, "at least 5 m of room under the viaduct and the bridges (%.2f m, over %d street points)" % [low, under])
+	t._check(shut.is_empty(), "and the streets under them stay open (not %s)" % [shut.slice(0, 3)])
+	# A barrier across each approach: nothing gets up, at bonnet height or over a jump.
+	for spec in Data.BRIDGES + [Data.VIADUCT]:
+		if spec.closed < 0.0:
+			continue
+		var p := Waterfront._point(spec.line, spec.closed)
+		var fwd := (Waterfront._point(spec.line, spec.closed + 1.0) - p).normalized()
+		var gaps := []
+		for k in range(-int(spec.width * 0.5) + 1, int(spec.width * 0.5)):
+			var q: Vector2 = p + fwd.orthogonal() * k
+			for y in [0.5, 1.6, 2.4]:
+				if space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x - fwd.x * 6.0, y, q.y - fwd.y * 6.0), Vector3(q.x + fwd.x * 3.0, y, q.y + fwd.y * 3.0), 1)).is_empty():
+					gaps.append(k)
+		t._check(gaps.is_empty(), "%s's approach is closed all across (%s)" % [spec.id, gaps.slice(0, 3)])
+	# Delancey St goes on to the barrier, and Ridge St across in front of it.
+	t._check(b.roads.on_road(Vector2(205, 160), 0.0) and places.is_open(Vector2(232, 171)) and places.is_open(Vector2(265, 198)), "Delancey St is open up to it")
+	# Every solid thing keeps off the roads and the places.
+	var bad := []
+	var solid := func(p: Vector2) -> bool:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.y), Vector3(p.x, -1, p.y), 1))
+		return not hit.is_empty() and str(hit.collider.name).begins_with("Structures")
+	for id in PlaceCatalog.ids():
+		var xz: Vector2 = WorldData.place(id).xz
+		if solid.call(xz):
+			bad.append(id)
+	for g in WorldData.tag_gates():
+		if solid.call(g.stand):
+			bad.append(g.stand)
+	t._check(bad.is_empty(), "no place or tag gate is inside a barrier or a pier (%s)" % [bad])
+	var hit_roads := []
+	for tp in b.traffic_paths:
+		var pts: PackedVector2Array = tp.pts
+		var lane := TrafficCar.lane_of(tp.w * 0.5)
+		for i in pts.size() - 1:
+			var n := maxi(1, int(pts[i].distance_to(pts[i + 1]) / 3.0))
+			var side := (pts[i + 1] - pts[i]).normalized().orthogonal()
+			for k in n:
+				var p: Vector2 = pts[i].lerp(pts[i + 1], (k + 0.5) / n)
+				for off in [-lane - 0.95, -lane + 0.95] + ([] if tp.oneway else [lane - 0.95, lane + 0.95]):
+					if solid.call(p + side * off):
+						hit_roads.append(p.round())
+	t._check(hit_roads.is_empty(), "nor is any traffic lane (%d points, %s)" % [hit_roads.size(), hit_roads.slice(0, 5)])
+	t._check(city.get_node("Water").visible and city.get_node("FarShore").visible, "there is a river, and a far side to it")
+
+static func _people(t: SceneTree, b, places) -> void:
+	t._check(b.foot_paths.all(func(tp): return tp.foot) and b.foot_paths.size() > 400, "walkers keep to the streets people walk along")
+	var on: Callable = func(p: Vector2) -> bool: return b.no_foot.on_road(p, 0.0)
+	t._check(not b.street_samples.any(func(s): return on.call(s.p) and s.w < 9.0), "no street sample is the FDR's")
+	var bad := []
+	var walks := 0
+	for tp in b.foot_paths:
+		var riverside: bool = tp.w == 0.0
+		walks += 1 if riverside else 0
+		for i in tp.pts.size() - 1:
+			for side in [1.0, -1.0]:
+				var p := Pedestrian.sidewalk_point(tp.pts[i], tp.pts[i + 1], 0.0, tp.w * 0.5, side)
+				if riverside and (not places.walkable(p) or Waterfront.past_railing(p)):
+					bad.append(p.round())
+	t._check(b.promenade.reduce(func(sum, line): return sum + StreetTrim.length_of(line), 0.0) > 1800.0 and bad.is_empty(), "the promenade can be walked, clear of the railing (%d stretches, %s)" % [walks, bad.slice(0, 3)])
+	t._check(not places.walkable(Vector2(877, 523)), "nobody walks on the FDR")
+	var birds: Array = Pigeons.spots_along(b.promenade)
+	t._check(birds.size() > 40 and birds.all(func(s): return not on.call(s.p) and Outline.contains(s.p)), "there are pigeons by the river, none on the FDR (%d spots)" % birds.size())
+	var lamps := StreetLights.promenade_spots(b.promenade)
+	t._check(lamps.size() > 20 and lamps.all(func(l): return not b.roads.on_road(l.p, 0.0) and Outline.contains(l.p, -0.6)), "and lamps along the promenade (%d)" % lamps.size())
+	var segs: Array = Courier.walkable_segs(b.roads.segs, func(_p): return true)
+	t._check(segs.size() < b.roads.segs.size() and segs.all(func(s): return s.size() < 4 or s[3]), "a job's walk doesn't go along the FDR")
+
+## Runs saved where the ground has changed.
+static func _saves(t: SceneTree, b, places) -> void:
+	var main: Node = load("res://scripts/main.gd").new()
+	main._places = places
+	main._builder = b
+	var was := {"on the Williamsburg Bridge's closed approach": Vector2(300, 212), "in the river": Vector2(1000, 760), "under the railing": Outline.SHORE[2].lerp(Outline.SHORE[3], 0.5),
+		"on the FDR": Vector2(877, 523), "on a footbridge's ramp": Data.FOOTBRIDGES[1][0].lerp(Data.FOOTBRIDGES[1][1], 0.7)}
+	for where in was:
+		var at = main.standing_spot(was[where])
+		t._check(at != null and main.can_stand_at(at) and at.distance_to(was[where]) < 90.0 and at.distance_to(was[where]) > 0.3 and not b.no_foot.on_road(at, 0.0) and not Waterfront.is_wet(at),
+			"a run saved %s goes on from the nearest open pavement (%s to %s)" % [where, was[where].round(), at])
+	var by := Waterfront.dry_spot(Vector2(1060, 500))
+	t._check(main.standing_spot(by) == by, "one saved on the promenade stays there")
+	main.free()
+
+## Whoever chases someone up a footbridge goes to the foot of it, up, and along.
+static func _way_up(t: SceneTree) -> void:
+	var line: Array = Data.FOOTBRIDGES[1]
+	var mid: Vector2 = (line[1] + line[2]) * 0.5
+	var up := Vector3(mid.x, Data.FOOTBRIDGE_TOP, mid.y)
+	var here := Vector3(line[0].x - 20.0, 0.0, line[0].y)
+	t._check(Waterfront.way_to(here, up) == Vector3(line[0].x, 0, line[0].y), "to the near end first")
+	t._check(Waterfront.way_to(Vector3(line[0].x, 0.0, line[0].y), up).y > 5.0, "then up")
+	t._check(Waterfront.way_to(Vector3(line[1].x, Data.FOOTBRIDGE_TOP, line[1].y), up) == up, "then to them")
+	t._check(Waterfront.way_to(up, Vector3(line[3].x + 30.0, 0, line[3].y)) == Vector3(line[3].x, 0, line[3].y), "and down again after them")
+	t._check(Waterfront.way_to(here, here + Vector3(9, 0, 0)) == here + Vector3(9, 0, 0), "on the ground, straight there")
+
+## A player or a car put in the water is back on the promenade within a second, no worse off.
+static func _swims(t: SceneTree, b, city: Node3D) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var keep: int = gs.cash
+	gs.cash = 321
+	var player: CharacterBody3D = Player.new()
+	city.add_child(player)
+	player.health.hp = 77.0
+	for at in [Vector2(1100, 500), Vector2(200, 1200), Vector2(-500, 1150)]:
+		player.global_position = Vector3(at.x, -1.0, at.y)
+		for i in 60:
+			await t.physics_frame
+		var p := Vector2(player.global_position.x, player.global_position.z)
+		t._check(not Waterfront.is_wet(p) and not Waterfront.past_railing(p) and absf(player.global_position.y) < 0.4 and not b.in_building(p),
+			"in the water at %s, the player is back on the promenade at %s" % [at, player.global_position])
+	t._check(gs.cash == 321 and player.health.hp >= 77.0, "with their cash and health")
+	var car: Node3D = DrivableCar.new()
+	car.transform = Transform3D(Basis(), Vector3(1100, 0.1, 450))
+	city.add_child(car)
+	car.health = 60.0
+	player.enter_car(car)
+	for i in 60:
+		await t.physics_frame
+	var c := Vector2(car.global_position.x, car.global_position.z)
+	t._check(not Waterfront.is_wet(c) and Outline.contains(c, -1.5) and car.health == 60.0 and player.vehicle == car and gs.cash == 321, "so is a car, and whoever is in it (%s)" % c)
+	player.toggle_car()
+	await t.physics_frame
+	t._check(not player.in_vehicle() and not Waterfront.is_wet(Vector2(player.global_position.x, player.global_position.z)), "and they can get out of it there")
+	player.free()
+	car.free()
+	gs.cash = keep
+
+## Getting out with the car hard up against the railing, any way round.
+static func _by_the_railing(t: SceneTree, city: Node3D) -> void:
+	var on := Outline.SHORE[2].lerp(Outline.SHORE[3], 0.4)
+	var out := (Outline.SHORE[3] - Outline.SHORE[2]).normalized().orthogonal()
+	for turn in 8:
+		var facing := out.rotated(TAU * turn / 8.0)
+		var start := on - out * 9.0
+		var car: Node3D = DrivableCar.new()
+		car.transform = Transform3D(Basis(Vector3.UP, atan2(facing.x, facing.y)), Vector3(start.x, 0.05, start.y))
+		city.add_child(car)
+		var player: CharacterBody3D = Player.new()
+		city.add_child(player)
+		await t.physics_frame
+		player.enter_car(car)
+		# Pushed sideways, whatever way it points, until the railing stops it.
+		car.set_physics_process(false)
+		for i in 60:
+			car.move_and_collide(Vector3(out.x, 0, out.y) * 0.25)
+		await t.physics_frame
+		var at := Vector2(car.global_position.x, car.global_position.z)
+		var gap := (on - at).dot(out)
+		t._check(gap > 0.9 and gap < 4.0, "the railing holds a car facing %d eighths round (%.1f m from the line)" % [turn, gap])
+		player.toggle_car()
+		await t.physics_frame
+		car.set_physics_process(true)
+		for i in 20:
+			await t.physics_frame
+		var p := Vector2(player.global_position.x, player.global_position.z)
+		t._check(not player.in_vehicle() and not Waterfront.is_wet(p) and (on - p).dot(out) > 0.8 and EnterExit.box_distance(car, player.global_position) >= 0.3,
+			"and its driver gets out on this side of it (%.1f m from the line)" % (on - p).dot(out))
+		player.free()
+		car.free()
+
+## A driver carjacked on the FDR runs off beside it, not along it.
+static func _driver_runs(t: SceneTree, b, city: Node3D, places) -> void:
+	var player := Node3D.new()
+	city.add_child(player)
+	var bad := []
+	var ran := 0
+	for tp in b.traffic_paths.filter(func(x): return x.fast):
+		var car: Node3D = TrafficCar.new()
+		car.network = b.traffic_paths
+		car.open_check = places.walkable
+		city.add_child(car)
+		car.set_physics_process(false)
+		car.start(tp.pts, tp.w * 0.5, tp.pts.size() / 2 - 1, 1)
+		player.global_position = car.global_position + Vector3(2, 0, 0)
+		var before := t.get_nodes_in_group("pedestrians")
+		EnterExit._driver_flees(car, player)
+		for ped in t.get_nodes_in_group("pedestrians"):
+			if ped in before:
+				continue
+			ran += 1
+			for i in 90:
+				ped._physics_process(1.0 / 60.0)
+				if b.roads.on_road(Vector2(ped.position.x, ped.position.z), 0.0):
+					bad.append(ped.position.round())
+			ped.free()
+		car.free()
+	t._check(ran > 2 and bad.is_empty(), "a driver carjacked on the FDR runs along beside it (%d ran, on the road at %s)" % [ran, bad.slice(0, 3)])
+	player.free()
+	await t.physics_frame

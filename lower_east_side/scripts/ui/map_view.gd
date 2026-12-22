@@ -17,12 +17,15 @@ extends Control
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 
 const PLAYER := "player"  # turf.gd's owner id for the player
 
 ## The palette: ink on dark paper, matched to the HUD's warm golds and creams.
 const PAPER := Color(0.075, 0.078, 0.09)
+const WATER := Color(0.10, 0.16, 0.20)
+const BRIDGE_INK := Color(0.45, 0.62, 0.66)  # the footbridges over the FDR
 const GRID := Color(0.85, 0.8, 0.68, 0.045)
 ## Street ink by size: alleys and service roads, ordinary streets, the wide avenues.
 const STREET_INK := [Color(0.36, 0.35, 0.32), Color(0.6, 0.57, 0.5), Color(0.8, 0.76, 0.65)]
@@ -144,6 +147,26 @@ static func block_arrays(blocks: Array, zones: Array, owner_of: Callable) -> Arr
 			idx.append_array([i, i + k, i + k + 1])
 	return [verts, cols, idx]
 
+## The river, and the footbridges to it.
+static func river_arrays() -> Array:
+	var area := Waterfront.water_area()
+	var cols := PackedColorArray()
+	cols.resize(area.size())
+	cols.fill(WATER)
+	var out := [area.duplicate(), cols, Geometry2D.triangulate_polygon(area)]
+	var bridges := []
+	for line in Waterfront.Data.FOOTBRIDGES:
+		for i in 3:
+			bridges.append([line[i], line[i + 1], Waterfront.Data.FOOTBRIDGE_WIDTH * 0.5])
+	var over := street_arrays(bridges)
+	var base: int = out[0].size()
+	out[0].append_array(over[0])
+	for i in over[0].size():
+		out[1].append(BRIDGE_INK)
+	for i in over[2]:
+		out[2].append(base + i)
+	return out
+
 ## One mesh from parts drawn in order, each [verts, colors, indices]; null if empty.
 static func build_mesh(parts: Array) -> ArrayMesh:
 	var verts := PackedVector2Array()
@@ -195,7 +218,7 @@ func mark_dirty() -> void:
 func map_mesh() -> ArrayMesh:
 	if _dirty or _mesh == null:
 		_dirty = false
-		var parts: Array = []
+		var parts: Array = [river_arrays()]
 		if turf != null and turf.zones != null:
 			parts.append(block_arrays(turf.zones.blocks, turf.zones.zones, turf.owner_of))
 		parts.append(_streets)

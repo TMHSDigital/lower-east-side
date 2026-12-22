@@ -8,7 +8,7 @@ extends Node
 ##                        start from an M1 save and check it is converted (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
 ##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|brawl|aim|
-##          fight|street_fight|turf|push|drive|fast_drive|map|title|title_confirm|title_unreadable|milestone   stand somewhere useful for a screenshot
+##          fight|street_fight|turf|push|drive|fast_drive|waterfront|fdr|viaduct|bridge|map|title|title_confirm|title_unreadable|milestone   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street;
 ##                        fast_drive: at top speed across the map, with no traffic)
 ##                        (map: the map screen open, with turf held, a push, a job and a waypoint)
@@ -121,6 +121,7 @@ func _ready() -> void:
 		var dog := Timer.new()
 		dog.wait_time = WATCHDOG_SECS
 		dog.one_shot = true
+		dog.ignore_time_scale = true  # autotest.gd runs the city part at double speed
 		dog.autostart = true
 		dog.process_mode = Node.PROCESS_MODE_ALWAYS  # the results screen pauses the game
 		dog.timeout.connect(_on_watchdog)

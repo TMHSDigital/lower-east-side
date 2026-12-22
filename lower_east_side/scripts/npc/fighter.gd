@@ -25,6 +25,7 @@ const Targeting := preload("res://scripts/combat/targeting.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
 const Perception := preload("res://scripts/npc/perception.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 
 enum State { IDLE, ALERT, THREATEN, FIGHT, FLEE, DOWN }
 
@@ -108,7 +109,7 @@ func _ready() -> void:
 	add_to_group("fightable")
 	add_to_group("hears_gunfire")
 	collision_layer = 2  # people, like cops: not the world layer that blocks sight and swings
-	collision_mask = 1
+	collision_mask = 1 | Waterfront.OVERHEAD
 	_rng.randomize()
 	_think_t = _rng.randf() * THINK_EVERY  # so a group of fighters don't all think in one frame
 	if home == Vector3.ZERO:
@@ -242,6 +243,9 @@ func _heading(t: Node3D, dist: float) -> Vector3:
 					return Vector3.ZERO
 			elif dist <= float(_melee_weapon().range) * 0.8:
 				return Vector3.ZERO
+			var goal := Waterfront.way_to(global_position, t.global_position)
+			if goal != t.global_position:  # up on a footbridge, or down from one
+				return _steer(_flat(goal - global_position)) if goal.y < 1.0 and global_position.y < 1.0 else _flat(goal - global_position)
 			return want if _sees else _steer(want)
 	return Vector3.ZERO
 
@@ -574,6 +578,8 @@ func _flat_dist(t: Node3D) -> float:
 	if t == null:
 		return INF
 	var d := t.global_position - global_position
+	if absf(d.y) > 2.5:
+		return d.length()  # up on a footbridge, or under it: out of reach
 	return Vector2(d.x, d.z).length()
 
 func _clear(d: Vector3, reach: float) -> bool:

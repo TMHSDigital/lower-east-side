@@ -22,12 +22,14 @@ signal recycled
 
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 
 const LENGTH := 4.4
 const WIDTH := 1.9
 const HEIGHT := 1.4
 const PARKED_LAYER := 4  # parked cars (car_target.gd): solid to driven cars only
+const SOLID := 1 | PARKED_LAYER | Waterfront.LOW_WALL  # what stops a car
 const MAX_SPEED := 28.0  # m/s, about 63 mph
 const REVERSE_MAX := 8.0
 const ACCEL := 9.5  # m/s² from a standstill, tapering to nothing at top speed
@@ -130,7 +132,7 @@ static func nearest_road_point(p: Vector2, grid) -> Vector2:
 func _ready() -> void:
 	add_to_group("drivable")
 	collision_layer = 1
-	collision_mask = 1 | PARKED_LAYER
+	collision_mask = SOLID
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 	var cs := CollisionShape3D.new()
@@ -328,7 +330,7 @@ func spot_ok(p: Vector3) -> bool:
 	if not _open_at(p):
 		return false
 	var from := global_position + Vector3(0, 1.0, 0)
-	var across := PhysicsRayQueryParameters3D.create(from, Vector3(p.x, from.y, p.z), 1 | PARKED_LAYER, _own_bodies())
+	var across := PhysicsRayQueryParameters3D.create(from, Vector3(p.x, from.y, p.z), SOLID, _own_bodies())
 	return get_world_3d().direct_space_state.intersect_ray(across).is_empty()
 
 ## The car's body and its driver's, for lookups that leave them out.
@@ -346,7 +348,7 @@ func _open_at(p: Vector3) -> bool:
 		return false
 	var space := get_world_3d().direct_space_state
 	var skip := _own_bodies()
-	var down := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.z), Vector3(p.x, -1, p.z), 1 | PARKED_LAYER, skip)
+	var down := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.z), Vector3(p.x, -1, p.z), SOLID, skip)
 	var hit := space.intersect_ray(down)
 	if not hit.is_empty() and hit.position.y >= 0.5:
 		return false
@@ -356,7 +358,7 @@ func _open_at(p: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.transform = Transform3D(Basis(), Vector3(p.x, 0.15 + 0.85, p.z))
-	q.collision_mask = 1 | PARKED_LAYER
+	q.collision_mask = SOLID
 	q.exclude = skip
 	return space.intersect_shape(q, 1).is_empty()
 
@@ -554,6 +556,9 @@ func _knocks(before: Vector3) -> void:
 ## the way, the driver, and the distance driven.
 func _after_move(delta: float) -> void:
 	var xz := Vector2(global_position.x, global_position.z)
+	if not edge.is_empty() and Waterfront.is_wet(xz):
+		_out_of_water(xz)
+		xz = Vector2(global_position.x, global_position.z)
 	var kept := inside_edge(xz, edge)
 	if kept != xz:
 		# The outline stops cars as it stops people: no further out, no speed outwards.
@@ -613,6 +618,18 @@ func right_up() -> void:
 	speed = 0.0
 	_upside = 0.0
 
+## Stands a car that got into the river on the promenade again, along the shore, at rest and
+## no worse for it.
+func _out_of_water(at: Vector2) -> void:
+	var dry := Waterfront.dry_spot(at)
+	var along := (dry - Waterfront.nearest_shore(dry)).orthogonal()
+	if along.dot(Vector2(global_basis.z.x, global_basis.z.z)) < 0.0:
+		along = -along
+	global_transform = Transform3D(Basis(Vector3.UP, atan2(along.x, along.y)), Vector3(dry.x, 0.3, dry.y))
+	velocity = Vector3.ZERO
+	speed = 0.0
+	_last_xz = dry
+
 ## Moves a car stuck in a building or fallen under the map onto the nearest open
 ## stretch of street (open sky, room for the car), lined up with the street, at rest.
 func recover() -> void:
@@ -667,7 +684,7 @@ func _room_for_car(p: Vector2, dir: Vector2) -> bool:
 		return true
 	var space := get_world_3d().direct_space_state
 	var skip: Array[RID] = [get_rid()]
-	var sky := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 80.0, p.y), Vector3(p.x, 0.3, p.y), 1 | PARKED_LAYER, skip))
+	var sky := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 80.0, p.y), Vector3(p.x, 0.3, p.y), SOLID, skip))
 	if not sky.is_empty():
 		return false
 	var box := BoxShape3D.new()
@@ -675,7 +692,7 @@ func _room_for_car(p: Vector2, dir: Vector2) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = box
 	q.transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(p.x, 0.25 + box.size.y * 0.5, p.y))
-	q.collision_mask = 1 | PARKED_LAYER
+	q.collision_mask = SOLID
 	q.exclude = skip
 	return space.intersect_shape(q, 1).is_empty()
 

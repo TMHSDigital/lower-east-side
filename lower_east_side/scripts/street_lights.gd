@@ -124,6 +124,16 @@ static func lamp_spots(samples: Array, is_open: Callable, on_road: Callable, avo
 				break
 	return out
 
+## Spots along the riverside walk's clear stretches (city_builder.gd's promenade), about 32 m
+## apart, just inside the railing with the arm over the walk.
+static func promenade_spots(lines: Array) -> Array:
+	var out := []
+	for line in lines:
+		for i in range(4, line.size() - 1, 8):
+			var to_river: Vector2 = (line[i + 1] - line[i]).normalized().orthogonal()
+			out.append({"p": line[i] + to_river * 2.5, "to_road": -to_river})
+	return out
+
 ## Adds the lamps at these spots (from lamp_spots) to the scene.
 func build(at: Array) -> void:
 	spots = at

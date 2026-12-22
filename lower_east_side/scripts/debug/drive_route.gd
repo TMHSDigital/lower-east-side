@@ -24,9 +24,8 @@ static func along_streets(network: Array, start: Vector2, heading: Vector2, leng
 			if d < best_d:
 				best_d = d
 				best = [st, i, q]
-	var out := PackedVector2Array()
 	if best == null:
-		return out
+		return PackedVector2Array()
 	var st: Dictionary = best[0]
 	var pts: PackedVector2Array = st.pts
 	var seg: int = best[1]
@@ -73,6 +72,86 @@ static func along_streets(network: Array, start: Vector2, heading: Vector2, leng
 			pts = st.pts
 			at = pick[1]
 			dir = pick[2]
+	return _in_lane(raw)
+
+## The shortest way along the streets from near `from` to near `to`, as traffic may drive it:
+## one-way streets their own way, and no doubling back at a corner. Empty if there is none.
+static func between(network: Array, from: Vector2, to: Vector2) -> PackedVector2Array:
+	var at := {}  # cell of 4 m -> [[street, point]]: the corners near a point
+	for s in network.size():
+		for k in network[s].pts.size():
+			var c := Vector2i((network[s].pts[k] / 4.0).floor())
+			if not at.has(c):
+				at[c] = []
+			at[c].append(Vector2i(s, k))
+	var start := _nearest_point(network, from)
+	var goal := _nearest_point(network, to)
+	var cost := {start: 0.0}
+	var came := {}
+	var heading := {}
+	var todo := [start]
+	var done_with := {}
+	var goal_p: Vector2 = network[goal.x].pts[goal.y]
+	var end := Vector2i(-1, -1)
+	while not todo.is_empty():
+		var best := 0
+		for i in todo.size():
+			if cost[todo[i]] < cost[todo[best]]:
+				best = i
+		var n: Vector2i = todo[best]
+		todo.remove_at(best)
+		if done_with.has(n):
+			continue
+		done_with[n] = true
+		var p: Vector2 = network[n.x].pts[n.y]
+		if p.distance_to(goal_p) <= 3.0:  # the same corner, by whichever street
+			end = n
+			break
+		var c := Vector2i((p / 4.0).floor())
+		for x in range(c.x - 1, c.x + 2):
+			for y in range(c.y - 1, c.y + 2):
+				for here: Vector2i in at.get(Vector2i(x, y), []):
+					var st: Dictionary = network[here.x]
+					if st.pts[here.y].distance_to(p) > 3.0:
+						continue
+					for step in [1, -1] if not st.get("oneway", false) else [1]:
+						var on := Vector2i(here.x, here.y + step)
+						if on.y < 0 or on.y >= st.pts.size() or done_with.has(on):
+							continue
+						var way: Vector2 = st.pts[on.y] - st.pts[here.y]
+						if heading.has(n) and way.normalized().dot(heading[n]) < -0.5:
+							continue
+						var d: float = cost[n] + way.length()
+						if d < cost.get(on, INF):
+							cost[on] = d
+							came[on] = n
+							heading[on] = way.normalized()
+							todo.append(on)
+	if end.x < 0:
+		return PackedVector2Array()
+	var raw := []
+	var n := end
+	while true:
+		raw.push_front([network[n.x].pts[n.y], network[n.x].w])
+		if not came.has(n):
+			break
+		n = came[n]
+	return _in_lane(raw)
+
+static func _nearest_point(network: Array, p: Vector2) -> Vector2i:
+	var best := Vector2i.ZERO
+	var best_d := INF
+	for s in network.size():
+		for k in network[s].pts.size():
+			var d: float = network[s].pts[k].distance_squared_to(p)
+			if d < best_d:
+				best_d = d
+				best = Vector2i(s, k)
+	return best
+
+## [[point, street width], ...] moved into the right-hand lane.
+static func _in_lane(raw: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
 	for i in raw.size():
 		var a: Vector2 = raw[i][0]
 		var b: Vector2 = raw[mini(i + 1, raw.size() - 1)][0]

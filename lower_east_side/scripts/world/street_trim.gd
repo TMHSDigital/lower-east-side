@@ -14,6 +14,7 @@ const MIN_PIECE := 2.0  # shorter leftovers go too
 const END_GAP := 3.0  # metres a lane stops short of a wall: half a car, and a bit
 const LANE_INSIDE := 0.5  # metres of a lane in a wall before traffic can't use it
 const CELL := 25.0
+const STUB_REACH := 12.0  # metres from a way's end to a street it comes out on: onto its roadway
 const MEET := 3.0  # streets whose corners are this close join up (traffic_car.gd)
 
 ## The ways without their stretches of over MAX_INSIDE in a footprint, each as one or more
@@ -34,6 +35,70 @@ static func trim_one(way: Dictionary, index: Dictionary) -> Array:
 static func is_hidden(tags: Dictionary) -> bool:
 	return not str(tags.get("tunnel", "no")) in ["no", ""] or str(tags.get("covered", "")) == "yes" \
 		or _below_ground(tags)
+
+## True for a way up on a bridge or a viaduct.
+static func is_bridge(tags: Dictionary) -> bool:
+	return not str(tags.get("bridge", "no")) in ["no", ""]
+
+## The ways named for a bridge that lead only to it: closed with it, a car on one would be
+## stranded. Such a way has an end with no other street within STUB_REACH of it, or only
+## others like it. Returned as a set: way -> true.
+static func bridge_stubs(ways: Array) -> Dictionary:
+	var open := ways.filter(func(way): return not is_bridge(way.tags) and not is_hidden(way.tags))
+	var named := open.filter(func(way): return str(way.tags.get("name", "")).ends_with("Bridge"))
+	var gone := {}
+	var more := true
+	while more:
+		more = false
+		for way in named:
+			if gone.has(way):
+				continue
+			for end in [way.pts[0], way.pts[-1]]:
+				if not open.any(func(o): return not is_same(o, way) and not gone.has(o) and _reaches(o.pts, end)):
+					gone[way] = true
+					more = true
+					break
+	return gone
+
+static func _reaches(pts: PackedVector2Array, p: Vector2) -> bool:
+	for i in pts.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1]).distance_to(p) <= STUB_REACH:
+			return true
+	return false
+
+## Leaves out the one-way streets nobody could get out of or into, over and over until none
+## is left, so a car on a one-way street always has somewhere to go on to. On a street that
+## goes both ways it can turn round.
+static func drop_dead_ends(ways: Array) -> Array:
+	while true:
+		var kept := ways.filter(func(way): return not way.oneway or (_joins(way, ways, true) and _joins(way, ways, false)))
+		if kept.size() == ways.size():
+			return kept
+		ways = kept
+	return ways
+
+## Whether a one-way street's far end leads on to another street (`out`), or its near end can
+## be come to from one, as traffic turns: not doubling back (traffic_car.gd's _pick_next).
+static func _joins(way: Dictionary, ways: Array, out: bool) -> bool:
+	var pts: PackedVector2Array = way.pts
+	var end := pts[-1] if out else pts[0]
+	var heading := (pts[-1] - pts[-2] if out else pts[1] - pts[0]).normalized()
+	for other in ways:
+		if is_same(other, way) or not box_of(other.pts).grow(MEET).has_point(end):
+			continue
+		var o: PackedVector2Array = other.pts
+		for k in o.size():
+			if o[k].distance_to(end) > MEET:
+				continue
+			# Along its points from here (out) or up to here (in), and the other way if it goes both.
+			var steps := [1 if out else -1]
+			if not other.oneway:
+				steps.append(-steps[0])
+			for step in steps:
+				var n: int = k + step
+				if n >= 0 and n < o.size() and ((o[n] - o[k]) if out else (o[k] - o[n])).normalized().dot(heading) > -0.5:
+					return true
+	return false
 
 ## True for a building nobody sees from the street: a subway station, a cellar. It isn't
 ## built, and no street is cut for it.

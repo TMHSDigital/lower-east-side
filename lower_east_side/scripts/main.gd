@@ -109,6 +109,7 @@ const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const PEDESTRIANS := 12
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const Placement := preload("res://scripts/placement.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Signs := preload("res://scripts/signs.gd")
 const CopDirector := preload("res://scripts/cop_director.gd")
 const DebugTools := preload("res://scripts/debug/debug_tools.gd")
@@ -464,7 +465,9 @@ func build_city(text: String) -> void:
 		return
 	_builder = CityBuilder.new()
 	_builder.build(data, _city)
+	Waterfront.build(_builder, _city)
 	_places = Placement.new(get_world_3d(), _builder.roads, _builder.street_samples)
+	_places.no_foot = _builder.no_foot
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if _builder.facade_material and we:
 		var day_night := DayNight.new()
@@ -593,13 +596,13 @@ func _draw_start() -> void:
 
 ## True if a saved position is somewhere to stand: on the map, open ground, not on a street.
 func can_stand_at(p: Vector2) -> bool:
-	return Outline.within(Player.edge, p) and _places.is_open(p) and not _places.on_road(p, 0.0)
+	return Outline.within(Player.edge, p) and _places.is_open(p) and not _places.on_road(p, 0.0) and (Player.edge.is_empty() or not Waterfront.past_railing(p))
 
 ## True where a job can put one of its crew down: a place to stand that the player and
 ## passing traffic aren't on. can_stand_at looks past both, so it could put him on top of the
 ## player. Neither sees a parked car or another crew member; job_spawns.gd keeps its own apart.
 func can_place_crew(p: Vector2) -> bool:
-	return Outline.within(Player.edge, p) and _places.is_open(p, true) and not _places.on_road(p, 0.0)
+	return Outline.within(Player.edge, p) and _places.is_open(p, true) and not _places.on_road(p, 0.0) and (Player.edge.is_empty() or not Waterfront.past_railing(p))
 
 ## The nearest place to stand (can_stand_at: open, off the street) within 25 m of p,
 ## searched in rings; p itself if there is none.
@@ -626,6 +629,9 @@ func standing_spot(p: Vector2):
 		var n: Vector2 = Vector2(-s.dir.y, s.dir.x) * (s.w * 0.5 + Pedestrian.CURB)
 		walks.append(s.p + n)
 		walks.append(s.p - n)
+	var riverside = _builder.get("promenade")
+	for line in riverside if riverside != null else []:
+		walks.append_array(Array(line))
 	walks.sort_custom(func(a, b): return a.distance_squared_to(p) < b.distance_squared_to(p))
 	for q in walks:
 		if can_stand_at(q):
@@ -1047,9 +1053,9 @@ func _spawn_traffic(count: int) -> void:
 		car.player = _player
 		car.bounds = Outline.POLY
 		car.network = traffic_paths
-		car.open_check = _places.is_open
+		car.open_check = _places.walkable
 		_city.add_child(car)
-		car.start(pts, tp.w * 0.5, seg, 1 if i % 2 == 0 else -1)
+		car.start(pts, tp.w * 0.5, seg, 1 if i % 2 == 0 else -1)  # one way, whatever is asked, on a one-way street
 		n += 1
 	print("TRAFFIC cars=%d paths=%d" % [n, traffic_paths.size()])
 
@@ -1058,7 +1064,7 @@ func _spawn_traffic(count: int) -> void:
 func _spawn_pedestrians(count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var streets: Array = _builder.traffic_paths
+	var streets: Array = _builder.foot_paths
 	var n := 0
 	for i in count:
 		for tries in 10:
@@ -1066,13 +1072,13 @@ func _spawn_pedestrians(count: int) -> void:
 			if spot.is_empty():
 				break
 			var at := Pedestrian.sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side)
-			if not _places.is_open(at) or Pedestrian.at_front(get_tree(), at):
+			if not _places.walkable(at) or Pedestrian.at_front(get_tree(), at):
 				continue
 			var ped := Pedestrian.new()
 			ped.rng.seed = rng.randi()
 			ped.player = _player
 			ped.network = streets
-			ped.open_check = _places.is_open
+			ped.open_check = _places.walkable
 			_city.add_child(ped)
 			ped.start(spot.pts, spot.w * 0.5, spot.seg, spot.side, 1 if rng.randf() < 0.5 else -1, spot.t)
 			n += 1
@@ -1088,6 +1094,7 @@ func _interactable_spots() -> Array:
 func _spawn_street_lights(corners: Array) -> Node3D:
 	var avoid := _interactable_spots() + corners.map(func(d): return d.xz)
 	var spots := StreetLights.lamp_spots(_builder.street_samples, _places.is_open, _places.on_road, avoid)
+	spots.append_array(StreetLights.promenade_spots(_builder.promenade))
 	var lamps := StreetLights.new()
 	lamps.name = "StreetLights"
 	lamps.player = _player
@@ -1101,7 +1108,7 @@ func _spawn_street_lights(corners: Array) -> Node3D:
 func _spawn_pigeons() -> void:
 	var birds := Pigeons.new()
 	birds.player = _player
-	birds.spots = Pigeons.spots_from(_builder.street_samples, _builder.sign_spots)
+	birds.spots = Pigeons.spots_from(_builder.street_samples, _builder.sign_spots) + Pigeons.spots_along(_builder.promenade)
 	birds.open_fn = func(p: Vector2) -> bool: return _places.is_open(p) and not _places.on_road(p, 0.5)
 	birds.rng.randomize()
 	_city.add_child(birds)

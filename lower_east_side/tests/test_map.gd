@@ -12,6 +12,7 @@ const Outline := preload("res://scripts/world/outline.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
 const RoadGrid := preload("res://scripts/road_grid.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const ROUTE := 500.0  # metres a car must be able to go on for
@@ -101,7 +102,8 @@ static func _bridges(t: SceneTree, data: Dictionary, cb) -> void:
 	t._check(bridges > 5 and cb.traffic_paths.size() > 400 and on.is_empty(), "no traffic goes up on the %d bridge ways (%s)" % [bridges, on.slice(0, 3)])
 
 ## M1's streets are where the zones were cut from; the new map loses none of them (only
-## ends of a few driveways, under buildings) and gains nothing on top of them.
+## ends of a few driveways, under buildings) and gains nothing on top of them. But for the
+## way up to the Williamsburg Bridge, which is closed (test_waterfront.gd).
 static func _old_blocks(t: SceneTree, cb) -> void:
 	var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/streets_m1.json"))
 	var box: Rect2 = cb.m1_box().grow(-20.0)
@@ -114,14 +116,21 @@ static func _old_blocks(t: SceneTree, cb) -> void:
 		if box.has_point(s.p) and not old.on_road(s.p, 0.1):
 			added.append(s.p)
 	t._check(added.is_empty(), "no street is new inside the first map (%s)" % [added.slice(0, 3)])
+	var closed: Array = Waterfront.kept_clear()
+	var shut := 0
 	var lost := 0
 	var all := 0
 	for s in old.segs:
 		var mid: Vector2 = (s[0] + s[1]) * 0.5
 		if box.has_point(mid):
 			all += 1
-			lost += 0 if cb.roads.on_road(mid, 0.1) else 1
+			if not cb.roads.on_road(mid, 0.1):
+				if closed.any(func(area): return Geometry2D.is_point_in_polygon(mid, area)):
+					shut += 1
+				else:
+					lost += 1
 	t._check(all > 300 and lost == 0, "the first map keeps its streets (%d of %d gone)" % [lost, all])
+	t._check(shut == 2, "but for the two ways on to the Williamsburg Bridge (%d)" % shut)
 
 ## The station under Delancey and Essex isn't a building on the street: both go on over it,
 ## all the way, and so does the traffic.

@@ -10,6 +10,7 @@ const World := preload("res://scripts/world/world.gd")
 var world: World3D
 var roads  # road_grid.gd
 var street_samples: Array = []  # [{p: Vector2, dir: Vector2, w: float}]
+var no_foot = null  # road_grid.gd of the roads nobody walks on (city_builder.gd's)
 var origin := Vector2.ZERO  # distances in pick() and pick_parking() are measured from here
 
 func _init(world_3d: World3D, road_grid, samples: Array) -> void:
@@ -48,6 +49,11 @@ func is_open(p: Vector2, traffic_blocks := false) -> bool:
 			return false
 		skip.append(hit.rid)
 	return false
+
+## True if someone out walking can be at p: open ground, and not the FDR Drive or its ramps.
+## A pavement can run along the edge of one of those.
+func walkable(p: Vector2) -> bool:
+	return is_open(p) and (no_foot == null or not no_foot.on_road(p, 0.4))
 
 func on_road(p: Vector2, margin: float) -> bool:
 	return roads.on_road(p, margin)
