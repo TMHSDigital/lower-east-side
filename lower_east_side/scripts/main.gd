@@ -68,6 +68,7 @@ var _rain_switch := -1.0  # weather.gd's `forced`: below 0 follows the shower sc
 var title: CanvasLayer  # ui/title_screen.gd while the game is on the title, else null
 var _has_save := false  # the run was continued from a save (the title offers Continue)
 var _autosave: Timer
+var _save_failed := false  # the last save didn't work, and the player has been told
 var _frozen := {}  # node -> its process_mode, for what the title holds still
 var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
 var _info := ""  # the HUD's goal, controls and credits block, shown once play starts
@@ -109,6 +110,7 @@ const MapScreen := preload("res://scripts/ui/map_screen.gd")
 const TitleScreen := preload("res://scripts/ui/title_screen.gd")
 const Results := preload("res://scripts/results.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Strings := preload("res://scripts/ui/strings.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
 const AUTOSAVE_SECS := 30.0
 const UI_BASE := Vector2(1600, 900)  # the window size the HUD and menus are laid out for
@@ -280,8 +282,15 @@ func save_run() -> void:
 		if placed_cars[i].time_left() > 0.0:
 			cars[str(i)] = placed_cars[i].time_left()
 	data["cars"] = cars
-	if not SaveGame.write(data):
+	_note_save(SaveGame.write(data))
+
+## Tells the player when the run can't be saved: once, not at every autosave, until a
+## save has worked again.
+func _note_save(ok: bool) -> void:
+	if not ok and not _save_failed:
 		push_warning("Could not save the run to %s" % SaveGame.path)
+		GameState.toast.emit(Strings.t("save_failed"))
+	_save_failed = not ok
 
 ## The broken-into cars in a save: car index -> seconds left until it is back. Bad
 ## entries are dropped; a save from before #83 has none, so every car is ready.

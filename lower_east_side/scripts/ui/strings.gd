@@ -41,6 +41,7 @@ const TEXT := {
 	"title_hint_pad": "D-pad to choose   A to select",
 	"title_credit": "Map data (c) OpenStreetMap contributors",
 	"title_summary": "%s on you   %s stashed\nRep level %d   %s   %s\n%s played",
+	"save_failed": "Your run couldn't be saved. The game will keep trying.",
 	"title_unreadable": "Your saved run couldn't be opened, so it was left alone.\nNothing in the file was changed.",
 	"title_confirm_head": "Start a new empire?",
 	"title_confirm_body": "Your current run is kept as a backup file, %s, but the game won't load it again.",

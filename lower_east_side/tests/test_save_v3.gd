@@ -9,6 +9,7 @@ const FIXTURE := "res://tests/fixtures/save_v2_m1.json"
 const DIR := "user://_test_save_v3"
 const SaveGame := preload("res://scripts/save_game.gd")
 const SaveMigrate := preload("res://scripts/save_migrate.gd")
+const MapData := preload("res://scripts/map_data.gd")
 
 static func run(t: SceneTree) -> void:
 	var gs: Node = t.root.get_node("GameState")
@@ -27,6 +28,8 @@ static func run(t: SceneTree) -> void:
 	_backups(t)
 	_unreadable(t)
 	_newest_wins(t)
+	_write_fails(t, gs)
+	_leftover(t)
 	_state(t)
 	_wrong_types(t)
 	_turf(t, gs)
@@ -219,12 +222,22 @@ static func _backups(t: SceneTree) -> void:
 		_put_text(SaveGame.path, text)
 		SaveGame.read()
 		t._check(_bytes(_v2_backup()) == _v2_bytes(), "a good M1 backup isn't replaced by %s" % text)
-	# Another M1 save is a version 2 save: it is the one to keep now.
+	# Another M1 save gets a name of its own: the first backup is somebody's run too.
 	var other := _v2()
 	other.cash = 4321
 	_put_text(SaveGame.path, JSON.stringify(other))
 	var bytes := _bytes(SaveGame.path)
-	t._check(SaveGame.num(SaveGame.read(), "cash") == 4321 and _bytes(_v2_backup()) == bytes, "a second M1 save converted later is backed up too")
+	t._check(SaveGame.num(SaveGame.read(), "cash") == 4321 and _bytes(_v2_backup()) == _v2_bytes()
+		and _bytes(DIR + "/save_v2_backup_2.json") == bytes, "a second M1 save is backed up as save_v2_backup_2.json, beside the first")
+	var before := _folder()
+	for again in [bytes, _v2_bytes()]:
+		_put(SaveGame.path, again)
+		SaveGame.read()
+	t._check(_folder().keys() == before.keys(), "opening either again keeps no further copy (%s)" % [_folder().keys()])
+	other.cash = 99
+	_put_text(SaveGame.path, JSON.stringify(other))
+	SaveGame.read()
+	t._check(FileAccess.file_exists(DIR + "/save_v2_backup_3.json") and _bytes(_v2_backup()) == _v2_bytes(), "a third one is number 3")
 
 static func _unreadable(t: SceneTree) -> void:
 	_clean()
@@ -289,6 +302,116 @@ static func _newest_wins(t: SceneTree) -> void:
 	_clean()
 	_put(SaveGame.path + ".tmp", v3.slice(0, 40))
 	t._check(SaveGame.status() == &"unreadable" and SaveGame.read().is_empty(), "half a temp file on its own is reported, not taken for a new run")
+
+## The write itself goes wrong: a folder stands where the temp file goes, or only half the
+## bytes arrive, as on a full disk. The file that was there stays as it was.
+static func _write_fails(t: SceneTree, gs: Node) -> void:
+	var tmp := SaveGame.path + ".tmp"
+	var real_write: Callable = MapData.write_fn
+	var half := func(file: String, bytes: PackedByteArray) -> void: real_write.call(file, bytes.slice(0, bytes.size() / 2))
+	for how in ["a folder in the way", "a full disk"]:
+		_clean()
+		SaveGame.write({"cash": 700})
+		var good := _bytes(SaveGame.path)
+		_break_write(how, half)
+		t._check(not SaveGame.write({"cash": 701}) and not MapData.save_atomic(SaveGame.path, "other text"), "%s: a save that isn't written in full says so" % how)
+		t._check(_bytes(SaveGame.path) == good and not FileAccess.file_exists(tmp), "%s: the save before it stays as it was" % how)
+		_mend_write(real_write)
+		t._check(SaveGame.write({"cash": 702}) and SaveGame.num(SaveGame.read(), "cash") == 702, "%s, then gone: saving works again" % how)
+		_fresh_v2()
+		gs.queued_toast = ""
+		_break_write(how, half)
+		t._check(SaveGame.read().is_empty() and SaveGame.status() == &"unreadable" and gs.queued_toast == "", "%s: the conversion is given up" % how)
+		t._check(_bytes(SaveGame.path) == _v2_bytes() and not FileAccess.file_exists(tmp), "%s: the M1 save stays as it was" % how)
+		_mend_write(real_write)
+		t._check(_is_the_run(SaveGame.read()), "%s, then gone: it converts" % how)
+	# The whole save written, but not movable into place: nothing is lost either way.
+	_clean()
+	SaveGame.write({"cash": 700})
+	var old := _bytes(SaveGame.path)
+	var new := "new".to_utf8_buffer()
+	t._check(not MapData.replace_file(SaveGame.path, new, func(_a: String, _b: String) -> int: return ERR_CANT_CREATE)
+		and _bytes(SaveGame.path) == old and _bytes(tmp) == new, "a move that fails leaves the old file, and the new one beside it")
+	# The last save is in the temp file alone and still can't be moved: not written over.
+	DirAccess.rename_absolute(SaveGame.path, tmp)
+	var real_rename: Callable = SaveGame.rename_fn
+	SaveGame.rename_fn = func(_a: String, _b: String) -> int: return ERR_CANT_CREATE
+	t._check(not SaveGame.write({"cash": 701}) and _bytes(tmp) == old, "a save that exists only as the temp file isn't written over")
+	SaveGame.rename_fn = real_rename
+	t._check(SaveGame.write({"cash": 701}) and SaveGame.num(SaveGame.read(), "cash") == 701, "until it can be moved into place")
+	# The player is told once, not at every autosave.
+	var main: Node = load("res://scripts/main.gd").new()
+	var told := []
+	var hear := func(text: String) -> void: told.append(text)
+	gs.toast.connect(hear)
+	for ok in [true, false, false, false]:
+		main._note_save(ok)
+	t._check(told == [load("res://scripts/ui/strings.gd").t("save_failed")], "a run that can't be saved is told once (%s)" % [told])
+	for ok in [true, false]:
+		main._note_save(ok)
+	t._check(told.size() == 2, "and again only after a save has worked in between")
+	gs.toast.disconnect(hear)
+	main.free()
+	gs.queued_toast = ""
+
+static func _break_write(how: String, half: Callable) -> void:
+	if how == "a full disk":
+		MapData.write_fn = half
+	else:
+		DirAccess.make_dir_absolute(SaveGame.path + ".tmp")
+
+static func _mend_write(real_write: Callable) -> void:
+	MapData.write_fn = real_write
+	if DirAccess.dir_exists_absolute(SaveGame.path + ".tmp"):
+		DirAccess.remove_absolute(SaveGame.path + ".tmp")
+
+## Two whole saves: save.json, and a temp file that couldn't replace it. The temp file is
+## the run if it is the same run played further; otherwise it is kept aside, not lost.
+static func _leftover(t: SceneTree) -> void:
+	var later := _v2()
+	later.cash = 2000
+	later.elapsed = 600.0
+	var later2 := JSON.stringify(later, "\t").to_utf8_buffer()
+	var later3 := JSON.stringify(SaveMigrate.v2_to_v3(later, later.turf.keys()), "\t").to_utf8_buffer()
+	_fresh_v2()
+	SaveGame.read()
+	var now3 := _bytes(SaveGame.path)
+	for both in [[_v2_bytes(), later2], [now3, later3], [_v2_bytes(), later3]]:
+		_clean()
+		_put(SaveGame.path, both[0])
+		_put(SaveGame.path + ".tmp", both[1])
+		var before := _folder()
+		t._check(SaveGame.status() == &"ok" and _folder() == before, "two whole saves: asking changes nothing")
+		t._check(SaveGame.num(SaveGame.read(), "cash") == 2000 and SaveGame.num(SaveGame.read(), "cash") == 2000, "the same run played further, in the temp file, is the one opened")
+		t._check(_bytes(DIR + "/save_older.json") == both[0], "and the save it replaces is kept")
+	var other := later.duplicate(true)
+	other.seed = 77
+	var earlier := later.duplicate(true)
+	earlier.elapsed = -1.0
+	var odd := later.duplicate(true)
+	odd.elapsed = "long"
+	for spare in [other, earlier, odd]:
+		var bytes := JSON.stringify(spare, "\t").to_utf8_buffer()
+		for main in [_v2_bytes(), now3]:
+			_clean()
+			_put(SaveGame.path, main)
+			_put(SaveGame.path + ".tmp", bytes)
+			t._check(SaveGame.num(SaveGame.read(), "cash") == 1234, "a temp file that can't be shown to be newer isn't opened")
+			t._check(_bytes(DIR + "/save_leftover.json") == bytes, "but is kept aside")
+			t._check(SaveGame.write({"cash": 1}) and _bytes(DIR + "/save_leftover.json") == bytes, "and outlives the next save")
+	# It can't be kept: nothing is converted over it.
+	_fresh_v2()
+	_put(SaveGame.path + ".tmp", JSON.stringify(other, "\t").to_utf8_buffer())
+	var untouched := _folder()
+	var real_copy: Callable = SaveGame.copy_fn
+	SaveGame.copy_fn = func(a: String, b: String) -> int: return ERR_CANT_CREATE if "leftover" in b else real_copy.call(a, b)
+	t._check(SaveGame.read().is_empty() and SaveGame.status() == &"unreadable" and _folder() == untouched, "if it can't be kept, nothing is touched")
+	SaveGame.copy_fn = real_copy
+	# A conversion cut off just before the end leaves the same save twice: no extra copy.
+	_fresh_v2()
+	_put(SaveGame.path + ".tmp", now3)
+	SaveGame.read()
+	t._check(not FileAccess.file_exists(DIR + "/save_leftover.json") and not FileAccess.file_exists(DIR + "/save_older.json"), "the same save twice is kept once")
 
 # ---------------------------------------------------------------- the run
 
