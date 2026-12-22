@@ -43,6 +43,10 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * shade;  // the mesh's colours are picked in sRGB
+	// With MSAA an edge pixel can be shaded for a point just outside its triangle, where the
+	// wings' shading runs below 0 or above 1. pow() of less than 0 is not a number, and the
+	// night bloom spreads that pixel into a white ball.
+	vec3 col = clamp(COLOR.rgb, 0.0, 1.0);
+	ALBEDO = pow(col, vec3(2.2)) * shade;  // the mesh's colours are picked in sRGB
 	ROUGHNESS = 0.85;
 }
