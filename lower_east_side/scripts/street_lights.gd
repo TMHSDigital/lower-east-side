@@ -29,6 +29,8 @@ static var _pool_mat: StandardMaterial3D
 
 var player: Node3D
 var heads: Array[Vector3] = []  # where each lamp's light hangs
+var looked_at := 0  # how many lamps nearest() has gone through, for the tests
+var _heads_by_tile := {}  # tile -> [Vector3], the same heads by the tile they hang in
 var spots: Array = []  # what build() was given: [{p, to_road}]
 var _lights: Array[OmniLight3D] = []
 var _at: Array = []  # per real light: the lamp head (Vector3) it hangs at, or null
@@ -150,6 +152,7 @@ func build(at: Array) -> void:
 	pool.material = _pool_mat
 	var tiles := {}  # tile -> its lamps' transforms
 	heads.clear()
+	_heads_by_tile.clear()
 	for s in spots:
 		var b := Basis(Vector3.UP, atan2(s.to_road.x, s.to_road.y))
 		var x := Transform3D(b, Vector3(s.p.x, 0, s.p.y))
@@ -157,7 +160,12 @@ func build(at: Array) -> void:
 		if not tiles.has(tile):
 			tiles[tile] = [] as Array[Transform3D]
 		tiles[tile].append(x)
-		heads.append(x * Vector3(0, HEIGHT - 0.25, ARM))
+		var hang: Vector3 = x * Vector3(0, HEIGHT - 0.25, ARM)
+		heads.append(hang)
+		var over := Tiles.tile_of(Vector2(hang.x, hang.z))
+		if not _heads_by_tile.has(over):
+			_heads_by_tile[over] = []
+		_heads_by_tile[over].append(hang)
 	_posts = _holder("Posts")
 	_heads = _holder("Heads")
 	_pools = _holder("Pools")
@@ -211,10 +219,30 @@ func _batch(holder: Node3D, mesh: Mesh, xforms: Array[Transform3D], offset: Vect
 	holder.add_child(mi)
 	return mi
 
-## The lamps nearest a point, nearest first, at most count of them.
+## The lamps nearest a point, nearest first, at most count of them. Takes the tiles round it
+## ring by ring, only as far as a nearer lamp could still be: the city has thousands, and
+## sorting them all took a long frame four times a second.
 func nearest(to: Vector3, count: int) -> Array[Vector3]:
-	var by := heads.duplicate()
-	by.sort_custom(func(a, b): return a.distance_squared_to(to) < b.distance_squared_to(to))
+	var nearer := func(a, b): return a.distance_squared_to(to) < b.distance_squared_to(to)
+	var xz := Vector2(to.x, to.z)
+	var c := Tiles.tile_of(xz)
+	var in_tile := xz - Vector2(c) * Tiles.SIZE
+	var edge := minf(minf(in_tile.x, in_tile.y), minf(Tiles.SIZE - in_tile.x, Tiles.SIZE - in_tile.y))
+	var by := []
+	var ring := 0
+	while by.size() < heads.size():
+		for x in range(c.x - ring, c.x + ring + 1):
+			# The whole column at the ring's two sides, else just its two ends.
+			for y in range(c.y - ring, c.y + ring + 1, 1 if absi(x - c.x) == ring else ring * 2):
+				by.append_array(_heads_by_tile.get(Vector2i(x, y), []))
+		if by.size() >= count:
+			by.sort_custom(nearer)
+			# Every lamp not taken yet is further than the edge of the rings so far.
+			if by[count - 1].distance_to(to) <= edge + ring * Tiles.SIZE:
+				break
+		ring += 1
+	looked_at += by.size()
+	by.sort_custom(nearer)
 	var out: Array[Vector3] = []
 	out.assign(by.slice(0, count))
 	return out

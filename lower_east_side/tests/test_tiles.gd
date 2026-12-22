@@ -238,6 +238,8 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	await t.process_frame
 	t._check(tiles.live_at(FAR_OFF) and (still == null or still.active), "a jump nobody announced makes the ground live too, and the dealer moves again")
 
+	_nearest_lamps(t, lamps)
+
 	# The lamps: posts stop where they are too thin to see; the light they give never does.
 	StreetLights.glow(1.0)
 	lamps._update(true)
@@ -249,6 +251,26 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	t._check(lit.is_empty(), "by day only the nearer ones are drawn (%d tiles wrong)" % lit.size())
 	tiles.free()
 	await t.physics_frame
+
+## nearest() looks round the player only, and must find the very lamps a search of the whole
+## city would, in the middle of it, off its edge and with more asked for than are close by.
+static func _nearest_lamps(t: SceneTree, lamps: Node) -> void:
+	var wrong := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 60:
+		var at := Vector3(rng.randf_range(-1500, 1500), 1.0, rng.randf_range(-1200, 1500))
+		var by: Array = lamps.heads.map(func(h): return h.distance_squared_to(at))
+		by.sort()
+		var count: int = [4, 4, 40][i % 3]
+		var got: Array = lamps.nearest(at, count)
+		if got.size() != count or not range(count).all(func(k): return is_equal_approx(got[k].distance_squared_to(at), by[k])):
+			wrong.append(at)
+	t._check(wrong.is_empty(), "the nearest lamps are the nearest in the whole city (wrong at %s)" % [wrong.slice(0, 3)])
+	t._check(lamps.nearest(Vector3.ZERO, lamps.heads.size() + 5).size() == lamps.heads.size(), "asking for more lamps than there are gives them all")
+	lamps.looked_at = 0
+	lamps.nearest(Vector3(HERE.x, 1.0, HERE.y), StreetLights.REAL_LIGHTS)
+	t._check(lamps.looked_at > 0 and lamps.looked_at < lamps.heads.size() / 5, "without looking at them all (%d of %d)" % [lamps.looked_at, lamps.heads.size()])
 
 static func _signs_near(city: Node3D) -> int:
 	return city.get_tree().get_nodes_in_group("shop_sign").filter(func(n): return not n.is_queued_for_deletion()).size()
