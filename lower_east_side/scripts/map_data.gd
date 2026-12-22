@@ -21,6 +21,12 @@ static func problem(text: String) -> String:
 		return "no map features"
 	return ""
 
+## The Overpass request for every building, street, shore and park in an area, south-west to
+## north-east corner in degrees.
+static func query(south: float, west: float, north: float, east: float) -> String:
+	var b := "(%f,%f,%f,%f)" % [south, west, north, east]
+	return "[out:json][timeout:60];(way[\"building\"]%s;way[\"highway\"]%s;way[\"natural\"~\"^(water|coastline)$\"]%s;way[\"leisure\"=\"park\"]%s;);out geom;" % [b, b, b, b]
+
 ## Writes text to path via a temporary file, so neither a crash nor a full disk ever costs
 ## the file that was there (replace_file).
 static func save_atomic(path: String, text: String) -> bool:

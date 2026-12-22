@@ -18,6 +18,11 @@ static var path := PATH  # tests point this at a scratch file
 ## The save read() could not open or convert, so write() leaves it alone; "" for none.
 static var _refused := ""
 
+## On when this build can't tell which ground the saved turf is on (main.gd: the baked zones
+## are missing or damaged). Until it is off again nothing here opens, converts, moves or
+## writes a save, whatever is asked of it.
+static var locked := false
+
 ## Where a save waits when it can't be moved to save.json, the newest first: the file each
 ## save is written to, and the one it is moved to so that the next has somewhere to go
 ## (MapData.replace_file).
@@ -27,7 +32,7 @@ static func _spares() -> Array[String]:
 ## Saves the run. False if it couldn't, or if the save there is one read() had to refuse.
 ## Whatever fails, the newest run saved before is still whole in one of the files.
 static func write(data: Dictionary) -> bool:
-	if _is_refused():
+	if locked or _is_refused():
 		return false
 	# Writing starts by emptying save.json.new. When neither move worked last time, the
 	# newest run is in there: get it out of the way first.
@@ -45,6 +50,8 @@ static func write(data: Dictionary) -> bool:
 ## read() sets aside), &"ok", or &"unreadable" (damaged, from a newer version, or an M1
 ## save that couldn't be converted). Only looks: it never converts or writes anything.
 static func status() -> StringName:
+	if locked:
+		return &"none"
 	var found := _find()
 	if found.kind in [&"none", &"v1"]:
 		return &"none"
@@ -60,6 +67,8 @@ static func exists() -> bool:
 ## M1 save is converted here, once: the file is version 3 afterwards.
 static func read() -> Dictionary:
 	_refused = ""
+	if locked:
+		return {}
 	var found := _find()
 	match found.kind:
 		&"none":
@@ -243,8 +252,10 @@ static var copy_fn: Callable = func(from: String, to: String) -> int: return Dir
 ## files too, so any other run in one, and a save.json that isn't the newest, are kept
 ## first, as read() does. If anything can't be kept, the save and the old backup stay as
 ## they were and this returns false. With no save there is nothing to keep, and it
-## returns true.
+## returns true; so it does while saves are locked, when the new run won't replace any.
 static func back_up() -> bool:
+	if locked:
+		return true
 	var found := _find()
 	if not FileAccess.file_exists(found.file):
 		return true
@@ -301,6 +312,8 @@ static func _drop(p: String) -> void:
 		DirAccess.remove_absolute(p)
 
 static func erase() -> void:
+	if locked:
+		return
 	_refused = ""
 	for file in [path] + _spares():
 		if FileAccess.file_exists(file):

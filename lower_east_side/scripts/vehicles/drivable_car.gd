@@ -21,6 +21,7 @@ signal wrecked
 signal recycled
 
 const TrafficCar := preload("res://scripts/traffic_car.gd")
+const Outline := preload("res://scripts/world/outline.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 
 const LENGTH := 4.4
@@ -48,7 +49,6 @@ const CRASH_SPEED := 4.0  # m/s straight into a wall before it does any damage
 const CRASH_DAMAGE := 2.5  # health per m/s above that
 const FLIP_TIME := 3.0  # seconds on its side or roof before it is put back on its wheels
 const STUCK_TIME := 1.0  # seconds with its middle inside a building before it is moved out
-const EDGE_MARGIN := 80.0  # metres past the mapped buildings: the backdrop's closed outer ring
 const HIT_SPEED := 5.0  # m/s: slower than this, a person is only bumped and runs
 const DODGE_SPEED := 10.0  # m/s: up to this, a walker in the way jumps aside in time
 const RAM_DAMAGE := 2.5  # melee damage to a fighter per m/s
@@ -59,10 +59,12 @@ const NO_SPOT := Vector3(INF, INF, INF)
 ## Where the driver sits (car space, +Z forward, the driver on the left at +X).
 const SEAT := Vector3(0.38, 0.15, -0.1)
 
-## The mapped buildings' extent (main.gd sets it); cars stay within EDGE_MARGIN of it.
-static var edge := Rect2()
+## The outline cars stay inside (world/outline.gd; main.gd sets it); empty for no edge.
+static var edge := PackedVector2Array()
 ## The road grid (road_grid.gd), for getting a stuck or fallen car back onto a street.
 static var roads = null
+## How many times a car was moved out of a building this run (#100): the autotest wants none.
+static var rescues := 0
 
 var model: Node3D  # set before adding to the tree: the fitted model to show (a copy of the parked or traffic car's)
 var health := MAX_HEALTH
@@ -99,12 +101,9 @@ static func handling_for(hp: float) -> float:
 static func crash_damage(into: float) -> float:
 	return maxf(0.0, into - CRASH_SPEED) * CRASH_DAMAGE
 
-## `p` (map x, z) kept within the edge ring around `area` (the mapped buildings).
-static func inside_edge(p: Vector2, area: Rect2) -> Vector2:
-	if not area.has_area():
-		return p
-	var r := area.grow(EDGE_MARGIN)
-	return Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+## `p` (map x, z) if it is inside `area`, else the nearest point that is.
+static func inside_edge(p: Vector2, area: PackedVector2Array) -> Vector2:
+	return Outline.nearest_within(area, p)
 
 ## The nearest point on a street centreline to p, from a road grid; p if there is none.
 static func nearest_road_point(p: Vector2, grid) -> Vector2:
@@ -516,12 +515,11 @@ func _after_move(delta: float) -> void:
 	var xz := Vector2(global_position.x, global_position.z)
 	var kept := inside_edge(xz, edge)
 	if kept != xz:
-		# The edge ring stops cars as it stops people: no further out, no speed outwards.
+		# The outline stops cars as it stops people: no further out, no speed outwards.
 		global_position = Vector3(kept.x, global_position.y, kept.y)
-		if not is_equal_approx(kept.x, xz.x):
-			velocity.x = 0.0
-		if not is_equal_approx(kept.y, xz.y):
-			velocity.z = 0.0
+		var out := (xz - kept).normalized()
+		var going := maxf(Vector2(velocity.x, velocity.z).dot(out), 0.0)
+		velocity -= Vector3(out.x, 0, out.y) * going
 		xz = kept
 	if global_position.y < -10.0:
 		recover()
@@ -531,6 +529,8 @@ func _after_move(delta: float) -> void:
 		_stuck_check = 0
 		_stuck = _stuck + delta * 6.0 if inside_building() else 0.0
 		if _stuck >= STUCK_TIME:
+			rescues += 1
+			print("CAR_RESCUE from inside a building at (%.0f,%.0f)" % [xz.x, xz.y])
 			recover()
 			xz = Vector2(global_position.x, global_position.z)
 	odometer += minf(xz.distance_to(_last_xz), 5.0)

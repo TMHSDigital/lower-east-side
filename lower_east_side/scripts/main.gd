@@ -29,6 +29,9 @@ const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
+const Outline := preload("res://scripts/world/outline.gd")
+const StreetTrim := preload("res://scripts/world/street_trim.gd")
+const Player := preload("res://scripts/player.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
@@ -70,6 +73,7 @@ var title: CanvasLayer  # ui/title_screen.gd while the game is on the title, els
 var _has_save := false  # the run was continued from a save (the title offers Continue)
 var _autosave: Timer
 var _notice_unseen := false  # the save says the player hasn't seen the conversion notice yet
+var _zones := Zones.new()  # the baked turf zones; empty when they can't be used
 var _save_failed := false  # the last save didn't work, and the player has been told
 var _frozen := {}  # node -> its process_mode, for what the title holds still
 var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
@@ -140,6 +144,7 @@ func _ready() -> void:
 	# A screenshot pose shows only what it is for: milestones it reaches are recorded
 	# without a banner, except on the pose that shows the banner.
 	GameState.quiet_milestones = switches.has("--pose") and str(switches["--pose"]) != "milestone"
+	_load_zones()
 	_start_run()
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we and Art.apply_sky(we.environment):
@@ -148,6 +153,8 @@ func _ready() -> void:
 	KeyBindings.apply_saved()
 	hud = HUD.new()
 	add_child(hud)
+	if SaveGame.locked:
+		GameState.queued_toast = Strings.t("no_zones")
 	if not on_title:
 		_show_queued_toast()
 	if on_title:
@@ -155,7 +162,7 @@ func _ready() -> void:
 		_open_title()
 	add_child(PauseMenu.new())
 	var results := Results.new()
-	results.record = _saving and not switches.has("--continue-check")
+	results.record = _saving and not SaveGame.locked and not switches.has("--continue-check")
 	add_child(results)
 	if not switches.is_empty():
 		_debug_tools = DebugTools.new()
@@ -204,7 +211,7 @@ static func draws_live(switches: Dictionary) -> bool:
 static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
 	if start_mode == &"play":
 		return false
-	if str(switches.get("--pose", "")) in ["title", "title_confirm", "title_unreadable"]:
+	if str(switches.get("--pose", "")) in ["title", "title_confirm", "title_unreadable", "title_no_zones"]:
 		return true
 	if switches.has("--continue-check") or switches.has("--autotest"):
 		return false
@@ -216,6 +223,17 @@ static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
 static func seed_switch(switches: Dictionary, name := "--seed") -> int:
 	var s := str(switches.get(name, ""))
 	return int(s) if s.is_valid_int() and int(s) >= 0 else -1
+
+## Reads the baked turf zones before the save. Without them the zones have to be cut from
+## the map, and could give the ids in a save to other ground: this run then can't be saved,
+## and the saved one is left alone (SaveGame.locked). The title and a toast say why.
+func _load_zones() -> void:
+	SaveGame.locked = false
+	if live_layout:
+		return
+	if _zones.load_baked(WorldData.zones_data()).is_empty():
+		push_warning("No usable baked turf zones; cutting them from the map, and not saving")
+		SaveGame.locked = _saving
 
 ## Continues the saved run if there is one, otherwise starts a new one. A save that can't
 ## be read also gets a new run behind the title, but SaveGame.write() refuses to save it
@@ -277,6 +295,8 @@ func _mark_notice(data: Dictionary) -> void:
 func save_run() -> bool:
 	if not _saving or not _placed.has("bodega") or GameState.on_title:
 		return true
+	if SaveGame.locked:
+		return false  # the player was told when the run started
 	var at: Vector3 = _player.save_spot()  # a killed player in the fall saves where they'll wake
 	if _player.in_vehicle():
 		# A run saved at the wheel comes back on foot beside where the car was (the car
@@ -368,9 +388,11 @@ func _load_local() -> String:
 	return ""
 
 func _download() -> void:
-	var bb: Dictionary = CityBuilder.BBOX
-	var b := "(%f,%f,%f,%f)" % [bb.south, bb.west, bb.north, bb.east]
-	var q := "[out:json][timeout:60];(way[\"building\"]%s;way[\"highway\"]%s;);out geom;" % [b, b]
+	# The box round the outline; city_builder.gd leaves out what lies outside it.
+	var area := Outline.bounds()
+	var nw := CityBuilder.new().to_lat_lon(area.position)
+	var se := CityBuilder.new().to_lat_lon(area.end)
+	var q := MapData.query(se.x, nw.y, nw.x, se.y)
 	var req := HTTPRequest.new()
 	req.timeout = DOWNLOAD_TIMEOUT
 	add_child(req)
@@ -436,7 +458,9 @@ func build_city(text: String) -> void:
 		weather.forced = _rain_switch
 		add_child(weather)
 	_cops.places = _places
-	DrivableCar.edge = Rect2(_builder.bmin, _builder.bmax - _builder.bmin)
+	DrivableCar.edge = Outline.POLY
+	DrivableCar.rescues = 0
+	Player.edge = Outline.POLY
 	DrivableCar.roads = _builder.roads
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
@@ -456,14 +480,9 @@ func build_city(text: String) -> void:
 ## owners on a continued one.
 func _build_turf() -> void:
 	var t0 := Time.get_ticks_msec()
-	var zones := Zones.new()
-	if live_layout or zones.load_baked(WorldData.zones_data()).is_empty():
-		if not live_layout:
-			push_warning("No usable baked turf zones; cutting them from the map")
-		var bb: Dictionary = CityBuilder.BBOX
-		var nw: Vector2 = _builder.to_local_xz(bb.north, bb.west)
-		var se: Vector2 = _builder.to_local_xz(bb.south, bb.east)
-		zones.build(_builder.roads, Rect2(nw, se - nw))
+	var zones := _zones
+	if zones.zones.is_empty():
+		zones.build(_builder.roads, _builder.m1_box())
 	turf = Turf.new()
 	turf.name = "Turf"
 	turf.city = _city
@@ -555,15 +574,15 @@ func _draw_start() -> void:
 			along = -along
 		layout["start"] = {"xz": _spawn_xz, "to_street": ts, "dir": (along * 0.85 + ts * 0.5).normalized()}
 
-## True if a saved position is somewhere to stand: open ground, not on a street.
+## True if a saved position is somewhere to stand: on the map, open ground, not on a street.
 func can_stand_at(p: Vector2) -> bool:
-	return _places.is_open(p) and not _places.on_road(p, 0.0)
+	return Outline.within(Player.edge, p) and _places.is_open(p) and not _places.on_road(p, 0.0)
 
 ## True where a job can put one of its crew down: a place to stand that the player and
 ## passing traffic aren't on. can_stand_at looks past both, so it could put him on top of the
 ## player. Neither sees a parked car or another crew member; job_spawns.gd keeps its own apart.
 func can_place_crew(p: Vector2) -> bool:
-	return _places.is_open(p, true) and not _places.on_road(p, 0.0)
+	return Outline.within(Player.edge, p) and _places.is_open(p, true) and not _places.on_road(p, 0.0)
 
 ## The nearest place to stand (can_stand_at: open, off the street) within 25 m of p,
 ## searched in rings; p itself if there is none.
@@ -763,6 +782,8 @@ func _open_title() -> void:
 	add_child(title)
 	title.set_save(_has_save, TitleScreen.summary_text(TitleScreen.summary_of(GameState)) if _has_save else "")
 	title.set_unreadable(_saving and SaveGame.status() == &"unreadable")
+	if SaveGame.locked:
+		title.set_notice(Strings.t("no_zones"))
 	_loading_label.visible = false  # the title says it is loading
 	title.continue_chosen.connect(begin_play)
 	title.new_empire_chosen.connect(_on_new_empire)
@@ -978,12 +999,15 @@ func _draw_gates(shop_signs: Node3D) -> int:
 	return cands.size()
 
 func _spawn_traffic(count: int) -> void:
-	# Cars start spread over the longest streets near the player, away from each other.
+	# Cars start spread over the longest streets within reach of the player, away from each other.
 	var traffic_paths: Array = _builder.traffic_paths
-	var paths := traffic_paths.duplicate()
-	paths.sort_custom(func(a, b): return _path_len(a.pts) > _path_len(b.pts))
+	var here := Vector2(_player.global_position.x, _player.global_position.z)
+	var near := func(p: Vector2) -> bool: return p.distance_to(here) < TrafficCar.RESPAWN_REACH
+	var paths := traffic_paths.filter(func(tp): return Array(tp.pts).any(near))
+	if paths.is_empty():
+		paths = traffic_paths.duplicate()
+	paths.sort_custom(func(a, b): return StreetTrim.length_of(a.pts) > StreetTrim.length_of(b.pts))
 	paths = paths.slice(0, 12)
-	var area := Rect2(_builder.bmin, _builder.bmax - _builder.bmin).grow(5.0)
 	var n := 0
 	for i in count:
 		if paths.is_empty():
@@ -992,12 +1016,12 @@ func _spawn_traffic(count: int) -> void:
 		var pts: PackedVector2Array = tp.pts
 		var seg := randi() % (pts.size() - 1)
 		for tries in 20:
-			if area.has_point(pts[seg]):
+			if near.call(pts[seg]):
 				break
 			seg = randi() % (pts.size() - 1)
 		var car := TrafficCar.new()
 		car.player = _player
-		car.bounds = area
+		car.bounds = Outline.POLY
 		car.network = traffic_paths
 		car.open_check = _places.is_open
 		_city.add_child(car)
@@ -1056,12 +1080,6 @@ func _spawn_pigeons() -> void:
 	birds.rng.randomize()
 	_city.add_child(birds)
 	birds.start()
-
-func _path_len(pts: PackedVector2Array) -> float:
-	var d := 0.0
-	for i in pts.size() - 1:
-		d += pts[i].distance_to(pts[i + 1])
-	return d
 
 func _start_ambience() -> void:
 	var s: AudioStream = Art.res(Art.SFX + "ambience.ogg")

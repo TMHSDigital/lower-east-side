@@ -11,6 +11,7 @@ extends CanvasLayer
 ## A small key in the corner names the marks, and the OpenStreetMap credit sits along
 ## the bottom (the map is drawn from its data).
 
+const Outline := preload("res://scripts/world/outline.gd")
 const MapView := preload("res://scripts/ui/map_view.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
@@ -86,6 +87,7 @@ func _text(s: String, font_size: int, col: Color) -> Label:
 ## Hands the map what it draws (see map_view.gd's setup).
 func setup(roads, turf: Node, places: Dictionary, player: Node3D, waypoint: Node) -> void:
 	view.setup(roads, turf, places, player, waypoint)
+	view.bounds = view.bounds.merge(Outline.bounds()) if view.bounds.has_area() else Outline.bounds()
 
 func is_open() -> bool:
 	return visible

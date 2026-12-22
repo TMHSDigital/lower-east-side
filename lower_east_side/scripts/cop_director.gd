@@ -15,6 +15,7 @@ extends Node
 
 const Cop := preload("res://scripts/cop.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")
+const Outline := preload("res://scripts/world/outline.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const LOST_TOAST := "Lost them."
 const FOUND_TOAST := "They're on you again."
@@ -272,7 +273,7 @@ func _place_car(car: Node3D, near: float, ring_far: float) -> bool:
 		var pts: PackedVector2Array = st.pts
 		for k in pts.size() - 1:
 			var mid := (pts[k] + pts[k + 1]) * 0.5
-			if car.bounds.has_area() and not car.bounds.has_point(mid):
+			if not Outline.within(car.bounds, mid):
 				continue
 			# Its nearer end: the car starts at one end, so both are at least `near` off.
 			var d := minf(pts[k].distance_to(pp), pts[k + 1].distance_to(pp))
@@ -332,9 +333,11 @@ func _cop_spot_in(pp: Vector2, player_pos: Vector3, samples: Array) -> Variant:
 	var nearest_d := INF
 	for s in samples:
 		var p: Vector2 = s.p
-		if not _is_open(p):
-			continue
 		var d: float = p.distance_to(pp)
+		# The distance first: looking whether a spot is open costs a ray, and most of the
+		# map's streets are far away.
+		if d <= 18.0 or (d >= 70.0 and d >= nearest_d) or not _is_open(p):
+			continue
 		if d > 18.0 and d < 70.0:
 			ring.append(p)
 			if _can_see(p, player_pos):

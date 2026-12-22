@@ -9,6 +9,7 @@ extends RefCounted
 
 const PARTS: Array[String] = ["core"]
 
+const Outline := preload("res://scripts/world/outline.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
@@ -100,7 +101,26 @@ func _core() -> void:
 	await _pursuit()
 	await _jobs()
 	await _map()
+	await _edge()
 	_milestones_once()
+	# #100: no street leads a car into a building, so none had to be moved out of one.
+	var rescues: int = load("res://scripts/vehicles/drivable_car.gd").rescues
+	dt._check(rescues == 0, "no car had to be rescued from inside a building (%d were)" % rescues)
+
+## The map's edge (world/outline.gd): put out in the river, or north of Houston St, the
+## player is back inside at the next step, on the ground.
+func _edge() -> void:
+	var p := _p
+	var back := p.global_position
+	for out in [Vector2(700, 1100), Vector2(-300, -700), Vector2(-1150, 700)]:
+		p.global_position = Vector3(out.x, 0.6, out.y)
+		for i in 4:
+			await _tree.physics_frame
+		var at := Vector2(p.global_position.x, p.global_position.z)
+		dt._check(Outline.contains(at) and at.distance_to(Outline.nearest_inside(out)) < 3.0 and p.global_position.y > -0.5,
+			"nobody gets off the map at %s (held at %s)" % [out, p.global_position])
+	p.global_position = back
+	await _tree.physics_frame
 
 ## The walkers and every catalog place: the fixed world is chosen so they all fit.
 ## Returns false if a place is missing, which ends the run.

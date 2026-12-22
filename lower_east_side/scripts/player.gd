@@ -49,6 +49,7 @@ const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per sec
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
+const Outline := preload("res://scripts/world/outline.gd")
 const Controls := preload("res://scripts/controls.gd")
 const SIT_DROP := -0.42  # the model's drop in the seat: the sitting clip keeps standing hip height
 const ENTER_ANIM := 0.75  # seconds of the getting-in clip before the sitting pose
@@ -782,6 +783,26 @@ func _foot_prompt() -> String:
 # ---------------------------------------------------------------- cars
 
 ## True while driving.
+## The outline the player stays inside (world/outline.gd; main.gd sets it); empty for no edge.
+static var edge := PackedVector2Array()
+
+func _stay_in() -> void:
+	var held := keep_in(global_position, velocity, edge)
+	if held[0] != global_position:
+		global_position = held[0]
+		velocity = held[1]
+
+## [position, velocity] of someone at `at` going at `vel`, kept inside `area`: at its line,
+## with nothing left of the speed outwards, so they slide along it.
+static func keep_in(at: Vector3, vel: Vector3, area: PackedVector2Array) -> Array:
+	var xz := Vector2(at.x, at.z)
+	var kept := Outline.nearest_within(area, xz)
+	if kept == xz:
+		return [at, vel]
+	var out := (xz - kept).normalized()
+	var going := maxf(Vector2(vel.x, vel.z).dot(out), 0.0)
+	return [Vector3(kept.x, at.y, kept.y), vel - Vector3(out.x, 0, out.y) * going]
+
 func in_vehicle() -> bool:
 	return vehicle != null
 
@@ -1008,6 +1029,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 		move_and_slide()
+		_stay_in()
 		_footsteps(0.0)
 		_end_tick()
 		return
@@ -1036,6 +1058,7 @@ func _physics_process(delta: float) -> void:
 		if _model:
 			_model.rotation.y = _body.rotation.y
 	move_and_slide()
+	_stay_in()
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if _model and not blocking and not aiming:
 		Art.animate(_model, hs > 0.5, clamp(hs / 6.0, 0.7, 1.4) if hs > 0.5 else 1.0)

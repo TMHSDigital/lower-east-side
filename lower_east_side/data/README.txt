@@ -1,8 +1,22 @@
-les.json is the map the game builds the city from: an OpenStreetMap (Overpass API)
-export, taken December 2026, of the streets from East Houston Street down past Grand
-Street and from Eldridge Street east to Pitt Street, around Delancey, Rivington,
-Orchard, Ludlow, Essex and Clinton (about 890 m by 780 m).
+les.json is the map the game builds the city from: OpenStreetMap (Overpass API) data,
+taken December 2026, for the whole Lower East Side: from East Houston Street and the
+Bowery down past Chatham Square to the Brooklyn Bridge, and east to the East River
+(about 2.4 km by 1.8 km). Where it ends is the outline in scripts/world/outline.gd.
 It ships with the game, so no download is needed.
+
+It is made of two exports. The first map's blocks (Houston to past Grand Street,
+Eldridge to Pitt) come first in the file, exactly as they were, because the places and
+zones below stand on them; the rest comes from a later export of the bigger area. To
+rebuild it, from the top of the repository:
+
+  git show 54cbc96:lower_east_side/data/les.json > OLD.json
+  (download NEW.json from an Overpass server: ways with building, highway,
+   natural=water, natural=coastline or leisure=park in the box
+   40.7060,-74.0035,40.7250,-73.9720, with "out geom")
+  python -I tools/make_map.py OLD.json NEW.json lower_east_side/data/les.json
+
+Keep OLD.json and NEW.json outside the repository. The game itself leaves out the
+stretches of street that run through buildings (scripts/world/street_trim.gd).
 
 Map data (c) OpenStreetMap contributors, available under the Open Database License
 (ODbL): https://www.openstreetmap.org/copyright
@@ -13,7 +27,8 @@ tools/test.ps1 -BakeWorld adds missing places (and writes zones.json only if the
 file is missing); it never changes what is there. Don't edit them by hand: saves
 depend on the zones and tag gates staying where they are.
 
-If les.json is missing, the game downloads the same area on first run and caches it
-in the user data folder (les_cache.json). To build a different area, change BBOX (and START_AT) at
-the top of scripts/city_builder.gd, set ORIGIN to its
-middle, then delete les.json, places.json, zones.json and the cached copy.
+If les.json is missing, the game downloads the box round the outline on first run and
+caches it in the user data folder (les_cache.json). To build a different area, change the
+outline (and START_AT and M1_BBOX in scripts/city_builder.gd, with ORIGIN in the middle
+of it), then delete les.json, places.json, zones.json and the cached copy, and run
+tools/test.ps1 -BakeWorld once: without zones.json a run can't be saved.

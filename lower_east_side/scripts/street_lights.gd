@@ -89,7 +89,7 @@ static func lamp_spots(samples: Array, is_open: Callable, on_road: Callable, avo
 		avoid_grid[k].append(q)
 	for i in samples.size():
 		var s: Dictionary = samples[i]
-		var side := 1.0 if i % 2 == 0 else -1.0
+		var side := 1.0 if int(s.get("i", i)) % 2 == 0 else -1.0  # city_builder.gd numbers its samples
 		for sd in [side, -side]:
 			var perp: Vector2 = Vector2(-s.dir.y, s.dir.x) * sd
 			var p: Vector2 = s.p + perp * (s.w * 0.5 + CURB)

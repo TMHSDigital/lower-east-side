@@ -97,10 +97,56 @@ static func _shoot(dt: Node) -> void:
 		dt.get_viewport().get_texture().get_image().save_png(dt.switches["--screenshot"])
 		dt.get_tree().quit()
 
+## Views of the map itself, by pose: {at: map metres, look: map direction} stands the player
+## on the nearest wide-street sidewalk, looking that way; {at, from: metres up, tilt:
+## degrees down} looks from the air, facing north.
+const VIEWS := {
+	"area_bowery": {"at": Vector2(-560, -100), "look": Vector2(0.3, -1)},
+	"area_chatham": {"at": Vector2(-930, 520), "look": Vector2(1, -0.6)},
+	"area_two_bridges": {"at": Vector2(-560, 850), "look": Vector2(1, -0.2)},
+	"area_east_broadway": {"at": Vector2(100, 520), "look": Vector2(1, -0.3)},
+	"area_coop": {"at": Vector2(640, 420), "look": Vector2(0.4, 1)},
+	"area_columbia": {"at": Vector2(700, 60), "look": Vector2(0.4, -1)},
+	"area_river": {"at": Vector2(880, 700), "look": Vector2(1, 0.4)},
+	"area_seam_south": {"at": Vector2(-150, 390), "look": Vector2(-0.45, 1)},
+	"area_seam_west": {"at": Vector2(-430, -20), "look": Vector2(-1, -0.4)},
+	"area_trimmed": {"at": Vector2(-165, 5), "look": Vector2(1, 0.38)},
+	"aerial_seam": {"at": Vector2(-250, 390), "from": 420.0, "tilt": 90.0},
+	"aerial_trimmed": {"at": Vector2(-20, 40), "from": 300.0, "tilt": 90.0},
+	"aerial_houston": {"at": Vector2(300, -380), "from": 260.0, "tilt": 45.0},
+}
+
+func _view_area(dt: Node, samples: Array, v: Dictionary) -> void:
+	var player: CharacterBody3D = dt.player
+	if v.has("from"):
+		var cam := Camera3D.new()
+		cam.far = 6000.0
+		dt.get_parent().add_child(cam)
+		cam.global_position = Vector3(v.at.x, v.from, v.at.y + v.from / tan(deg_to_rad(v.tilt)))
+		cam.rotation.x = -deg_to_rad(v.tilt)
+		cam.make_current()
+		dt.hud.visible = false
+		return
+	var best = null
+	for ss in samples:
+		if best == null or ss.p.distance_to(v.at) < best.p.distance_to(v.at):
+			best = ss
+	if best == null:
+		return
+	for side in [1.0, -1.0]:
+		var sp: Vector2 = best.p + Vector2(-best.dir.y, best.dir.x) * side * (best.w * 0.5 + 1.5)
+		if dt.get_parent().can_stand_at(sp) or side < 0.0:
+			player.global_position = Vector3(sp.x, 0.6, sp.y)
+			break
+	player.face_yaw(atan2(-v.look.x, -v.look.y))
+	print("POSE %s at (%.0f,%.0f)" % [dt.switches["--pose"], player.global_position.x, player.global_position.z])
+
 ## The poses that only move the player: edge, street, lamp, traffic. They run before
 ## the autotest or continue check starts.
 func run_view(dt: Node, street_samples: Array, bmax: Vector2) -> void:
 	var player: CharacterBody3D = dt.player
+	if VIEWS.has(dt.switches.get("--pose")):
+		_view_area(dt, street_samples, VIEWS[dt.switches["--pose"]])
 	match dt.switches.get("--pose"):
 		"edge":
 			# Debug view: from the street sample nearest the east map edge, look outward.
@@ -200,7 +246,7 @@ func run(dt: Node) -> void:
 		await _pose_income(dt, pose)
 	if pose == "map":
 		await _pose_map(dt)
-	if pose in ["title", "title_confirm", "title_unreadable"]:
+	if pose in ["title", "title_confirm", "title_unreadable", "title_no_zones"]:
 		_pose_title(dt, pose)
 	if pose == "milestone":
 		await _pose_milestone(dt)
@@ -231,7 +277,7 @@ func run(dt: Node) -> void:
 ## with Continue and a sample run's summary, as a returning player sees it. Best with
 ## -Time dusk or night. The pose's run isn't saved, so the summary is made up here.
 ## --pose=title_confirm also opens New Empire's confirm panel, and --pose=title_unreadable
-## shows it with a save that can't be opened.
+## shows it with a save that can't be opened, --pose=title_no_zones with the turf map missing.
 func _pose_title(dt: Node, pose: String) -> void:
 	var title = dt.get_parent().title
 	if title == null:
@@ -239,6 +285,9 @@ func _pose_title(dt: Node, pose: String) -> void:
 		return
 	if pose == "title_unreadable":
 		title.set_unreadable(true)
+		return
+	if pose == "title_no_zones":
+		title.set_notice(Strings.t("no_zones"))
 		return
 	title.set_save(true, title.summary_text({"cash": 1540, "stash": 800, "rep_level": 2, "businesses": 2,
 		"blocks": 1, "elapsed": 2052.0}))

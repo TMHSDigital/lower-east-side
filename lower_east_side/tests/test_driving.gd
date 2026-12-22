@@ -67,7 +67,7 @@ static func run(t: SceneTree) -> void:
 	grid.segs = [[Vector2(X0 - 20, -150), Vector2(X0 - 20, 150), 5.0]]
 	grid.build()
 	DrivableCar.roads = grid
-	DrivableCar.edge = Rect2()
+	DrivableCar.edge = PackedVector2Array()
 	var driver := Node3D.new()  # stands in for the player in the seat
 	driver.add_to_group("player")
 	arena.add_child(driver)
@@ -78,8 +78,9 @@ static func run(t: SceneTree) -> void:
 	t._check(is_equal_approx(DrivableCar.handling_for(100.0), 1.0) and is_equal_approx(DrivableCar.handling_for(0.0), DrivableCar.WORST_HANDLING)
 		and DrivableCar.handling_for(50.0) < DrivableCar.handling_for(80.0), "a damaged car handles worse, down to %.2f" % DrivableCar.WORST_HANDLING)
 	t._check(DrivableCar.crash_damage(3.0) == 0.0 and is_equal_approx(DrivableCar.crash_damage(10.0), 15.0), "a nudge does nothing; 10 m/s into a wall costs 15")
-	t._check(DrivableCar.inside_edge(Vector2(500, 0), Rect2(0, 0, 100, 100)) == Vector2(180, 0)
-		and DrivableCar.inside_edge(Vector2(50, 50), Rect2(0, 0, 100, 100)) == Vector2(50, 50), "the edge ring is the buildings' extent grown by 80 m")
+	var square := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100), Vector2(0, 100)])
+	t._check(DrivableCar.inside_edge(Vector2(500, 50), square).distance_to(Vector2(100, 50)) < 0.1
+		and DrivableCar.inside_edge(Vector2(50, 50), square) == Vector2(50, 50), "the map's outline is the edge")
 	var near_f := CarCamera.framing(0.0, DrivableCar.MAX_SPEED)
 	var far_f := CarCamera.framing(DrivableCar.MAX_SPEED, DrivableCar.MAX_SPEED)
 	t._check(far_f.x > near_f.x and far_f.z > near_f.z and far_f.y > near_f.y, "the chase camera sits further back and wider at speed")
@@ -158,16 +159,16 @@ static func run(t: SceneTree) -> void:
 	t._check(f.upright() and absf(angle_difference(_yaw(f), 0.7)) < 0.05, "after 3 s it is upright, facing the same way")
 	f.free()
 
-	# Review Focus 4: the edge ring stops a car as it stops people.
-	DrivableCar.edge = Rect2(X0 - 100, -100, 100, 100)  # grown by 80: x up to X0 + 80
+	# Review Focus 4: the map's outline stops a car as it stops people.
+	DrivableCar.edge = PackedVector2Array([Vector2(X0 - 180, -180), Vector2(X0 + 80, -180), Vector2(X0 + 80, 80), Vector2(X0 - 180, 80)])
 	var g := _car(arena, Vector3(X0 + 70, 0.02, 0), PI / 2)  # facing +X, at the edge
 	g.occupy(driver)
 	_drive(g, 4.0, 1.0)
-	t._check(g.global_position.x <= X0 + 80.01 and g.global_position.x > X0 + 75.0, "the car stops at the edge ring (x %.2f)" % (g.global_position.x - X0))
+	t._check(g.global_position.x <= X0 + 80.01 and g.global_position.x > X0 + 75.0, "the car stops at the outline (x %.2f)" % (g.global_position.x - X0))
 	_drive(g, 1.0, 1.0, 0.0)
 	t._check(g.global_position.x <= X0 + 80.01, "and stays inside it")
 	g.free()
-	DrivableCar.edge = Rect2()
+	DrivableCar.edge = PackedVector2Array()
 
 	# Review Focus 4: a car pushed into a building is moved out onto the street.
 	# Buildings are hollow trimeshes (city_builder.gd): a car inside one touches nothing.

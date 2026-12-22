@@ -209,16 +209,17 @@ static func run(t: SceneTree) -> void:
 	var cb = CityBuilder.new()
 	var city := Node3D.new()
 	cb.build(data, city)
-	var bb: Dictionary = CityBuilder.BBOX
-	var nw: Vector2 = cb.to_local_xz(bb.north, bb.west)
-	var se: Vector2 = cb.to_local_xz(bb.south, bb.east)
 	var real := Zones.new()
 	var t0 := Time.get_ticks_msec()
-	real.build(cb.roads, Rect2(nw, se - nw))
+	real.build(cb.roads, cb.m1_box())
 	var ms := Time.get_ticks_msec() - t0
 	t._check(real.blocks.size() >= 40 and real.zones.size() >= 12, "the map has %d blocks in %d zones" % [real.blocks.size(), real.zones.size()])
 	t._check(ms < 600, "building the zones takes under 0.6 s (%d ms)" % ms)
 	_check_cover(t, real, "map")
+	# The crew's turf goes by the baked zones, the ones the game plays on: trimmed streets (#100)
+	# cut the bundled map a little differently.
+	real = Zones.new()
+	real.load_baked(load("res://scripts/world/world_data.gd").zones_data())
 	var anchor: Vector2 = cb.start_anchor()
 	var crews := Turf.crew_zones(real, anchor)
 	var home := String(CrewCatalog.ALL[0].home_zone)

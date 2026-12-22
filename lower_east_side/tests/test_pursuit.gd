@@ -124,7 +124,7 @@ static func run(t: SceneTree) -> void:
 	grid.segs = [[Vector2(X0, -300), Vector2(X0, 300), 5.0]]
 	grid.build()
 	DrivableCar.roads = grid
-	DrivableCar.edge = Rect2()
+	DrivableCar.edge = PackedVector2Array()
 	var walker := CharacterBody3D.new()  # the player, for the patrol car's give-way and turns
 	arena.add_child(walker)
 	walker.global_position = Vector3(X0 + 150.0, 0, 0)

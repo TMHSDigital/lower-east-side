@@ -9,6 +9,7 @@ extends AnimatableBody3D
 ## and the car re-enters traffic far from the player.
 
 const StreetLights := preload("res://scripts/street_lights.gd")
+const Outline := preload("res://scripts/world/outline.gd")
 const LENGTH := 4.4
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
 const LOOKAHEAD := 9.0
@@ -38,7 +39,10 @@ const SWERVE := 2.6  # metres the car moves over to pass a car left in its lane
 const SWERVE_WAIT := 1.0  # seconds held up by a standing car before it swerves
 const SWERVE_RATE := 1.5  # metres a second sideways while swerving
 const SWERVE_PAST := 14.0  # metres driven moved over before moving back
-const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player
+const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player...
+const RESPAWN_REACH := 450.0  # ...and at most this far, if there is a street that near
+const STRAY := 600.0  # a car this far from the player is moved to a street nearer by
+const STRAY_CHECK := 3.0  # seconds between looks
 enum { HONK_NONE, HONK_DOUBLE, HONK_LONG }
 enum { BLOCK_NONE, BLOCK_PLAYER, BLOCK_TRAFFIC, BLOCK_PARKED }
 const HORN_RATE := 22050
@@ -194,7 +198,7 @@ var _dir := 1  # 1 = forwards along path, -1 = backwards
 var _speed := 0.0
 var _engine: AudioStreamPlayer3D
 var player: Node3D
-var bounds := Rect2()  # turn around when leaving this (the built-up area)
+var bounds := PackedVector2Array()  # turn around when leaving this (world/outline.gd); empty for no edge
 var network: Array = []  # every drivable street: [{pts, w}], for turning at corners
 var light_mesh: MeshInstance3D  # headlights, tail lights and their beam, shown only after dark
 var brake_mesh: MeshInstance3D  # brake lights by day; after dark the tail lights turn brake-bright instead
@@ -214,6 +218,7 @@ var _lane_shift := 0.0  # metres moved over towards the middle of the street, pa
 var _swerve := 0.0  # where _lane_shift is heading
 var _held_by_car := 0.0  # seconds held up by a standing car
 var _swerve_left := 0.0  # metres still to drive moved over
+var _stray_t := 0.0
 
 func _ready() -> void:
 	add_to_group("traffic")
@@ -357,16 +362,21 @@ func model_copy() -> Node3D:
 	return model_holder.duplicate() as Node3D if model_holder else null
 
 ## Carjacked: the car (now the player's drivable copy) is gone from here, so this one
-## starts again on a street at least RESPAWN_AWAY from `from`, out of sight.
+## starts again on a street RESPAWN_AWAY to RESPAWN_REACH from `from`: out of sight, but
+## not at the far end of the map, where nobody would meet it.
 func respawn_away(from: Vector2) -> void:
 	var opts := []
+	var far := []
 	for st in network:
 		var pts: PackedVector2Array = st.pts
 		for i in pts.size() - 1:
 			for dir in [1, -1]:
 				var at: Vector2 = pts[i] if dir == 1 else pts[i + 1]  # where start() puts the car
-				if at.distance_to(from) >= RESPAWN_AWAY and (not bounds.has_area() or bounds.has_point(at)):
-					opts.append([st, i, dir])
+				var d := at.distance_to(from)
+				if d >= RESPAWN_AWAY and Outline.within(bounds, at):
+					(opts if d <= RESPAWN_REACH else far).append([st, i, dir])
+	if opts.is_empty():
+		opts = far
 	if opts.is_empty():
 		return
 	var o: Array = opts[randi() % opts.size()]
@@ -374,6 +384,20 @@ func respawn_away(from: Vector2) -> void:
 	_lane_shift = 0.0
 	_swerve = 0.0
 	start(o[0].pts, o[0].w * 0.5, o[1], o[2])
+
+## How far right of the middle a car drives on a street this wide. Parked cars sit 1.6 m in
+## from the curb; it keeps clear of them.
+static func lane_of(half_w: float) -> float:
+	return clampf(half_w - 3.6, 1.3, 3.5)
+
+## The map is far bigger than the few cars can fill, so one left behind by the player goes
+## on from a street nearer to them. The patrol cars have the cop director for that.
+func _come_back() -> void:
+	if player == null or not is_instance_valid(player) or is_in_group("patrol"):
+		return
+	var pp := Vector2(player.global_position.x, player.global_position.z)
+	if Vector2(global_position.x, global_position.z).distance_to(pp) > STRAY:
+		respawn_away(pp)
 
 func distance_along() -> float:
 	# Metres travelled along the current segment.
@@ -391,8 +415,7 @@ func _apply() -> void:
 	var b: Vector2 = e[1]
 	var fwd := (b - a).normalized()
 	var right := Vector2(-fwd.y, fwd.x)
-	# Parked cars sit 1.6 m in from the curb; keep clear of them.
-	var lane: float = clamp(half_width - 3.6, 1.3, 3.5) - _lane_shift
+	var lane := lane_of(half_width) - _lane_shift
 	var p := a + fwd * _t + right * lane
 	global_position = Vector3(p.x, 0.08, p.y)
 	var want := atan2(fwd.x, fwd.y)
@@ -525,11 +548,15 @@ func _honk(kind: int) -> void:
 
 ## True if driving along segment e (from seg_ends()) takes the car further from the city.
 func _heading_out(e: Array, here: Vector2) -> bool:
-	return (e[1] - e[0]).dot(bounds.get_center() - here) < 0.0
+	return (e[1] - e[0]).dot(Outline.nearest_within(bounds, here) - here) < 0.0
 
 func _physics_process(delta: float) -> void:
 	if path.size() < 2:
 		return
+	_stray_t += delta
+	if _stray_t >= STRAY_CHECK:
+		_stray_t = 0.0
+		_come_back()
 	var blocker := _blocker()
 	# A car left in the lane: wait a moment, then move over and pass it.
 	# It stays over for SWERVE_PAST metres, past the car, then moves back into its lane.
@@ -580,7 +607,7 @@ func _physics_process(delta: float) -> void:
 		e = seg_ends()
 		seg_len = e[0].distance_to(e[1])
 	var here := Vector2(global_position.x, global_position.z)
-	if bounds.has_area() and not bounds.has_point(here) and _t > 1.0 and _heading_out(e, here):
+	if not Outline.within(bounds, here) and _t > 1.0 and _heading_out(e, here):
 		# Past the edge of the city: U-turn in place, back the way we came. Once turned,
 		# the car heads back in, so this doesn't fire again while it is still outside.
 		_t = maxf(seg_len - _t, 0.0)

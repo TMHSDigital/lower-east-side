@@ -181,7 +181,7 @@ The run saves every 30 seconds, at each milestone and when you quit, and Continu
 
 ## How it works
 
-There are no hand-built levels. At startup the game reads an OpenStreetMap export of the streets from East Houston Street down past Grand Street, and from Eldridge Street east to Pitt Street, around Delancey, Rivington, Orchard, Ludlow, Essex and Clinton (about 890 m by 780 m), and builds the neighborhood from it:
+There are no hand-built levels. At startup the game reads an OpenStreetMap export of the whole Lower East Side, from East Houston Street and the Bowery down past Chatham Square to the Brooklyn Bridge and east to the river (about 2.4 km by 1.8 km), and builds the neighborhood from it:
 
 - **969 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
 - **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map.
@@ -244,7 +244,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`art.gd`](lower_east_side/scripts/art.gd), [`controls.gd`](lower_east_side/scripts/controls.gd) | Shared materials, models, fonts and sounds; the key and button names shown in prompts |
 | [`quiet_run.gd`](lower_east_side/scripts/quiet_run.gd) | Keeps test, screenshot and bench runs muted, unfocused and off-screen |
 
-To play a different part of the city, change `BBOX` at the top of `city_builder.gd` (and `START_AT`, the player's start, to a point inside it) and set `ORIGIN` to its middle, then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`). The places, tag gates and turf zones are baked for the bundled map, so also delete `data/places.json` and `data/zones.json`: the game then draws them from your map (`tools/test.ps1 -BakeWorld` writes them down again).
+To play a different part of the city, change the outline in `scripts/world/outline.gd`, and `START_AT` (the player's start), `M1_BBOX` (where the turf goes) and `ORIGIN` at the top of `city_builder.gd` to points in it, then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`). The places, tag gates and turf zones are baked for the bundled map, so also delete `data/places.json` and `data/zones.json`: the game then draws them from your map. Run `tools/test.ps1 -BakeWorld` to write them down again: without `data/zones.json` a run can't be saved.
 
 <a id="tests"></a>
 

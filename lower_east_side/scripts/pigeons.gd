@@ -89,9 +89,9 @@ static var _flap: AudioStreamWAV
 static func spots_from(street_samples: Array, sign_spots: Array) -> Array:
 	var out := []
 	for i in street_samples.size():
-		if i % 2 == 1:
-			continue  # every other sample is plenty
 		var s: Dictionary = street_samples[i]
+		if int(s.get("i", i)) % 2 == 1:
+			continue  # every other sample is plenty
 		var side := Vector2(-s.dir.y, s.dir.x)
 		for k in [1.0, -1.0]:
 			out.append({"p": s.p + side * k * (s.w * 0.5 + CURB), "dir": s.dir})

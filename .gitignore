@@ -9,6 +9,7 @@ lower_east_side/override.cfg
 shots/
 tools/*
 !tools/test.ps1
+!tools/make_map.py
 backup_*/
 hood-mods/
 

@@ -50,6 +50,7 @@ var confirm_no: Button
 var confirm_body: Label
 var confirm_error: Label  # shown in the panel when the backup couldn't be made
 var summary_label: Label
+var notice := ""  # set_notice()
 var status_label: Label
 var hint_label: Label
 var _menu: VBoxContainer
@@ -301,6 +302,12 @@ func set_unreadable(on: bool) -> void:
 	unreadable = on
 	refresh()
 
+## Something the player must know before starting, such as why this run can't be saved;
+## it stands where the saved run's summary would.
+func set_notice(text: String) -> void:
+	notice = text
+	refresh()
+
 ## Shows the menu once the city is built (before that, the loading line).
 func set_ready(on: bool) -> void:
 	_ready_to_play = on
@@ -319,8 +326,8 @@ func refresh() -> void:
 	continue_button.visible = has_save or unreadable
 	continue_button.disabled = unreadable
 	continue_button.focus_mode = Control.FOCUS_NONE if unreadable else Control.FOCUS_ALL
-	summary_label.text = Strings.t("title_unreadable") if unreadable else summary
-	summary_label.get_parent().visible = unreadable or (has_save and summary != "")
+	summary_label.text = Strings.t("title_unreadable") if unreadable else notice if notice != "" else summary
+	summary_label.get_parent().visible = unreadable or notice != "" or (has_save and summary != "")
 	if _ready_to_play and not confirm.visible:
 		# With a save that can't be opened, restarting may help: not New Empire by default.
 		_focus(quit_button if unreadable else continue_button if has_save else new_button)

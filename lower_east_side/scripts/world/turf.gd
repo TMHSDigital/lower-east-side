@@ -157,6 +157,8 @@ func gain_for(zone_id: String, why: StringName) -> float:
 
 ## Adds what an act is worth in its zone (gain_for): jobs call credit(zone, &"job").
 func credit(zone_id: String, why: StringName) -> void:
+	if zone_id == "":
+		return  # ground that is in no zone
 	var amount := gain_for(zone_id, why)
 	if amount != 0.0:
 		add_control(zone_id, amount, why)
