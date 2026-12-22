@@ -197,7 +197,10 @@ func _ready() -> void:
 	spray_bar.visible = false
 
 	prompt_label = _label(26, Color.WHITE)
-	_anchor(prompt_label, Control.PRESET_CENTER_BOTTOM, Vector2(-500, -120), Vector2(1000, 40))
+	# A line or two starts 120 px up; a longer prompt (a business of yours) grows upward
+	# from there, so its last lines never run off the bottom of the screen.
+	_anchor(prompt_label, Control.PRESET_CENTER_BOTTOM, Vector2(-500, -120), Vector2(1000, 104))
+	prompt_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	info_label = _label(16, Color(0.9, 0.9, 0.85))

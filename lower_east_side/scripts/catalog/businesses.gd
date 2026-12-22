@@ -2,15 +2,17 @@ extends RefCounted
 ## Every business the player can buy, as data. Ownership, saves, the waypoint and
 ## the results screen all key on `id`, so adding a business is one entry here.
 ## `order` is the buying order the waypoint follows (each unlocks the next).
+## `income` is dollars every `tick` seconds, before upkeep (world/upkeep.gd): low enough
+## that everything you can own earns no more than doing jobs (test_balance.gd).
 
 const ALL: Array[Dictionary] = [
-	{"id": "bodega", "name": "BODEGA", "price": 600, "income": 25, "tick": 5.0, "cap": 400,
+	{"id": "bodega", "name": "BODEGA", "price": 600, "income": 14, "tick": 15.0, "cap": 400,
 		"front_title": "DELI  GROCERY", "awning": Color(0.85, 0.65, 0.1), "board": Color(0.45, 0.06, 0.06),
 		"stand": true, "sidewalk_sign": "", "order": 0},
-	{"id": "laundromat", "name": "LAUNDROMAT", "price": 1500, "income": 40, "tick": 5.0, "cap": 600,
+	{"id": "laundromat", "name": "LAUNDROMAT", "price": 1500, "income": 15, "tick": 15.0, "cap": 600,
 		"front_title": "LAUNDROMAT", "awning": Color(0.2, 0.45, 0.75), "board": Color(0.08, 0.18, 0.38),
 		"stand": false, "sidewalk_sign": "", "order": 1},
-	{"id": "pizzeria", "name": "PIZZERIA", "price": 2500, "income": 60, "tick": 5.0, "cap": 900,
+	{"id": "pizzeria", "name": "PIZZERIA", "price": 2500, "income": 19, "tick": 15.0, "cap": 900,
 		"front_title": "PIZZA", "awning": Color(0.75, 0.1, 0.1), "board": Color(0.12, 0.3, 0.14),
 		"stand": false, "sidewalk_sign": "SLICE $1", "order": 2},
 ]
@@ -55,7 +57,7 @@ static func upgrade_blurb(to_level: int) -> String:
 			return "laying low here cools heat x%d" % int(LAY_LOW_FACTOR[3])
 	return ""
 
-## Dollars a minute a business makes, from its income per tick and tick length.
+## Dollars a minute a business takes in, before upkeep, from its income per tick and tick length.
 static func per_minute(income: int, tick: float) -> int:
 	return int(round(income * 60.0 / tick)) if tick > 0.0 else 0
 

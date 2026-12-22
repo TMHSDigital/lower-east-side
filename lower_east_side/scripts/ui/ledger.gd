@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## The ledger: the pause menu's second tab. What you own and what it makes: each
-## business you own (its level, income a minute and what waits in its register), each
+## business you own (its level, income a minute after upkeep, what waits in its register
+## and any upkeep it owes), each
 ## zone you hold (its control, and any push on it with the time left), the protection
 ## money waiting, and the totals. The rows come from two static functions, snapshot()
 ## (reads the game) and rows() (pure: turns a snapshot into text), so tests check the
@@ -12,6 +13,7 @@ const ProtectionPoint := preload("res://scripts/world/protection_point.gd")
 const NOTHING_OWNED := "You own nothing yet. Buy the bodega to start your empire."
 const NO_BUSINESS := "No businesses yet."
 const NO_TURF := "You hold no turf yet."
+const OWED := "  Upkeep owed"
 ## Column widths in pixels: name, then three values. Fits the pause panel's 592 px.
 const WIDTHS := [220, 80, 140, 152]
 const TITLE_COLOR := Color(1, 0.9, 0.6)  # the pause menu's title colour
@@ -21,14 +23,14 @@ const MONEY_COLOR := Color(0.55, 0.95, 0.55)  # the HUD's cash colour
 const ALERT_COLOR := Color(1.0, 0.45, 0.3)
 
 ## What the ledger shows, read from the game: {businesses: [{id, name, level, per_min,
-## register, cap}], zones: [{id, name, control, push_left (-1 when quiet)}],
+## (after upkeep), register, cap, owed}], zones: [{id, name, control, push_left (-1 when quiet)}],
 ## protection (dollars waiting), protection_per_min, cash, stash}.
 static func snapshot(tree: SceneTree) -> Dictionary:
 	var biz: Array = []
 	for b in tree.get_nodes_in_group("businesses"):
 		if b.owned and b.id != "":
 			biz.append({"id": b.id, "name": b.business_name, "level": b.level, "per_min": b.income_per_minute(),
-				"register": b.register, "cap": b.register_cap, "order": int(BusinessCatalog.by_id(b.id).get("order", 99))})
+				"register": b.register, "cap": b.register_cap, "owed": b.upkeep_owed(), "order": int(BusinessCatalog.by_id(b.id).get("order", 99))})
 	biz.sort_custom(func(a, b): return a.order < b.order)
 	var pushes := tree.get_first_node_in_group("pushes")
 	var zones: Array = []
@@ -49,11 +51,12 @@ static func snapshot(tree: SceneTree) -> Dictionary:
 		waiting += int(GameState.protection.get(id, 0))
 	zones.sort_custom(func(a, b): return a.id.naturalnocasecmp_to(b.id) < 0)
 	return {"businesses": biz, "zones": zones, "protection": waiting,
-		"protection_per_min": zones.size() * BusinessCatalog.per_minute(ProtectionPoint.INCOME, ProtectionPoint.TICK),
+		"protection_per_min": roundi(zones.size() * ProtectionPoint.rate_for(zones.size())),
 		"cash": GameState.cash, "stash": GameState.stash}
 
 ## The ledger's rows from a snapshot, top to bottom. Each row is {kind, cells}: kind
-## &"title" (a section), &"head" (column names), &"row", &"note" (a plain line) or
+## &"title" (a section), &"head" (column names), &"row", &"owed" (what the business above
+## owes), &"note" (a plain line) or
 ## &"total"; cells are its texts, the first the name column. A zone's push cell is
 ## "none" or the time left ("1:06 left").
 static func rows(snap: Dictionary) -> Array:
@@ -67,10 +70,12 @@ static func rows(snap: Dictionary) -> Array:
 		if biz.is_empty():
 			out.append({"kind": &"note", "cells": [NO_BUSINESS]})
 		else:
-			out.append({"kind": &"head", "cells": ["", "Level", "Income", "Register"]})
+			out.append({"kind": &"head", "cells": ["", "Level", "After upkeep", "Register"]})
 			for b in biz:
 				out.append({"kind": &"row", "cells": [String(b.name).capitalize(), "%d of %d" % [b.level, BusinessCatalog.MAX_LEVEL],
 					"$%d/min" % b.per_min, "$%d of $%d" % [b.register, b.cap]]})
+				if int(b.get("owed", 0)) > 0:
+					out.append({"kind": &"owed", "cells": [OWED, "", "", "$%d" % int(b.owed)]})
 		out.append({"kind": &"title", "cells": ["Turf"]})
 		if zones.is_empty():
 			out.append({"kind": &"note", "cells": [NO_TURF]})
@@ -86,10 +91,10 @@ static func rows(snap: Dictionary) -> Array:
 	out.append({"kind": &"title", "cells": ["Totals"]})
 	out.append({"kind": &"total", "cells": ["Cash on you", "", "", "$%d" % int(snap.get("cash", 0))]})
 	out.append({"kind": &"total", "cells": ["Stash", "", "", "$%d" % int(snap.get("stash", 0))]})
-	out.append({"kind": &"total", "cells": ["Income", "", "", "$%d/min" % income_per_minute(snap)]})
+	out.append({"kind": &"total", "cells": ["Income after upkeep", "", "", "$%d/min" % income_per_minute(snap)]})
 	return out
 
-## Everything you own makes, a minute: the businesses at their levels plus protection.
+## Everything you own makes, a minute, after upkeep: the businesses at their levels plus protection.
 static func income_per_minute(snap: Dictionary) -> int:
 	var n := int(snap.get("protection_per_min", 0))
 	for b in snap.get("businesses", []):
@@ -135,7 +140,7 @@ func _row(r: Dictionary) -> Control:
 		var color := HEAD_COLOR if kind == &"head" else ROW_COLOR
 		if i > 0 and text.begins_with("$"):
 			color = MONEY_COLOR
-		if kind == &"row" and i == 2 and text.ends_with(" left"):
+		if (kind == &"row" and i == 2 and text.ends_with(" left")) or kind == &"owed":
 			color = ALERT_COLOR
 		var l := _cell(text, 16 if kind == &"head" else 18, color)
 		l.custom_minimum_size = Vector2(WIDTHS[i], 0)

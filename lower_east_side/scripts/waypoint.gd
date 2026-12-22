@@ -16,6 +16,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const MAP_CLEAR_DIST := 10.0  # metres: a map waypoint this close is reached and cleared
 const COLLECT_AT := 100  # register cash worth walking back for
+const COLLECT_PROTECTION_AT := 40  # the same for a protection point, which holds less
 const NEAR := 40.0  # metres; floating titles show up to 45 m
 const TOP := 100.0  # pixels from the top of the screen
 const BELOW_INFO := 6.0  # gap under the HUD's goal and controls while they show
@@ -184,7 +185,7 @@ func _process(delta: float) -> void:
 		var tag := nearest_tag(places.get("tags", []), player.global_position)
 		target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
 		node = car if target == "car" else (tag if target == "tag" else places.get(target))
-		pp = pushes.fullest_point(COLLECT_AT) if pushes != null else null
+		pp = pushes.fullest_point(COLLECT_PROTECTION_AT) if pushes != null else null
 	var push_on: bool = pushes != null and not pushes.active.is_empty() and pushes.marker != null
 	var job_on: bool = jobs != null and jobs.active() and jobs.step_place() != null
 	target = overlay(target, pp != null, job_on, push_on, map_target != null)

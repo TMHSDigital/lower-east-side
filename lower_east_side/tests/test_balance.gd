@@ -2,7 +2,8 @@ extends RefCounted
 ## The economy by numbers (Task 28, scripts/debug/balance.gd, on the walks measured from the
 ## fixed world): the hustles sit in the spec's $60 to $300 a minute, every slice job pays 2
 ## to 4 times the hustle rate at the same heat, rep level 3 comes between 15 minutes and 2
-## hours of greedy play, and the first block can't come before the work it takes.
+## hours of greedy play, and the first block can't come before the work it takes. All you
+## can own, protection included, earns no more than the jobs do.
 
 const GROUP := "balance"
 const Balance := preload("res://scripts/debug/balance.gd")
@@ -19,6 +20,15 @@ static func run(t: SceneTree) -> void:
 		var ratio: float = j.per_min / base
 		t._check(ratio >= Balance.JOB_RATIO_MIN and ratio <= Balance.JOB_RATIO_MAX,
 			"%s pays %.1fx the hustle rate ($%d against $%d a minute)" % [j.id, ratio, roundi(j.per_min), roundi(base)])
+	# Income is after upkeep.
+	var level3 := Balance.businesses_per_min(3)
+	t._check(level3 >= 165.0 and level3 <= 195.0, "the three businesses at level 3 net $%d a minute" % roundi(level3))
+	var bodega: Dictionary = Balance.businesses().filter(func(b): return b.id == "bodega" and b.level == 1)[0]
+	t._check(bodega.payback_min >= 10.0 and bodega.payback_min <= 15.0, "the bodega pays for itself in %.1f minutes" % bodega.payback_min)
+	var protection := Balance.most_protection()
+	t._check(protection > 0.0 and protection <= 70.01, "protection pays at most $%d a minute" % roundi(protection))
+	var job_rate := Balance.job_rate(legs)
+	t._check(level3 + protection <= job_rate, "everything you own earns $%d a minute, the jobs $%d" % [roundi(level3 + protection), roundi(job_rate)])
 	t._check(Balance.dice_ev(25) < 0.0 and Balance.dice_ev(25) > -1.0, "street dice is about even money, a little under")
 	var h := Balance.hour(legs, 2.0 * Balance.HOUR)
 	var l3: float = h.firsts.get("rep level 3", INF)

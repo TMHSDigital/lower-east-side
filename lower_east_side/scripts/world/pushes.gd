@@ -335,7 +335,8 @@ func street_near(at: Vector2) -> String:
 # ---------------------------------------------------------------- protection
 
 ## A protection point on each zone the player holds, none on any other (what a lost
-## zone had waiting is gone with it).
+## zone had waiting is gone with it). Each point learns how many there are now, as they
+## share what protection pays.
 func refresh_points() -> void:
 	if turf == null or turf.zones == null:
 		return
@@ -349,6 +350,9 @@ func refresh_points() -> void:
 				points[id].queue_free()
 			points.erase(id)
 			GameState.protection.erase(id)
+	for id in points:
+		if is_instance_valid(points[id]):
+			points[id].zones_held = points.size()
 
 func _make_point(zone_id: String) -> void:
 	var spot := protection_spot(zone_id)

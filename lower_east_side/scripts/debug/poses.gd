@@ -196,6 +196,8 @@ func run(dt: Node) -> void:
 		await _pose_pause_unsaved(dt)
 	if pose == "ledger":
 		await _pose_ledger(dt)
+	if pose in ["upkeep", "for_sale", "protection"]:
+		await _pose_income(dt, pose)
 	if pose == "map":
 		await _pose_map(dt)
 	if pose in ["title", "title_confirm", "title_unreadable"]:
@@ -630,7 +632,7 @@ func _pose_ledger(dt: Node) -> void:
 		var bz: String = turf.zone_at(Vector2(bodega.global_position.x, bodega.global_position.z))
 		turf.add_control(bz, 100.0, &"pose")
 	if placed.get("laundromat") != null:
-		placed.laundromat.register = 85
+		GameState.bills["laundromat"] = {"owed": 72, "day": 0}  # a short day: it still owes
 	var pushed := ""
 	for z in turf.zones.zones:
 		if turf.owner_of(z.id) == "" and turf.crew_next_to(z.id) != "":
@@ -643,7 +645,7 @@ func _pose_ledger(dt: Node) -> void:
 		main.pushes.start_push(pushed)
 	for id in GameState.turf:
 		if turf.owner_of(id) == "player":
-			GameState.protection[id] = 60
+			GameState.protection[id] = 40
 	GameState.add_cash(340 - GameState.cash)
 	GameState.stash = 1200
 	GameState.stash_changed.emit(GameState.stash)
@@ -653,6 +655,36 @@ func _pose_ledger(dt: Node) -> void:
 		menu.open()
 		menu.show_ledger()
 	print("POSE ledger push=%s rows=%d" % [pushed, menu.ledger.get_child_count() if menu else 0])
+	await dt.get_tree().create_timer(0.5).timeout
+	_shoot(dt)
+
+## --pose=upkeep: at the door of your bodega as a day ends with little in its register, with
+## the longest prompt it has (upkeep owed, heat, an upgrade, both stash lines), the day's
+## line, and the notice an old save opens with. --pose=for_sale: the same door before you
+## buy it. --pose=protection: at an empty protection point.
+func _pose_income(dt: Node, pose: String) -> void:
+	var player: CharacterBody3D = dt.player
+	var at: Node3D = dt._placed.bodega
+	var turf = dt.get_parent().turf
+	await dt.get_tree().create_timer(0.3).timeout
+	GameState.add_cash(700 - GameState.cash)
+	if pose == "protection":
+		var zone: String = turf.zone_at(Vector2(at.global_position.x, at.global_position.z))
+		turf.add_control(zone, 100.0, &"pose")
+		at = dt.get_parent().pushes.points[zone]
+	elif pose == "upkeep":
+		at.restore(true, 40)
+		GameState.add_business("bodega")
+		GameState.stash = 1200
+		GameState.stash_changed.emit(GameState.stash)
+		GameState.add_heat(20.0)
+	var out := at.global_basis.z
+	player.global_position = at.global_position + out * 1.2 + Vector3(0, 0.5, 0)
+	player.face_yaw(atan2(out.x, out.z))
+	await dt.get_tree().create_timer(1.2).timeout
+	if pose == "upkeep":
+		dt.hud.show_toast(preload("res://scripts/save_game.gd").GROWN_NOTICE, 9.0)
+		GameState.elapsed += 480.0
 	await dt.get_tree().create_timer(0.5).timeout
 	_shoot(dt)
 
@@ -681,7 +713,7 @@ func _pose_map(dt: Node) -> void:
 		main.pushes.start_push(pushed)
 	for id in GameState.turf:
 		if turf.owner_of(id) == "player":
-			GameState.protection[id] = 120
+			GameState.protection[id] = 50
 	var courier = placed.get("courier")
 	if courier != null:
 		courier.use(dt.player)  # talk

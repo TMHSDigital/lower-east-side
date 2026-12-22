@@ -31,6 +31,7 @@ const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
+const Upkeep := preload("res://scripts/world/upkeep.gd")
 const OVERPASS_URL := "https://overpass-api.de/api/interpreter"
 const BUNDLED_PATH := "res://data/les.json"
 const CACHE_PATH := "user://les_cache.json"
@@ -720,6 +721,9 @@ func _spawn_gameplay() -> void:
 	add_child(pushes)
 	pushes.start(turf, _player, _builder.sign_spots)
 	placed["pushes"] = pushes
+	var upkeep := Upkeep.new()  # the businesses' daily bills
+	upkeep.name = "Upkeep"
+	add_child(upkeep)
 	placed["jobs"] = jobs
 	# The map: the full screen on the map action, and the minimap in the HUD's corner.
 	var minimap := Minimap.new()

@@ -593,7 +593,7 @@ static func _state(t: SceneTree) -> void:
 	b.load_save({"job_runs": [1], "bills": "none", "turf_rev": "two"})
 	t._check(b.job_runs == {} and b.bills == {} and b.turf_rev == 0, "wrong types load as defaults")
 	b.load_save({"job_runs": {"a": "x", "b": -2}, "bills": {"bodega": 5, "x": {"owed": -5, "day": "today"}}, "turf_rev": -1})
-	t._check(b.job_runs == {"b": 0} and b.bills == {"x": {"owed": 0, "day": 0}} and b.turf_rev == 0, "bad entries are dropped or put right (%s, %s)" % [b.job_runs, b.bills])
+	t._check(b.job_runs == {"b": 0} and b.bills == {} and b.turf_rev == 0, "bad entries are dropped or put right (%s, %s)" % [b.job_runs, b.bills])
 	b.load_save({"pos": [INF, 0.3, 5.0]})
 	t._check(b.pos == [], "a position off the end of the world is no position")
 	a.free()

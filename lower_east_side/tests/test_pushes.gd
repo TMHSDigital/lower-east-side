@@ -3,8 +3,8 @@ extends RefCounted
 ## crew's, longer at night and after a defense); a push drains a point of control a
 ## second, and with no player near it runs on without bodies; downing all its members
 ## ends it with push_defended rep; control at 0 gives the zone back to the crew; its
-## time running out ends it. Protection points: one on each zone you hold, $15 every
-## 10 s up to $300, collected into the cash on you, gone with the zone. The money
+## time running out ends it. Protection points: one on each zone you hold, $1 every
+## 10 s up to $60, collected into the cash on you, gone with the zone. The money
 ## waiting and the time since the last defense save.
 
 const GROUP := "pushes"
@@ -73,13 +73,27 @@ static func run(t: SceneTree) -> void:
 	pp.fill(9.0)
 	t._check(pp.register == 0, "nothing before 10 s")
 	pp.fill(1.0)
-	t._check(pp.register == ProtectionPoint.INCOME and gs.protection.get(zone) == 15, "$15 after 10 s, kept in GameState.protection")
+	t._check(pp.register == 1 and gs.protection.get(zone) == 1, "$1 after 10 s, kept in GameState.protection")
 	pp.fill(10000.0)
-	t._check(pp.register == ProtectionPoint.CAP, "it stops at $300 (%d)" % pp.register)
+	t._check(pp.register == ProtectionPoint.CAP, "it stops at $60 (%d)" % pp.register)
 	pp.use(null)
-	t._check(gs.cash == 300 and pp.register == 0, "collecting puts it in the cash on you (%d)" % gs.cash)
-	pp.fill(20.0)
+	t._check(gs.cash == 60 and pp.register == 0, "collecting puts it in the cash on you (%d)" % gs.cash)
+	pp.fill(300.0)
 	t._check(pushes.fullest_point(30) == pp and pushes.fullest_point(31) == null, "the waypoint finds a point worth collecting")
+
+	# Every zone you hold shares what protection pays, and a zone won or lost counts at once.
+	var free_zones: Array = z.zones.filter(func(q): return turf.owner_of(q.id) == "").map(func(q): return q.id)
+	for id in free_zones:
+		turf.add_control(id, 100.0, &"job")
+	var held: int = pushes.points.size()
+	t._check(held == free_zones.size() + 1 and held > 1 and pushes.points.values().all(func(q): return q.zones_held == held), "every point knows how many zones you hold (%d)" % held)
+	turf.lose_zone(free_zones[0], crew)
+	t._check(pushes.points.values().all(func(q): return q.zones_held == held - 1), "and when one is lost")
+	for id in free_zones.slice(1):
+		turf.lose_zone(id, crew)
+		gs.turf[id].owner = ""  # nobody's again, for the checks below
+	gs.turf[free_zones[0]].owner = ""
+	t._check(pp.zones_held == 1, "back to the one")
 
 	# The schedule: a push comes BASE_WAIT after you first hold a border zone, by day.
 	var started := []

@@ -1,16 +1,18 @@
 extends Interactable
-## A front business. Buy it once, then it fills its register while you're out.
+## A front business. Buy it once, then it fills its register while you're out, less a
+## daily bill (world/upkeep.gd).
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const Controls := preload("res://scripts/controls.gd")
 const SafeSpot := preload("res://scripts/world/safe_spot.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Upkeep := preload("res://scripts/world/upkeep.gd")
 
 var id := ""  # BusinessCatalog id; GameState.owned and the save key on it
 @export var business_name := "BODEGA"
 @export var price := 600
-@export var income := 25        # per tick
-@export var tick := 5.0         # seconds
+@export var income := 14        # per tick
+@export var tick := 15.0        # seconds
 @export var register_cap := 400
 @export var front_title := "DELI  GROCERY"  # the storefront's sign board
 @export var awning := Color(0.85, 0.65, 0.1)
@@ -34,7 +36,7 @@ const BOARD_REACH := 1.15  # the A-frame board's
 var owned := false
 var register := 0
 var level := 1  # upgrade level, 1 to BusinessCatalog.MAX_LEVEL; GameState.business_levels saves it
-var base_income := 25  # the catalog's level-1 numbers; income and register_cap follow the level
+var base_income := 14  # the catalog's level-1 numbers; income and register_cap follow the level
 var base_cap := 400
 var _front_sign: Label3D  # the storefront's title, tinted when upgraded
 var _t := 0.0
@@ -109,13 +111,22 @@ func is_valid() -> bool:
 func prompt(player) -> String:
 	if not owned:
 		if GameState.cash < price:
-			return "%s for sale: $%d (you have $%d)" % [business_name, price, GameState.cash]
-		return "%s: Buy the %s for $%d" % [Controls.use_key(), business_name.to_lower(), price]
+			return "%s for sale: $%d (you have $%d)" % [business_name, price, GameState.cash] + income_line()
+		return "%s: Buy the %s for $%d" % [Controls.use_key(), business_name.to_lower(), price] + income_line()
 	var text := "Register is empty. Come back later." if register <= 0 else "%s: Collect $%d from the register" % [Controls.use_key(), register]
+	text += income_line()
 	if GameState.heat > 0.0:
 		var near := StreetRules.cop_within(player.global_position, StreetRules.LAY_LOW_COP_DIST, get_tree().get_nodes_in_group("cops"))
 		text += "\nCops too close to lay low" if near else "\nLaying low, heat cooling"
 	return text + upgrade_line() + SafeSpot.stash_lines()
+
+## The income line of the prompt: what it makes once its upkeep is paid, and a second
+## line for any upkeep it still owes.
+func income_line() -> String:
+	var text := "\nMakes $%d a minute after upkeep" % income_per_minute()
+	if upkeep_owed() > 0:
+		text += "\n$%d upkeep owed, paid from what it makes next" % upkeep_owed()
+	return text
 
 ## The upgrade line of the prompt: the next level, its price and what it does, or
 ## that the business is at the top. Cash on you and the stash both count here.
@@ -170,9 +181,38 @@ func set_level(lvl: int) -> void:
 func lay_low_rate() -> float:
 	return GameState.HEAT_DECAY_PER_SEC * BusinessCatalog.lay_low_factor(level)
 
-## Dollars a minute the business makes at its level.
+## Dollars a minute the business makes at its level, after upkeep.
 func income_per_minute() -> int:
-	return BusinessCatalog.per_minute(income, tick)
+	return roundi(Upkeep.net_per_minute(income, tick))
+
+## Upkeep not paid yet: the next income goes to it first.
+func upkeep_owed() -> int:
+	return int(GameState.bills.get(id, {}).get("owed", 0))
+
+## Whether this business is yours and has a bill to pay for `today`.
+func upkeep_due(today: int) -> bool:
+	return owned and GameState.bills.has(id) and int(GameState.bills[id].day) < today
+
+## Pays the day's bill from the register and settles up to `today`, however many days
+## that is. Returns the dollars taken.
+func pay_upkeep(today: int) -> int:
+	var before := register
+	var after := Upkeep.settle(register, upkeep_owed(), Upkeep.bill(income, tick))
+	register = after.register
+	GameState.bills[id] = {"owed": after.owed, "day": today}
+	if register < register_cap:
+		_full_told = false
+	_refresh()
+	return before - register
+
+## A tick's income: what is owed for upkeep comes off first, the rest fills the register.
+func _earn() -> void:
+	var kept := income
+	if upkeep_owed() > 0:
+		var after := Upkeep.pay_from_income(upkeep_owed(), income)
+		GameState.bills[id].owed = after.owed
+		kept = after.kept
+	register = mini(register + kept, register_cap)
 
 ## An upgraded storefront's sign takes the level's colour; no new meshes or lights.
 func _show_level() -> void:
@@ -195,6 +235,9 @@ func use(_player) -> void:
 	if not owned:
 		if GameState.spend(price):
 			owned = true
+			if id != "":
+				# The rest of today is free, so the first bill comes after a full day.
+				GameState.bills[id] = {"owed": 0, "day": Upkeep.day(GameState.elapsed) + 1}
 			GameState.toast.emit("You own the %s. It earns while you're out." % business_name.to_lower())
 			GameState.add_business(id)
 			marker.mesh.material.albedo_color = Color(0.25, 0.75, 0.4)
@@ -213,9 +256,23 @@ func restore(is_owned: bool, saved_register: int) -> void:
 	owned = is_owned
 	set_level(int(GameState.business_levels.get(id, 1)) if is_owned else 1)
 	register = clampi(saved_register, 0, register_cap) if is_owned else 0
+	_restore_bill()
 	if owned:
 		marker.mesh.material.albedo_color = Color(0.25, 0.75, 0.4)
 	_refresh()
+
+## Puts the saved bill right: a business with none that makes sense (a converted save, one
+## from before upkeep) is settled up to today, so loading never bills for time not played.
+func _restore_bill() -> void:
+	if id == "":
+		return
+	if not owned:
+		GameState.bills.erase(id)
+		return
+	var today := Upkeep.day(GameState.elapsed)
+	if not GameState.bills.has(id) or int(GameState.bills[id].day) > today + 1:
+		GameState.bills[id] = {"owed": 0, "day": today}
+	GameState.bills[id].owed = mini(upkeep_owed(), Upkeep.bill(income, tick))
 
 func _process(delta: float) -> void:
 	if not owned:
@@ -224,8 +281,9 @@ func _process(delta: float) -> void:
 		lay_low(delta, _guest.global_position, get_tree().get_nodes_in_group("cops"))
 	_t += delta
 	if _t >= tick:
-		_t = 0.0
-		register = min(register + income, register_cap)
+		while _t >= tick and tick > 0.0:
+			_t -= tick  # what is over counts toward the next one
+			_earn()
 		_refresh()
 		# Income stops at the cap, so say so once; collecting rearms the warning.
 		if register >= register_cap and not _full_told:

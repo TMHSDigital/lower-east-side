@@ -15,6 +15,7 @@ extends RefCounted
 ##
 ## The yardsticks: the spec's hustles at about $60 to $300 a minute, and jobs paying 2 to
 ## 4 times the hustle rate (JOB_RATIO_MIN, JOB_RATIO_MAX), which test_balance.gd holds.
+## Everything you own together, after upkeep, is held to the jobs' own mean rate.
 
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 const RepCatalog := preload("res://scripts/catalog/rep.gd")
@@ -32,6 +33,7 @@ const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 const GameStateScript := preload("res://scripts/game_state.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
+const Upkeep := preload("res://scripts/world/upkeep.gd")
 
 const JOB_RATIO_MIN := 2.0
 const JOB_RATIO_MAX := 4.0
@@ -166,18 +168,44 @@ static func jobs(legs: Dictionary) -> Array:
 		out.append(r)
 	return out
 
-## Each business's income a minute at each level, with what it costs to get there and
-## the minutes it takes to pay that back; and protection a minute per zone held.
+## The mean of the jobs' heat-neutral rates: what everything you own must not beat.
+static func job_rate(legs: Dictionary) -> float:
+	var js := jobs(legs)
+	var sum := 0.0
+	for j in js:
+		sum += j.per_min
+	return sum / js.size()
+
+## What all the businesses make a minute at a level, after upkeep.
+static func businesses_per_min(level: int) -> float:
+	var sum := 0.0
+	for b in businesses():
+		if b.id != "protection" and b.level == level:
+			sum += b.per_min
+	return sum
+
+## The most protection can pay a minute, however many zones are held.
+static func most_protection() -> float:
+	var most := 0.0
+	for held in range(1, 101):
+		most = maxf(most, held * Protection.rate_for(held))
+	return most
+
+## Each business's income a minute after upkeep at each level, with its daily bill, what it
+## costs to get there and the minutes the business at that level takes to earn that; and
+## protection a minute for a single zone.
 static func businesses() -> Array:
 	var out := []
 	for b in BusinessCatalog.ALL:
 		for level in range(1, BusinessCatalog.MAX_LEVEL + 1):
-			var per := BusinessCatalog.per_minute(BusinessCatalog.income_at(b.income, level), b.tick)
+			var income := BusinessCatalog.income_at(b.income, level)
+			var per := Upkeep.net_per_minute(income, b.tick)
 			var cost: int = b.price if level == 1 else BusinessCatalog.upgrade_price(b.price, level)
-			out.append({"id": b.id, "level": level, "per_min": per, "cost": cost,
-				"payback_min": float(cost) / per if per > 0 else INF,
+			out.append({"id": b.id, "level": level, "per_min": per, "gross": BusinessCatalog.per_minute(income, b.tick),
+				"bill": Upkeep.bill(income, b.tick), "cost": cost,
+				"payback_min": cost / per if per > 0 else INF,
 				"cap": BusinessCatalog.cap_at(b.cap, level)})
-	out.append({"id": "protection", "level": 1, "per_min": Protection.INCOME * 60.0 / Protection.TICK, "cost": 0,
+	out.append({"id": "protection", "level": 1, "per_min": Protection.rate_for(1), "gross": Protection.rate_for(1), "bill": 0, "cost": 0,
 		"payback_min": 0.0, "cap": Protection.CAP})
 	return out
 
@@ -186,8 +214,9 @@ static func businesses() -> Array:
 ## done (the first then needs ZONE_GUYS corner guys, each later one Turf.FLIP_AT of corner
 ## downs, with a refill wait), beats every push on their turf when it comes
 ## (Pushes.next_push_in), upgrades when there's money left, and otherwise hustles (an even mix
-## of the four), collecting the registers and protection between activities. Returns {events: [[secs, what]], cash, rep, firsts: {what:
-## secs}} where firsts holds the first time each rep level and milestone came.
+## of the four), collecting the registers and protection between activities. Upkeep is
+## billed as each day ends, from what is in the registers then. Returns {events: [[secs, what]],
+## cash, rep, upkeep (paid in all), firsts: {what: secs}} where firsts holds the first time each rep level and milestone came.
 static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 	var hs := hustles(legs)
 	var hustle_cash := 0.0
@@ -201,6 +230,9 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 	var rep := 0.0
 	var levels := {}  # business id -> level
 	var registers := {}
+	var part := {}  # business id -> the part of a dollar earned so far
+	var bills := {}  # business id -> {owed, day}, as GameState.bills
+	var upkeep_paid := 0
 	var done := []
 	var zones := 0  # crew zones taken
 	var next_push := INF
@@ -250,6 +282,7 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 		if not next_biz.is_empty() and cash >= next_biz.price:
 			cash -= next_biz.price
 			levels[next_biz.id] = 1
+			bills[next_biz.id] = {"owed": 0, "day": Upkeep.day(t) + 1}
 			rep += RepCatalog.GAINS[&"business"]
 			t += BUY_SECS
 			note.call(t, "bought " + next_biz.id)
@@ -289,10 +322,20 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 		for b in BusinessCatalog.ALL:
 			if levels.has(b.id):
 				var lv: int = levels[b.id]
-				var per := BusinessCatalog.per_minute(BusinessCatalog.income_at(b.income, lv), b.tick)
-				registers[b.id] = minf(registers.get(b.id, 0.0) + per * dt / 60.0, BusinessCatalog.cap_at(b.cap, lv))
+				var income := BusinessCatalog.income_at(b.income, lv)
+				var earned: float = part.get(b.id, 0.0) + income * dt / b.tick
+				part[b.id] = fposmod(earned, 1.0)
+				var in_now := Upkeep.pay_from_income(bills[b.id].owed, floori(earned))
+				upkeep_paid += bills[b.id].owed - in_now.owed
+				bills[b.id].owed = in_now.owed
+				registers[b.id] = mini(int(registers.get(b.id, 0)) + in_now.kept, BusinessCatalog.cap_at(b.cap, lv))
+				if Upkeep.day(t) > bills[b.id].day:
+					var after := Upkeep.settle(registers[b.id], bills[b.id].owed, Upkeep.bill(income, b.tick))
+					upkeep_paid += registers[b.id] - after.register
+					registers[b.id] = after.register
+					bills[b.id] = {"owed": after.owed, "day": Upkeep.day(t)}
 		if zones > 0:
-			registers["protection"] = minf(registers.get("protection", 0.0) + zones * Protection.INCOME * dt / Protection.TICK,
+			registers["protection"] = minf(registers.get("protection", 0.0) + zones * Protection.rate_for(zones) * dt / 60.0,
 				zones * Protection.CAP)
 		var now_level := RepCatalog.level_for(int(rep))
 		while level_was < now_level:
@@ -300,7 +343,7 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 			note.call(t, "rep level %d" % level_was)
 		if not levels.is_empty() and cash >= MilestoneCatalog.ESTABLISHED_CASH and not firsts.has("established"):
 			note.call(t, "established")
-	return {"events": events, "cash": cash, "rep": rep, "firsts": firsts, "levels": levels, "zones": zones}
+	return {"events": events, "cash": cash, "rep": rep, "firsts": firsts, "levels": levels, "zones": zones, "upkeep": upkeep_paid}
 
 ## The whole report as log lines, each starting "BALANCE ".
 static func report(legs: Dictionary) -> PackedStringArray:
@@ -316,13 +359,15 @@ static func report(legs: Dictionary) -> PackedStringArray:
 		lines.append("BALANCE job %-12s $%4d/min = %.1fx hustles  pay $%d heat %.1f  %.0f s + %.0f s cooling  rep %d+" % [
 			j.id, roundi(j.per_min), j.per_min / base, roundi(j.pay), j.heat, j.secs, j.cool, j.rep_req])
 	for b in businesses():
-		lines.append("BALANCE business %-11s L%d $%d/min  costs $%d, pays back in %.1f min, register $%d" % [
-			b.id, b.level, roundi(b.per_min), b.cost, b.payback_min, b.cap])
+		lines.append("BALANCE business %-11s L%d $%d/min after upkeep ($%d/min less $%d a day)  costs $%d, pays back in %.1f min, register $%d" % [
+			b.id, b.level, roundi(b.per_min), roundi(b.gross), b.bill, b.cost, b.payback_min, b.cap])
+	lines.append("BALANCE own everything      $%d/min: businesses at level 3 $%d, protection at most $%d, against a mean job's $%d/min" % [
+		roundi(businesses_per_min(3) + most_protection()), roundi(businesses_per_min(3)), roundi(most_protection()), roundi(job_rate(legs))])
 	var h := hour(legs)
 	for e in h.events:
 		lines.append("BALANCE hour %s %s" % [_clock(e[0]), e[1]])
-	lines.append("BALANCE hour end: $%d, rep %d (level %d), businesses %s, crew zones taken %d" % [roundi(h.cash),
-		roundi(h.rep), RepCatalog.level_for(int(h.rep)), h.levels, h.zones])
+	lines.append("BALANCE hour end: $%d, rep %d (level %d), businesses %s, crew zones taken %d, upkeep paid $%d" % [roundi(h.cash),
+		roundi(h.rep), RepCatalog.level_for(int(h.rep)), h.levels, h.zones, h.upkeep])
 	return lines
 
 static func _clock(secs: float) -> String:

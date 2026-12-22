@@ -69,6 +69,7 @@ func _first_pass(dt: Node, biz) -> void:
 		pz.restore(true, 0)
 		GameState.add_business(pz.id)
 		pz.register = 480
+	GameState.bills["pizzeria"] = {"owed": 33, "day": 0}  # upkeep left over from a bad day
 	player.carry("phone")
 	GameState.rep = 340  # level 2, 340/700: both survive the restart
 	GameState.rep_changed.emit(GameState.rep)
@@ -125,7 +126,7 @@ func _first_pass(dt: Node, biz) -> void:
 	# Task 27: the milestones reached so far (the bodega bought, the zone taken) are saved.
 	dt._check(GameState.reached("first_business") and GameState.reached("first_block"),
 		"the first pass has reached first_business and first_block (%s)" % [GameState.milestones])
-	expect = {"milestones": GameState.milestones.duplicate(), "stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
+	expect = {"bills": GameState.bills.duplicate(true), "milestones": GameState.milestones.duplicate(), "stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
 		"job": GameState.job.get("id", ""), "job_people": job_people, "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
@@ -179,6 +180,8 @@ func _second_pass(dt: Node, biz) -> void:
 	var pz2 = placed.get("pizzeria")
 	dt._check(pz2 != null and pz2.owned and pz2.register == 480 and GameState.owned.has("pizzeria"),
 		"the pizzeria is still owned with its register")
+	dt._check(GameState.bills == want.bills and pz2 != null and pz2.upkeep_owed() == 33 and want.bills.size() == 3,
+		"the bills come back, with the upkeep still owed (%s, saved %s)" % [GameState.bills, want.bills])
 	dt._check(GameState.stash == want.stash and want.stash > 0, "the stash is restored (%d, saved %d)" % [GameState.stash, want.stash])
 	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
 		"the bat and the handgun with 32 rounds are restored (%s)" % [player.inventory.to_save()])
@@ -269,6 +272,8 @@ func _m1_pass(dt: Node) -> void:
 		var biz = dt._placed.get(id)
 		levels.append([biz.level, biz.register] if biz != null and biz.owned else [])
 	dt._check(levels == [[3, 75], [2, 210], [1, 480]], "the three businesses are owned, with their levels and registers (%s)" % [levels])
+	var settled := {"owed": 0, "day": 0}
+	dt._check(GameState.bills == {"bodega": settled, "laundromat": settled, "pizzeria": settled}, "with nothing owed yet (%s)" % [GameState.bills])
 	var at: Array = JSON.parse_string(FileAccess.get_file_as_string(M1_FIXTURE)).pos
 	dt._check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(at[0], at[2])) < 1.0,
 		"the player is back where M1 left them (%s)" % player.global_position)

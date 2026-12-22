@@ -404,13 +404,17 @@ static func saved_counts(d) -> Dictionary:
 				out[k] = maxi(int(d[k]), 0)
 	return out
 
-## Bills from a save: business id -> {"owed": whole dollars >= 0, "day": int >= 0}.
+## Bills from a save: business id -> {"owed": whole dollars >= 0, "day": int >= 0}. One
+## without a day that makes sense is dropped: business.gd's restore() then settles that
+## business up to today, where a made-up day 0 would bill it at once.
 static func saved_bills(d) -> Dictionary:
 	var out := {}
 	if typeof(d) == TYPE_DICTIONARY:
 		for k in d:
 			if typeof(k) == TYPE_STRING and typeof(d[k]) == TYPE_DICTIONARY:
-				out[k] = {"owed": maxi(SaveGame.num(d[k], "owed"), 0), "day": maxi(SaveGame.num(d[k], "day"), 0)}
+				var day = d[k].get("day")
+				if typeof(day) in [TYPE_INT, TYPE_FLOAT] and day >= 0 and day < 1e9:
+					out[k] = {"owed": maxi(SaveGame.num(d[k], "owed"), 0), "day": int(day)}
 	return out
 
 ## Crew standings from a save: crew id -> {"hostile": bool}.

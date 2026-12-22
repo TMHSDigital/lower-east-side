@@ -17,6 +17,7 @@ const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
+const Upkeep := preload("res://scripts/world/upkeep.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
@@ -78,6 +79,7 @@ func _core() -> void:
 	await _milestones()
 	await _pizzeria()
 	await _stash()
+	await _upkeep()
 	await _night()
 	await _courier()
 	_pickpocket()
@@ -289,7 +291,8 @@ func _bodega() -> void:
 	bodega.use(p)
 	_log("bought bodega, owned=%s" % bodega.owned)
 	dt._check(bodega.owned and GameState.cash == cash_buy - bodega.price, "buying the bodega costs its price")
-	await _tree.create_timer(11.0).timeout
+	bodega._t = bodega.tick - 1.0  # the last second of its 15, not all of them
+	await _tree.create_timer(1.5).timeout
 	_log("bodega register $%d" % bodega.register)
 	dt._check(bodega.register > 0, "the bodega register fills over time")
 	var cash_collect := GameState.cash
@@ -479,6 +482,60 @@ func _stash() -> void:
 	dt._check(lock != null and lock.can_stash(), "the lockup is placed and can take a stash")
 	GameState.deposit(GameState.cash)  # the rest of the run starts with cash on you again
 	GameState.withdraw(GameState.stash)
+
+## Daily upkeep: the clock is put just before a day's end, and play carries it over. The
+## first time the bodega's register is full, the second time all are empty. The clock and
+## the bills are put back afterwards.
+func _upkeep() -> void:
+	var clock := GameState.elapsed
+	var bills0: Dictionary = GameState.bills.duplicate(true)
+	var regs0 := {}
+	var bill := {}
+	for b in _tree.get_nodes_in_group("businesses"):
+		if b.owned:
+			regs0[b] = b.register
+			bill[b] = Upkeep.bill(b.income, b.tick)
+	dt._check(regs0.size() == 3 and bills0.size() == 3, "all three businesses are owned and have bills (%s)" % [bills0])
+	GameState.stash += 500
+	var cash0 := GameState.cash
+	var stash0 := GameState.stash
+	var bodega = dt._placed.bodega
+	var today := 2
+	for full in [true, false]:
+		for b in regs0:
+			b.register = b.register_cap if full else 0
+			b._t = 0.0  # no income while this looks
+		GameState.elapsed = (today + 1) * 480.0 - 0.5  # a few slow frames short
+		for b in regs0:
+			GameState.bills[b.id] = {"owed": 0, "day": today}
+		await _tree.process_frame
+		await _tree.process_frame
+		dt._check(bodega.register == (bodega.register_cap if full else 0) and bodega.upkeep_owed() == 0, "nothing is billed before the day ends")
+		var waited := 0.0
+		while GameState.bills.bodega.day == today and waited < 4.0:
+			await _tree.create_timer(0.1).timeout
+			waited += 0.1
+		today += 1
+		var paid := 0
+		var owed := 0
+		var right := true
+		for b in regs0:
+			paid += bill[b] if full else 0
+			owed += b.upkeep_owed()
+			right = right and b.register == (b.register_cap - bill[b] if full else 0) and b.upkeep_owed() == (0 if full else bill[b]) \
+				and int(GameState.bills[b.id].day) == today
+		var line := Upkeep.toast_text(paid, owed)
+		_log("day %d: %s" % [today, line])
+		dt._check(right, "a new day %s (%s)" % ["bills each full register" if full else "with empty registers leaves each bill owed", GameState.bills])
+		dt._check(dt.hud.toast_log.count(line) == 1, "and says so in one line: %s" % line)
+	dt._check(GameState.cash == cash0 and GameState.stash == stash0, "upkeep takes nothing from the cash on you or the stash ($%d, $%d)" % [GameState.cash, GameState.stash])
+	GameState.stash -= 500
+	GameState.elapsed = clock
+	GameState.bills = bills0
+	for b in regs0:
+		b.register = regs0[b]
+	await _tree.process_frame  # process_frame fires before _process, so wait two for the light
+	await _tree.process_frame
 
 ## Task 12: a rival's knockout takes a quarter of the cash and the goods and you get
 ## up where you fell; a gunshot death takes everything and you wake at an owned
