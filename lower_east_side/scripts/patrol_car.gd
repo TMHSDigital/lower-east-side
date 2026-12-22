@@ -156,16 +156,20 @@ func _ready() -> void:
 		roof = Art.roof_point(holder, self) if is_inside_tree() else Vector3(0, body.end.y, body.get_center().z)
 	_build_light_bar(roof, body.size.x)
 
-## Black and white: every painted (strongly coloured) texel of the body goes black
-## on the hood, the tail and below the belt line, white on the doors and the roof. Glass, trim and tyres
-## keep their own colours.
-func _paint(holder: Node3D) -> void:
-	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
-	var bodies := meshes.filter(func(m): return m.name.to_lower().contains("body"))
-	if bodies.is_empty():
-		bodies = meshes
-	var sh := Shader.new()
-	sh.code = """
+## Builds a patrol car out of sight while the game loads, and drops it again. The first one ever
+## drawn makes the renderer compile how to draw it, which held the game up for a tenth of a
+## second when the car came out just after the start.
+static func warm_up(parent: Node) -> void:
+	var car: Node3D = load("res://scripts/patrol_car.gd").new()
+	car.position = Vector3(0, -40, 0)  # under the map
+	car.process_mode = Node.PROCESS_MODE_DISABLED
+	parent.add_child(car)
+	for g in ["patrol", "traffic"]:
+		car.remove_from_group(g)
+	parent.get_tree().create_timer(0.3).timeout.connect(car.queue_free)
+
+static var _paint_shader: Shader  # one for every patrol car
+const PAINT := """
 shader_type spatial;
 uniform sampler2D colormap : source_color, filter_linear_mipmap;
 uniform bool has_map = false;
@@ -188,11 +192,23 @@ void fragment() {
 	ALBEDO = c;
 }
 """
+
+## Black and white: every painted (strongly coloured) texel of the body goes black
+## on the hood, the tail and below the belt line, white on the doors and the roof. Glass, trim and tyres
+## keep their own colours.
+func _paint(holder: Node3D) -> void:
+	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
+	var bodies := meshes.filter(func(m): return m.name.to_lower().contains("body"))
+	if bodies.is_empty():
+		bodies = meshes
+	if _paint_shader == null:
+		_paint_shader = Shader.new()
+		_paint_shader.code = PAINT
 	for mi: MeshInstance3D in bodies:
 		if mi.mesh == null:
 			continue
 		var m := ShaderMaterial.new()
-		m.shader = sh
+		m.shader = _paint_shader
 		var src := mi.mesh.surface_get_material(0)
 		if src is BaseMaterial3D and (src as BaseMaterial3D).albedo_texture:
 			m.set_shader_parameter("colormap", (src as BaseMaterial3D).albedo_texture)

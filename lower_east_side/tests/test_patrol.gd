@@ -188,4 +188,15 @@ static func run(t: SceneTree) -> void:
 		n.free()
 	state.heat = saved[0]
 	state.heat_scale = saved[1]
+	# One built while the game loads, for the renderer, is never on the streets and soon gone.
+	var before := t.get_nodes_in_group("patrol").size() + t.get_nodes_in_group("traffic").size()
+	var place := Node3D.new()
+	t.root.add_child(place)
+	PatrolCar.warm_up(place)
+	t._check(place.get_child_count() == 1 and place.get_child(0).global_position.y < -10.0 and not place.get_child(0).can_process(), "a patrol car is built out of sight while loading")
+	t._check(t.get_nodes_in_group("patrol").size() + t.get_nodes_in_group("traffic").size() == before, "but nothing takes it for one on the streets")
+	await t.create_timer(0.4).timeout
+	await t.process_frame
+	t._check(place.get_child_count() == 0, "and it goes again")
+	place.free()
 	t._finished.append(GROUP)
