@@ -17,6 +17,7 @@ static func run(t: SceneTree) -> void:
 	_area(t)
 	_nearest(t)
 	_touches(t)
+	_corners(t)
 	_limits(t)
 	t._finished.append(GROUP)
 
@@ -69,6 +70,34 @@ static func _touches(t: SceneTree) -> void:
 	t._check(Outline.touches(PackedVector2Array([Vector2(0, 0), Vector2(9000, 0)])), "a street that leaves is partly in")
 	t._check(Outline.touches(PackedVector2Array([Vector2(200, -3000), Vector2(200, 3000)])), "so is one that only passes through")
 	t._check(not Outline.touches(PackedVector2Array([Vector2(900, -900), Vector2(1200, -900)])), "one north of Houston isn't")
+
+## Geometry2D.is_point_in_polygon() draws a line from the point to one far off, and miscounts now
+## and then when that line runs through a corner of the polygon: a car in the middle of a street
+## was "outside" for a step and landed on the promenade. So every point on those lines is tried.
+static func _corners(t: SceneTree) -> void:
+	var box := Outline.bounds()
+	var far := box.end + box.size * Vector2(1.221313, 1.512312)  # as in core/math/geometry_2d.h
+	var tried := 0
+	var wrong := []
+	var moved := []
+	for corner in Outline.POLY:
+		var way := (corner - far).normalized()
+		for k in 3000:
+			var p: Vector2 = corner + way * (3.0 + k * 0.37)
+			if not box.has_point(p):
+				break
+			var side := way.orthogonal() * 0.5
+			if not (Geometry2D.is_point_in_polygon(p + side, Outline.POLY) and Geometry2D.is_point_in_polygon(p - side, Outline.POLY)):
+				continue
+			if Outline._on_edge(Outline.POLY, p).distance_to(p) < 1.0:
+				continue
+			tried += 1
+			if not Outline.contains(p):
+				wrong.append(p)
+			if DrivableCar.inside_edge(p, Outline.POLY) != p:
+				moved.append(p)
+	t._check(tried > 10000 and wrong.is_empty(), "no point well inside counts as outside (%d of %d: %s)" % [wrong.size(), tried, wrong.slice(0, 3)])
+	t._check(moved.is_empty(), "so no car is put back from the middle of the map (%d)" % moved.size())
 
 static func _limits(t: SceneTree) -> void:
 	var sq := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100), Vector2(0, 100)])

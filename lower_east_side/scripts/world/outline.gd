@@ -105,11 +105,23 @@ static func grown(by: float) -> PackedVector2Array:
 static func within(poly: PackedVector2Array, p: Vector2, margin := 0.0) -> bool:
 	if poly.is_empty():
 		return true
-	var inside := Geometry2D.is_point_in_polygon(p, poly)
+	var inside := Geometry2D.is_point_in_polygon(p, poly) or _in_after_all(poly, p)
 	if margin == 0.0 or inside == (margin > 0.0):
 		return inside
 	var off := p.distance_to(_on_edge(poly, p))
 	return off <= margin if margin > 0.0 else off >= -margin
+
+## A second look at a point Geometry2D calls outside. Its test miscounts when the line it draws
+## from the point runs through a corner of the polygon, and one wrong step is enough to put a
+## car from the middle of a street onto the shore. Here each corner counts for one of its two edges.
+static func _in_after_all(poly: PackedVector2Array, p: Vector2) -> bool:
+	var odd := false
+	var a := poly[-1]
+	for b in poly:
+		if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y):
+			odd = not odd
+		a = b
+	return odd
 
 ## nearest_inside() for any polygon.
 static func nearest_within(poly: PackedVector2Array, p: Vector2) -> Vector2:
