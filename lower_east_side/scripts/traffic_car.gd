@@ -10,6 +10,7 @@ extends AnimatableBody3D
 
 const StreetLights := preload("res://scripts/street_lights.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const LENGTH := 4.4
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
 const FAST := 16.0  # on the FDR Drive
@@ -49,6 +50,8 @@ const MEET_CRAWL := 2.5  # m/s while there isn't room yet
 const MEET_STOP := 7.0  # and this near, it stops
 const MEET_ASIDE := 2.8  # metres it goes over at most
 const CROSS_WAIT := 1.5  # seconds two cars at a corner each stand waiting for the other before one goes
+const PLAYER_WAIT := 6.0  # seconds it stands for the player's car, honking, before it looks for a way past
+const CREEP := 1.2  # metres of its way it has to have clear for that
 const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player...
 const RESPAWN_REACH := 450.0  # ...and at most this far, if there is a street that near
 const STRAY := 600.0  # a car this far from the player is moved to a street nearer by
@@ -242,8 +245,8 @@ var _swerve_left := 0.0  # metres still to drive moved over
 var _aside := 0.0  # the _lane_shift that lets the nearest car coming the other way past
 var _meet_at := INF  # how near that car is
 var _tight := false  # and there isn't room to pass them yet
-var _stood := 0.0  # seconds it has stood behind other traffic
-var _before = null  # the car waiting for it at a corner that it goes before
+var _stood := 0.0  # seconds it has stood for other traffic, or the player's car
+var _past := {}  # the cars standing at a corner that it is creeping past
 var _stray_t := 0.0
 
 func _ready() -> void:
@@ -377,6 +380,7 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_dir = dir if allows(street, dir) else 1
 	_t = 0.0
 	_plan = {}
+	_past.clear()
 	_set_signal(0)
 	_apply()
 
@@ -486,15 +490,17 @@ func _blocker() -> int:
 		if c == self:
 			continue
 		if _meets(c, fwd):
-			held = _meeting(c, fwd, reach) or held
+			held = (_meeting(c, fwd, reach) and not _gets_past(c, fwd)) or held
 		elif check.call(c.global_position):
-			held = not _goes_before(c) or held
-		elif c == _before:
-			_before = null
+			held = not _gets_past(c, fwd) or held
+		else:
+			_past.erase(c)
 	var theirs = player.get("vehicle") if player else null
 	if theirs != null and is_instance_valid(theirs) and _meets(theirs, fwd):
-		if _meeting(theirs, fwd, reach):
+		if _meeting(theirs, fwd, reach) and not _gets_past_theirs(theirs, fwd):
 			return BLOCK_PLAYER
+	elif player and theirs != null and is_instance_valid(theirs) and check.call(player.global_position) and _gets_past_theirs(theirs, fwd):
+		pass
 	elif player and check.call(player.global_position):
 		# Only a player out on the road holds the car up; the sidewalk is theirs.
 		var streets := network if not network.is_empty() else [{"pts": path, "w": half_width * 2.0}]
@@ -514,13 +520,36 @@ func _blocker() -> int:
 func _meets(c: Node3D, fwd: Vector3) -> bool:
 	return c.global_basis.z.dot(fwd) < -0.7
 
-## Two cars that come to a corner from the side of each other can each end up in the other's
-## way. When both have stood for a while the older one goes, and the other waits on.
-func _goes_before(c: Node3D) -> bool:
-	if c != _before and _stood > CROSS_WAIT and c._stood > CROSS_WAIT and get_instance_id() < c.get_instance_id() \
-			and absf(c.global_basis.z.dot(global_basis.z)) < 0.7 and c._waits_for(self):
-		_before = c
-	return c == _before
+## Cars that come to a corner from different sides can each end up waiting for another. One that
+## has stood for a while, for a car that stands too, creeps on if there is really room for it;
+## and of two that are already touching, each in the other's way, the older goes.
+func _gets_past(c: Node3D, fwd: Vector3) -> bool:
+	if not _past.has(c) and (_stood < CROSS_WAIT or c._stood < CROSS_WAIT):
+		return false
+	var facing := c.global_basis.z.dot(fwd)
+	var older: bool = get_instance_id() < c.get_instance_id() and absf(facing) < 0.7 and (_past.has(c) or c._waits_for(self))
+	if facing > 0.7 or not (older or _clear_of(c, fwd)):
+		_past.erase(c)
+		return false
+	_past[c] = true
+	_tight = true
+	return true
+
+## The same with the player's car, when they have stood in the way with it for longer.
+func _gets_past_theirs(car: Node3D, fwd: Vector3) -> bool:
+	if not _past.has(car) and _stood < PLAYER_WAIT:
+		return false
+	if car.global_basis.z.dot(fwd) > 0.7 or not _clear_of(car, fwd):
+		_past.erase(car)
+		return false
+	_past[car] = true
+	_tight = true
+	return true
+
+## Whether the car can go a little further without touching another.
+func _clear_of(c: Node3D, fwd: Vector3) -> bool:
+	var on := Transform3D(Basis(Vector3.UP, atan2(fwd.x, fwd.z)), global_position + fwd * CREEP)
+	return Pursuit.footprint_gap(c.global_transform, on) > 0.3
 
 func _waits_for(c: Node3D) -> bool:
 	var e := seg_ends()
@@ -682,7 +711,8 @@ func _physics_process(delta: float) -> void:
 		_stray_t = 0.0
 		_come_back()
 	var blocker := _blocker()
-	_stood = _stood + delta if blocker == BLOCK_TRAFFIC and _speed < 0.1 else 0.0
+	var in_car: bool = blocker == BLOCK_PLAYER and player.get("vehicle") != null
+	_stood = _stood + delta if (blocker == BLOCK_TRAFFIC or in_car) and _speed < 0.1 else 0.0
 	# A car left in the lane: wait a moment, then move over and pass it.
 	# It stays over for SWERVE_PAST metres, past the car, then moves back into its lane.
 	_held_by_car = _held_by_car + delta if blocker == BLOCK_PARKED else 0.0

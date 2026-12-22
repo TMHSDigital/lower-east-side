@@ -25,7 +25,6 @@ const DROP_FAR := 120.0  # and no further than this
 const GIVE_WAY := 3.2  # metres: the car stops for the player this close in front, turning or not
 const SIREN_RATE := 22050
 const TOAST := "Patrol car spotted you."
-const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const CHASE_SPEED := 17.0  # m/s along the streets on a chase: a fast player car (28) can pull away
 const CHASE_FAST := 24.0  # and on the FDR Drive

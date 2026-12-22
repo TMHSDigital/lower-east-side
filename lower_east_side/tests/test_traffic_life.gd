@@ -293,6 +293,31 @@ static func _face_to_face(t: SceneTree) -> void:
 		hit = hit or _touch(other, mine)
 	t._check(other._speed < 0.1 and not hit and other.global_position.x < mine.global_position.x, "but not into a wall: there it waits")
 	other.free()
+	wall.free()
+
+	# The player's car left standing across the far side of a corner: one that turns off before it
+	# waits a while, then goes, if there is room.
+	var up := {"pts": PackedVector2Array([Vector2(600, 0), Vector2(640, 0)]), "w": 10.0}
+	var off := {"pts": PackedVector2Array([Vector2(640, 0), Vector2(640, 60)]), "w": 10.0}
+	for room in [true, false]:
+		mine.global_transform = Transform3D(Basis(), Vector3(645.0 if room else 641.0, 0.05, 1.4))
+		me.global_position = mine.global_position
+		await t.physics_frame
+		other = _car(t, [up, off], up, 0, 1)
+		other.player = me
+		other._t = 20.0
+		other._apply()
+		hit = false
+		var waited := 0.0
+		for i in 60 * 20:
+			other._physics_process(dt)
+			waited += dt if other._speed < 0.1 else 0.0
+			hit = hit or _touch(other, mine)
+		if room:
+			t._check(other.global_position.z > 20.0 and not hit and waited > 4.0, "a car held up by the player's at a corner finds its way past (at %s after %.0f s, touched it: %s)" % [other.global_position.round(), waited, hit])
+		else:
+			t._check(other._speed < 0.1 and not hit and other.global_position.z < 5.0, "but with no room it stays (at %s, touched it: %s)" % [other.global_position.round(), hit])
+		other.free()
 	arena.free()
 
 ## The scripted driver, knocked off its road and nose to a wall, gets back to it by itself; with
