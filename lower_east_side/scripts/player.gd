@@ -51,6 +51,7 @@ const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
+const Placement := preload("res://scripts/placement.gd")
 const Controls := preload("res://scripts/controls.gd")
 const SIT_DROP := -0.42  # the model's drop in the seat: the sitting clip keeps standing hip height
 const ENTER_ANIM := 0.75  # seconds of the getting-in clip before the sitting pose
@@ -789,11 +790,23 @@ func _foot_prompt() -> String:
 ## The outline the player stays inside (world/outline.gd; main.gd sets it); empty for no edge.
 static var edge := PackedVector2Array()
 
+## True if nobody and nothing stands at p, a parked car included.
+func _room_to_stand(p: Vector2, _along: Vector2) -> bool:
+	var body := CapsuleShape3D.new()
+	body.radius = 0.45
+	body.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = body
+	q.transform = Transform3D(Basis(), Vector3(p.x, 1.1, p.y))
+	q.collision_mask = collision_mask | 2 | EnterExit.DrivableCar.PARKED_LAYER
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
 func _stay_in() -> void:
 	var xz := Vector2(global_position.x, global_position.z)
 	if not edge.is_empty() and Waterfront.is_wet(xz):
 		# Over the railing somehow, or put there: back on the promenade, none the worse.
-		var dry := Waterfront.dry_spot(xz)
+		var dry := Waterfront.dry_spot(xz, Placement.new(get_world_3d(), null, []), _room_to_stand)
 		global_position = Vector3(dry.x, 0.3, dry.y)
 		velocity = Vector3.ZERO
 		return

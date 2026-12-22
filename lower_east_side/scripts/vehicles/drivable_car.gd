@@ -24,11 +24,13 @@ const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
+const Placement := preload("res://scripts/placement.gd")
 
 const LENGTH := 4.4
 const WIDTH := 1.9
 const HEIGHT := 1.4
 const PARKED_LAYER := 4  # parked cars (car_target.gd): solid to driven cars only
+const PEOPLE_LAYER := 2
 const SOLID := 1 | PARKED_LAYER | Waterfront.LOW_WALL  # what stops a car
 const MAX_SPEED := 28.0  # m/s, about 63 mph
 const REVERSE_MAX := 8.0
@@ -621,7 +623,8 @@ func right_up() -> void:
 ## Stands a car that got into the river on the promenade again, along the shore, at rest and
 ## no worse for it.
 func _out_of_water(at: Vector2) -> void:
-	var dry := Waterfront.dry_spot(at)
+	var places = Placement.new(get_world_3d(), null, []) if is_inside_tree() else null
+	var dry := Waterfront.dry_spot(at, places, func(p, dir): return _room_for_car(p, dir, PEOPLE_LAYER))
 	var along := (dry - Waterfront.nearest_shore(dry)).orthogonal()
 	if along.dot(Vector2(global_basis.z.x, global_basis.z.z)) < 0.0:
 		along = -along
@@ -678,8 +681,8 @@ func _free_road_spot(at: Vector2) -> Array:
 	return [nearest_road_point(at, roads), Vector2.ZERO]
 
 ## True if the car fits at p lined up with `dir`: open sky above (no building, bridge or
-## anything else over it) and nothing where its body would be.
-func _room_for_car(p: Vector2, dir: Vector2) -> bool:
+## anything else over it) and nothing where its body would be, on layer `also` either.
+func _room_for_car(p: Vector2, dir: Vector2, also := 0) -> bool:
 	if not is_inside_tree():
 		return true
 	var space := get_world_3d().direct_space_state
@@ -692,7 +695,7 @@ func _room_for_car(p: Vector2, dir: Vector2) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = box
 	q.transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(p.x, 0.25 + box.size.y * 0.5, p.y))
-	q.collision_mask = SOLID
+	q.collision_mask = SOLID | also
 	q.exclude = skip
 	return space.intersect_shape(q, 1).is_empty()
 

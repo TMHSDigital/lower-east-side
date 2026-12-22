@@ -73,6 +73,8 @@ var street_materials: Array[ShaderMaterial] = []  # streets and ground, for weat
 var _m_per_lon := 111320.0 * cos(deg_to_rad(ORIGIN.lat))
 var _city: Node3D
 var _draw_area := PackedVector2Array()  # the outline and DRAW_PAST
+var _river := []  # the river and the walk along it: for paths, and for what is as wide as a street
+var _river_box := Rect2()
 var _walls := {}  # the footprints, for looking up (street_trim.gd)
 var _building_faces := {}  # tile -> Faces, while building
 var _road_faces := {}
@@ -122,6 +124,8 @@ func build(data: Dictionary, city: Node3D) -> void:
 	# data is parsed Overpass JSON; meshes and colliders are added under city.
 	_city = city
 	_draw_area = Outline.grown(DRAW_PAST)
+	_river = [Waterfront.river_side(0.0), Waterfront.river_side(ROAD_WIDTHS.pedestrian * 0.5)]
+	_river_box = StreetTrim.box_of(_river[1])
 	var footprints := []
 	var streets := []
 	var parks := []  # the riverside ones, for the grass
@@ -158,6 +162,7 @@ func build(data: Dictionary, city: Node3D) -> void:
 	for way in streets:
 		count = _add_street(way, count, stubs.has(way))
 	if not no_foot.segs.is_empty():
+		_taper_ramps(streets)
 		var turn := PackedVector2Array(Waterfront.Data.TURNAROUND)
 		_add_road(turn, 7.0, 0.08, true)
 		_add_segs(turn, 7.0, false)
@@ -190,6 +195,8 @@ func _add_street(way: Dictionary, count: int, stub := false) -> int:
 		pieces = StreetTrim.without(way, StreetTrim.spans_in(way.pts, func(_box): return [ramp]))
 	var near_line := Outline.side(way.pts) != Outline.ALL_IN
 	var foot := not kind in NO_FOOT
+	if foot:
+		pieces = _off_the_boards(pieces, w)
 	var drawn := false
 	_paint = 1.0 if fast else 0.0
 	for piece in pieces:
@@ -229,6 +236,19 @@ func _add_street(way: Dictionary, count: int, stub := false) -> int:
 					var nb := 1 if e == 0 else last - 1
 					sign_spots.append({"name": String(way.tags.name), "p": piece.pts[e], "dir": (piece.pts[e] - piece.pts[nb]).normalized(), "w": w})
 	return count
+
+## The pieces of a street or path without what of them is on the riverside walk or past it.
+func _off_the_boards(pieces: Array, w: float) -> Array:
+	if _river.is_empty():
+		return pieces
+	var side: PackedVector2Array = _river[0 if w < 5.0 else 1]
+	var out := []
+	for piece in pieces:
+		if StreetTrim.box_of(piece.pts).intersects(_river_box):
+			out.append_array(StreetTrim.without(piece, StreetTrim.spans_in(piece.pts, func(_box): return [side])))
+		else:
+			out.append(piece)
+	return out
 
 ## Adds a line of road surface to the lookups. A fourth value false means nobody walks there.
 func _add_segs(pts: PackedVector2Array, w: float, foot: bool) -> void:
@@ -407,7 +427,7 @@ func _backdrop_fits(quad: PackedVector2Array, off_streets: bool) -> bool:
 				return false
 	return true
 
-func _signed_area(pts: PackedVector2Array) -> float:
+static func _signed_area(pts: PackedVector2Array) -> float:
 	var s := 0.0
 	for i in pts.size():
 		var a := pts[i]
@@ -433,11 +453,98 @@ func _add_road(pts: PackedVector2Array, width: float, y: float, is_street: bool,
 			PackedVector2Array([Vector2(along, hw), Vector2(along + seg, hw), Vector2(along + seg, -hw), Vector2(along, -hw)]), hw, y, col)
 		along += seg
 		stats.road_length += seg
-		# Square cap at each joint so corners don't show gaps.
-		var f := d.normalized() * hw
 		if i < pts.size() - 2:
-			_add_flat(PackedVector2Array([b + side + f, b - side + f, b - side - f, b + side - f]),
-				PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]), -1.0, y + 0.002, col)
+			var corner := bend(a, b, pts[i + 2], hw)
+			if not corner.is_empty():
+				var uvs := PackedVector2Array()
+				uvs.resize(corner.size())
+				_add_flat(corner, uvs, -1.0, y + 0.002, col)
+
+## What fills the corner of a street `hw` metres to either side at b, on its way from a to c:
+## round on the outside, and where its two stretches overlap on the inside, so that no gap
+## shows, no corner sticks out past the edges, and no lane lines cross. Empty if it runs straight.
+static func bend(a: Vector2, b: Vector2, c: Vector2, hw: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var f := (b - a).normalized()
+	var g := (c - b).normalized()
+	var turn := f.angle_to(g)
+	if f == Vector2.ZERO or g == Vector2.ZERO or absf(turn) < 0.005:
+		return out
+	var from := f.orthogonal() * hw * (1.0 if f.orthogonal().dot(g) < 0.0 else -1.0)  # the outer side
+	var steps := maxi(1, ceili(absf(turn) / 0.3))
+	for k in steps + 1:
+		out.append(b + from.rotated(turn * k / steps))
+	if absf(turn) < 0.25:  # hardly a bend: the lines run on through it
+		out.append(b)
+		return _as_strips(out)
+	out.append(b - from)
+	var reach := hw * tan(absf(turn) * 0.5)
+	if reach < minf(a.distance_to(b), b.distance_to(c)):
+		out.append(b - from.rotated(turn * 0.5) / cos(turn * 0.5))
+	out.append(b - from.rotated(turn))
+	return _as_strips(out)
+
+## A flat piece's corners in the same order round as the streets' own (_add_road). The other
+## way round it would be lit from the other side, and show as a patch.
+static func _as_strips(pts: PackedVector2Array) -> PackedVector2Array:
+	if _signed_area(pts) > 0.0:
+		pts.reverse()
+	return pts
+
+## Where a ramp of the FDR goes on from the end of a wider street, a wedge from the width of
+## the one to that of the other, instead of a step in the edge.
+func _taper_ramps(streets: Array) -> void:
+	for ramp in streets:
+		if not String(ramp.tags.highway) in NO_FOOT or StreetTrim.is_bridge(ramp.tags):
+			continue
+		var back: PackedVector2Array = ramp.pts.duplicate()
+		back.reverse()
+		for pts: PackedVector2Array in [ramp.pts, back]:
+			var on := (pts[1] - pts[0]).normalized()
+			var wide := {}
+			for way in streets:
+				if is_same(way, ramp) or way.w <= ramp.w or StreetTrim.is_bridge(way.tags):
+					continue
+				for ends in [[way.pts[-1], way.pts[-2]], [way.pts[0], way.pts[1]]]:
+					var into: Vector2 = (ends[0] - ends[1]).normalized()
+					if ends[0].distance_to(pts[0]) < 1.0 and into.dot(on) > 0.9 and (wide.is_empty() or way.w > wide.w):
+						wide = {"w": way.w, "dir": into}
+			if wide.is_empty():
+				continue
+			var start := pts[0]
+			var from := 0.0
+			var cut := _goes_on(streets, ramp, pts[0], on)
+			if not cut.is_empty() and cut.w >= wide.w:
+				if cut.at < 0.0:
+					continue  # the wide road runs on beside the ramp: no edge to mend
+				from = cut.at
+				start = cut.p
+				wide.dir = cut.dir
+			var line := StreetTrim._slice(pts, from, minf(from + (wide.w - ramp.w) * 1.5, StreetTrim.length_of(pts)))
+			var n0: Vector2 = wide.dir.orthogonal() * wide.w * 0.5
+			var n1: Vector2 = (line[-1] - line[-2]).normalized().orthogonal() * ramp.w * 0.5
+			add_flat(_as_strips(PackedVector2Array([start + n0, line[-1] + n1, line[-1] - n1, start - n0])), 0.078, Color(0.38, 0.38, 0.39))
+
+## A road wider than `ramp` that goes on from p the same way as it does, `on`: where it stops
+## at the viaduct's foot, as {w, at: metres from p, p, dir}, with `at` -1 if it doesn't. Empty if
+## there is no such road.
+func _goes_on(streets: Array, ramp: Dictionary, p: Vector2, on: Vector2) -> Dictionary:
+	for way in streets:
+		if is_same(way, ramp) or way.w <= ramp.w or StreetTrim.is_bridge(way.tags):
+			continue
+		var pts: PackedVector2Array = way.pts.duplicate()
+		if pts[-1].distance_to(p) < 1.0:
+			pts.reverse()
+		if pts[0].distance_to(p) >= 1.0 or (pts[1] - pts[0]).normalized().dot(on) < 0.9:
+			continue
+		var gone := StreetTrim.spans_in(pts, func(_box): return [Waterfront.viaduct_foot()])
+		if gone.is_empty():
+			return {"at": -1.0, "w": way.w}
+		var line := StreetTrim._slice(pts, 0.0, gone[0].x)
+		if line.size() < 2:
+			return {"at": 0.0, "w": way.w, "p": p, "dir": on}
+		return {"at": gone[0].x, "w": way.w, "p": line[-1], "dir": (line[-1] - line[-2]).normalized()}
+	return {}
 
 ## Adds a flat piece of street, cut where it crosses from one tile to the next. Streets overlap
 ## at every crossing, at one height, and which one shows there goes by their order in the mesh:

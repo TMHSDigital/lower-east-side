@@ -8,6 +8,7 @@ const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Data := preload("res://scripts/catalog/waterfront.gd")
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
+const Tiles := preload("res://scripts/world/tiles.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
@@ -51,7 +52,11 @@ static func run(t: SceneTree) -> void:
 	_traffic(t, b)
 	_flows(t, b)
 	_chased(t, b)
+	_shoreline(t, b, city)
+	_joins(t, b)
 	await _swims(t, b, city)
+	await _rescues(t, b, city)
+	await _up_the_ramps(t, city)
 	await _by_the_railing(t, city)
 	await _driver_runs(t, b, city, places)
 	DrivableCar.edge = saved[0]
@@ -460,6 +465,247 @@ static func _swims(t: SceneTree, b, city: Node3D) -> void:
 	player.free()
 	car.free()
 	gs.cash = keep
+
+## Points of the railing's line, `step` metres apart, each with the way out over the water.
+static func _along_shore(step: float) -> Array:
+	var out := []
+	for i in Outline.SHORE.size() - 1:
+		var a := Outline.SHORE[i]
+		var b := Outline.SHORE[i + 1]
+		var n := maxi(1, int(a.distance_to(b) / step))
+		for k in n:
+			out.append([a.lerp(b, (k + 0.5) / n), (b - a).normalized().orthogonal()])
+	return out
+
+## No road or path is drawn over the water, or over the promenade, and nobody drives or walks
+## out there; so the promenade runs on past the piers.
+static func _shoreline(t: SceneTree, b, city: Node3D) -> void:
+	var over := {}
+	var on_boards := {}
+	for tile in b.tiles:
+		var mi = b.tiles[tile].get_node_or_null("Roads")
+		if mi == null:
+			continue
+		var a: Array = mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		for i in range(0, v.size(), 3):
+			var mid := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+			for q: Vector3 in [v[i], v[i + 1], v[i + 2], mid]:
+				var p := Vector2(q.x, q.z)
+				var d := Waterfront.nearest_shore(p).distance_to(p)
+				if d > 60.0:
+					break
+				if Waterfront.is_wet(p) and d > 0.05:
+					over[p.round()] = true
+				elif d < Waterfront.WALK_IN + Waterfront.WALK_WIDE * 0.5 - 0.1 and c[i].r < 0.45 and c[i].b > 0.3:
+					on_boards[p.round()] = true
+	t._check(over.is_empty(), "no road or path is drawn over the river (%d points, %s)" % [over.size(), over.keys().slice(0, 4)])
+	t._check(on_boards.is_empty(), "nor any asphalt over the promenade (%d points, %s)" % [on_boards.size(), on_boards.keys().slice(0, 4)])
+	var out := []
+	for tp in b.traffic_paths + b.foot_paths:
+		for p in tp.pts:
+			if Waterfront.is_wet(p):
+				out.append(p.round())
+	for s in b.roads.segs:
+		for p in [s[0], s[1]]:
+			if Waterfront.is_wet(p) and Waterfront.nearest_shore(p).distance_to(p) > 0.05:
+				out.append(p.round())
+	t._check(out.is_empty(), "and no street, traffic or walker goes out there (%s)" % [out.slice(0, 4)])
+	var gap := 0.0
+	var where := Vector2.ZERO
+	for s in _along_shore(10.0):
+		var best := INF
+		for line in b.promenade:
+			for p in line:
+				best = minf(best, p.distance_to(s[0]))
+		if best > gap:
+			gap = best
+			where = s[0]
+	t._check(gap < 30.0, "the promenade follows the whole shore (at most %.0f m to it, at %s)" % [gap, where.round()])
+
+## The surfaces of the streets meet cleanly: bends have no corners sticking out, and where the
+## FDR or a ramp goes on from a wider road, the edge narrows by degrees.
+static func _joins(t: SceneTree, b) -> void:
+	var bad := 0
+	for deg in range(-95, 96, 10):
+		for hw in [3.0, 8.0]:
+			var a := Vector2(-20, 0)
+			var c := Vector2.RIGHT.rotated(deg_to_rad(deg)) * 20.0
+			for p in CityBuilder.bend(a, Vector2.ZERO, c, hw):
+				for d in [Vector2.RIGHT, c.normalized()]:
+					bad += 1 if absf(p.dot(d.orthogonal())) > hw + 0.01 else 0
+			var c2 := CityBuilder.bend(a, Vector2.ZERO, c, hw)
+			for i in range(1, c2.size() - 1):  # lit as the strips are: the same way round
+				bad += 1 if (c2[i] - c2[0]).cross(c2[i + 1] - c2[0]) > 0.001 else 0
+	t._check(bad == 0, "no bend of a street sticks out past its edges (%d corners)" % bad)
+	var blunt := []
+	# [where the wide road ends, a point on the ramp, metres the wide road is across]
+	for j in [[Vector2(218.8, 941.5), Vector2(228.8, 943.0), 16.0], [Vector2(412, 898), Vector2(424, 897), 14.0], [Vector2(1006, 137), Vector2(1004, 149), 16.0],
+			[Vector2(814, 656), Vector2(812, 668), 16.0], [Vector2(486, 912), Vector2(474, 913), 11.0]]:
+		var f: Vector2 = (j[1] - j[0]).normalized()
+		for side in [1.0, -1.0]:
+			if not _asphalt(b, j[0] + f * 2.0 + f.orthogonal() * side * (j[2] * 0.5 - 1.8)):
+				blunt.append(j[0])
+	t._check(blunt.is_empty(), "a ramp leaves a wider road without a step in the edge (not at %s)" % [blunt])
+
+	# South of the viaduct's foot, where the ramp leaves the FDR beside it: the edge, metre by metre.
+	var step := 0.0
+	var last := -1.0
+	var line := PackedVector2Array([Vector2(496, 910.7), Vector2(486, 912), Vector2(466, 913.7)])
+	for k in 56:
+		var p := StreetTrim._slice(line, 0.0, 1.0 + k * 0.5)[-1]
+		var south := 0.0
+		while south < 9.0 and _asphalt(b, p + Vector2(0, south)):
+			south += 0.25
+		if last >= 0.0:
+			step = maxf(step, absf(south - last))
+		last = south
+	t._check(step <= 0.75, "nor where the ramp leaves the FDR at the viaduct's foot (a step of %.2f m)" % step)
+
+## Whether asphalt is drawn at p.
+static func _asphalt(b, p: Vector2) -> bool:
+	var a: Array = b.tiles[Tiles.tile_of(p)].get_node("Roads").mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in range(0, v.size(), 3):
+		if a[Mesh.ARRAY_COLOR][i].r < 0.45 and a[Mesh.ARRAY_COLOR][i].b > 0.3 \
+				and Geometry2D.point_is_inside_triangle(p, Vector2(v[i].x, v[i].z), Vector2(v[i + 1].x, v[i + 1].z), Vector2(v[i + 2].x, v[i + 2].z)):
+			return true
+	return false
+
+## Whatever is in the way, a swimmer or a car stands again close to where they went in, on
+## ground that is free.
+static func _rescues(t: SceneTree, b, city: Node3D) -> void:
+	var player: CharacterBody3D = Player.new()
+	city.add_child(player)
+	player.set_physics_process(false)
+	var car: Node3D = DrivableCar.new()
+	city.add_child(car)
+	car.set_physics_process(false)
+	car.global_position = Vector3(0, 60, 0)
+	player.global_position = Vector3(20, 60, 0)
+	await t.physics_frame
+	var places := Placement.new(city.get_world_3d(), b.roads, b.street_samples)
+	var most := {"player": 0.0, "car": 0.0}
+	var bad := []
+	for s in _along_shore(6.0):
+		var p: Vector2 = s[0] + s[1] * 1.5
+		if not Waterfront.is_wet(p):
+			continue
+		for who in most:
+			var body: Node3D = player if who == "player" else car
+			body.global_position = Vector3(p.x, 0.2, p.y)
+			if who == "player":
+				player._stay_in()
+			else:
+				car._after_move(1.0 / 60.0)
+			var at := Vector2(body.global_position.x, body.global_position.z)
+			body.global_position = Vector3(0, 60, 0)
+			most[who] = maxf(most[who], at.distance_to(p))
+			if Waterfront.past_railing(at) or not Outline.contains(at, -1.0) or not places.is_open(at, true) or b.in_building(at) or b.no_foot.on_road(at, 0.0):
+				bad.append([who, at.round()])
+	print("RESCUE at most %.1f m for the player, %.1f m for a car" % [most.player, most.car])
+	t._check(most.player < 8.0 and most.car < 15.0, "along the whole shore the way back is short (player %.1f m, car %.1f m at most)" % [most.player, most.car])
+	t._check(bad.is_empty(), "and ends on open ground behind the railing (%s)" % [bad.slice(0, 4)])
+
+	# Something stands there already: a car, a parked car, a person.
+	var on: Array = _along_shore(6.0)[40]
+	var wet: Vector2 = on[0] + on[1] * 1.5
+	for layer in [1, DrivableCar.PARKED_LAYER, 2]:
+		for who in most:
+			var body: Node3D = player if who == "player" else car
+			var go := func() -> Vector2:
+				body.global_position = Vector3(wet.x, 0.2, wet.y)
+				if who == "player":
+					player._stay_in()
+				else:
+					car._after_move(1.0 / 60.0)
+				var at := Vector2(body.global_position.x, body.global_position.z)
+				body.global_position = Vector3(0, 60, 0)
+				return at
+			var first: Vector2 = go.call()
+			var block := StaticBody3D.new()
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(2.0, 1.6, 4.4) if layer != 2 else Vector3(0.7, 1.8, 0.7)
+			cs.shape = box
+			block.add_child(cs)
+			block.collision_layer = layer
+			city.add_child(block)
+			block.global_position = Vector3(first.x, 0.9, first.y)
+			await t.physics_frame
+			await t.physics_frame
+			var second: Vector2 = go.call()
+			var apart := second.distance_to(first)
+			t._check(apart > (0.6 if layer == 2 else 1.2) and second.distance_to(wet) < 20.0 and not Waterfront.past_railing(second),
+				"the %s isn't put down on something on layer %d (%.1f m beside it)" % [who, layer, apart])
+			block.free()
+			await t.physics_frame
+
+	# With the whole promenade there taken, still back on land, at the nearest spot that is no building.
+	var never := Waterfront.dry_spot(wet, places, func(_p, _along): return false)
+	t._check(not Waterfront.past_railing(never) and never.distance_to(wet) < 8.0 and places.is_open(never), "with nothing free, land all the same (%s from %s)" % [never.round(), wet.round()])
+	player.free()
+	car.free()
+
+## A car driven at a footbridge's ramp stays on the ground; there is room for people to go up.
+static func _up_the_ramps(t: SceneTree, city: Node3D) -> void:
+	var space := city.get_world_3d().direct_space_state
+	for line in Data.FOOTBRIDGES:
+		for ends in [[line[0], line[1]], [line[3], line[2]]]:
+			var way: Vector2 = (ends[1] - ends[0]).normalized()
+			for off in [0.0, 0.7]:
+				var from: Vector2 = ends[0] - way * 7.0 + way.orthogonal() * off
+				var car: Node3D = DrivableCar.new()
+				car.transform = Transform3D(Basis(Vector3.UP, atan2(way.x, way.y)), Vector3(from.x, 0.1, from.y))
+				city.add_child(car)
+				car.set_physics_process(false)  # it is driven from here
+				var high := 0.0
+				for i in 150:
+					if i > 2:
+						car.drive_input(1.0, 0.0, false, 1.0 / 60.0)
+					await t.physics_frame
+					high = maxf(high, car.global_position.y)
+				t._check(high < 1.0, "a car doesn't get up the ramp at %s (%.1f m up, then at %.1f)" % [ends[0].round(), high, car.global_position.y])
+				car.free()
+			var shut := 0
+			var body := CapsuleShape3D.new()
+			body.radius = 0.35
+			body.height = 1.7
+			for k in 24:
+				var p: Vector2 = ends[0] + way * (k * 0.25 - 1.0)
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = body
+				q.transform = Transform3D(Basis(), Vector3(p.x, maxf(0.0, k * 0.25 - 1.0) * 0.27 + 1.15, p.y))
+				q.collision_mask = 1 | Waterfront.LOW_WALL
+				shut += 0 if space.intersect_shape(q, 1).is_empty() else 1
+			t._check(shut == 0, "but someone on foot walks straight on to it (%d of 24 steps blocked)" % shut)
+			# And from any side, heading where a cop after someone up there heads.
+			var up := Vector3(ends[1].x, Data.FOOTBRIDGE_TOP, ends[1].y)
+			var them := []
+			for k in 9:
+				var who := CharacterBody3D.new()
+				var cs := CollisionShape3D.new()
+				cs.shape = body
+				cs.position.y = 0.85
+				who.add_child(cs)
+				who.collision_layer = 0
+				who.collision_mask = 1 | Waterfront.OVERHEAD
+				var p: Vector2 = ends[0] - way.rotated((k - 4) * 0.3) * 2.6
+				who.position = Vector3(p.x, 0.1, p.y)
+				city.add_child(who)
+				them.append(who)
+			for i in 420:
+				await t.physics_frame
+				for who in them:
+					var to: Vector3 = Waterfront.way_to(who.global_position, up) - who.global_position
+					var go := Vector2(to.x, to.z).limit_length(1.0) * 5.0
+					who.velocity = Vector3(go.x, who.velocity.y - 0.3 if not who.is_on_floor() else -0.5, go.y)
+					who.move_and_slide()
+			var left := them.filter(func(who): return who.global_position.y < Waterfront.CLIMB)
+			t._check(left.is_empty(), "and nobody gets caught at the foot (%d of 9)" % left.size())
+			for who in them:
+				who.free()
 
 ## Getting out with the car hard up against the railing, any way round.
 static func _by_the_railing(t: SceneTree, city: Node3D) -> void:

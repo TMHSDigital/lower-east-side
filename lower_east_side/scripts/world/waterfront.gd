@@ -31,6 +31,8 @@ const RAIL_THICK := 0.4
 const WALK_IN := 3.8  # and to the middle of the promenade
 const WALK_WIDE := 6.0
 const BACK_IN := 3.0  # metres from the shore line someone is put back at, at least
+const BACK_ALONG := 14  # and how far along the shore a free spot is looked for
+const BOLLARD_OUT := 0.9  # metres from the middle of a footbridge to the bollards at its feet
 const CLIMB := 2.0  # metres up from which someone counts as up on a footbridge
 const RAIL_SEEN := 320.0  # metres to where the railing is too thin to see
 
@@ -41,7 +43,8 @@ const BOARDS := Color(0.75, 0.60, 0.30)
 static var _water := PackedVector2Array()
 static var _clear := []
 static var _foot := PackedVector2Array()
-static var _walk: Array[Vector2] = []  # clear spots along the promenade, from the last build()
+static var _built := {}  # the buildings (street_trim.gd index_of), from the last build()
+static var _cars_only = null  # the FDR and its ramps (road_grid.gd), from the last build()
 
 # ---------------------------------------------------------------- what the game asks
 
@@ -72,22 +75,47 @@ static func nearest_shore(p: Vector2) -> Vector2:
 			best = q
 	return best
 
-## Where someone who got into the water at p stands again: the nearest clear spot on the
-## promenade.
-static func dry_spot(p: Vector2) -> Vector2:
+## Where someone who got into the water at p stands again: the nearest spot behind the railing
+## that is open (`places`, placement.gd) and that `fits` them: (spot, the way along the shore)
+## -> bool, for what else could be standing there. Should nothing near fit, the nearest open
+## spot does: getting out of the water always works. With no `places`, by the shore line alone.
+static func dry_spot(p: Vector2, places = null, fits := Callable()) -> Vector2:
 	var at := nearest_shore(p)
-	var best := Vector2.INF
-	for q in _walk:
-		if best == Vector2.INF or q.distance_squared_to(at) < best.distance_squared_to(at):
-			best = q
-	if best != Vector2.INF:
-		return best
-	for r in [BACK_IN, BACK_IN * 2.0, BACK_IN * 4.0]:  # no city built (a test): by the line alone
-		for k in 24:
-			var q: Vector2 = at + Vector2.RIGHT.rotated(TAU * k / 24.0) * r
-			if Outline.contains(q, -BACK_IN * 0.9):
-				return q
-	return Outline.nearest_inside(p)
+	var spots := []
+	for i in Outline.SHORE.size() - 1:
+		var a := Outline.SHORE[i]
+		var b := Outline.SHORE[i + 1]
+		if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) > BACK_ALONG:
+			continue
+		var along := (b - a).normalized()
+		var mid := along.dot(at - a)
+		for step in range(-BACK_ALONG, BACK_ALONG + 1):
+			var on := mid + step
+			if on < 0.0 or on > a.distance_to(b):
+				continue
+			for back in [BACK_IN, BACK_IN + 2.0, BACK_IN + 4.0, BACK_IN + 7.0, BACK_IN + 10.0]:
+				var q: Vector2 = a + along * on - Vector2(along.y, -along.x) * back
+				spots.append([q.distance_squared_to(at), q, along])
+	spots.sort_custom(func(x, y): return x[0] < y[0])
+	var open := Vector2.INF
+	for s in spots:
+		var q: Vector2 = s[1]
+		if not Outline.contains(q, -1.6) or nearest_shore(q).distance_to(q) < BACK_IN - 0.5 or (_cars_only != null and _cars_only.on_road(q, 0.4)):
+			continue
+		if (not _built.is_empty() and StreetTrim.inside(q, _built)) or (places != null and not places.is_open(q, true)):
+			continue
+		if open == Vector2.INF:
+			open = q
+		if not fits.is_valid() or fits.call(q, s[2]):
+			return q
+	return open if open != Vector2.INF else Outline.nearest_inside(p)
+
+## The river and the promenade's boards, and `by` metres more inland: no street or path of the
+## map goes in there. (It has the riverside walk as a path of its own; the boards are that.)
+static func river_side(by: float) -> PackedVector2Array:
+	var out := PackedVector2Array(Data.SHORE_NORTH) + _inside_line(WALK_IN + WALK_WIDE * 0.5 + by) + PackedVector2Array(Data.SHORE_WEST)
+	out.append_array([Vector2(-1700, 3400), Vector2(3200, 3400), Vector2(3200, -1000)])
+	return out
 
 ## The ground the bridges, the viaduct and the water take, for whatever else is to be built.
 static func kept_clear() -> Array:
@@ -122,7 +150,9 @@ static func way_to(from: Vector3, to: Vector3) -> Vector3:
 		if on_b:
 			var foot: Vector2 = line[0] if line[0].distance_to(a) < line[3].distance_to(a) else line[3]
 			var top: Vector2 = line[1] if foot == line[0] else line[2]
-			return Vector3(top.x, Data.FOOTBRIDGE_TOP, top.y) if foot.distance_to(a) < 1.2 or on_a else Vector3(foot.x, 0.0, foot.y)
+			# At the foot, or past it and in the way through between the bollards: on up.
+			var started: bool = Geometry2D.get_closest_point_to_segment(a, foot, top).distance_to(a) < 0.5
+			return Vector3(top.x, Data.FOOTBRIDGE_TOP, top.y) if started or on_a else Vector3(foot.x, 0.0, foot.y)
 	return to
 
 static func _off_line(p: Vector2, line: Array) -> float:
@@ -240,12 +270,11 @@ static func build(builder, city: Node3D) -> void:
 		mi.visibility_range_end_margin = 20.0
 	_add_water(builder, city)
 	_add_far_shore(builder, city)
-	_walk.clear()
+	_cars_only = builder.no_foot
+	_built = builder._walls
 	var stretches := _promenade(builder)
 	for line in stretches:
 		builder.foot_paths.append({"pts": line, "w": 0.0, "oneway": false, "fast": false, "foot": true})
-		for p in line:
-			_walk.append(p)
 	builder.promenade = stretches
 	print("WATERFRONT tiles=%d promenade=%d ms=%d" % [solid.size(), stretches.size(), Time.get_ticks_msec() - t0])
 
@@ -564,6 +593,14 @@ static func _footbridge(all: Dictionary, line: Array) -> void:
 			for i in 2:
 				wall[i].y += 1.15
 			_strip(all, wall, 0.06, 1.55 if k == 1 else 1.15, col, layer)
+	for foot in [[line[0], line[1]], [line[3], line[2]]]:
+		# Two bollards at either foot, with one way through between them: wide enough for
+		# people, too narrow for a car.
+		var way: Vector2 = (foot[1] - foot[0]).normalized()
+		for side in [BOLLARD_OUT, -BOLLARD_OUT]:
+			var p: Vector2 = foot[0] + way * 0.3 + way.orthogonal() * side
+			var d := way.rotated(PI / 4.0) * 0.1
+			_block(all, p - d, p + d, 0.1, 0.0, 1.1, Color(0.85, 0.62, 0.10), WORLD)
 	for k in [1, 2]:
 		# A pier under either end of the deck, where the ramp already stands.
 		var out: Vector2 = (line[2] - line[1]).normalized().orthogonal() * half
