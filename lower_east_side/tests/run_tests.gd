@@ -830,7 +830,8 @@ func _test_city_builder() -> void:
 	_check(cb.traffic_paths.size() == 1 and cb.spawn_candidates.size() == 2, "the street is a traffic path with two spawn points")
 	_check(cb.street_samples.size() == 6, "a 100 m street gets a sample every 15 m (got %d)" % cb.street_samples.size())
 	_check(cb.sign_spots.size() == 2 and cb.sign_spots[0].name == "Test Street", "a named street gets a sign spot at each end")
-	_check(city.get_node_or_null("Buildings") != null and city.get_node_or_null("Roads") != null, "building and street meshes are added")
+	var home: Node = cb.tiles.get(Vector2i(0, 0))
+	_check(home != null and home.get_node_or_null("Buildings") != null and home.get_node_or_null("Roads") != null, "building and street meshes are added")
 	city.free()
 	_finished.append("city_builder")
 

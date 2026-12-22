@@ -460,6 +460,7 @@ func _finish_down(outcome: StringName, cost: Dictionary) -> void:
 		global_position = respawn_point()
 		velocity = Vector3.ZERO
 		last_ground = global_position
+		get_tree().call_group("tiles", "focus", Vector2(global_position.x, global_position.z))
 	health.revive(1.0 if outcome == &"killed" else 0.5)
 	frozen = false
 	_down_handled = false

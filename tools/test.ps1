@@ -181,7 +181,7 @@ function Invoke-Windowed([string[]]$UserArgs, [string]$Label) {
 	try {
 		Set-Content -Path $override -Encoding utf8 -Value @($marker, '[display]', 'window/size/no_focus=true')
 		# Starts at 160x90, so at most a small corner shows; the game grows it to 1600x900 off-screen.
-		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^BENCH '
+		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^(BENCH|CITY_READY|POSE) '
 	} finally {
 		Remove-Item $override -ErrorAction SilentlyContinue
 	}

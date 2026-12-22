@@ -1,5 +1,6 @@
 extends RefCounted
-## Street-corner name signs and the shop names on storefront sign bands.
+## Street-corner name signs and the shop names on storefront sign bands. Where they all are is
+## worked out once, as plain data; world/tiles.gd has the ones near the player put up.
 
 const SHOP_NAMES := ["DELI", "LAUNDROMAT", "NAIL SALON", "99c STORE", "CHECK CASHING", "PIZZA",
 	"TAILOR", "LIQUORS", "PHARMACY", "HARDWARE", "BARBER", "DUMPLINGS", "CHINESE FOOD",
@@ -17,6 +18,8 @@ const FADE := 20.0
 const NIGHT_PLATE := 0.3  # the plates are unshaded, so day_night.gd dims them by hand
 ## One material for every street name plate, so night can dim them all at once.
 static var plate_mat: StandardMaterial3D
+static var _dim := 1.0  # how bright the plates' lettering is now
+static var _poles := {}  # height -> the pole's mesh
 
 static func plate_material() -> StandardMaterial3D:
 	if plate_mat == null:
@@ -39,14 +42,15 @@ static func fade_beyond(g: GeometryInstance3D, dist: float) -> void:
 static func night(tree: SceneTree, d: float) -> void:
 	var k := lerpf(1.0, NIGHT_PLATE, d)
 	plate_material().albedo_color = Color(PLATE.r * k, PLATE.g * k, PLATE.b * k)
+	_dim = k
 	for l in tree.get_nodes_in_group("street_sign_text"):
 		l.modulate = Color(k, k, k)
 
-static func add_street_signs(city: Node3D, places, sign_spots: Array) -> void:
-	# One green name plate per street end, on the sidewalk at the corner.
+## Where the green street name plates go, one per street end on the sidewalk at the corner, as
+## data: [{xz, text, w: metres wide, lift: metres above the usual height}]. put_up() makes one.
+static func corner_signs(places, sign_spots: Array) -> Array:
+	var out := []
 	var done := {}
-	var count := 0
-	var sign_used: Array = []
 	for sp in sign_spots:
 		var key: String = sp.name
 		var placed_here := false
@@ -71,63 +75,20 @@ static func add_street_signs(city: Node3D, places, sign_spots: Array) -> void:
 			continue
 		# NYC corners carry both street names on one pole: stack onto a nearby pole if there is one.
 		var lift := 0.0
-		for other in sign_used:
-			if other.distance_to(spot) < 6.0:
-				spot = other
+		for other in out:
+			if other.xz.distance_to(spot) < 6.0:
+				spot = other.xz
 				lift += 0.85
-		sign_used.append(spot)
-		var pole := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.05
-		cyl.bottom_radius = 0.05
-		cyl.height = 3.6 + lift
-		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color(0.25, 0.3, 0.28)
-		cyl.material = pm
-		pole.mesh = cyl
-		pole.position = Vector3(spot.x, (3.6 + lift) * 0.5, spot.y)
-		fade_beyond(pole, STREET_SIGN_RANGE)
-		city.add_child(pole)
-		var l := Label3D.new()
-		l.text = plate_text
-		l.font_size = 72
-		l.pixel_size = 0.009
-		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		l.outline_size = 0
-		l.modulate = Color(1, 1, 1)
-		l.add_to_group("street_sign_text")
-		l.position = Vector3(spot.x, 3.75 + lift, spot.y)
-		var bg := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(plate_w, 0.75)
-		q.material = plate_material()
-		bg.mesh = q
-		bg.position = Vector3(spot.x, 3.75 + lift, spot.y)
-		fade_beyond(bg, STREET_SIGN_RANGE)
-		fade_beyond(l, STREET_SIGN_RANGE)
-		city.add_child(bg)
-		l.render_priority = 2
-		var df := Art.display_font()
-		if df:
-			l.font = df
-		city.add_child(l)
+		out.append({"xz": spot, "text": plate_text, "w": plate_w, "lift": lift})
 		done[key] = done.get(key, []) + [sp.p]
-		count += 1
-	print("SIGNS placed=%d" % count)
+	print("SIGNS placed=%d" % out.size())
+	return out
 
-static func add_shop_signs(city: Node3D, roads, shop_edges: Array) -> Node3D:
-	# Real names on the painted sign bands of street-facing storefronts. The facade shader
-	# splits ground floors into 6 m fronts along the same world-space axis used here.
-	# Returns the node holding the labels.
-	var holder := Node3D.new()
-	holder.name = "ShopSigns"
-	city.add_child(holder)
-	var avoid: Array = []
-	for n in city.get_children():
-		if n is Interactable:
-			avoid.append(Vector2(n.global_position.x, n.global_position.z))
-	var font := Art.display_font()
-	var count := 0
+## The names on the painted sign bands of street-facing storefronts, as data: [{xz, n: the
+## wall's outward normal, text}], none within 5 m of a point in `avoid`. The facade shader
+## splits ground floors into 6 m fronts along the same world-space axis used here.
+static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
+	var out := []
 	for e in shop_edges:
 		var a: Vector2 = e[0]
 		var b: Vector2 = e[1]
@@ -160,23 +121,72 @@ static func add_shop_signs(city: Node3D, roads, shop_edges: Array) -> Node3D:
 					break
 			if near:
 				continue
-			var l := Label3D.new()
-			l.text = SHOP_NAMES[h % SHOP_NAMES.size()]
-			if font:
-				l.font = font
-			l.font_size = 96
-			# Fill ~60% of the band height; long names shrink to fit the 6 m front.
-			l.pixel_size = 0.0072 * minf(1.0, 11.0 / float(l.text.length()))
-			l.modulate = Color(0.97, 0.94, 0.84)
-			# Dark outline keeps the lettering readable on light bands (mustard, cream).
-			l.outline_size = 14
-			l.outline_modulate = Color(0.06, 0.05, 0.04)
-			l.double_sided = false
-			l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			fade_beyond(l, SHOP_SIGN_RANGE)
-			holder.add_child(l)
-			l.global_position = Vector3(p.x, 2.84, p.y) + Vector3(n2.x, 0, n2.y) * 0.05
-			l.rotation.y = atan2(n2.x, n2.y)
-			count += 1
-	print("SHOP_SIGNS placed=%d edges=%d" % [count, shop_edges.size()])
-	return holder
+			out.append({"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()]})
+	print("SHOP_SIGNS placed=%d edges=%d" % [out.size(), shop_edges.size()])
+	return out
+
+## Makes one sign from corner_signs() or shop_fronts() under `parent`, as one child.
+static func put_up(parent: Node3D, d: Dictionary) -> void:
+	parent.add_child(_shop_sign(d) if d.has("n") else _corner_sign(d))
+
+static func _corner_sign(d: Dictionary) -> Node3D:
+	var pole := MeshInstance3D.new()
+	var tall: float = 3.6 + d.lift
+	if not _poles.has(tall):
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.05
+		cyl.bottom_radius = 0.05
+		cyl.height = tall
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color(0.25, 0.3, 0.28)
+		cyl.material = pm
+		_poles[tall] = cyl
+	pole.mesh = _poles[tall]
+	pole.position = Vector3(d.xz.x, tall * 0.5, d.xz.y)
+	fade_beyond(pole, STREET_SIGN_RANGE)
+	var top := Vector3(0, tall * 0.5 + 0.15, 0)
+	var bg := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(d.w, 0.75)
+	q.material = plate_material()
+	bg.mesh = q
+	bg.position = top
+	fade_beyond(bg, STREET_SIGN_RANGE)
+	pole.add_child(bg)
+	var l := Label3D.new()
+	l.text = d.text
+	l.font_size = 72
+	l.pixel_size = 0.009
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.outline_size = 0
+	l.modulate = Color(_dim, _dim, _dim)  # signs go up at night too
+	l.add_to_group("street_sign_text")
+	l.position = top
+	fade_beyond(l, STREET_SIGN_RANGE)
+	l.render_priority = 2
+	var df := Art.display_font()
+	if df:
+		l.font = df
+	pole.add_child(l)
+	return pole
+
+static func _shop_sign(d: Dictionary) -> Label3D:
+	var l := Label3D.new()
+	l.text = d.text
+	var font := Art.display_font()
+	if font:
+		l.font = font
+	l.font_size = 96
+	# Fill ~60% of the band height; long names shrink to fit the 6 m front.
+	l.pixel_size = 0.0072 * minf(1.0, 11.0 / float(l.text.length()))
+	l.modulate = Color(0.97, 0.94, 0.84)
+	# Dark outline keeps the lettering readable on light bands (mustard, cream).
+	l.outline_size = 14
+	l.outline_modulate = Color(0.06, 0.05, 0.04)
+	l.double_sided = false
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fade_beyond(l, SHOP_SIGN_RANGE)
+	l.add_to_group("shop_sign")
+	l.position = Vector3(d.xz.x, 2.84, d.xz.y)
+	l.rotation.y = atan2(d.n.x, d.n.y)
+	return l

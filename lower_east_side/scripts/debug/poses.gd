@@ -115,6 +115,8 @@ const VIEWS := {
 	"area_essex": {"at": Vector2(-98, 92), "look": Vector2(0.4, -1)},
 	"aerial_seam": {"at": Vector2(-250, 390), "from": 420.0, "tilt": 90.0},
 	"aerial_delancey": {"at": Vector2(-20, 40), "from": 300.0, "tilt": 90.0},
+	"aerial_tiles": {"at": Vector2(-60, 60), "from": 600.0, "tilt": 50.0},
+	"aerial_roofs": {"at": Vector2(-60, 60), "from": 110.0, "tilt": 14.0},
 	"aerial_houston": {"at": Vector2(300, -380), "from": 260.0, "tilt": 45.0},
 }
 
@@ -270,6 +272,8 @@ func run(dt: Node) -> void:
 		await _pose_push(dt)
 	if pose == "drive":
 		await _pose_drive(dt)
+	if pose == "fast_drive":
+		await _pose_fast_drive(dt)
 	if pose == "chase":
 		await _pose_chase(dt)
 	if pose == "chase_drive":
@@ -428,6 +432,54 @@ func _pose_drive(dt: Node) -> void:
 	driver.cruise = 14.0
 	car.scripted = func(c, dl): return driver.controls(c, dl)  # the lambda keeps the driver alive
 
+
+## --pose=fast_drive (for -Bench): at the wheel at top speed along the longest clear run of
+## streets on the map, with the traffic gone, to see what crossing the city costs. bench.gd
+## times the whole drive and its worst frame.
+func _pose_fast_drive(dt: Node) -> void:
+	var player: CharacterBody3D = dt.player
+	var tcars := dt.get_tree().get_nodes_in_group("traffic")
+	if tcars.is_empty():
+		return
+	var network: Array = tcars[0].network
+	var city: Node = tcars[0].get_parent()
+	var DriveRoute := load("res://scripts/debug/drive_route.gd")
+	var space := player.get_world_3d().direct_space_state
+	var route := PackedVector2Array()
+	var best := 0.0
+	for st in network:
+		if st.w < 12.0:
+			continue
+		for way in [1, -1]:
+			var a: Vector2 = st.pts[0 if way == 1 else -1]
+			var b: Vector2 = st.pts[1 if way == 1 else -2]
+			var r: PackedVector2Array = DriveRoute.along_streets(network, a, (b - a).normalized(), 1600.0)
+			# As the crow flies too, so it doesn't pick one that turns round and round.
+			var far := 0.0
+			var clear: float = DriveRoute.clear_length(r, space)
+			var gone := 0.0
+			for i in r.size() - 1:
+				gone += r[i].distance_to(r[i + 1])
+				if gone <= clear:
+					far = maxf(far, r[0].distance_to(r[i + 1]))
+			if far > best:
+				best = far
+				route = r
+	if route.size() < 2:
+		return
+	for c in tcars:
+		c.queue_free()
+	var car: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
+	var f := (route[1] - route[0]).normalized()
+	car.transform = Transform3D(Basis(Vector3.UP, atan2(f.x, f.y)), Vector3(route[0].x, 0.02, route[0].y))
+	city.add_child(car)
+	await dt.get_tree().physics_frame
+	player.enter_car(car)
+	var driver = DriveRoute.new()
+	driver.route = route
+	driver.cruise = car.MAX_SPEED
+	car.scripted = func(c, dl): return driver.controls(c, dl)
+	print("POSE fast_drive from %s, %.0f m clear as the crow flies" % [route[0].round(), best])
 
 ## --pose=turf: on the sidewalk in the rival crew's home zone, a few metres down from
 ## one of its corners, looking at the corner guys standing there (rep 0, so they leave

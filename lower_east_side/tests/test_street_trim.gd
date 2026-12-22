@@ -75,8 +75,10 @@ static func _built(tags) -> Dictionary:
 		elements.append(_map_way(cb, tags, [Vector2(-10, -15), Vector2(10, -15), Vector2(10, 15), Vector2(-10, 15), Vector2(-10, -15)], 2))
 	var city := Node3D.new()
 	cb.build({"elements": elements}, city)
-	var mesh := city.get_node_or_null("Buildings") as MeshInstance3D
-	var out := {"cb": cb, "walls": mesh.mesh.get_faces().size() if mesh else 0,
+	var walls := 0
+	for mesh in city.find_children("Buildings", "MeshInstance3D", true, false):
+		walls += mesh.mesh.get_faces().size()
+	var out := {"cb": cb, "walls": walls,
 		"colliders": city.find_children("*", "CollisionShape3D", true, false).size(),
 		"open": cb.roads.on_road(Vector2.ZERO, 0.1), "paths": cb.traffic_paths.map(func(tp): return _len(tp.pts))}
 	city.free()

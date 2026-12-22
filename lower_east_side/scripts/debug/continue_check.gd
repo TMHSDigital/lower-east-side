@@ -192,6 +192,7 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(want.stood.x, want.stood.z)) < 1.0
 		and want.stood.distance_to(want.start) > 1.0,
 		"the player is back where the save put them (%s, saved %s)" % [player.global_position, want.stood])
+	dt._check(dt.get_parent()._tiles.live_at(Vector2(player.global_position.x, player.global_position.z)), "with the city there up in full")
 	dt._check(not player.in_vehicle() and dt.get_tree().get_nodes_in_group("drivable").is_empty()
 		and dt.get_viewport().get_camera_3d() == player._cam, "saved at the wheel, the run comes back on foot with no car")
 	dt._check(player.carrying == "phone", "the carried goods are restored (%s)" % player.carrying)

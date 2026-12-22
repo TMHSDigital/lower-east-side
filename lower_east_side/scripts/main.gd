@@ -9,6 +9,7 @@ extends Node3D
 ##   road_grid.gd     street segments with a lookup grid
 ##   placement.gd     curbside and parking spots, open-ground checks
 ##   signs.gd         street-corner and shop signs
+##   world/tiles.gd   how much detail each tile of the city has, by where the player is
 ##   cop_director.gd  cops on foot by heat level, and the patrol car
 ##   vehicles/        driving: drivable_car.gd, car_camera.gd, enter_exit.gd
 ##   jobs/           contacts (contact.gd) and the job runner (job_runner.gd);
@@ -30,6 +31,7 @@ const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const Tiles := preload("res://scripts/world/tiles.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const Player := preload("res://scripts/player.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
@@ -59,7 +61,9 @@ var tag_gates: Array = []
 var live_layout := false  # --unbaked or --world-seed: draw the layout from the map, not the baked files
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
-var _shop_signs: Node3D  # signs.gd's shop sign labels, for a job at a shop front
+var _shop_fronts := []  # every shop sign in the city as data (signs.gd), for a job at a shop front
+var _tiles: Node  # world/tiles.gd, once gameplay is spawned
+var _build_t0 := 0  # when the map build started, for the CITY_READY line
 var _job_spawns: RefCounted  # jobs/job_spawns.gd, kept here: the runner holds only its method
 var _can_retry := false
 var _saving := false  # off for the autotest and screenshot poses, which need a clean run
@@ -452,6 +456,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func build_city(text: String) -> void:
 	var t0 := Time.get_ticks_msec()
+	_build_t0 = t0
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY or not data.has("elements"):
 		_loading_label.text = "Map data was not valid OSM JSON."
@@ -460,11 +465,10 @@ func build_city(text: String) -> void:
 	_builder = CityBuilder.new()
 	_builder.build(data, _city)
 	_places = Placement.new(get_world_3d(), _builder.roads, _builder.street_samples)
-	var buildings := _city.get_node_or_null("Buildings") as MeshInstance3D
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if buildings and we:
+	if _builder.facade_material and we:
 		var day_night := DayNight.new()
-		day_night.setup($Sun, we.environment, buildings.mesh.surface_get_material(0))
+		day_night.setup($Sun, we.environment, _builder.facade_material)
 		add_child(day_night)
 		var weather := Weather.new()
 		weather.setup($Sun, we.environment, _builder.street_materials)
@@ -667,7 +671,7 @@ func _spawn_gameplay() -> void:
 	jobs.spawner = _job_spawns.make
 	jobs.done.connect(func(_id): save_run())  # autosave after each job
 	add_child(jobs)
-	Signs.add_street_signs(_city, _places, _builder.sign_spots)
+	var corners := Signs.corner_signs(_places, _builder.sign_spots)
 	# Every place in the catalog: at its baked spot, or else drawn in order, each from its
 	# own generator (world.gd), kept clear of the baked ones and the ones before it.
 	var baked := {}
@@ -740,12 +744,11 @@ func _spawn_gameplay() -> void:
 	waypoint.player = _player
 	waypoint.places = placed
 	hud.add_child(waypoint)
-	var shop_signs := Signs.add_shop_signs(_city, _builder.roads, _builder.shop_edges)
-	_shop_signs = shop_signs
+	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots())
 	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
-	placed["tags"] = _place_tags(shop_signs)
+	placed["tags"] = _place_tags(corners)
 	if _debug_tools:
-		_debug_tools.probe_sign(shop_signs)
+		_debug_tools.probe_sign(_shop_fronts)
 	turf.start(_player, _places, _builder.street_samples)
 	pushes = Pushes.new()
 	pushes.name = "Pushes"
@@ -767,13 +770,24 @@ func _spawn_gameplay() -> void:
 	_log_job_spots()
 	_spawn_traffic(8)
 	_spawn_pedestrians(PEDESTRIANS)
-	_spawn_street_lights()
+	var lamps := _spawn_street_lights(corners)
 	_spawn_pigeons()
 	_start_ambience()
 	if title != null:
 		_hold_for_title()
+	_tiles = Tiles.new()
+	add_child(_tiles)
+	# The title looks at the start, wherever the saved run left the player.
+	_tiles.start(_city, _builder.tiles, corners + _shop_fronts, lamps, _player if title == null else title.camera)
+	_log_ready()
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
+
+## ms: from the start of the map build until the game, or the title's menu, can be used and
+## its first frame has been drawn.
+func _log_ready() -> void:
+	await get_tree().process_frame
+	print("CITY_READY ms=%d" % (Time.get_ticks_msec() - _build_t0))
 
 ## A parked car's spot drawn from the map, as world_data.gd's place() gives a baked one;
 ## {} if there is no room.
@@ -847,6 +861,7 @@ func begin_play() -> void:
 	_hidden_titles.clear()
 	_player.visible = true
 	_player._cam.current = true
+	_tiles.watch(_player)
 	title.dismiss()
 	title = null
 	hud.visible = true
@@ -935,13 +950,12 @@ func _resolve_job_place(place: String, _job: Dictionary, from: Vector2):
 ## "crew_shop" generator (the same shop each time while the crew holds the same zones),
 ## then the nearest spot to stand. null if no crew zone has a shop sign.
 func crew_shop_spot():
-	if turf == null or _shop_signs == null:
+	if turf == null:
 		return null
 	var fronts := []
-	for l in _shop_signs.get_children():
-		var xz := Vector2(l.global_position.x, l.global_position.z)
-		if turf.crew_held(turf.zone_at(xz)):
-			fronts.append(xz)
+	for f in _shop_fronts:
+		if turf.crew_held(turf.zone_at(f.xz)):
+			fronts.append(f.xz)
 	if fronts.is_empty():
 		return null
 	var front: Vector2 = fronts[World.rng_for("crew_shop").randi() % fronts.size()]
@@ -976,14 +990,14 @@ static func _xz_text(p: Vector2) -> String:
 	return "(%d,%d)" % [roundi(p.x), roundi(p.y)]
 
 ## The crew's tag spots, at the baked gates (world_data.gd), so saved tags find them.
-func _place_tags(shop_signs: Node3D) -> Array:
+func _place_tags(corners: Array) -> Array:
 	if not live_layout:
 		tag_gates = WorldData.tag_gates()
 		if tag_gates.is_empty():
 			push_warning("No baked tag gates; drawing them from the map")
 	var from := "from the baked gates"
 	if tag_gates.is_empty():
-		from = "of %d bare fronts" % _draw_gates(shop_signs)
+		from = "of %d bare fronts" % _draw_gates(corners)
 	var spots := []
 	for c in tag_gates:
 		var spot := Graffiti.new()
@@ -998,15 +1012,12 @@ func _place_tags(shop_signs: Node3D) -> Array:
 ## Picks the tag gates from the map: shut storefronts on the main streets, clear of shop
 ## signs, street signs and gameplay, drawn from the fixed world's "tags" generator
 ## (world.gd), so they are the same every run. Returns how many fronts there were to pick from.
-func _draw_gates(shop_signs: Node3D) -> int:
+func _draw_gates(corners: Array) -> int:
 	var avoid := []
-	for l in shop_signs.get_children():
-		avoid.append(Vector3(l.global_position.x, l.global_position.z, Graffiti.SIGN_CLEAR))
-	for n in _city.get_children():
-		if n is Interactable:
-			avoid.append(Vector3(n.global_position.x, n.global_position.z, Graffiti.GAMEPLAY_CLEAR))
-		elif n is Label3D and n.is_in_group("street_sign_text"):
-			avoid.append(Vector3(n.global_position.x, n.global_position.z, Graffiti.SIGN_CLEAR))
+	for d in _shop_fronts + corners:
+		avoid.append(Vector3(d.xz.x, d.xz.y, Graffiti.SIGN_CLEAR))
+	for p in _interactable_spots():
+		avoid.append(Vector3(p.x, p.y, Graffiti.GAMEPLAY_CLEAR))
 	var cands := Graffiti.candidate_fronts(_builder.shop_edges, _places.on_road, _places.is_open, _builder.street_samples, avoid)
 	tag_gates = Graffiti.choose(cands, _spawn_xz, Graffiti.SPOTS, World.rng_for("tags"))
 	return cands.size()
@@ -1068,13 +1079,14 @@ func _spawn_pedestrians(count: int) -> void:
 			break
 	print("PEDESTRIANS %d" % n)
 
+## Where everything the player can use stands.
+func _interactable_spots() -> Array:
+	return _city.get_children().filter(func(n): return n is Interactable).map(func(n): return Vector2(n.global_position.x, n.global_position.z))
+
 ## Street lamps along the main streets, clear of sign posts, businesses and parked cars.
 ## Placed after everything else and without colliders, so they move nothing.
-func _spawn_street_lights() -> void:
-	var avoid := []
-	for n in _city.get_children():
-		if n is Interactable or (n is Label3D and n.is_in_group("street_sign_text")):
-			avoid.append(Vector2(n.global_position.x, n.global_position.z))
+func _spawn_street_lights(corners: Array) -> Node3D:
+	var avoid := _interactable_spots() + corners.map(func(d): return d.xz)
 	var spots := StreetLights.lamp_spots(_builder.street_samples, _places.is_open, _places.on_road, avoid)
 	var lamps := StreetLights.new()
 	lamps.name = "StreetLights"
@@ -1082,6 +1094,7 @@ func _spawn_street_lights() -> void:
 	_city.add_child(lamps)
 	lamps.build(spots)
 	print("STREET_LIGHTS %d" % spots.size())
+	return lamps
 
 ## Flocks of pigeons on the sidewalks and corners near the player. Their own random
 ## numbers and no colliders, so they move nothing else.

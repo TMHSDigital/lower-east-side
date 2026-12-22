@@ -119,6 +119,7 @@ func _edge() -> void:
 		var at := Vector2(p.global_position.x, p.global_position.z)
 		dt._check(Outline.contains(at) and at.distance_to(Outline.nearest_inside(out)) < 3.0 and p.global_position.y > -0.5,
 			"nobody gets off the map at %s (held at %s)" % [out, p.global_position])
+		dt._check(dt.get_parent()._tiles.live_at(at), "and the city there is up in full")
 	p.global_position = back
 	await _tree.physics_frame
 

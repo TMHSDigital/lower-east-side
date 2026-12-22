@@ -205,6 +205,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`pedestrian.gd`](lower_east_side/scripts/pedestrian.gd) | People strolling the sidewalks, who follow you around the city and run from crime |
 | [`day_night.gd`](lower_east_side/scripts/day_night.gd) | The 8-minute day: dusk, night with lit windows, dawn |
 | [`street_lights.gd`](lower_east_side/scripts/street_lights.gd) | Street lamps that glow at night; only the nearest few cast real light |
+| [`world/tiles.gd`](lower_east_side/scripts/world/tiles.gd) | How much detail each 160 m tile of the city has, by where the player is |
 | [`cop_director.gd`](lower_east_side/scripts/cop_director.gd) | Sends cops in, or away, as your heat changes, runs the patrol cars and the car chase |
 | [`patrol_car.gd`](lower_east_side/scripts/patrol_car.gd) | The police cruiser: drives like traffic, spots you when you're Noticed or worse, flashes its lights, whoops its siren, drops cops at the curb, and chases your car |
 | [`game_state.gd`](lower_east_side/scripts/game_state.gd) | Cash, heat, busts, run counts and the milestones reached; the `GameState` autoload every script reads |

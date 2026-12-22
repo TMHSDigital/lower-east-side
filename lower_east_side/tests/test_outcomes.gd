@@ -81,11 +81,16 @@ static func run(t: SceneTree) -> void:
 	lockup.global_position = Vector3(40.0, 0.0, -30.0)
 	var died_at: Vector3 = player.global_position
 	player.respawn_delay = 0.2
+	var tiles := FakeTiles.new()
+	tiles.add_to_group("tiles")
+	t.root.add_child(tiles)
 	player.health.take(500.0, 1, rival)  # a gun: killed
 	var woke_at: Vector3 = player.respawn_point()
 	t._check(player.save_spot().is_equal_approx(woke_at) and player.save_spot().distance_to(died_at) > 10.0,
 		"a save while lying dead holds the respawn spot (%s), not where they died (%s)" % [player.save_spot(), died_at])
 	await t.create_timer(0.4).timeout
+	t._check(tiles.asked == [Vector2(woke_at.x, woke_at.z)], "the ground where they wake is asked for as they get there (%s)" % [tiles.asked])
+	tiles.free()
 	t._check(player.save_spot() == player.global_position, "back up, a save holds where they stand")
 	lockup.free()
 	t._check(gs.cash == 0 and gs.stash == 1000 and downs == [&"killed"] and player.health.hp == 100.0, "a gunshot death leaves nothing on you, full health after")
@@ -104,6 +109,13 @@ static func run(t: SceneTree) -> void:
 	gs._bust_grace = saved[5]
 	gs.busts = saved[6]
 	t._finished.append(GROUP)
+
+## Stands in for world/tiles.gd: remembers what focus() was asked for.
+class FakeTiles extends Node:
+	var asked := []
+
+	func focus(xz: Vector2) -> void:
+		asked.append(xz)
 
 static func _setup(gs: Node, heat: float) -> void:
 	gs.cash = 400

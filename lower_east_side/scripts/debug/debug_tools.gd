@@ -8,8 +8,9 @@ extends Node
 ##                        start from an M1 save and check it is converted (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
 ##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|brawl|aim|
-##          fight|street_fight|turf|push|drive|map|title|title_confirm|title_unreadable|milestone   stand somewhere useful for a screenshot
-##                        (drive: at the wheel, a scripted lap down the longest wide street)
+##          fight|street_fight|turf|push|drive|fast_drive|map|title|title_confirm|title_unreadable|milestone   stand somewhere useful for a screenshot
+##                        (drive: at the wheel, a scripted lap down the longest wide street;
+##                        fast_drive: at top speed across the map, with no traffic)
 ##                        (map: the map screen open, with turf held, a push, a job and a waypoint)
 ##                        (title: the title screen, which every other switch here skips;
 ##                        title_confirm: with New Empire's confirm panel open;
@@ -30,7 +31,8 @@ extends Node
 ##   --screenshot=out.png save a frame and quit
 ##   --time=day|dusk|night  set the clock before the screenshot or benchmark
 ##   --bench              after warm-up, average frame time, GPU time and draw calls
-##                        over 300 frames, print them and quit
+##                        over 300 frames (30 s for fast_drive), and the worst frame, print
+##                        them and quit
 ##   SIGNPROBE=<n> (env)  stand in front of shop sign n
 ## The checks live beside this file: autotest.gd, continue_check.gd, poses.gd and
 ## bench.gd, each run from here; this file keeps the switches, the watchdog and the
@@ -190,13 +192,13 @@ func _process(_delta: float) -> void:
 		get_viewport().get_texture().get_image().save_png(switches["--screenshot"])
 		get_tree().quit()
 
-func probe_sign(holder: Node3D) -> void:
+func probe_sign(fronts: Array) -> void:
 	# SIGNPROBE: stand back from one shop sign, facing it.
-	if not switches.has("SIGNPROBE") or holder.get_child_count() == 0:
+	if not switches.has("SIGNPROBE") or fronts.is_empty():
 		return
-	var lab: Label3D = holder.get_child(int(switches["SIGNPROBE"]) % holder.get_child_count())
-	var nn := lab.global_transform.basis.z
-	player.global_position = lab.global_position + nn * 9.0 + Vector3(0, -2.5, 0)
+	var f: Dictionary = fronts[int(switches["SIGNPROBE"]) % fronts.size()]
+	var nn := Vector3(f.n.x, 0, f.n.y)
+	player.global_position = Vector3(f.xz.x, 0.34, f.xz.y) + nn * 9.0
 	player.face_yaw(atan2(nn.x, nn.z))
 
 func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, places) -> void:

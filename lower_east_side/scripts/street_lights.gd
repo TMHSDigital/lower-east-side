@@ -2,11 +2,13 @@ extends Node3D
 ## Street lamps along the sidewalks of the main streets. Their heads glow at night
 ## and are off by day, fading with day_night.gd's darkness. Each lamp also throws
 ## a soft pool of light on the ground, drawn as a flat glow rather than a real light.
-## The lamps are drawn in three batches (posts, heads, pools), and only the few
-## lamps nearest the player get a real OmniLight3D, so a street of them stays cheap.
+## The lamps are drawn in three batches (posts, heads, pools) for each tile of the city
+## (world/tiles.gd), and only the few lamps nearest the player get a real OmniLight3D, so a
+## street of them stays cheap. In a far tile the posts go, and the heads too by day.
 ## A real light stays on its lamp while that lamp is still among the nearest; when
 ## it isn't, the light fades out before it moves, and fades in at its new lamp.
 
+const Tiles := preload("res://scripts/world/tiles.gd")
 const CURB := 0.5  # metres outside the roadway edge
 const HEIGHT := 5.6  # top of the post
 const ARM := 1.4  # how far the head reaches out over the street
@@ -32,7 +34,11 @@ var _lights: Array[OmniLight3D] = []
 var _at: Array = []  # per real light: the lamp head (Vector3) it hangs at, or null
 var _fade: Array[float] = []  # per real light: 0 (out) to 1 (full)
 var _wanted: Array[Vector3] = []  # the lamps that should have a real light now
-var _pools: MultiMeshInstance3D
+var by_tile := {}  # tile -> {post, head, pool: MultiMeshInstance3D, far: bool}
+var _posts: Node3D  # these three hold every tile's batches
+var _heads: Node3D
+var _pools: Node3D
+var _on := false  # whether the lamps are lit at all
 var _retarget := 0.0
 
 ## Sets how lit every lamp is, from 0 (day, off) to 1 (night).
@@ -142,17 +148,25 @@ func build(at: Array) -> void:
 	var pool := PlaneMesh.new()
 	pool.size = Vector2(POOL, POOL)
 	pool.material = _pool_mat
-	var xforms: Array[Transform3D] = []
+	var tiles := {}  # tile -> its lamps' transforms
 	heads.clear()
 	for s in spots:
 		var b := Basis(Vector3.UP, atan2(s.to_road.x, s.to_road.y))
 		var x := Transform3D(b, Vector3(s.p.x, 0, s.p.y))
-		xforms.append(x)
+		var tile := Tiles.tile_of(s.p)
+		if not tiles.has(tile):
+			tiles[tile] = [] as Array[Transform3D]
+		tiles[tile].append(x)
 		heads.append(x * Vector3(0, HEIGHT - 0.25, ARM))
-	_batch(post, xforms, Vector3.ZERO, true)
-	_batch(head, xforms, Vector3(0, HEIGHT - 0.12, ARM), false)
-	# Just above the street surface (0.08), centred under the head.
-	_pools = _batch(pool, xforms, Vector3(0, 0.12, ARM * 0.7), false)
+	_posts = _holder("Posts")
+	_heads = _holder("Heads")
+	_pools = _holder("Pools")
+	for tile in tiles:
+		by_tile[tile] = {"far": false,
+			"post": _batch(_posts, post, tiles[tile], Vector3.ZERO, true),
+			"head": _batch(_heads, head, tiles[tile], Vector3(0, HEIGHT - 0.12, ARM), false),
+			# Just above the street surface (0.08), centred under the head.
+			"pool": _batch(_pools, pool, tiles[tile], Vector3(0, 0.12, ARM * 0.7), false)}
 	for i in REAL_LIGHTS:
 		var l := OmniLight3D.new()
 		l.light_color = WARM
@@ -166,7 +180,24 @@ func build(at: Array) -> void:
 		_fade.append(0.0)
 	_update(true)
 
-func _batch(mesh: Mesh, xforms: Array[Transform3D], offset: Vector3, shadow: bool) -> MultiMeshInstance3D:
+func _holder(what: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = what
+	add_child(n)
+	return n
+
+## Tells a tile's lamps whether they are far off. Their light shows across the city at night,
+## so the heads and pools stay then; the posts, and the heads by day, are under a pixel wide.
+func set_far(tile: Vector2i, far: bool) -> void:
+	if by_tile.has(tile):
+		by_tile[tile].far = far
+		_show_tile(by_tile[tile])
+
+func _show_tile(t: Dictionary) -> void:
+	t.post.visible = not t.far
+	t.head.visible = _on or not t.far
+
+func _batch(holder: Node3D, mesh: Mesh, xforms: Array[Transform3D], offset: Vector3, shadow: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -177,7 +208,7 @@ func _batch(mesh: Mesh, xforms: Array[Transform3D], offset: Vector3, shadow: boo
 	mi.multimesh = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	holder.add_child(mi)
 	return mi
 
 ## The lamps nearest a point, nearest first, at most count of them.
@@ -230,6 +261,10 @@ static func reassign(at: Array, fades: Array, wanted: Array) -> Array:
 func _update(force: bool, delta := 0.0) -> void:
 	var on := lit > 0.01
 	_pools.visible = on
+	if on != _on:
+		_on = on
+		for tile in by_tile:
+			_show_tile(by_tile[tile])
 	if not on:
 		_retarget = 0.0  # so the lights find their lamps on the first frame they come back on
 		for i in _lights.size():
