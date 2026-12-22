@@ -64,8 +64,9 @@ var _spawn_xz := Vector2.ZERO
 var _placed := {}
 var _shop_fronts := []  # every shop sign in the city as data (signs.gd), for a job at a shop front
 var _tiles: Node  # world/tiles.gd, once gameplay is spawned
-## When reading the map started, when it was parsed and when the city stood, for the STARTUP line.
-var _startup: Array[int] = [0, 0, 0]
+## For the STARTUP line: when the launch started, when the turf zones were in, when reading the
+## map started, when it was parsed and when the city stood.
+var _startup: Array[int] = [0, 0, 0, 0, 0]
 var _job_spawns: RefCounted  # jobs/job_spawns.gd, kept here: the runner holds only its method
 var _can_retry := false
 var _saving := false  # off for the autotest and screenshot poses, which need a clean run
@@ -151,7 +152,9 @@ func _ready() -> void:
 	# A screenshot pose shows only what it is for: milestones it reaches are recorded
 	# without a banner, except on the pose that shows the banner.
 	GameState.quiet_milestones = switches.has("--pose") and str(switches["--pose"]) != "milestone"
+	_startup[0] = Time.get_ticks_msec()
 	_load_zones()
+	_startup[1] = Time.get_ticks_msec()
 	_start_run()
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we and Art.apply_sky(we.environment):
@@ -183,7 +186,7 @@ func _ready() -> void:
 	_cops.verbose = switches.has("--autotest")
 	_cops.pose = str(switches.get("--pose", ""))
 	add_child(_cops)
-	_startup[0] = Time.get_ticks_msec()
+	_startup[2] = Time.get_ticks_msec()
 	var text := _load_local()
 	if text.is_empty():
 		_loading_label.text = "Downloading Lower East Side map data from OpenStreetMap..."
@@ -429,7 +432,10 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, body: P
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_download_failed("result %d, HTTP %d" % [result, code])
 		return
-	_startup[0] = Time.get_ticks_msec()
+	# The wait for the download doesn't count.
+	var waited := Time.get_ticks_msec() - _startup[2]
+	for i in 3:
+		_startup[i] += waited
 	var text := body.get_string_from_utf8()
 	var why := MapData.problem(text)
 	if why != "":
@@ -462,7 +468,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func build_city(text: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	var data = JSON.parse_string(text)
-	_startup[1] = Time.get_ticks_msec()
+	_startup[3] = Time.get_ticks_msec()
 	if typeof(data) != TYPE_DICTIONARY or not data.has("elements"):
 		_loading_label.text = "Map data was not valid OSM JSON."
 		_map_failed("map data was not valid OSM JSON")
@@ -498,7 +504,7 @@ func build_city(text: String) -> void:
 	print("CITY_BUILT buildings=%d roads=%d skipped=%d ms=%d" % [stats.buildings, stats.roads, stats.skipped,
 		Time.get_ticks_msec() - t0])
 	_build_turf()
-	_startup[2] = Time.get_ticks_msec()
+	_startup[4] = Time.get_ticks_msec()
 
 ## Loads the baked turf zones (or cuts them from the map: world/zones.gd) and hands them to
 ## world/turf.gd, which gives the rival crew its blocks on a new run and keeps the saved
@@ -795,14 +801,15 @@ func _spawn_gameplay() -> void:
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
 
-## Where the time goes from starting on the map until the game, or the title's menu, can be
-## used and its first frame has been drawn, in ms: reading and parsing the map, building the
-## city and its turf, and putting everything in it. `total` has to stay under 3000.
+## Where the time goes from the start of the launch until the game, or the title's menu, can be
+## used and its first frame has been drawn, in ms: reading the turf zones, the save, the HUD and
+## the title, reading and parsing the map, building the city and its turf, and putting
+## everything in it. `total` has to stay under 3000.
 func _log_ready() -> void:
 	await get_tree().process_frame
 	var now := Time.get_ticks_msec()
-	print("STARTUP parse=%d build=%d spawn=%d total=%d" % [_startup[1] - _startup[0], _startup[2] - _startup[1],
-		now - _startup[2], now - _startup[0]])
+	print("STARTUP zones=%d menus=%d parse=%d build=%d spawn=%d total=%d" % [_startup[1] - _startup[0], _startup[2] - _startup[1],
+		_startup[3] - _startup[2], _startup[4] - _startup[3], now - _startup[4], now - _startup[0]])
 
 ## A parked car's spot drawn from the map, as world_data.gd's place() gives a baked one;
 ## {} if there is no room.

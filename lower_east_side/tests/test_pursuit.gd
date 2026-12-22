@@ -194,6 +194,26 @@ static func run(t: SceneTree) -> void:
 	car.network = net0
 	t._check(not EnterExit.can_take(car), "a patrol car can't be carjacked")
 
+	# A car at the map's edge: the patrol car comes up beside it without going over the line.
+	var edge := X0 - 2.4
+	car.bounds = PackedVector2Array([Vector2(edge, -400), Vector2(X0 + 200, -400), Vector2(X0 + 200, 400), Vector2(edge, 400)])
+	target.global_position = Vector3(X0 - 1.4, 0.02, 0)
+	target.velocity = Vector3(0, 0, 12.0)
+	car.start(car.network[0].pts, 5.0, 27, 1)
+	car.direct = true
+	car._yaw = 0.0
+	car.global_position = Vector3(edge + 0.2, 0.08, -26.0)
+	var west := INF
+	for i in 180:
+		target.global_position.z += 12.0 * DT
+		var to: Vector3 = target.global_position - car.global_position
+		car._drive_at(DT, to, to.length())
+		west = minf(west, car.global_position.x)
+	t._check(west >= edge - 0.01, "beside a car at the map's edge it stays on the map (%.1f m over)" % (edge - west))
+	target.velocity = Vector3.ZERO
+	car.direct = false
+	car.bounds = PackedVector2Array()
+
 	# ---- the director: boxed in is a bust, out of the car first
 	var fp := FakePlayer.new()
 	arena.add_child(fp)

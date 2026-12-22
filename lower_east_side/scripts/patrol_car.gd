@@ -316,9 +316,10 @@ func _blocker() -> int:
 	# otherwise each wait for the other).
 	if player and player.get("vehicle") == null:
 		var to := player.global_position - global_position
+		var over := to.y > OVER  # on a footbridge
 		to.y = 0.0
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-		if to.length() < GIVE_WAY + LENGTH * 0.5 and to.normalized().dot(fwd) > -0.2:
+		if not over and to.length() < GIVE_WAY + LENGTH * 0.5 and to.normalized().dot(fwd) > -0.2:
 			return BLOCK_PLAYER
 	var b := super()
 	# On a chase, traffic in the lane is passed like a car left standing there.
@@ -446,6 +447,8 @@ func _drive_at(delta: float, to: Vector3, dist: float) -> void:
 		side = side.normalized()
 		var s := 1.0 if side.dot(global_position - tp) >= 0.0 else -1.0
 		aim = tp + tv * 0.5 + side * s * ALONGSIDE
+	# Beside a car at the map's edge can be past it.
+	aim = _inside(aim)
 	var want := aim - global_position
 	want.y = 0.0
 	var diff := 0.0
@@ -459,6 +462,7 @@ func _drive_at(delta: float, to: Vector3, dist: float) -> void:
 	_speed = move_toward(_speed, target, (DIRECT_ACCEL if target > _speed else 14.0) * delta)
 	var fwd := Vector3(sin(_yaw), 0.0, cos(_yaw))
 	var next := global_position + fwd * _speed * delta
+	next = _inside(next)
 	next.y = 0.08
 	var gap := Pursuit.footprint_gap(chase_target.global_transform, Transform3D(Basis(Vector3.UP, _yaw), next))
 	if gap < CONTACT:
@@ -477,6 +481,10 @@ func _drive_at(delta: float, to: Vector3, dist: float) -> void:
 		_wall_t = 0.0
 		global_position = next
 	rotation.y = _yaw
+
+func _inside(p: Vector3) -> Vector3:
+	var q := Outline.nearest_within(bounds, Vector2(p.x, p.z))
+	return Vector3(q.x, p.y, q.y)
 
 ## The patrol car touched the chased car at `closing` m/s: above RAM_MIN, and not
 ## too soon after the last one, it knocks a little off the car's health.

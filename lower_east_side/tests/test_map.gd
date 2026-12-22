@@ -216,6 +216,12 @@ static func _routes(t: SceneTree, cb) -> void:
 	car.set_physics_process(false)
 	car.network = cb.traffic_paths
 	seed(100)
+	# Up at East Houston St one street has others only halfway along it, where no car turns off.
+	var shuttles := func(pts: PackedVector2Array) -> bool:
+		car.path = pts
+		var on := (pts[-1] - pts[-2]).normalized()
+		var back := (pts[0] - pts[1]).normalized()
+		return car._corner_options(pts[-1], on).is_empty() and car._corner_options(pts[0], back).is_empty()
 	var stuck := []
 	var turns := 0
 	for i in range(0, cb.traffic_paths.size(), 4):
@@ -224,13 +230,30 @@ static func _routes(t: SceneTree, cb) -> void:
 		car.start(tp.pts, tp.w * 0.5, 0 if dir == 1 else tp.pts.size() - 2, dir)
 		var went := 0.0
 		var steps := 0
+		var seen := {}  # streets it has been on: there and back again is not getting anywhere
 		while went < ROUTE and steps < 200:
-			went += car._to_corner(ROUTE)
+			if not seen.has(car.path):
+				seen[car.path] = true
+				went += car._to_corner(ROUTE)
 			car._next_street()
 			steps += 1
 		turns += steps
-		if went < ROUTE:
+		if went < ROUTE and not shuttles.call(car.path):
 			stuck.append(tp.pts[0])
-	t._check(stuck.is_empty(), "from every street a car can go on for %d m (not from %s; %d turns)" % [ROUTE, stuck.slice(0, 3), turns])
+	t._check(cb.traffic_paths.filter(func(tp): return shuttles.call(tp.pts)).size() <= 1, "at most one street only leads back along itself")
+	t._check(stuck.is_empty(), "from every street a car gets %d m on, by streets it hasn't been on yet (not from %s; %d turns)" % [ROUTE, stuck.slice(0, 3), turns])
 	car.free()
 	randomize()
+	# The scripted driver's routes go the way the traffic does too.
+	var wrong := []
+	var short := []
+	for tp in cb.traffic_paths:
+		if not tp.get("oneway", false):
+			continue
+		var on: Vector2 = tp.pts[1] - tp.pts[0]
+		var route := DriveRoute.along_streets(cb.traffic_paths, tp.pts[0].lerp(tp.pts[1], 0.5), -on, 300.0)
+		if route.size() < 2:
+			short.append(tp.pts[0])
+		elif (route[1] - route[0]).dot(on) < 0.0:
+			wrong.append(tp.pts[0])
+	t._check(wrong.is_empty() and short.is_empty(), "a scripted drive never goes the wrong way up a one-way street (at %s, no way at %s)" % [wrong.slice(0, 3), short.slice(0, 3)])

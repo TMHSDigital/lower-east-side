@@ -84,6 +84,8 @@ static func run(t: SceneTree) -> void:
 	t._check(car._blocker() == TrafficCar.BLOCK_NONE, "it doesn't stop for the player behind it")
 	player.global_position = cp + Vector3(2.0, 0, 6.0)
 	t._check(car._blocker() == TrafficCar.BLOCK_NONE, "it doesn't stop for the player on the sidewalk")
+	player.global_position = cp + Vector3(3.0, 5.4, 0)
+	t._check(car._blocker() == TrafficCar.BLOCK_NONE, "nor for one on a footbridge over the road")
 
 	# Lights per heat level, on the car itself.
 	player.global_position = cp + Vector3(-60.0, 0, 6.0)  # out of range

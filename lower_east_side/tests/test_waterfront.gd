@@ -270,7 +270,8 @@ static func _flows(t: SceneTree, b) -> void:
 				where = str(car.global_position.round())
 	t._check(top > 15.0 and top <= 16.5, "traffic gets up to 16 m/s on the FDR (%.1f)" % top)
 	t._check(changes >= 12, "and gets on and off it by itself (%d times)" % changes)
-	t._check(worst < 30 * 60, "nobody stands still for half a minute (%.0f s at most, at %s)" % [worst / 60.0, where])
+	# Over 24 other seeds the longest stop was 0.8 s.
+	t._check(worst < 3 * 60, "nobody stands still for 3 s (%.1f s at most, at %s)" % [worst / 60.0, where])
 	for car in cars:
 		car.free()
 

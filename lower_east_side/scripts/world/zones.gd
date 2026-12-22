@@ -196,8 +196,10 @@ func _read_baked(d: Dictionary) -> bool:
 			cells += run
 			if b < ROAD or b >= blocks.size() or run < 1 or cells > _w:
 				return false
-			for i in run:
-				_label.append(b)
+			var cells_of_it := PackedInt32Array()
+			cells_of_it.resize(run)
+			cells_of_it.fill(b)
+			_label.append_array(cells_of_it)
 		if cells != _w:
 			return false
 	zones.clear()
@@ -216,7 +218,7 @@ func _read_baked(d: Dictionary) -> bool:
 		_add_zone(z.id, members)
 	if blocks.any(func(b): return b.zone < 0):
 		return false
-	_finish_zones(_adjacency())
+	_finish_zones(_adjacency_of(d.rows))
 	return true
 
 ## Which blocks' shares of the ground touch, facing each other across a street: for each
@@ -240,6 +242,38 @@ func _adjacency() -> Array:
 					adjacency[south][b] = true
 		west = b
 	return adjacency
+
+## The same from the rows of to_baked(), which is quicker than cell by cell: the runs of cells
+## next to each other in a row, and those that lie under one another in two.
+func _adjacency_of(rows: Array) -> Array:
+	var adjacency := []
+	for b in blocks.size():
+		adjacency.append({})
+	var above := []  # the row before
+	for row: Array in rows:
+		for k in range(2, row.size(), 2):
+			_touch(adjacency, int(row[k - 2]), int(row[k]))
+		var i := 0
+		var j := 0
+		var i_end := 0
+		var j_end := 0
+		while i < row.size() and j < above.size():
+			_touch(adjacency, int(row[i]), int(above[j]))
+			var to_i := i_end + int(row[i + 1])
+			var to_j := j_end + int(above[j + 1])
+			if to_i <= to_j:
+				i += 2
+				i_end = to_i
+			if to_j <= to_i:
+				j += 2
+				j_end = to_j
+		above = row
+	return adjacency
+
+static func _touch(adjacency: Array, a: int, b: int) -> void:
+	if a != b and a >= 0 and b >= 0:
+		adjacency[a][b] = true
+		adjacency[b][a] = true
 
 ## The zone id at a ground point, or "" outside the map.
 func zone_at(xz: Vector2) -> String:

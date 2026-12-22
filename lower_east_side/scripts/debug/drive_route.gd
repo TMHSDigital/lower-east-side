@@ -13,8 +13,8 @@ var done := false  # the end was reached and the car has stopped
 
 ## A route of about `length` metres along the drivable streets (`network`, [{pts, w}]),
 ## from the street point nearest `start`, the way closest to `heading`, carrying on at
-## each corner onto the straightest street (turning round at a dead end). Each point
-## is moved into the right-hand lane of its street.
+## each corner onto the straightest street (turning round at a dead end), one-way streets
+## their own way only. Each point is moved into the right-hand lane of its street.
 static func along_streets(network: Array, start: Vector2, heading: Vector2, length: float) -> PackedVector2Array:
 	var best = null
 	var best_d := INF
@@ -31,7 +31,7 @@ static func along_streets(network: Array, start: Vector2, heading: Vector2, leng
 	var st: Dictionary = best[0]
 	var pts: PackedVector2Array = st.pts
 	var seg: int = best[1]
-	var dir := 1 if (pts[seg + 1] - pts[seg]).dot(heading) >= 0.0 else -1
+	var dir := 1 if st.get("oneway", false) or (pts[seg + 1] - pts[seg]).dot(heading) >= 0.0 else -1
 	var raw: Array = [[best[2], st.w]]
 	var total := 0.0
 	var at: int = seg + 1 if dir == 1 else seg
@@ -56,7 +56,7 @@ static func along_streets(network: Array, start: Vector2, heading: Vector2, leng
 			for k in ops.size():
 				if ops[k].distance_to(p) > 3.0:
 					continue
-				for step in [1, -1]:
+				for step in [1, -1] if not other.get("oneway", false) else [1]:
 					var k2: int = k + step
 					if k2 < 0 or k2 >= ops.size():
 						continue
@@ -65,6 +65,8 @@ static func along_streets(network: Array, start: Vector2, heading: Vector2, leng
 						pick_dot = dot
 						pick = [other, k2, step]
 		if pick == null:
+			if st.get("oneway", false):
+				break  # no turning round here: the route ends
 			dir = -dir
 			at += dir
 			if at < 0 or at >= pts.size():

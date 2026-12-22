@@ -181,6 +181,8 @@ static func _new_ground(t: SceneTree) -> void:
 	t._check(dry, "the promenade belongs to a zone")
 
 	var touching := z._adjacency()
+	var by_rows := z._adjacency_of(z.to_baked().rows)
+	t._check(range(touching.size()).all(func(b): return touching[b].has_all(by_rows[b].keys()) and by_rows[b].has_all(touching[b].keys())), "the blocks that touch are the same read off the baked rows")
 	var split := []
 	var apart := []
 	for q in z.zones.slice(M1_ZONES):
