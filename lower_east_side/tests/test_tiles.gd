@@ -239,6 +239,9 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	t._check(tiles.live_at(FAR_OFF) and (still == null or still.active), "a jump nobody announced makes the ground live too, and the dealer moves again")
 
 	_nearest_lamps(t, lamps)
+	_reading_signs(t, tiles, fronts, who)
+	who.global_position = Vector3(FAR_OFF.x, 0.3, FAR_OFF.y)
+	tiles.focus(FAR_OFF)
 
 	# The lamps: posts stop where they are too thin to see; the light they give never does.
 	StreetLights.glow(1.0)
@@ -271,6 +274,37 @@ static func _nearest_lamps(t: SceneTree, lamps: Node) -> void:
 	lamps.looked_at = 0
 	lamps.nearest(Vector3(HERE.x, 1.0, HERE.y), StreetLights.REAL_LIGHTS)
 	t._check(lamps.looked_at > 0 and lamps.looked_at < lamps.heads.size() / 5, "without looking at them all (%d of %d)" % [lamps.looked_at, lamps.heads.size()])
+
+## At a car's top speed, for 20 s: every sign close enough to be seen is up in time, and none
+## goes up that is much too far off.
+static func _reading_signs(t: SceneTree, tiles: Node, fronts: Array, who: Node3D) -> void:
+	tiles.set_process(false)
+	who.global_position = Vector3(-500, 0.3, 500)
+	tiles.focus(Vector2(-500, 500))
+	var late := 0
+	var early := 0
+	var at := {}  # tile -> its fronts, in the order they go up
+	for f in fronts:
+		var tile := Tiles.tile_of(f.xz)
+		if not at.has(tile):
+			at[tile] = []
+		at[tile].append(f)
+	var up: Dictionary = tiles._made.duplicate()
+	for i in 1200:
+		who.global_position += Vector3(28.0, 0, -14.0).limit_length(28.0) / 60.0
+		tiles._process(1.0 / 60.0)
+		var p := Vector2(who.global_position.x, who.global_position.z)
+		for tile in at:
+			var made: int = tiles._made.get(tile, 0)
+			if made > up.get(tile, 0) and Tiles.gap(tile, p) > 300.0:
+				early += 1
+			if i % 20 == 0 and Tiles.gap(tile, p) < 200.0:
+				for k in range(made, at[tile].size()):
+					late += 1 if at[tile][k].xz.distance_to(p) < Signs.SHOP_SIGN_RANGE + Signs.FADE + 20.0 else 0
+		up = tiles._made.duplicate()
+	t._check(late == 0, "at top speed every sign is up before it can be seen (%d late)" % late)
+	t._check(early == 0, "and none goes up more than 300 m off (%d did)" % early)
+	tiles.set_process(true)
 
 static func _signs_near(city: Node3D) -> int:
 	return city.get_tree().get_nodes_in_group("shop_sign").filter(func(n): return not n.is_queued_for_deletion()).size()

@@ -3,7 +3,7 @@ extends Node
 ## as the player can see from where they are:
 ##   NEAR  the player's tile and the 8 round it: everything on
 ##   MID   up to 480 m off: seen, but the people who stand there don't fidget. Its signs go
-##         up now, a few at a time, long before they are close enough to read
+##         up from 240 m, a few at a time, before they are close enough to see
 ##   FAR   the rest: buildings, streets and the light of the lamps at night; no signs, and
 ##         no lamp posts, which are thinner than a pixel from there
 ## Only looks change. Fog doesn't hide a street 500 m long, so buildings and streets never
@@ -20,6 +20,7 @@ const MID_REACH := 480.0
 const SLACK := 20.0  # metres past a limit before a tile loses detail, so a border doesn't flicker
 const JUMP := 60.0  # metres in one frame that no car can do
 const RESCAN := 4.0  # metres the player moves before the tiles are looked over again
+const SIGN_REACH := 240.0  # metres to a tile whose signs go up; the furthest sign shows at 180 (signs.gd)
 const SIGNS_PER_SEC := 120.0  # going up or coming down; at a car's top speed a new row of tiles needs about 100
 const SIGNS_PER_FRAME := 4
 
@@ -149,6 +150,7 @@ func _process(delta: float) -> void:
 	_at = xz
 	if xz.distance_to(_scanned) > RESCAN:
 		_scan(xz)
+		_sort_signs(xz)
 	while not _todo.is_empty():
 		var tile: Vector2i = _todo.pop_front()
 		var want := detail_for(tile, xz, _detail[tile])
@@ -182,8 +184,9 @@ func _set_detail(tile: Vector2i, detail: int) -> void:
 
 # ---------------------------------------------------------------- signs
 
+## Whether a tile in reach has signs still to go up.
 func _short_of_signs(tile: Vector2i) -> bool:
-	return _detail[tile] != Detail.FAR and _made.get(tile, 0) < _signs[tile].size()
+	return _made.get(tile, 0) < _signs[tile].size() and (_detail[tile] == Detail.NEAR or gap(tile, _at) < SIGN_REACH)
 
 func _sort_signs(xz: Vector2) -> void:
 	_raising.assign(_signs.keys().filter(_short_of_signs))
