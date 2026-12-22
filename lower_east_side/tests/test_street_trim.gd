@@ -1,8 +1,9 @@
 extends RefCounted
 ## Streets that run through buildings lose that stretch (scripts/world/street_trim.gd), and
-## tunnels and covered ways go altogether (#100).
+## tunnels and covered ways go altogether (#100). A building below ground isn't there at all.
 
 const GROUP := "street_trim"
+const CityBuilder := preload("res://scripts/city_builder.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 
 static func _way(pts: Array, tags := {}, w := 10.0) -> Dictionary:
@@ -62,4 +63,41 @@ static func run(t: SceneTree) -> void:
 	# Bits of street no car can get anywhere on are no use to traffic.
 	var net := [_way([Vector2(0, 0), Vector2(100, 0)]), _way([Vector2(101, 0), Vector2(200, 0)]), _way([Vector2(500, 0), Vector2(530, 0)])]
 	t._check(StreetTrim.drop_scraps(net, 150.0).size() == 2, "streets that meet stay, a scrap on its own goes")
+	_underground(t)
 	t._finished.append(GROUP)
+
+## What the city builder makes of a 100 m street with a building across its middle that has
+## these tags (null: no building).
+static func _built(tags) -> Dictionary:
+	var cb := CityBuilder.new()
+	var elements := [_map_way(cb, {"highway": "residential", "name": "Test Street"}, [Vector2(-50, 0), Vector2(50, 0)], 1)]
+	if tags != null:
+		elements.append(_map_way(cb, tags, [Vector2(-10, -15), Vector2(10, -15), Vector2(10, 15), Vector2(-10, 15), Vector2(-10, -15)], 2))
+	var city := Node3D.new()
+	cb.build({"elements": elements}, city)
+	var mesh := city.get_node_or_null("Buildings") as MeshInstance3D
+	var out := {"cb": cb, "walls": mesh.mesh.get_faces().size() if mesh else 0,
+		"colliders": city.find_children("*", "CollisionShape3D", true, false).size(),
+		"open": cb.roads.on_road(Vector2.ZERO, 0.1), "paths": cb.traffic_paths.map(func(tp): return _len(tp.pts))}
+	city.free()
+	return out
+
+static func _map_way(cb, tags: Dictionary, pts: Array, id: int) -> Dictionary:
+	var geom := pts.map(func(p):
+		var at: Vector2 = cb.to_lat_lon(p)
+		return {"lat": at.x, "lon": at.y})
+	return {"type": "way", "id": id, "tags": tags, "geometry": geom}
+
+## A subway station or a cellar is mapped as a building below ground: nothing of it is built,
+## and the street above it stays whole.
+static func _underground(t: SceneTree) -> void:
+	var bare := _built(null)
+	t._check(bare.open and bare.paths.size() == 1, "the made-up street is there to start with")
+	for tags in [{"layer": "-2"}, {"layer": -1}, {"layer": "-0.5"}, {"location": "underground"}, {"layer": "junk", "location": "underground"}]:
+		var got := _built(tags.merged({"building": "retail", "shop": "yes", "name": "Below"}))
+		t._check(got.open and got.paths == bare.paths and got.cb.street_samples == bare.cb.street_samples, "a building with %s leaves the street whole (%s)" % [tags, got.paths])
+		t._check(got.cb.stats.buildings == 0 and got.cb.stats.skipped == 0 and got.cb._walls.polys.is_empty() and got.cb.shop_edges == bare.cb.shop_edges
+			and got.walls == bare.walls and got.colliders == bare.colliders, "and nothing of it is built (%d buildings, %d corners of wall for %d)" % [got.cb.stats.buildings, got.walls, bare.walls])
+	for tags in [{}, {"layer": "0"}, {"layer": "1"}, {"layer": "junk"}, {"layer": "-junk"}, {"layer": "-1;0"}, {"layer": ""}, {"layer": null}, {"layer": []}, {"location": "overground"}, {"location": 5}]:
+		var got := _built(tags.merged({"building": "retail"}))
+		t._check(got.cb.stats.buildings == 1 and not got.open and got.walls > bare.walls, "one with %s is built, and cuts it (%d buildings, open %s)" % [tags, got.cb.stats.buildings, got.open])

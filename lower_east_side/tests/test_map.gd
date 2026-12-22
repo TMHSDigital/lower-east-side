@@ -13,7 +13,9 @@ const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const RoadGrid := preload("res://scripts/road_grid.gd")
+const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const ROUTE := 500.0  # metres a car must be able to go on for
+const STATION := 812691071  # the subway station under Delancey St and Essex St, mapped as a building
 
 static func run(t: SceneTree) -> void:
 	var t0 := Time.get_ticks_msec()
@@ -31,6 +33,7 @@ static func run(t: SceneTree) -> void:
 	_streets(t, cb)
 	_bridges(t, data, cb)
 	_old_blocks(t, cb)
+	_station(t, data, cb)
 	_start(t, cb)
 	_lanes(t, data, cb)
 	_routes(t, cb)
@@ -97,8 +100,8 @@ static func _bridges(t: SceneTree, data: Dictionary, cb) -> void:
 					on.append(p)
 	t._check(bridges > 5 and cb.traffic_paths.size() > 400 and on.is_empty(), "no traffic goes up on the %d bridge ways (%s)" % [bridges, on.slice(0, 3)])
 
-## M1's streets are where the zones were cut from; the new map only loses the stretches
-## that ran through buildings, and gains nothing on top of them.
+## M1's streets are where the zones were cut from; the new map loses none of them (only
+## ends of a few driveways, under buildings) and gains nothing on top of them.
 static func _old_blocks(t: SceneTree, cb) -> void:
 	var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/streets_m1.json"))
 	var box: Rect2 = cb.m1_box().grow(-20.0)
@@ -118,7 +121,52 @@ static func _old_blocks(t: SceneTree, cb) -> void:
 		if box.has_point(mid):
 			all += 1
 			lost += 0 if cb.roads.on_road(mid, 0.1) else 1
-	t._check(all > 300 and lost > 0 and lost < all / 15, "the first map keeps its streets but for the trimmed bits (%d of %d gone)" % [lost, all])
+	t._check(all > 300 and lost == 0, "the first map keeps its streets (%d of %d gone)" % [lost, all])
+
+## The station under Delancey and Essex isn't a building on the street: both go on over it,
+## all the way, and so does the traffic.
+static func _station(t: SceneTree, data: Dictionary, cb) -> void:
+	var over := Rect2()
+	var lines := {"Delancey Street": [], "Essex Street": []}
+	for el in data.elements:
+		var pts: PackedVector2Array = cb._way_points(el.geometry)
+		if el.id == STATION:
+			over = StreetTrim.box_of(pts).grow(30.0)
+		elif lines.has(el.tags.get("name")) and cb.ROAD_WIDTHS.get(el.tags.get("highway"), 0.0) >= 9.0:
+			lines[el.tags.name].append(pts)
+	t._check(over.size.x > 200.0 and over.size.y > 200.0, "the station is in the map file (%s)" % over)
+	for street in lines:
+		var gone := []
+		var idle := []
+		var n := 0
+		for pts in lines[street]:
+			for i in pts.size() - 1:
+				var steps := maxi(1, int(pts[i].distance_to(pts[i + 1]) / 3.0))
+				for k in steps + 1:
+					var p: Vector2 = pts[i].lerp(pts[i + 1], float(k) / steps)
+					if not over.has_point(p):
+						continue
+					n += 1
+					if not cb.roads.on_road(p, 0.1):
+						gone.append(p.round())
+					if not cb.traffic_paths.any(func(tp): return _off(p, tp.pts) < 0.5):
+						idle.append(p.round())
+		t._check(n > 60 and gone.is_empty(), "%s goes on over the station (%d of %d points gone, %s)" % [street, gone.size(), n, gone.slice(0, 3)])
+		t._check(idle.is_empty(), "with traffic all along it (none at %d points, %s)" % [idle.size(), idle.slice(0, 3)])
+	for run in [["Delancey Street", Vector2(-130, 20), Vector2(110, 122)], ["Delancey Street", Vector2(90, 138), Vector2(-150, 31)],
+			["Essex Street", Vector2(-119, 147), Vector2(-26, -90)], ["Essex Street", Vector2(-26, -90), Vector2(-119, 147)]]:
+		var from: Vector2 = run[1]
+		var to: Vector2 = run[2]
+		var route := DriveRoute.along_streets(cb.traffic_paths, from, (to - from).normalized(), from.distance_to(to) + 20.0)
+		var strayed := Array(route).filter(func(p): return over.has_point(p) and not lines[run[0]].any(func(pts): return _off(p, pts) < 6.0))
+		t._check(route.size() > 2 and _off(to, route) < 8.0 and strayed.is_empty(), "a car drives straight along %s from %s to %s (%.0f m off, %s)" % [run[0], from, to, _off(to, route), strayed.slice(0, 3)])
+
+## How far a point is from a line.
+static func _off(p: Vector2, line: PackedVector2Array) -> float:
+	var best := INF
+	for i in line.size() - 1:
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
+	return best
 
 static func _start(t: SceneTree, cb) -> void:
 	var anchor: Vector2 = cb.start_anchor()
@@ -132,7 +180,7 @@ static func _start(t: SceneTree, cb) -> void:
 static func _lanes(t: SceneTree, data: Dictionary, cb) -> void:
 	var prints := []
 	for el in data.elements:
-		if el.tags.has("building") and not el.tags.building in ["roof", "canopy", "carport"]:
+		if el.tags.has("building") and not el.tags.building in ["roof", "canopy", "carport"] and not StreetTrim.is_underground(el.tags):
 			prints.append(cb._way_points(el.geometry))
 	var index := StreetTrim.index_of(prints)
 	var bad: Array = cb.street_samples.filter(func(s): return StreetTrim.inside(s.p, index)).map(func(s): return s.p)

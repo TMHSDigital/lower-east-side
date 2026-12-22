@@ -33,7 +33,17 @@ static func trim_one(way: Dictionary, index: Dictionary) -> Array:
 ## True for a way nobody sees from the street: a tunnel, a covered way, one below ground.
 static func is_hidden(tags: Dictionary) -> bool:
 	return not str(tags.get("tunnel", "no")) in ["no", ""] or str(tags.get("covered", "")) == "yes" \
-		or str(tags.get("layer", "0")).to_float() < 0.0
+		or _below_ground(tags)
+
+## True for a building nobody sees from the street: a subway station, a cellar. It isn't
+## built, and no street is cut for it.
+static func is_underground(tags: Dictionary) -> bool:
+	return str(tags.get("location", "")) == "underground" or _below_ground(tags)
+
+## A layer that isn't a number says nothing.
+static func _below_ground(tags: Dictionary) -> bool:
+	var layer := str(tags.get("layer", "0"))
+	return layer.is_valid_float() and layer.to_float() < 0.0
 
 ## The parts of a piece where a car can drive both ways, `lane` metres either side of the
 ## middle: not where a lane runs into a wall, nor right up to a wall the street

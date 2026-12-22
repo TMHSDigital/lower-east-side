@@ -92,7 +92,7 @@ func build(data: Dictionary, city: Node3D) -> void:
 		if pts.is_empty():
 			stats.skipped += 1  # malformed geometry (a downloaded or edited file): leave the way out
 			continue
-		if tags.has("building") and String(tags.building) in ["roof", "canopy", "carport"]:
+		if tags.has("building") and (String(tags.building) in ["roof", "canopy", "carport"] or StreetTrim.is_underground(tags)):
 			continue
 		if not (tags.has("building") or ROAD_WIDTHS.has(tags.get("highway"))) or not Outline.touches(pts):
 			continue

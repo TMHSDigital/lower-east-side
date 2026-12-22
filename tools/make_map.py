@@ -31,7 +31,7 @@ M1_BOX = (40.7155, -73.9925, 40.7225, -73.9820)  # south, west, north, east
 M_PER_LAT = 110540.0
 M_PER_LON = 111320.0 * math.cos(math.radians(ORIGIN[0]))
 TAGS = {"building", "building:levels", "building:min_level", "height", "min_height", "highway", "name",
-        "bridge", "covered", "layer", "tunnel", "natural", "leisure"}
+        "bridge", "covered", "layer", "location", "tunnel", "natural", "leisure"}
 INSIDE_M1 = 0.9  # a new way with this share of its length in the first map's box is left out
 SAME = 0.5  # a new way with this share of it on one of OLD's is that one redrawn
 STREET_GAP = 0.5  # metres between two drawings of one street; more would catch short paths that only meet it
@@ -124,11 +124,21 @@ def near_line(p, line, gap):
     return False
 
 
+def underground(tags):
+    """As is_underground() in scripts/world/street_trim.gd: the game doesn't build these."""
+    try:
+        layer = float(tags.get("layer", "0"))
+    except ValueError:
+        layer = 0.0
+    return tags.get("location") == "underground" or layer < 0
+
+
 def redraws(way, pts, old):
     """True if `way` is one of the old ways drawn again under another id."""
     box = box_of(pts)
     if "building" in way["tags"]:
-        on = [o for t, b, o in old if "building" in t and boxes_meet(box, b)]
+        below = underground(way["tags"])  # a building over a subway station isn't the station
+        on = [o for t, b, o in old if "building" in t and underground(t) == below and boxes_meet(box, b)]
         return bool(on) and area_share(pts, on) >= SAME
     kind = way["tags"].get("highway")
     if kind is None:

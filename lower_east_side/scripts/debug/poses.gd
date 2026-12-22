@@ -110,9 +110,11 @@ const VIEWS := {
 	"area_river": {"at": Vector2(880, 700), "look": Vector2(1, 0.4)},
 	"area_seam_south": {"at": Vector2(-150, 390), "look": Vector2(-0.45, 1)},
 	"area_seam_west": {"at": Vector2(-430, -20), "look": Vector2(-1, -0.4)},
-	"area_trimmed": {"at": Vector2(-165, 5), "look": Vector2(1, 0.38)},
+	"area_delancey": {"at": Vector2(-165, 5), "look": Vector2(1, 0.38)},
+	"area_delancey_essex": {"at": Vector2(-60, 47), "look": Vector2(1, 0.38)},
+	"area_essex": {"at": Vector2(-98, 92), "look": Vector2(0.4, -1)},
 	"aerial_seam": {"at": Vector2(-250, 390), "from": 420.0, "tilt": 90.0},
-	"aerial_trimmed": {"at": Vector2(-20, 40), "from": 300.0, "tilt": 90.0},
+	"aerial_delancey": {"at": Vector2(-20, 40), "from": 300.0, "tilt": 90.0},
 	"aerial_houston": {"at": Vector2(300, -380), "from": 260.0, "tilt": 45.0},
 }
 

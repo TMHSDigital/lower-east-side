@@ -16,7 +16,9 @@ rebuild it, from the top of the repository:
   python -I tools/make_map.py OLD.json NEW.json lower_east_side/data/les.json
 
 Keep OLD.json and NEW.json outside the repository. The game itself leaves out the
-stretches of street that run through buildings (scripts/world/street_trim.gd).
+stretches of street that run through buildings, and the buildings the map marks as
+underground, such as the subway station below Delancey and Essex Streets
+(scripts/world/street_trim.gd).
 
 Map data (c) OpenStreetMap contributors, available under the Open Database License
 (ODbL): https://www.openstreetmap.org/copyright
