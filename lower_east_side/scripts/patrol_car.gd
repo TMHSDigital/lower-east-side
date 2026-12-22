@@ -325,6 +325,14 @@ func _blocker() -> int:
 	# On a chase, traffic in the lane is passed like a car left standing there.
 	return BLOCK_PARKED if pursuing and b == BLOCK_TRAFFIC else b
 
+## On a chase it doesn't make room for anyone; they do for it.
+func _meets(c: Node3D, fwd: Vector3) -> bool:
+	return not pursuing and super(c, fwd)
+
+## Standing at the curb it waits for nobody, so nobody goes before it.
+func _waits_for(c: Node3D) -> bool:
+	return _drop_t <= 0.0 and not hold and super(c)
+
 func _honk(kind: int) -> void:
 	# A cruiser with its lights on gives a whoop instead of the horn.
 	if lights:

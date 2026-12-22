@@ -41,6 +41,14 @@ const SWERVE := 2.6  # metres the car moves over to pass a car left in its lane
 const SWERVE_WAIT := 1.0  # seconds held up by a standing car before it swerves
 const SWERVE_RATE := 1.5  # metres a second sideways while swerving
 const SWERVE_PAST := 14.0  # metres driven moved over before moving back
+# Two cars face to face in each other's way, as where a ramp comes down onto a street: each
+# goes over until there is room to pass. They start early enough not to end up nose to nose.
+const MEET := 2.3  # metres between the lines of two cars that pass each other
+const MEET_REACH := 16.0  # how far ahead one coming the other way is looked for, at least
+const MEET_CRAWL := 2.5  # m/s while there isn't room yet
+const MEET_STOP := 7.0  # and this near, it stops
+const MEET_ASIDE := 2.8  # metres it goes over at most
+const CROSS_WAIT := 1.5  # seconds two cars at a corner each stand waiting for the other before one goes
 const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player...
 const RESPAWN_REACH := 450.0  # ...and at most this far, if there is a street that near
 const STRAY := 600.0  # a car this far from the player is moved to a street nearer by
@@ -231,6 +239,11 @@ var _lane_shift := 0.0  # metres moved over towards the middle of the street, pa
 var _swerve := 0.0  # where _lane_shift is heading
 var _held_by_car := 0.0  # seconds held up by a standing car
 var _swerve_left := 0.0  # metres still to drive moved over
+var _aside := 0.0  # the _lane_shift that lets the nearest car coming the other way past
+var _meet_at := INF  # how near that car is
+var _tight := false  # and there isn't room to pass them yet
+var _stood := 0.0  # seconds it has stood behind other traffic
+var _before = null  # the car waiting for it at a corner that it goes before
 var _stray_t := 0.0
 
 func _ready() -> void:
@@ -449,13 +462,17 @@ func _blocked() -> bool:
 	return _blocker() != BLOCK_NONE
 
 ## What holds the car up: BLOCK_PLAYER, BLOCK_TRAFFIC (a car or a cop ahead), BLOCK_PARKED
-## (a car the player left standing in the lane) or BLOCK_NONE.
+## (a car the player left standing in the lane) or BLOCK_NONE. Notes on the way what cars
+## coming the other way need of it (_aside, _tight).
 func _blocker() -> int:
 	var e := seg_ends()
 	var d2: Vector2 = (e[1] - e[0]).normalized()
 	var fwd := Vector3(d2.x, 0, d2.y)
 	var here := global_position
 	var reach := look_ahead(_speed)
+	_aside = 0.0
+	_meet_at = INF
+	_tight = false
 	var check := func(other: Vector3) -> bool:
 		var to := other - here
 		if to.y > OVER:
@@ -464,7 +481,21 @@ func _blocker() -> int:
 		var ahead := to.dot(fwd)
 		var side := (to - fwd * ahead).length()
 		return ahead > 0.5 and ahead < reach and side < 2.2
-	if player and check.call(player.global_position):
+	var held := false
+	for c in get_tree().get_nodes_in_group("traffic"):
+		if c == self:
+			continue
+		if _meets(c, fwd):
+			held = _meeting(c, fwd, reach) or held
+		elif check.call(c.global_position):
+			held = not _goes_before(c) or held
+		elif c == _before:
+			_before = null
+	var theirs = player.get("vehicle") if player else null
+	if theirs != null and is_instance_valid(theirs) and _meets(theirs, fwd):
+		if _meeting(theirs, fwd, reach):
+			return BLOCK_PLAYER
+	elif player and check.call(player.global_position):
 		# Only a player out on the road holds the car up; the sidewalk is theirs.
 		var streets := network if not network.is_empty() else [{"pts": path, "w": half_width * 2.0}]
 		if on_roadway(Vector2(player.global_position.x, player.global_position.z), streets):
@@ -472,13 +503,64 @@ func _blocker() -> int:
 	for c in get_tree().get_nodes_in_group("drivable"):
 		if c.occupant == null and check.call(c.global_position):
 			return BLOCK_PARKED
-	for c in get_tree().get_nodes_in_group("traffic"):
-		if c != self and check.call(c.global_position):
-			return BLOCK_TRAFFIC
+	if held:
+		return BLOCK_TRAFFIC
 	for c in get_tree().get_nodes_in_group("cops"):
 		if check.call(c.global_position):
 			return BLOCK_TRAFFIC
 	return BLOCK_NONE
+
+## Whether another car faces this one, so that the two have to pass each other.
+func _meets(c: Node3D, fwd: Vector3) -> bool:
+	return c.global_basis.z.dot(fwd) < -0.7
+
+## Two cars that come to a corner from the side of each other can each end up in the other's
+## way. When both have stood for a while the older one goes, and the other waits on.
+func _goes_before(c: Node3D) -> bool:
+	if c != _before and _stood > CROSS_WAIT and c._stood > CROSS_WAIT and get_instance_id() < c.get_instance_id() \
+			and absf(c.global_basis.z.dot(global_basis.z)) < 0.7 and c._waits_for(self):
+		_before = c
+	return c == _before
+
+func _waits_for(c: Node3D) -> bool:
+	var e := seg_ends()
+	var fwd: Vector2 = (e[1] - e[0]).normalized()
+	var to := Vector2(c.global_position.x - global_position.x, c.global_position.z - global_position.z)
+	return to.dot(fwd) > 0.5 and to.dot(fwd) < look_ahead(_speed) and absf(to.cross(fwd)) < 2.2
+
+## A car coming the other way: notes how far over it takes to pass it, and returns whether it
+## is too near to go on before there is room. They pass on the side they are on already, which
+## both work out from the same two headings, so they never both go for the same one.
+func _meeting(c: Node3D, fwd: Vector3, reach: float) -> bool:
+	var to := c.global_position - global_position
+	var ahead := to.dot(fwd)
+	var side := to.dot(Vector3(-fwd.z, 0.0, fwd.x))  # to the right
+	if absf(to.y) > OVER or ahead < -LENGTH or ahead > maxf(MEET_REACH, reach * 1.5) or absf(side) > MEET + 1.0:
+		return false
+	if absf(ahead) < _meet_at:
+		_meet_at = absf(ahead)
+		var between := global_basis.z - c.global_basis.z
+		var left := to.dot(Vector3(-between.z, 0.0, between.x)) > 0.0
+		_aside = maxf(_lane_shift + MEET - side, 0.0) if left else minf(_lane_shift - MEET - side, 0.0)
+	if ahead < 0.5 or absf(side) > 2.2:
+		return false
+	_tight = true
+	return ahead < MEET_STOP
+
+## Whether the car can go a little further over (`way` 1 to the right, -1 to the left): no wall,
+## parked car or person there.
+func _room_aside(way: float) -> bool:
+	var e := seg_ends()
+	var fwd: Vector2 = (e[1] - e[0]).normalized()
+	var p := Vector2(global_position.x, global_position.z) + Vector2(-fwd.y, fwd.x) * 0.3 * way
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.9, 1.0, LENGTH)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = Transform3D(Basis(Vector3.UP, atan2(fwd.x, fwd.y)), Vector3(p.x, 0.8, p.y))
+	q.collision_mask = 1 | 2 | 4 | 16  # the world and traffic, people, parked cars, the FDR's middle wall
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 ## Picks the street to take at the end of this OSM way: {"opt": [street, dir, seg] or
 ## [] for a U-turn, "side": the blinker for it}. Picked ahead of the corner, so the
@@ -600,6 +682,7 @@ func _physics_process(delta: float) -> void:
 		_stray_t = 0.0
 		_come_back()
 	var blocker := _blocker()
+	_stood = _stood + delta if blocker == BLOCK_TRAFFIC and _speed < 0.1 else 0.0
 	# A car left in the lane: wait a moment, then move over and pass it.
 	# It stays over for SWERVE_PAST metres, past the car, then moves back into its lane.
 	_held_by_car = _held_by_car + delta if blocker == BLOCK_PARKED else 0.0
@@ -613,8 +696,13 @@ func _physics_process(delta: float) -> void:
 			_swerve_left -= _speed * delta
 			if _swerve_left <= 0.0:
 				_swerve = 0.0
-	_lane_shift = move_toward(_lane_shift, _swerve, SWERVE_RATE * delta)
+	var shift_to := _swerve if _swerve > 0.0 else clampf(_aside, -MEET_ASIDE, MEET_ASIDE)
+	if _swerve == 0.0 and absf(shift_to) > absf(_lane_shift) and not _room_aside(-signf(shift_to)):
+		shift_to = _lane_shift
+	_lane_shift = move_toward(_lane_shift, shift_to, SWERVE_RATE * delta)
 	var target := 0.0 if blocker != BLOCK_NONE else speed_on(street)
+	if _tight:
+		target = minf(target, MEET_CRAWL)
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)
 	if corner < SIGNAL_LEAD and _plan.is_empty() and network.size() > 0:
