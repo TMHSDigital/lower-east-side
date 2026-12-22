@@ -97,11 +97,12 @@ static func _inline(v) -> String:
 	return JSON.stringify(v)
 
 ## Nine decimals, enough to read a position or direction back as the same number, with
-## the zeros at the end left out. Not JSON.stringify, whose digits vary by Godot version.
+## the zeros at the end left out. Not JSON.stringify, whose digits vary by Godot version,
+## nor "%.9f", which rounds a number exactly halfway down on Linux and up on Windows.
 static func _number(v: float) -> String:
-	var s := "%.9f" % v
-	s = s.rstrip("0").rstrip(".")
-	return "0" if s == "-0" else s
+	var n := roundi(absf(v) * 1e9)
+	var s := ("%d.%09d" % [n / 1000000000, n % 1000000000]).rstrip("0").rstrip(".")
+	return "-" + s if v < 0.0 and n > 0 else s
 
 static func _pair(p: Vector2) -> Array:
 	return [p.x, p.y]

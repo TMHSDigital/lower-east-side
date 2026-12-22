@@ -176,6 +176,9 @@ static func _bad_files(t: SceneTree) -> void:
 		t._check(z.load_baked(d).is_empty() and z.zone_at(Vector2.ZERO) == "", "zones with %s don't load" % what)
 
 static func _baking(t: SceneTree) -> void:
+	# 1/1024 and 3/1024 are exactly halfway at the ninth decimal; each system rounds those its own way.
+	t._check([0.0009765625, 0.0029296875, -0.0009765625, 10.0, -0.0, 3, 0.1].map(Bake._number)
+		== ["0.000976563", "0.002929688", "-0.000976563", "10", "0", "3", "0.1"], "numbers are written the same on every system")
 	# The checked-in files are exactly what the bake writes, so a second bake can't churn them.
 	for path in [WorldData.places_path, WorldData.zones_path]:
 		var text := FileAccess.get_file_as_string(path)
