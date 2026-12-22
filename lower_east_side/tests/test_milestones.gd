@@ -282,7 +282,9 @@ static func _backup_failure(t: SceneTree) -> void:
 	t._check(not FileAccess.file_exists(backup + ".new"), "no staging file is left behind")
 
 	# The move and the copy both fail: the save and the old backup stay as they were.
+	SaveGame.rename_fn = real_rename  # saves are moved into place with it too
 	SaveGame.write({"cash": 556})
+	SaveGame.rename_fn = fail
 	write_old_backup.call()
 	SaveGame.copy_fn = copy_not_to_backup
 	t._check(not SaveGame.back_up(), "back_up() says so when no backup could be made")

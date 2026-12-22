@@ -33,20 +33,30 @@ static var write_fn: Callable = func(file: String, bytes: PackedByteArray) -> vo
 		f.store_buffer(bytes)
 		f.close()
 
-## Replaces the file at path with `bytes`: they are written to path.tmp and read back, and
-## only when every byte is there is that file moved over the old one with `move` (from, to:
-## as DirAccess.rename_absolute). False if it can't be done. A temp file that isn't
-## complete is removed and the old file is untouched. A complete one that couldn't be
-## moved stays: it is the newest there is, and on Windows, where a move first removes the
-## old file, it can be the only one.
+## Replaces the file at path with `bytes`: they are written to path.new and read back, and
+## only when every byte is there is that file moved into place (put_in_place). False if it
+## can't be done. A path.new that isn't complete is removed, and no other file is touched.
 static func replace_file(path: String, bytes: PackedByteArray, move := Callable()) -> bool:
-	var tmp := path + ".tmp"
-	write_fn.call(tmp, bytes)
-	if not FileAccess.file_exists(tmp):
+	var staged := path + ".new"
+	write_fn.call(staged, bytes)
+	if not FileAccess.file_exists(staged):
 		return false
-	if FileAccess.get_file_as_bytes(tmp) != bytes:
-		DirAccess.remove_absolute(tmp)
+	if FileAccess.get_file_as_bytes(staged) != bytes:
+		DirAccess.remove_absolute(staged)
 		return false
+	return put_in_place(path, move)
+
+## Moves the complete path.new over the file at path with `move` (from, to: as
+## DirAccess.rename_absolute), and removes the older path.tmp. If path can't be replaced
+## it returns false and the new file waits as path.tmp, out of the way of the next write:
+## it is the newest there is, and on Windows, where a move first removes the old file, it
+## can be the only one. If that move fails as well, it stays path.new.
+static func put_in_place(path: String, move := Callable()) -> bool:
 	if not move.is_valid():
 		move = func(from: String, to: String) -> int: return DirAccess.rename_absolute(from, to)
-	return move.call(tmp, path) == OK
+	if move.call(path + ".new", path) != OK:
+		move.call(path + ".new", path + ".tmp")
+		return false
+	if FileAccess.file_exists(path + ".tmp"):
+		DirAccess.remove_absolute(path + ".tmp")
+	return true

@@ -30,6 +30,10 @@ static func run(t: SceneTree) -> void:
 	_newest_wins(t)
 	_write_fails(t, gs)
 	_leftover(t)
+	_newest_stays(t)
+	_every_moment(t)
+	_failed_move(t)
+	_backup_keeps_all(t)
 	_state(t)
 	_wrong_types(t)
 	_turf(t, gs)
@@ -356,7 +360,7 @@ static func _write_fails(t: SceneTree, gs: Node) -> void:
 	SaveGame.write({"cash": 700})
 	var old := _bytes(SaveGame.path)
 	var new := "new".to_utf8_buffer()
-	t._check(not MapData.replace_file(SaveGame.path, new, func(_a: String, _b: String) -> int: return ERR_CANT_CREATE)
+	t._check(not MapData.replace_file(SaveGame.path, new, func(a: String, b: String) -> int: return ERR_CANT_CREATE if b == SaveGame.path else DirAccess.rename_absolute(a, b))
 		and _bytes(SaveGame.path) == old and _bytes(tmp) == new, "a move that fails leaves the old file, and the new one beside it")
 	# The last save is in the temp file alone and still can't be moved: not written over.
 	DirAccess.rename_absolute(SaveGame.path, tmp)
@@ -384,12 +388,12 @@ static func _break_write(how: String, half: Callable) -> void:
 	if how == "a full disk":
 		MapData.write_fn = half
 	else:
-		DirAccess.make_dir_absolute(SaveGame.path + ".tmp")
+		DirAccess.make_dir_absolute(SaveGame.path + ".new")
 
 static func _mend_write(real_write: Callable) -> void:
 	MapData.write_fn = real_write
-	if DirAccess.dir_exists_absolute(SaveGame.path + ".tmp"):
-		DirAccess.remove_absolute(SaveGame.path + ".tmp")
+	if DirAccess.dir_exists_absolute(SaveGame.path + ".new"):
+		DirAccess.remove_absolute(SaveGame.path + ".new")
 
 ## Two whole saves: save.json, and a temp file that couldn't replace it. The temp file is
 ## the run if it is the same run played further; otherwise it is kept aside, not lost.
@@ -438,6 +442,137 @@ static func _leftover(t: SceneTree) -> void:
 	_put(SaveGame.path + ".tmp", now3)
 	SaveGame.read()
 	t._check(not FileAccess.file_exists(DIR + "/save_leftover.json") and not FileAccess.file_exists(DIR + "/save_older.json"), "the same save twice is kept once")
+
+## A run saved `elapsed` seconds in, as its file holds it.
+static func _saved_at(elapsed: float, run_seed := 5) -> PackedByteArray:
+	return JSON.stringify({"version": 3, "seed": run_seed, "elapsed": elapsed}, "\t").to_utf8_buffer()
+
+## Tests of a save.json that can't be replaced: the newest run is then in a spare file,
+## and a save that goes wrong must not cost it.
+static func _newest_stays(t: SceneTree) -> void:
+	var tmp := SaveGame.path + ".tmp"
+	var real_write: Callable = MapData.write_fn
+	var ways := {
+		"a short write": func(file: String, bytes: PackedByteArray) -> void: real_write.call(file, bytes.slice(0, bytes.size() / 2)),
+		"a file that won't open": func(_file: String, _bytes: PackedByteArray) -> void: pass}
+	for how in ways:
+		_clean()
+		_put(SaveGame.path, _saved_at(10.0))
+		_put(tmp, _saved_at(20.0))
+		var before := _folder()
+		MapData.write_fn = ways[how]
+		t._check(not SaveGame.write({"seed": 5, "elapsed": 30.0}), "%s: the save says it failed" % how)
+		MapData.write_fn = real_write
+		t._check(_bytes(tmp) == _saved_at(20.0) and _folder() == before, "%s: the newer run in the temp file is unchanged" % how)
+		t._check(SaveGame.num(SaveGame.read(), "elapsed") == 20, "%s: and is the one opened next time" % how)
+
+## Looks at the files as a crash would leave them, before and after each step of a row of
+## saves: the run found there is never older than one found before. The moves to some of
+## the files fail, and may have removed the file there first, as they do on Windows.
+static func _every_moment(t: SceneTree) -> void:
+	var real_write: Callable = MapData.write_fn
+	var real_rename: Callable = SaveGame.rename_fn
+	var tmp := SaveGame.path + ".tmp"
+	for shut in [[], [SaveGame.path], [tmp], [SaveGame.path, tmp]]:
+		for gone in [false, true]:
+			_clean()
+			_put(SaveGame.path, _saved_at(1.0))
+			var newest := [1.0]
+			var lost := []
+			var round_no := [0]
+			var writes := [""]
+			var look := func(step: String) -> void:
+				var now: Dictionary = SaveGame._find()
+				var at: float = now.data.get("elapsed", 0.0) if now.kind == &"v3" else 0.0
+				if at < newest[0]:
+					lost.append("save %d, %s: %s after %s" % [round_no[0], step, at, newest[0]])
+				newest[0] = maxf(newest[0], at)
+			MapData.write_fn = func(file: String, bytes: PackedByteArray) -> void:
+				if writes[0] == "none":
+					return
+				real_write.call(file, PackedByteArray())
+				look.call("emptied")
+				real_write.call(file, bytes.slice(0, bytes.size() / 2))
+				look.call("half written")
+				if writes[0] == "all":
+					real_write.call(file, bytes)
+					look.call("written")
+			SaveGame.rename_fn = func(from: String, to: String) -> int:
+				if FileAccess.file_exists(to) and (gone or not to in shut):
+					DirAccess.remove_absolute(to)
+					look.call("old file removed")
+				if to in shut:
+					return ERR_CANT_CREATE
+				var err: int = real_rename.call(from, to)
+				look.call("moved")
+				return err
+			var what := "moves to %s fail%s" % [shut.map(func(f): return f.get_file()), ", removing it" if gone else ""]
+			for kind in ["all", "all", "half", "none", "all", "half"]:
+				round_no[0] += 1
+				writes[0] = kind
+				var ok: bool = SaveGame.write({"seed": 5, "elapsed": 10.0 * round_no[0]})
+				look.call("done")
+				t._check(ok == (kind == "all" and not SaveGame.path in shut), "%s: save %d says whether it worked" % [what, round_no[0]])
+			t._check(lost.is_empty(), "%s: the newest run can be found at every moment (%s)" % [what, lost.slice(0, 3)])
+			t._check(newest[0] >= (10.0 if shut.size() == 2 else 50.0), "%s: and it is the last one written (%s)" % [what, newest[0]])
+			MapData.write_fn = real_write
+			SaveGame.rename_fn = real_rename
+			t._check(SaveGame.write({"seed": 5, "elapsed": 90.0}) and DirAccess.get_files_at(DIR) == PackedStringArray(["save.json"]),
+				"%s, then work: the save is one file again (%s)" % [what, DirAccess.get_files_at(DIR)])
+			t._check(SaveGame.num(SaveGame.read(), "elapsed") == 90, "%s, then work: and it is the new one" % what)
+
+## The last move of a save fails: write() says so, and the run is read back all the same.
+static func _failed_move(t: SceneTree) -> void:
+	var real_rename: Callable = SaveGame.rename_fn
+	for gone in [false, true]:
+		_clean()
+		SaveGame.write({"seed": 5, "elapsed": 10.0, "cash": 800})
+		SaveGame.rename_fn = func(from: String, to: String) -> int:
+			if to != SaveGame.path:
+				return real_rename.call(from, to)
+			if gone:
+				DirAccess.remove_absolute(to)
+			return ERR_CANT_CREATE
+		t._check(not SaveGame.write({"seed": 5, "elapsed": 20.0, "cash": 801}), "a save that can't be moved into place says so")
+		SaveGame.rename_fn = real_rename
+		t._check(SaveGame.status() == &"ok" and SaveGame.num(SaveGame.read(), "cash") == 801, "and is read back next time (old file gone: %s)" % gone)
+	# A game closed between the two moves leaves the run in the staging file.
+	var staged := SaveGame.path + ".new"
+	for others in [{}, {".tmp": 20.0}, {"": 10.0}, {"": 10.0, ".tmp": 20.0}]:
+		_clean()
+		_put(staged, _saved_at(30.0))
+		for end in others:
+			_put(SaveGame.path + end, _saved_at(others[end]))
+		t._check(SaveGame.status() == &"ok" and SaveGame.num(SaveGame.read(), "elapsed") == 30, "a run left in the staging file is found (beside %s)" % others)
+		_put(staged, _saved_at(30.0))
+		SaveGame.erase()
+		t._check(SaveGame.status() == &"none" and not FileAccess.file_exists(staged), "and erased with the save")
+	for torn in [_saved_at(30.0).slice(0, 20), _saved_at(15.0)]:
+		_clean()
+		_put(SaveGame.path, _saved_at(10.0))
+		_put(SaveGame.path + ".tmp", _saved_at(20.0))
+		_put(staged, torn)
+		t._check(SaveGame.num(SaveGame.read(), "elapsed") == 20, "a half-written or older staging file isn't")
+
+## A new empire clears every file a run could be in, so each one with a run in it is kept.
+static func _backup_keeps_all(t: SceneTree) -> void:
+	var real_copy: Callable = SaveGame.copy_fn
+	var leftover := DIR + "/save_leftover.json"
+	for end in [".tmp", ".new"]:
+		_clean()
+		_put(SaveGame.path, _saved_at(10.0))
+		_put(SaveGame.path + end, _saved_at(20.0, 6))
+		var before := _folder()
+		SaveGame.copy_fn = func(a: String, b: String) -> int: return ERR_CANT_CREATE if "leftover" in b else real_copy.call(a, b)
+		t._check(SaveGame.read().is_empty() and not SaveGame.back_up() and _folder() == before, "another run in %s that can't be kept: no new empire, and nothing changes" % end)
+		SaveGame.copy_fn = real_copy
+		t._check(SaveGame.back_up() and _bytes(leftover) == _saved_at(20.0, 6) and _bytes(SaveGame.backup_path()) == _saved_at(10.0)
+			and SaveGame.status() == &"none", "once it can, both are kept and the save is cleared")
+	_clean()
+	_put(SaveGame.path, _saved_at(10.0))
+	_put(SaveGame.path + ".tmp", _saved_at(20.0))
+	t._check(SaveGame.back_up() and _bytes(SaveGame.backup_path()) == _saved_at(20.0) and _bytes(DIR + "/save_older.json") == _saved_at(10.0),
+		"the run played further is the backup, and the save.json behind it is kept too")
 
 # ---------------------------------------------------------------- the run
 

@@ -18,18 +18,28 @@ static var path := PATH  # tests point this at a scratch file
 ## The save read() could not open or convert, so write() leaves it alone; "" for none.
 static var _refused := ""
 
+## Where a save waits when it can't be moved to save.json, the newest first: the file each
+## save is written to, and the one it is moved to so that the next has somewhere to go
+## (MapData.replace_file).
+static func _spares() -> Array[String]:
+	return [path + ".new", path + ".tmp"]
+
 ## Saves the run. False if it couldn't, or if the save there is one read() had to refuse.
+## Whatever fails, the newest run saved before is still whole in one of the files.
 static func write(data: Dictionary) -> bool:
 	if _is_refused():
 		return false
-	# The last save can be in the temp file alone, when its move into place failed after
-	# the old file was gone. Writing would start by emptying that file.
-	var tmp := path + ".tmp"
-	if not FileAccess.file_exists(path) and _look(tmp).kind in [&"v2", &"v3"] and rename_fn.call(tmp, path) != OK:
-		return false
+	# Writing starts by emptying save.json.new. When neither move worked last time, the
+	# newest run is in there: get it out of the way first.
+	var staged := path + ".new"
+	if FileAccess.file_exists(staged):
+		var found := _find()
+		if found.file == staged and found.kind in [&"v2", &"v3"] and not MapData.put_in_place(path, rename_fn) \
+				and FileAccess.file_exists(staged):
+			return false
 	var d := data.duplicate()
 	d["version"] = VERSION
-	return MapData.save_atomic(path, JSON.stringify(d, "\t"))
+	return MapData.replace_file(path, JSON.stringify(d, "\t").to_utf8_buffer(), rename_fn)
 
 ## What is saved: &"none" (nothing to continue: no file, or a version 1 save, which
 ## read() sets aside), &"ok", or &"unreadable" (damaged, from a newer version, or an M1
@@ -62,7 +72,7 @@ static func read() -> Dictionary:
 		&"v2":
 			return _convert(found)
 	if not _keep_leftover(found):
-		return _refuse("Can't keep a copy of the save left in %s.tmp" % path)
+		return _refuse("Can't keep a copy of the save left beside %s" % path)
 	if found.file != path and not _move_into_place(found.file):
 		if FileAccess.file_exists(path):
 			return _refuse("Can't move the newer save %s into place" % found.file)
@@ -72,21 +82,22 @@ static func read() -> Dictionary:
 ## The file holding the run and what is in it: {file, kind, data}, with the kind
 ## &"none", &"v1", &"v2", &"v3" or &"unreadable". For &"v2", `data` is the save already
 ## converted (in memory), and one that can't be is &"unreadable".
-## A save cut off halfway, or one that couldn't replace save.json, leaves a temp file. The
-## next save writes over it, so the game never leaves one older than save.json: when
-## save.json is missing or damaged and the temp file is complete, that is the run. With
-## both complete, the temp file is taken only if it says itself that it is the same run
-## played further (_is_further); files can be moved about by hand.
+## A save cut off halfway, or one that couldn't replace save.json, leaves a spare file
+## (_spares). When save.json is missing or damaged, the first complete spare is the run.
+## A complete file otherwise gives way only to one that says itself that it is the same
+## run played further (_is_further); files can be moved about by hand.
 static func _find() -> Dictionary:
-	var tmp := path + ".tmp"
-	if not FileAccess.file_exists(path):
-		return _look(tmp)
-	var main := _look(path)
-	if main.kind in [&"v2", &"v3"] or main.get("damaged", false):
-		var spare := _look(tmp)
-		if spare.kind in [&"v2", &"v3"] and (main.kind == &"unreadable" or _is_further(spare.data, main.data)):
-			return spare
-	return main
+	var best := _look(path)
+	if not (best.kind in [&"none", &"v2", &"v3"] or best.get("damaged", false)):
+		return best
+	for file in _spares():
+		var spare := _look(file)
+		if spare.kind in [&"v2", &"v3"]:
+			if not best.kind in [&"v2", &"v3"] or _is_further(spare.data, best.data):
+				best = spare
+		elif best.kind == &"none":
+			best = spare
+	return best
 
 ## Whether save a is the run in save b, later on: the same seed, and more time played.
 static func _is_further(a: Dictionary, b: Dictionary) -> bool:
@@ -128,42 +139,46 @@ static func _zone_ids() -> Array:
 	return Zones.new().load_baked(WorldData.zones_data()).map(func(z): return z.id)
 
 ## Opens an M1 save as version 3. The old file is kept and checked first; until the new
-## one is complete beside it and moved into place, save.json (or the temp file M1 left)
+## one is complete beside it and moved into place, save.json (or the spare file M1 left)
 ## is the old file, so a game closed at any point here opens the run again next time.
 static func _convert(found: Dictionary) -> Dictionary:
 	if not _keep_leftover(found):
-		return _refuse("Can't keep a copy of the save left in %s.tmp, so nothing is converted" % path)
+		return _refuse("Can't keep a copy of the save left beside %s, so nothing is converted" % path)
 	if not _keep_new(found.file, v2_backup_path(), true):
 		return _refuse("Couldn't keep a copy of the save %s, so it isn't converted" % found.file)
 	if found.file != path and not _move_into_place(found.file):
 		return _refuse("Couldn't move the save %s into place, so it isn't converted" % found.file)
 	if not MapData.replace_file(path, JSON.stringify(found.data, "\t").to_utf8_buffer(), rename_fn) and FileAccess.file_exists(path):
-		_drop(path + ".tmp")
+		for spare in _spares():
+			_drop(spare)
 		return _refuse("Couldn't put the converted save in place of %s" % path)
 	_queue_notice(found.data)
 	return found.data
 
-## Moves a finished temp file to save.json, after keeping the save.json it replaces as
-## save_damaged.json or, if it was a good one, save_older.json. False, with both files as
-## they were, if either can't be done.
-static func _move_into_place(tmp: String) -> bool:
-	if FileAccess.file_exists(path):
-		var aside := "save_damaged.json" if _look(path).kind == &"unreadable" else "save_older.json"
-		if not _keep_new(path, path.get_base_dir().path_join(aside)):
-			return false
-	return rename_fn.call(tmp, path) == OK
+## Moves a finished spare file to save.json, after keeping the save.json it replaces.
+## False, with both files as they were, if either can't be done.
+static func _move_into_place(spare: String) -> bool:
+	return _keep_replaced() and rename_fn.call(spare, path) == OK
 
-## A complete save in the temp file that isn't the run being opened would be lost to the
-## next save: keep it as save_leftover.json. True if it is kept, or there is none, or it is
-## only the same save again (a conversion cut off just before the end).
+## Keeps a save.json that a spare file is about to replace as save_damaged.json or, if it
+## was a good one, save_older.json. True if it is kept or there is none.
+static func _keep_replaced() -> bool:
+	if not FileAccess.file_exists(path):
+		return true
+	var aside := "save_damaged.json" if _look(path).kind == &"unreadable" else "save_older.json"
+	return _keep_new(path, path.get_base_dir().path_join(aside))
+
+## A complete save in a spare file that isn't the run being opened would be lost to the
+## next save: keep it as save_leftover.json. True if each is kept, or there is none, or it
+## is only the same save again (a conversion cut off just before the end).
 static func _keep_leftover(found: Dictionary) -> bool:
-	var tmp := path + ".tmp"
-	if found.file == tmp:
-		return true
-	var spare := _look(tmp)
-	if not spare.kind in [&"v2", &"v3"] or _as_saved(spare.data) == _as_saved(found.data):
-		return true
-	return _keep_new(tmp, path.get_base_dir().path_join("save_leftover.json"))
+	for file in _spares():
+		var spare := _look(file)
+		if file == found.file or not spare.kind in [&"v2", &"v3"] or _as_saved(spare.data) == _as_saved(found.data):
+			continue
+		if not _keep_new(file, path.get_base_dir().path_join("save_leftover.json")):
+			return false
+	return true
 
 ## The data as it comes back from a file, where every number is a float.
 static func _as_saved(d: Dictionary) -> Dictionary:
@@ -176,7 +191,7 @@ static func _refuse(why: String) -> Dictionary:
 	return {}
 
 static func _is_refused() -> bool:
-	return _refused == path and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"))
+	return _refused == path and ([path] + _spares()).any(FileAccess.file_exists)
 
 ## Whether the player still has to be told that this converted M1 run has changed.
 static func has_notice(d: Dictionary) -> bool:
@@ -199,7 +214,7 @@ static func _retire_v1(file: String) -> void:
 	if DirAccess.rename_absolute(file, backup) != OK:
 		push_warning("Could not keep the old save %s as a backup" % file)
 		erase()  # still start fresh, and don't repeat the notice
-	for stale in [path, path + ".tmp"]:
+	for stale in [path] + _spares():
 		if FileAccess.file_exists(stale):
 			DirAccess.remove_absolute(stale)
 	# Not the GameState identifier: scripts run by the test harness don't see autoloads by name.
@@ -224,14 +239,18 @@ static var rename_fn: Callable = func(from: String, to: String) -> int: return D
 static var copy_fn: Callable = func(from: String, to: String) -> int: return DirAccess.copy_absolute(from, to)
 
 ## Starting a new empire over a saved run (or over a save that can't be read): keep the
-## file as save_backup.json beside it, then clear the save. If it can't be kept, the save
-## and the old backup stay as they were and this returns false. With no save there is
-## nothing to keep, and it returns true.
+## file as save_backup.json beside it, then clear the save. Clearing removes the spare
+## files too, so any other run in one, and a save.json that isn't the newest, are kept
+## first, as read() does. If anything can't be kept, the save and the old backup stay as
+## they were and this returns false. With no save there is nothing to keep, and it
+## returns true.
 static func back_up() -> bool:
-	var file: String = _find().file
-	if not FileAccess.file_exists(file):
+	var found := _find()
+	if not FileAccess.file_exists(found.file):
 		return true
-	if not _keep(file, backup_path()):
+	if not _keep_leftover(found) or (found.file != path and not _keep_replaced()):
+		return false
+	if not _keep(found.file, backup_path()):
 		return false
 	erase()
 	return true
@@ -283,7 +302,7 @@ static func _drop(p: String) -> void:
 
 static func erase() -> void:
 	_refused = ""
-	for file in [path, path + ".tmp"]:
+	for file in [path] + _spares():
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(file)
 
