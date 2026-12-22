@@ -26,11 +26,13 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 ## shares layer 1 with the buildings (traffic_car.gd is an AnimatableBody3D on the
 ## default layer), but a car driving over a spot doesn't make it a building: by default
 ## the ray looks past traffic cars, so a walker's step, a build-time spot or the
-## autotest's building check doesn't depend on where the traffic happens to be.
-## `traffic_blocks` true keeps a traffic car over p as blocking: for callers that put a
-## body there which collides with cars (a cop, a crew member), so it isn't spawned
-## inside a passing car.
-const MAX_SKIPS := 4  # traffic cars looked past in one check (more never stack at a spot)
+## autotest's building check doesn't depend on where the traffic happens to be. The
+## player is on that layer too, and is looked past the same way: a walker beside them
+## isn't in a building (#98).
+## `traffic_blocks` true keeps a traffic car or the player at p as blocking: for callers
+## that put a body there which collides with them (a cop, a crew member), so it isn't
+## spawned inside a passing car.
+const MAX_SKIPS := 4  # traffic cars and the player looked past in one check (more never stack)
 
 func is_open(p: Vector2, traffic_blocks := false) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.y), Vector3(p.x, -1, p.y))
@@ -42,7 +44,7 @@ func is_open(p: Vector2, traffic_blocks := false) -> bool:
 		if hit.is_empty() or hit.position.y < 0.5:
 			return true
 		var c = hit.get("collider")
-		if traffic_blocks or not (c is Node) or not c.is_in_group("traffic"):
+		if traffic_blocks or not (c is Node) or not (c.is_in_group("traffic") or c.is_in_group("player")):
 			return false
 		skip.append(hit.rid)
 	return false

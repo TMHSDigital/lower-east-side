@@ -29,6 +29,10 @@ const BUSINESS_CLEAR := 6.0
 ## ...and at least this far from every other walker, so none is within a punch's reach
 ## (fists 1.4 m, plus the 0.8 m turn-to) of where the player stands behind it.
 const WALKER_CLEAR := 5.0
+## The sprint in _pigeons runs from this far before the flock to this far past it...
+const SPRINT_HALF := 8.0
+## ...with every other flock at least this far from its line.
+const SPRINT_CLEAR := 15.0
 
 var dt: Node  # debug_tools.gd
 var _p: CharacterBody3D  # the player
@@ -135,9 +139,6 @@ func _baked_layout() -> void:
 	if main.live_layout:
 		_log("the layout is drawn live, so the baked places aren't checked")
 		return
-	# The player stands on the start, on the layer the open-ground ray looks for walls on.
-	var layer := _p.collision_layer
-	_p.collision_layer = 0
 	for id in PlaceCatalog.ids():
 		var baked: Dictionary = WorldData.place(id)
 		if baked.is_empty():
@@ -159,7 +160,6 @@ func _baked_layout() -> void:
 		var at: Vector2 = gates[i].stand
 		dt._check(dt._places.is_open(at) and not dt._places.on_road(at, 0.0) and _xz(dt._placed.tags[i]).distance_to(at) < 0.01,
 			"tag gate %d stands on its baked, open sidewalk" % i)
-	_p.collision_layer = layer
 
 static func _xz(n: Node3D) -> Vector2:
 	return Vector2(n.global_position.x, n.global_position.z)
@@ -377,6 +377,7 @@ func _traffic_and_walkers() -> void:
 	dt._check(_tcars.is_empty() or moved.any(func(d): return d > 5.0), "traffic drives")
 	var walked := 0
 	var indoors := []
+	var in_shops := []
 	for i in _peds.size():
 		if not is_instance_valid(_peds[i]):
 			continue
@@ -385,9 +386,12 @@ func _traffic_and_walkers() -> void:
 		var xz := Vector2(_peds[i].global_position.x, _peds[i].global_position.z)
 		if not dt._places.is_open(xz):
 			indoors.append(xz)
+		if _peds[i].at_front(_tree, xz):
+			in_shops.append(xz)
 	_log("pedestrians: %d of %d walked, %d inside a building" % [walked, _peds.size(), indoors.size()])
 	dt._check(walked >= _peds.size() / 2, "people walk the sidewalks (%d of %d moved)" % [walked, _peds.size()])
 	dt._check(indoors.is_empty(), "nobody walks inside a building %s" % str(indoors))
+	dt._check(in_shops.is_empty(), "nobody walks through a shop front %s" % str(in_shops))
 
 ## Task 27: buying the bodega reached "first_business"; $2,000 with it reaches
 ## "established" (the old goal). Each banner shows once, however often the condition is
@@ -1040,7 +1044,8 @@ func _lamps() -> void:
 		await _tree.process_frame
 
 ## Pigeons: flocks peck on open sidewalk near the player, stay put while the player
-## stands a way off, and scatter into the air when the player sprints through one.
+## stands a way off, and scatter into the air when the player sprints through one. No
+## flock comes, goes or lands meanwhile, and none is near the sprint but the one it is for.
 func _pigeons() -> void:
 	var birds = _tree.get_first_node_in_group("pigeons")
 	dt._check(birds != null, "pigeons were spawned")
@@ -1054,6 +1059,7 @@ func _pigeons() -> void:
 	for c in cars:
 		c.set_physics_process(false)
 	birds.respawn()
+	birds.hold_management = true
 	await _tree.process_frame
 	var pxz := Vector2(_p.global_position.x, _p.global_position.z)
 	var near: Array = birds.flocks_near(pxz, birds.START_MAX + 1.0)
@@ -1062,32 +1068,45 @@ func _pigeons() -> void:
 	dt._check(birds.flocks.all(func(f): return f.birds.size() >= birds.FLOCK_MIN and f.birds.size() <= birds.FLOCK_MAX), "each flock has 5 to 12 birds")
 	var off: Array = birds.flocks.filter(func(f): return not dt._places.is_open(f.c) or dt._places.on_road(f.c, 0.0))
 	dt._check(off.is_empty(), "pigeons stand on open sidewalk, not in the road or a building (%d don't)" % off.size())
+	# The nearest flock with clear air and open ground along the sprint, and no other flock
+	# by it; if they all have company, the one with the least, sent away.
 	var f = null
+	var company := []
 	for fl in near:
-		var clear: bool = cars.all(func(c): return Vector2(c.global_position.x, c.global_position.z).distance_to(fl.c) > 12.0)
-		if clear and (f == null or fl.c.distance_to(pxz) < f.c.distance_to(pxz)):
+		var a: Vector2 = fl.c - fl.dir * SPRINT_HALF
+		var b: Vector2 = fl.c + fl.dir * SPRINT_HALF
+		if cars.any(func(c): return _xz(c).distance_to(fl.c) <= 12.0) \
+				or not range(int(SPRINT_HALF * 2.0) + 1).all(func(m): return dt._places.is_open(a + fl.dir * m)):
+			continue
+		var by: Array = birds.flocks.filter(func(o): return o != fl and Geometry2D.get_closest_point_to_segment(o.c, a, b).distance_to(o.c) <= SPRINT_CLEAR)
+		if f == null or by.size() < company.size() or (by.size() == company.size() and fl.c.distance_to(pxz) < f.c.distance_to(pxz)):
 			f = fl
+			company = by
 	if f == null:
-		dt._check(false, "a flock clear of the traffic to sprint through")
+		dt._check(false, "a flock clear of the traffic, on open ground, to sprint through (%s)" % [near.map(func(o): return o.c)])
 	else:
+		for o in company:
+			birds.flocks.erase(o)
 		var along: Vector2 = f.dir
-		var from: Vector2 = f.c - along * 8.0
+		var from: Vector2 = f.c - along * SPRINT_HALF
 		_p.global_position = Vector3(from.x, 0.6, from.y)
 		await _tree.create_timer(0.5).timeout
 		dt._check(f.state == birds.GROUND, "a flock pecks on while the player stands 8 m off")
 		var scared: int = birds.scatters
 		var step: Vector3 = Vector3(along.x, 0.0, along.y) * _p.sprint_speed / Engine.physics_ticks_per_second
-		for i in int(16.0 / step.length()):
+		for i in int(SPRINT_HALF * 2.0 / step.length()):
 			await _tree.physics_frame
 			_p.global_position += step
 		_log("sprinted through a flock: %s" % birds.last_reason)
 		dt._check(birds.scatters > scared and f.state == birds.FLYING and birds.last_reason in ["run", "close"],
-			"sprinting through a flock scatters it (%s)" % birds.last_reason)
+			"sprinting through a flock scatters it (flock at %s facing %s, state %d, %d scattered, last reason '%s', player at %s)"
+			% [f.c, along, f.state, birds.scatters - scared, birds.last_reason, _xz(_p)])
 		await _tree.create_timer(0.8).timeout
 		dt._check(f.birds.all(func(b): return b.p.y > 1.0), "the scattered pigeons fly up")
 	for c in cars:
 		if is_instance_valid(c):
 			c.set_physics_process(true)
+	birds.hold_management = false
 	birds.dark_override = -1.0
 	birds.rain_override = -1.0
 

@@ -12,6 +12,7 @@ static func run(t: SceneTree) -> void:
 	_flocks(t)
 	_swept(t)
 	_gunfire(t)
+	_held(t)
 	t._finished.append(GROUP)
 
 ## A sprint between two looks for threats still scares a flock it ran through (CI on a
@@ -111,6 +112,33 @@ static func _gunfire(t: SceneTree) -> void:
 		"a gunshot scatters the flocks within 40 m (%d of %d) and no others" % [scattered, p.flocks.size()])
 	p.queue_free()
 	player.queue_free()
+
+## While hold_management is on no flock is added, moved or sent off, however far the
+## player has gone and whatever the weather, and one that is away stays away.
+static func _held(t: SceneTree) -> void:
+	var player := Node3D.new()
+	t.root.add_child(player)
+	player.position = Vector3(0, 0, 6.6)
+	var p := _make(t, player)
+	p.start()
+	p.flocks.pop_back()  # one short, so there is one to add
+	p.flocks[0].state = Pigeons.AWAY
+	p.flocks[0].t = 0.5  # due to land
+	player.position = Vector3(300, 0, 6.6)  # and every flock is far enough behind to move
+	var spots: Array = p.flocks.map(func(f): return f.c)
+	p.hold_management = true
+	p.step(2.0)
+	p.step(2.0)
+	t._check(p.flocks.map(func(f): return f.c) == spots, "held, no flock is added or moved (%d)" % p.flocks.size())
+	p.rain_override = 1.0
+	p.step(2.0)
+	t._check(p.flocks.size() == spots.size() and p.scatters == 0, "nor sent off by a shower")
+	p.rain_override = 0.0
+	p.hold_management = false
+	_run(p, 5.0)
+	t._check(p.flocks.size() == Pigeons.MAX_FLOCKS and p.flocks.map(func(f): return f.c) != spots, "let go, they are managed again")
+	p.free()
+	player.free()
 
 static func _flocks(t: SceneTree) -> void:
 	var state: Node = t.root.get_node("GameState")

@@ -27,6 +27,15 @@ static func run(t: SceneTree) -> void:
 	t._check(places.is_open(Vector2(X0, 0)), "a spot with a traffic car driving over it is still open ground")
 	t._check(not places.is_open(Vector2(X0, 0), true),
 		"with traffic_blocks (a cop or crew member put there), a traffic car over the spot still blocks it")
+	# The player stands on the buildings' layer too (#98): a walker beside them isn't indoors.
+	var player := _body(arena, CharacterBody3D.new(), Vector3(0.7, 1.8, 0.7), Vector3(X0 + 5, 0.9, 10))
+	player.add_to_group("player")
+	await t.physics_frame
+	t._check(places.is_open(Vector2(X0 + 5, 10)), "a spot the player stands on is still open ground")
+	t._check(not places.is_open(Vector2(X0 + 5, 10), true), "but nobody is put down on top of them")
+	player.global_position = Vector3(X0 + 20, 12.9, 0)
+	await t.physics_frame
+	t._check(not places.is_open(Vector2(X0 + 20, 0)), "and the player on a roof doesn't make the building open")
 	# A building under a car (not on the map, but the look-past must not hide one).
 	car2.global_position = Vector3(X0 + 20, 13.0, 0)
 	await t.physics_frame

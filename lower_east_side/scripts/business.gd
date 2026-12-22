@@ -25,6 +25,12 @@ const LAY_LOW_RATE := 4.8  # heat per second, 4x GameState.HEAT_DECAY_PER_SEC
 ## The storefront sign's colour on an upgraded business, by level (level 1 keeps its own).
 const SIGN_TINTS := {2: Color(1.0, 0.82, 0.35), 3: Color(0.55, 1.0, 0.85)}
 
+# What the storefront covers on the ground, in metres from the business (z toward the street).
+const FRONT_WIDTH := 3.2
+const FRONT_WALL := -0.5  # the building line (places.gd's gap)
+const STAND_REACH := 0.35  # the fruit stand's street side
+const BOARD_REACH := 1.15  # the A-frame board's
+
 var owned := false
 var register := 0
 var level := 1  # upgrade level, 1 to BusinessCatalog.MAX_LEVEL; GameState.business_levels saves it
@@ -82,6 +88,19 @@ func configure(business_id: String) -> void:
 	board = e.board
 	stand = e.stand
 	sidewalk_sign = e.sidewalk_sign
+
+## Whether p, on the ground plane, is within `margin` metres of what the storefront puts
+## on the sidewalk: the front itself, the fruit stand and the A-frame board (the boxes of
+## Art.bodega_front and Art.sidewalk_board, from the wall out). The awning is overhead and
+## doesn't count. pedestrian.gd keeps walkers out of it.
+func in_front(p: Vector2, margin := 0.0) -> bool:
+	var at := to_local(Vector3(p.x, global_position.y, p.y))
+	var reach := FRONT_WALL + 0.2
+	if stand:
+		reach = STAND_REACH
+	if sidewalk_sign != "":
+		reach = BOARD_REACH
+	return Rect2(-FRONT_WIDTH * 0.5, FRONT_WALL, FRONT_WIDTH, reach - FRONT_WALL).grow(margin).has_point(Vector2(at.x, at.z))
 
 ## False until configure() is given a catalog id.
 func is_valid() -> bool:

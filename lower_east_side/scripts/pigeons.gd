@@ -63,6 +63,9 @@ var rng := RandomNumberGenerator.new()
 var flocks: Array = []
 var scatters := 0  # flocks scattered so far
 var last_reason := ""  # why the last flock scattered
+## While true no flock is added, moved, sent off for the night or the rain, or brought
+## down again (the autotest, so nothing changes under the flock it runs through).
+var hold_management := false
 var dark_override := -1.0  # 0..1 for tests; below 0 follows day_night.gd
 var rain_override := -1.0  # 0..1 for tests; below 0 follows weather.gd
 
@@ -294,7 +297,7 @@ func step(delta: float) -> void:
 		_check_threats(pxz, CHECK - _check_t)
 		_check_t = CHECK
 	_manage_t -= delta
-	if _manage_t <= 0.0:
+	if _manage_t <= 0.0 and not hold_management:
 		_manage_t = MANAGE
 		_manage(pxz)
 	for f in flocks.duplicate():
@@ -304,7 +307,8 @@ func step(delta: float) -> void:
 			FLYING:
 				_fly(f, delta)
 			AWAY:
-				_away(f, delta, pxz)
+				if not hold_management:
+					_away(f, delta, pxz)
 			LANDING:
 				_land(f, delta)
 	_update_mesh()

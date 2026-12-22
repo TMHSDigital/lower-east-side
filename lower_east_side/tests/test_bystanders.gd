@@ -37,6 +37,7 @@ static func run(t: SceneTree) -> void:
 	_no_fight_back(t)
 	_lock(t)
 	_respawn_retry(t)
+	_shop_fronts(t)
 	gs.heat = saved[0]
 	gs.heat_scale = saved[1]
 	gs.rep = saved[2]
@@ -70,6 +71,45 @@ static func _radii(t: SceneTree) -> void:
 	t._check(near.fleeing() and not far.fleeing(), "a punch landing anywhere makes the walkers around it run")
 	for n in [near, far, shot_near, shot_far, brawler, dummy]:
 		n.queue_free()
+
+## A shop front across the sidewalk (#98): it has no collider, so the open-ground check
+## doesn't see it, but walkers turn back before it as they do at a building.
+static func _shop_fronts(t: SceneTree) -> void:
+	var shop: Node3D = load("res://scripts/business.gd").new()
+	shop.configure("bodega")
+	t.root.add_child(shop)
+	shop.position = Vector3(300, 0, 7.0)  # the walkers' line is z = 6.8
+	shop.rotation.y = PI  # its door faces the street, -z
+	t._check(shop.in_front(Vector2(301, 6.8)) and not shop.in_front(Vector2(302, 6.8)) and shop.in_front(Vector2(301.8, 6.8), 0.3),
+		"a front is as wide as its awning, and a margin widens it")
+	t._check(shop.in_front(Vector2(300, 7.4)) and not shop.in_front(Vector2(300, 7.6)) and not shop.in_front(Vector2(300, 5.0)),
+		"it reaches from the wall to the fruit stand, not into the street")
+	var w: Node3D = Ped.new()
+	t.root.add_child(w)
+	w.set_physics_process(false)
+	w.start(PackedVector2Array([Vector2(280, 0), Vector2(320, 0)]), 5.0, 0, 1.0, 1, 5.0)
+	var furthest := 0.0
+	for i in 200:
+		w.advance(0.1)
+		furthest = maxf(furthest, w.position.x)
+	t._check(w._dir == -1 and furthest > 296.0 and furthest < 298.2, "a walker turns back before a shop front (got to x=%.1f)" % furthest)
+	# A carjacked driver can start out at one: they walk on out of it, and don't come back in.
+	w.start(PackedVector2Array([Vector2(280, 0), Vector2(320, 0)]), 5.0, 0, 1.0, 1, 20.0)
+	for i in 30:
+		w.advance(0.1)
+	t._check(w._dir == 1 and is_equal_approx(w.position.x, 303.0), "one who starts at a front walks out of it (x=%.1f)" % w.position.x)
+	# Running, they turn round at the player rather than go through them.
+	var player := _player(t)
+	player.position = Vector3(306, 0, 6.8)
+	w.player = player
+	w._flee = 5.0
+	var nearest := INF
+	for i in 40:
+		w._physics_process(1.0 / 60.0)
+		nearest = minf(nearest, w.position.distance_to(player.position))
+	t._check(w._dir == -1 and nearest > 0.9, "a running walker turns round at the player (%.1f m off)" % nearest)
+	for n in [shop, w, player]:
+		n.free()
 
 static func _downing(t: SceneTree, gs: Node) -> void:
 	var player := _player(t)

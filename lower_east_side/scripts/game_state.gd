@@ -24,6 +24,9 @@ signal business_added(id: String)
 ## player is a child of main.tscn, so its _ready runs before Main reads the save) take
 ## their save-backed state from here, not from _ready.
 signal loaded
+## GameState went back to a fresh run (reset). Fires before `loaded` when it is load_save
+## that resets, so what follows it clears first and then takes the save's.
+signal was_reset
 
 const SaveGame := preload("res://scripts/save_game.gd")
 
@@ -477,6 +480,7 @@ func reset() -> void:
 	stash_changed.emit(stash)
 	rep_changed.emit(rep)
 	heat_changed.emit(heat)
+	was_reset.emit()
 
 ## Drops a notice the last run left for the HUD (a dropped job, the old-save one), so
 ## a brand-new run doesn't open with it. Not part of reset(): main.gd resets after

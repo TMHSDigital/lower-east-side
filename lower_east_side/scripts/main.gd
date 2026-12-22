@@ -953,7 +953,7 @@ func _spawn_pedestrians(count: int) -> void:
 			if spot.is_empty():
 				break
 			var at := Pedestrian.sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side)
-			if not _places.is_open(at):
+			if not _places.is_open(at) or Pedestrian.at_front(get_tree(), at):
 				continue
 			var ped := Pedestrian.new()
 			ped.rng.seed = rng.randi()

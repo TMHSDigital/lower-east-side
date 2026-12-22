@@ -138,6 +138,9 @@ func _ready() -> void:
 	# Main reads the save after this _ready (a child is ready before its parent), so the
 	# weapons and rounds are taken again once the save is in GameState.
 	GameState.loaded.connect(_on_state_loaded)
+	# With no save to read, main.gd resets instead, after this _ready may have taken the
+	# weapons the run before left in GameState (quit to title, then a new run).
+	GameState.was_reset.connect(inventory.strip_all)
 	# The cops take any stolen goods along with the cash (#67).
 	GameState.busted.connect(func(_lost):
 		if vehicle != null:

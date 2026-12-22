@@ -1,6 +1,7 @@
 extends Node3D
 ## Someone walking the sidewalk of a drivable street, parallel to the curb. Turns
-## back at the end of the street or where the sidewalk runs into a building, waits
+## back at the end of the street or where the sidewalk runs into a building or a shop
+## front (business.gd's in_front(): its door, fruit stand and board), waits
 ## while the player stands in the way, and moves to a street near the player when
 ## left far behind. A break-in or a chase close by sends them running along the
 ## sidewalk, away from the trouble, for a few seconds; one who saw a break-in from
@@ -25,7 +26,8 @@ const CURB := 1.8  # metres outside the roadway edge
 const RESPAWN_DIST := 110.0  # this far from the player, move to a street near them
 const NEAR_MIN := 40.0
 const NEAR_MAX := 90.0
-const LOOK := 1.0  # metres ahead checked for a building before each step
+const LOOK := 1.0  # metres ahead checked for a building or a shop front before each step
+const BODY := 0.3  # metres: half a walker's width, kept clear of a shop front
 const RUN_SPEED := 4.0  # m/s, running from trouble
 const SCARE_DIST := 12.0  # a crime or chase this close sends a walker running
 const FLEE_TIME := 4.0  # seconds a scared walker runs before strolling again
@@ -244,20 +246,35 @@ func _open(seg: int) -> bool:
 
 ## Walks dist metres along the sidewalk, turning back at the end of the street,
 ## before a stretch whose sidewalk runs into a building, or LOOK metres short of
-## a building part way along.
+## a building or a shop front part way along. One who starts out at a front (a
+## carjacked driver can) walks on out of it.
 func advance(dist: float) -> void:
 	var was := [_seg, _t, _dir]
+	var started_in := _front_at(_t)
 	_step(dist)
-	if open_check.is_valid() and not (_open_at(_t) and _open_at(_t + _dir * LOOK)):
+	var ahead := _t + _dir * LOOK
+	if not (_open_at(_t) and _open_at(ahead)) or (not started_in and (_front_at(_t) or _front_at(ahead))):
 		_seg = was[0]
 		_t = was[1]
 		_dir = -was[2]
 	_place()
 
 func _open_at(t: float) -> bool:
+	return not open_check.is_valid() or open_check.call(_sidewalk_at(t))
+
+func _front_at(t: float) -> bool:
+	return is_inside_tree() and at_front(get_tree(), _sidewalk_at(t))
+
+## The sidewalk t metres along the current stretch, kept within it.
+func _sidewalk_at(t: float) -> Vector2:
 	var a := path[_seg]
 	var b := path[_seg + 1]
-	return open_check.call(sidewalk_point(a, b, clampf(t, 0.0, a.distance_to(b)), half_width, side))
+	return sidewalk_point(a, b, clampf(t, 0.0, a.distance_to(b)), half_width, side)
+
+## Whether someone walking at p would be in a shop's front. Fronts have no collider, so
+## open_check doesn't see them.
+static func at_front(tree: SceneTree, p: Vector2) -> bool:
+	return tree.get_nodes_in_group("businesses").any(func(b): return b.in_front(p, BODY))
 
 func _step(dist: float) -> void:
 	_t += dist * _dir
@@ -299,11 +316,13 @@ func _place() -> void:
 	rotation.y = atan2(f.x, f.z)
 
 ## Moves to a sidewalk spot NEAR_MIN..NEAR_MAX from pp (a ground-plane point), if there is an
-## open one. False if not.
+## open one, clear of shop fronts. False if not.
 func respawn_near(pp: Vector2) -> bool:
 	var spot := pick_spot(network, pp, rng)
-	if spot.is_empty() or (open_check.is_valid() and not open_check.call(
-			sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side))):
+	if spot.is_empty():
+		return false
+	var at := sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side)
+	if (open_check.is_valid() and not open_check.call(at)) or (is_inside_tree() and at_front(get_tree(), at)):
 		return false
 	start(spot.pts, spot.w * 0.5, spot.seg, spot.side, 1 if rng.randf() < 0.5 else -1, spot.t)
 	return true
@@ -353,6 +372,8 @@ func _physics_process(delta: float) -> void:
 	if _flee > 0.0:
 		_flee -= delta
 		speed = RUN_SPEED
+		if player and blocked_by(player.global_position):
+			_dir = -_dir  # the other way, not through the player
 	elif player and blocked_by(player.global_position):
 		speed = 0.0
 	if speed > 0.0:
