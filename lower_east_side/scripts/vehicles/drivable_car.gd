@@ -685,19 +685,7 @@ func _free_road_spot(at: Vector2) -> Array:
 func _room_for_car(p: Vector2, dir: Vector2, also := 0) -> bool:
 	if not is_inside_tree():
 		return true
-	var space := get_world_3d().direct_space_state
-	var skip: Array[RID] = [get_rid()]
-	var sky := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 80.0, p.y), Vector3(p.x, 0.3, p.y), SOLID, skip))
-	if not sky.is_empty():
-		return false
-	var box := BoxShape3D.new()
-	box.size = Vector3(WIDTH + 0.4, HEIGHT - 0.2, LENGTH + 0.6)
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = box
-	q.transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(p.x, 0.25 + box.size.y * 0.5, p.y))
-	q.collision_mask = SOLID | also
-	q.exclude = skip
-	return space.intersect_shape(q, 1).is_empty()
+	return Placement.room_for_car(get_world_3d(), p, dir, Vector3(WIDTH + 0.4, HEIGHT - 0.2, LENGTH + 0.6), SOLID | also, [get_rid()])
 
 ## People near the car: a walker in its path jumps aside if the car is slow enough to
 ## see coming; anyone in the footprint at speed is run down (a knockdown: heat and rep

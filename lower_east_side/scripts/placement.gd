@@ -55,6 +55,21 @@ func is_open(p: Vector2, traffic_blocks := false) -> bool:
 func walkable(p: Vector2) -> bool:
 	return is_open(p) and (no_foot == null or not no_foot.on_road(p, 0.4))
 
+## True if a car fits at p lined up with `dir`: open sky above (no building, bridge or anything
+## else over it) and nothing on the layers `mask` in a box of this size there but the bodies in `skip`.
+static func room_for_car(world_3d: World3D, p: Vector2, dir: Vector2, size: Vector3, mask: int, skip: Array[RID]) -> bool:
+	var space := world_3d.direct_space_state
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 80.0, p.y), Vector3(p.x, 0.3, p.y), mask, skip)).is_empty():
+		return false
+	var box := BoxShape3D.new()
+	box.size = size
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(p.x, 0.25 + size.y * 0.5, p.y))
+	q.collision_mask = mask
+	q.exclude = skip
+	return space.intersect_shape(q, 1).is_empty()
+
 func on_road(p: Vector2, margin: float) -> bool:
 	return roads.on_road(p, margin)
 

@@ -545,6 +545,7 @@ func snap_to_road() -> void:
 	_dir = dir
 	_t = (pts[k] if dir == 1 else pts[k + 1]).distance_to(best[2])
 	_plan = {}
+	_stranded = false
 	_lane_shift = 0.0
 	_swerve = 0.0
 	var before := global_position

@@ -211,6 +211,7 @@ func _keep_patrol() -> void:
 		patrol.player = player
 		patrol.bounds = src.bounds
 		patrol.network = src.network
+		patrol.places = places
 		city.add_child(patrol)
 		if pose.begins_with("patrol"):
 			_park_in_view()
@@ -238,6 +239,7 @@ func _keep_extras() -> void:
 		e.player = player
 		e.bounds = patrol.bounds
 		e.network = patrol.network
+		e.places = places
 		city.add_child(e)
 		if _place_car(e, Pursuit.EXTRA_AWAY, EXTRA_RING):
 			extras.append(e)

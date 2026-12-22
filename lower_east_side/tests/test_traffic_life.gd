@@ -6,6 +6,7 @@ extends RefCounted
 ## car turns to, for the couple of seconds before the corner. No audio hardware needed.
 
 const GROUP := "traffic_life"
+const TrafficNet := preload("res://scripts/traffic_net.gd")
 const Car := preload("res://scripts/traffic_car.gd")
 
 static func _steps(s: Dictionary, blocker: int, seconds: float, roll := 1.0) -> Array:
@@ -190,6 +191,9 @@ static func run(t: SceneTree) -> void:
 	t._check(sc.path == w2.pts and not blinked, "carrying straight on to the next way, no blinker")
 	sc.free()
 	await _face_to_face(t)
+	_corners(t)
+	t.fast()
+	await _recycling(t)
 	await t.process_frame
 	t._finished.append(GROUP)
 
@@ -320,9 +324,206 @@ static func _face_to_face(t: SceneTree) -> void:
 		other.free()
 	arena.free()
 
+## TrafficNet.at() against going through every street of the map, at 200 of its corners.
+static func _corners(t: SceneTree) -> void:
+	var network: Array = t.les().builder.traffic_paths
+	var net: TrafficNet = TrafficNet.of(network)
+	t._check(TrafficNet.of(network) == net and TrafficNet.of([]) != net, "the cars of one network share its lookup")
+	var points := []
+	for st in network:
+		points.append_array([st.pts[0], st.pts[-1], st.pts[st.pts.size() / 2] + Vector2(1.5, -1.5)])
+	var bad := []
+	var most := 0
+	for i in 200:
+		var p: Vector2 = points[i * points.size() / 200]
+		var want := []
+		for st in network:
+			for k in st.pts.size():
+				if st.pts[k].distance_to(p) > 3.0:
+					continue
+				if k < st.pts.size() - 1:
+					want.append([st, 1, k, (st.pts[k + 1] - st.pts[k]).normalized()])
+				if k > 0 and Car.allows(st, -1):
+					want.append([st, -1, k - 1, (st.pts[k - 1] - st.pts[k]).normalized()])
+		most = maxi(most, want.size())
+		if net.at(p) != want:
+			bad.append(p)
+	t._check(bad.is_empty() and most >= 4, "at 200 corners the lookup gives the same ways on, in the same order (not at %s)" % [bad.slice(0, 3)])
+	t._check(net.at(Vector2(9e4, 9e4)).is_empty(), "and none where there is no corner")
+
+## Cars left behind go on from a street near the player, out of sight.
+static func _recycling(t: SceneTree) -> void:
+	# Streets 60 m apart both ways, 1200 m long; the ones along x go one way.
+	var net := []
+	for i in range(-10, 11):
+		var a := PackedVector2Array()
+		var b := PackedVector2Array()
+		for k in range(-10, 11):
+			a.append(Vector2(k * 60.0, i * 60.0))
+			b.append(Vector2(i * 60.0, k * 60.0))
+		net.append({"pts": a, "w": 10.0, "oneway": true})
+		net.append({"pts": b, "w": 10.0})
+	var arena := Node3D.new()
+	t.root.add_child(arena)
+	var fake := GDScript.new()
+	fake.source_code = "extends Node3D\nvar vehicle = null\nvar velocity := Vector3.ZERO\n"
+	fake.reload()
+	var me: Node3D = fake.new()
+	arena.add_child(me)
+	var cam := Camera3D.new()
+	arena.add_child(cam)
+	cam.position = Vector3(0, 3, 0)
+	cam.rotation.y = 0.0  # towards -z
+	cam.make_current()
+	await t.physics_frame
+	var on_x: Dictionary = net[0]
+	var on_z: Dictionary = net[21]  # along x = 0
+	var make := func() -> Node3D:
+		var c := _car(t, net, on_z, 13, 1)  # z 180, driving on away from the player
+		c.player = me
+		c._t = 50.0
+		c._apply()
+		return c
+	var dt := 1.0 / 60.0
+	var wait := func(c: Node3D, secs: float) -> void:
+		for i in int(secs * 60.0):
+			await t.physics_frame
+			c._physics_process(dt)
+			if c.path != on_z.pts or c.global_position.z < 180.0:
+				break
+
+	var far := []
+	var seen := []
+	var slow := []
+	for i in 12:
+		var c: Node3D = make.call()
+		await wait.call(c, 6.0)
+		var at := Vector2(c.global_position.x, c.global_position.z)
+		if at.length() < 89.0 or at.length() > 201.0:
+			far.append(at)
+		if c._in_view(at, Vector2(c.global_basis.z.x, c.global_basis.z.z)):
+			seen.append(at)
+		if c._speed < Car.CRUISE - 0.5 or not Car.allows(c.street, c._dir):
+			slow.append(at)
+		c.free()
+	t._check(far.is_empty(), "a car over 220 m behind goes on 90 to 200 m from the player (not at %s)" % [far])
+	t._check(seen.is_empty(), "where they don't see it (they do at %s)" % [seen])
+	t._check(slow.is_empty(), "at the street's speed and going its way (not at %s)" % [slow])
+
+	# Spots by themselves: ahead of a moving player, the right way, clear of everything.
+	var c: Node3D = make.call()
+	c.set_physics_process(false)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	cam.rotation.y = PI  # looks back towards +z while driving on towards -z
+	var ahead := 0
+	var wrong := 0
+	var found := 0
+	for i in 60:
+		var s: Dictionary = c.recycle_spot(Vector2.ZERO, Vector2(0, -1), rng)
+		if s.is_empty():
+			continue
+		found += 1
+		ahead += 1 if s.at.normalized().dot(Vector2(0, -1)) > 0.45 else 0
+		wrong += 0 if Car.allows(s.street, s.dir) and s.at.length() >= 90.0 and s.at.length() <= 200.0 else 1
+	t._check(found == 60 and ahead == 60 and wrong == 0, "ahead of a moving player, and the right way up a one-way street (%d of %d, %d wrong)" % [ahead, found, wrong])
+	c.bounds = PackedVector2Array([Vector2(-300, -120), Vector2(300, -120), Vector2(300, 300), Vector2(-300, 300)])
+	var out := 0
+	for i in 60:
+		var s: Dictionary = c.recycle_spot(Vector2.ZERO, Vector2.ZERO, rng)
+		out += 1 if not s.is_empty() and s.at.y < -120.0 else 0
+	t._check(out == 0, "never past the edge of the map (%d)" % out)
+	c.bounds = PackedVector2Array()
+	for layer in [1, 2, 4, 16]:
+		var over := StaticBody3D.new()
+		over.collision_layer = layer
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(900, 1.0, 900)
+		cs.shape = box
+		over.add_child(cs)
+		arena.add_child(over)
+		over.position.y = 1.0
+		await t.physics_frame
+		await t.physics_frame
+		t._check(c.recycle_spot(Vector2.ZERO, Vector2.ZERO, rng).is_empty(), "never where something stands (layer %d)" % layer)
+		var was: Vector3 = c.global_position
+		c._recycle_t = 9.0
+		Car._tried_frame = -1
+		c._physics_process(dt)
+		t._check(c.global_position.distance_to(was) < 0.5, "and with no spot it drives on as it was")
+		over.free()
+	await t.physics_frame
+
+	# Two cars far behind don't both look in one step.
+	var d: Node3D = make.call()
+	c.start(on_z.pts, 5.0, 14, 1)
+	Car._tried_frame = -1
+	for x in [c, d]:
+		x._recycle_t = 9.0
+		x._physics_process(dt)
+	t._check((c.global_position.z > 230.0) != (d.global_position.z > 225.0), "one car a step at most")
+	d.free()
+
+	# What has to stay where it is.
+	cam.rotation.y = 0.0
+	c.start(on_z.pts, 5.0, 14, 1)
+	t._check(c.can_recycle(), "a car far behind can go")
+	c.set_meta("job_tag", "x")
+	t._check(not c.can_recycle(), "a job's car stays")
+	c.remove_meta("job_tag")
+	var cop: Node3D = load("res://scripts/patrol_car.gd").new()
+	arena.add_child(cop)
+	cop.set_physics_process(false)
+	cop.chase_target = c
+	t._check(not c.can_recycle(), "a car the police are after stays")
+	t._check(not cop.can_recycle(), "and so do the police")
+	cop.free()
+	c.global_position = Vector3(0, 0.08, 150)
+	t._check(c.can_recycle(), "one 150 m behind the player's back may go")
+	c.global_position = Vector3(0, 0.08, -150)
+	t._check(not c.can_recycle(), "one 150 m ahead, in plain view, stays")
+	var house := StaticBody3D.new()
+	var hs := CollisionShape3D.new()
+	var hb := BoxShape3D.new()
+	hb.size = Vector3(40, 30, 10)
+	hs.shape = hb
+	house.add_child(hs)
+	arena.add_child(house)
+	house.position = Vector3(0, 15, -90)
+	await t.physics_frame
+	await t.physics_frame
+	t._check(c.can_recycle(), "unless a building hides it")
+	house.free()
+	await t.physics_frame
+
+	# At the end of a one-way street that leaves the map: not round, and not away in plain view.
+	c.start(on_x.pts, 5.0, 19, 1)
+	me.position = Vector3(500, 0, -500)
+	cam.position = Vector3(500, 3, -560)
+	cam.rotation.y = -PI * 0.5
+	c._t = 59.0
+	c._speed = 8.0
+	c.network = [on_x] + net.slice(1).filter(func(st): return not st.get("oneway", false) and st.pts[0].x < 590.0)
+	for i in 30:
+		await t.physics_frame
+		c._physics_process(dt)
+	t._check(c.path == on_x.pts and c.global_position.x > 595.0 and c._speed == 0.0, "at the end of a one-way street, in view, it stands (%s)" % c.global_position.round())
+	cam.rotation.y = PI * 0.5
+	for i in 200:
+		await t.physics_frame
+		c._physics_process(dt)
+		if not c._stranded:
+			break
+	var gap := Vector2(c.global_position.x, c.global_position.z).distance_to(Vector2(500, -500))
+	t._check(not c._stranded and gap < 201.0 and c._speed > 5.0, "and once they look away it goes on near them (%.0f m off)" % gap)
+	c.free()
+	arena.free()
+
 ## The scripted driver, knocked off its road and nose to a wall, gets back to it by itself; with
 ## a car in front it stands there for as long as that does.
 static func _against_a_wall(t: SceneTree, arena: Node3D) -> void:
+	t.fast()
 	for box in [[Vector3(200, 1, 200), Vector3(2000, -0.5, 0)], [Vector3(16, 4, 10), Vector3(2000, 2, 12)]]:
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
@@ -360,6 +561,7 @@ static func _against_a_wall(t: SceneTree, arena: Node3D) -> void:
 		else:
 			t._check(driver.done, "the scripted driver backs off a wall and drives on (at %s)" % car.global_position.round())
 		car.free()
+	t.fast(false)
 
 ## Whether two cars' footprints overlap.
 static func _touch(a: Node3D, b: Node3D) -> bool:

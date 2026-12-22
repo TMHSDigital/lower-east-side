@@ -1062,6 +1062,7 @@ func _spawn_traffic(count: int) -> void:
 		car.player = _player
 		car.bounds = Outline.POLY
 		car.network = traffic_paths
+		car.places = _places
 		car.open_check = _places.walkable
 		_city.add_child(car)
 		car.start(pts, tp.w * 0.5, seg, 1 if i % 2 == 0 else -1)  # one way, whatever is asked, on a one-way street

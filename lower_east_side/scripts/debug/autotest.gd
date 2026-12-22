@@ -122,6 +122,7 @@ func _city() -> void:
 	await _down_the_drive()
 	await _into_the_railing()
 	await _over_a_footbridge()
+	await _far_corners()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	dt._check(DrivableCar.rescues == 0, "no car had to be rescued from inside a building (%d were)" % DrivableCar.rescues)
@@ -229,6 +230,20 @@ func _over_a_footbridge() -> void:
 	_log("over a footbridge in %d s, up to %.1f m" % [steps / STEPS, high])
 	dt._check(high > 5.0 and _xz(_p).distance_to(stops[-1]) < 1.0 and absf(_p.global_position.y) < 0.4,
 		"the player walks over a footbridge to the promenade (at %s after %d s, up to %.1f m)" % [_p.global_position, steps / STEPS, high])
+
+## Wherever the player goes there is traffic: twenty seconds after they turn up in a far corner
+## of the map, at least half the cars are there too.
+func _far_corners() -> void:
+	for corner: Vector2 in [Vector2(-470, -540), Vector2(1100, 20), Vector2(840, 840), Vector2(-1140, 1000)]:
+		var foot: Vector2 = dt.get_parent().foot_spot_near(corner)
+		_p.global_position = Vector3(foot.x, 0.3, foot.y)
+		for i in 20 * STEPS:
+			await _tree.physics_frame
+		var at := _xz(_p)
+		var gaps := _tree.get_nodes_in_group("traffic").filter(func(c): return not c.is_in_group("patrol")).map(func(c): return roundi(_xz(c).distance_to(at)))
+		gaps.sort()
+		_log("traffic round %s: %s m off" % [at.round(), gaps])
+		dt._check(at.distance_to(corner) < 120.0 and gaps.filter(func(d): return d <= 200).size() >= 4, "after 20 s at %s at least 4 traffic cars are within 200 m (%s)" % [at.round(), gaps])
 
 ## The map's edge (world/outline.gd): put out in the river, or north of Houston St, the
 ## player is back inside at the next step, on the ground: from the river, on the promenade

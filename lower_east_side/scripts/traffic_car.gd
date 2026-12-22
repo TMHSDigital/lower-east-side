@@ -7,9 +7,14 @@ extends AnimatableBody3D
 ## its lane (vehicles/drivable_car.gd) holds it up a moment, then it swerves round it.
 ## Stopped or crawling, it can be carjacked (vehicles/enter_exit.gd): the driver runs
 ## and the car re-enters traffic far from the player.
+## The map is far bigger than the few cars can fill, so one the player has left behind goes on
+## from a street near them, where they can't see it turn up (can_recycle, recycle_spot).
 
 const StreetLights := preload("res://scripts/street_lights.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const TrafficNet := preload("res://scripts/traffic_net.gd")
+const Placement := preload("res://scripts/placement.gd")
+const Perception := preload("res://scripts/npc/perception.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const LENGTH := 4.4
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
@@ -54,8 +59,15 @@ const PLAYER_WAIT := 6.0  # seconds it stands for the player's car, honking, bef
 const CREEP := 1.2  # metres of its way it has to have clear for that
 const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player...
 const RESPAWN_REACH := 450.0  # ...and at most this far, if there is a street that near
-const STRAY := 600.0  # a car this far from the player is moved to a street nearer by
-const STRAY_CHECK := 3.0  # seconds between looks
+const RECYCLE_DIST := 220.0  # a car further from the player than this goes on from a street near them:
+const RECYCLE_NEAR := 90.0  # at least this far off...
+const RECYCLE_FAR := 200.0  # ...and at most this
+const RECYCLE_CHECK := 0.5  # seconds between looks at how far off the player is, and between tries
+const RECYCLE_AHEAD := 6  # spots tried ahead of a moving player...
+const RECYCLE_TRIES := 10  # ...and in all, before it waits for the next try
+const RECYCLE_ROOM := 5.0  # metres free before and behind it there
+const MOVING := 2.0  # m/s from which the player is going somewhere
+const VIEW_SLACK := 10.0  # degrees past the edge of the picture that still count as in view
 enum { HONK_NONE, HONK_DOUBLE, HONK_LONG }
 enum { BLOCK_NONE, BLOCK_PLAYER, BLOCK_TRAFFIC, BLOCK_PARKED }
 const HORN_RATE := 22050
@@ -222,7 +234,12 @@ var player: Node3D
 var bounds := PackedVector2Array()  # turn around when leaving this (world/outline.gd); empty for no edge
 ## Every drivable street, for turning at corners: [{pts, w}], and what city_builder.gd's
 ## traffic_paths say about each: oneway, fast, foot, and a `speed` limit if it has its own.
-var network: Array = []
+var network: Array = []:
+	set(value):
+		network = value
+		_net = TrafficNet.of(value)
+var _net: TrafficNet = TrafficNet.of([])
+var places: Placement = null  # what is built where, for a spot to go on from; null without a city
 var street := {}  # the one the car is on
 var light_mesh: MeshInstance3D  # headlights, tail lights and their beam, shown only after dark
 var brake_mesh: MeshInstance3D  # brake lights by day; after dark the tail lights turn brake-bright instead
@@ -247,7 +264,10 @@ var _meet_at := INF  # how near that car is
 var _tight := false  # and there isn't room to pass them yet
 var _stood := 0.0  # seconds it has stood for other traffic, or the player's car
 var _past := {}  # the cars standing at a corner that it is creeping past
-var _stray_t := 0.0
+var _recycle_t := 0.0
+var _stranded := false  # at the end of a one-way street that leaves the map: it needs a new spot
+var _rng := RandomNumberGenerator.new()  # its own, so moving a car changes nothing the run's seed places
+static var _tried_frame := -1  # the physics frame a car last looked for a spot in: one a frame
 
 func _ready() -> void:
 	add_to_group("traffic")
@@ -380,6 +400,7 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_dir = dir if allows(street, dir) else 1
 	_t = 0.0
 	_plan = {}
+	_stranded = false
 	_past.clear()
 	_set_signal(0)
 	_apply()
@@ -431,14 +452,113 @@ func respawn_away(from: Vector2) -> void:
 static func lane_of(half_w: float) -> float:
 	return clampf(half_w - 3.6, 1.3, 3.5)
 
-## The map is far bigger than the few cars can fill, so one left behind by the player goes
-## on from a street nearer to them. The patrol cars have the cop director for that.
+## Goes on from a street near the player if it is too far from them to matter, or has nowhere
+## left to drive. With no good spot it stays as it is and tries again later.
 func _come_back() -> void:
-	if player == null or not is_instance_valid(player) or is_in_group("patrol"):
+	if player == null or not is_instance_valid(player):
 		return
 	var pp := Vector2(player.global_position.x, player.global_position.z)
-	if Vector2(global_position.x, global_position.z).distance_to(pp) > STRAY:
-		respawn_away(pp)
+	var police := is_in_group("patrol")  # the cop director moves those, unless they are stranded
+	if not _stranded and (police or Vector2(global_position.x, global_position.z).distance_to(pp) <= RECYCLE_DIST):
+		return
+	var here := Vector2(global_position.x, global_position.z)
+	if _in_view(here, Vector2(global_basis.z.x, global_basis.z.z)) if police else not can_recycle():
+		return
+	_tried_frame = Engine.get_physics_frames()
+	var spot := recycle_spot(pp, _player_heading(), _rng)
+	if spot.is_empty():
+		return
+	_swerve = 0.0
+	_lane_shift = 0.0
+	_held_by_car = 0.0
+	start(spot.street.pts, spot.street.w * 0.5, spot.seg, spot.dir)
+	_t = spot.along
+	_speed = speed_on(street)
+	rotation.y = atan2(spot.way.x, spot.way.y)
+	_apply()
+
+## Whether the car may be taken off its street and put on another: nobody is after it, no job
+## needs it, and the player doesn't see it go. (A carjacked car is never asked: the player drives
+## a drivable_car.gd from then on, and this one has left at once by respawn_away.)
+func can_recycle() -> bool:
+	if is_in_group("patrol") or has_meta("job_tag") or is_in_group("job_spawn"):
+		return false
+	for cop in get_tree().get_nodes_in_group("patrol"):
+		if cop.chase_target == self:
+			return false
+	if player == null or not is_instance_valid(player):
+		return true
+	if global_position.distance_to(player.global_position) > RECYCLE_DIST:
+		return true
+	return not _in_view(Vector2(global_position.x, global_position.z), Vector2(global_basis.z.x, global_basis.z.z))
+
+## A place for the car to go on from, RECYCLE_NEAR to RECYCLE_FAR metres from `from` and out of
+## the player's sight, ahead of them if they are going somewhere (`heading`, or ZERO): {street,
+## seg, dir, along (metres along that segment), way (unit vector), at}. {} if a few tries find none.
+func recycle_spot(from: Vector2, heading: Vector2, rng: RandomNumberGenerator) -> Dictionary:
+	var spots := _net.spots(from, RECYCLE_NEAR, RECYCLE_FAR)
+	var ahead := spots.filter(func(s): return (s[3] - from).normalized().dot(heading) > 0.5) if heading != Vector2.ZERO else []
+	for i in RECYCLE_TRIES:
+		var some: Array = ahead if i < RECYCLE_AHEAD and not ahead.is_empty() else spots
+		if some.is_empty():
+			break
+		# The nearest of three: at the far limit it would soon have driven out of reach again.
+		var s: Array = some[rng.randi() % some.size()]
+		for more in 2:
+			var other: Array = some[rng.randi() % some.size()]
+			if other[3].distance_squared_to(from) < s[3].distance_squared_to(from):
+				s = other
+		var st: Dictionary = s[0]
+		var a: Vector2 = st.pts[s[1]]
+		var b: Vector2 = st.pts[s[1] + 1]
+		# Towards the player, where the street goes both ways: they meet it sooner.
+		var dir := 1 if not allows(st, -1) or (b - a).dot(from - s[3]) >= 0.0 else -1
+		var way := (b - a).normalized() * dir
+		var at: Vector2 = s[3] + Vector2(-way.y, way.x) * lane_of(st.w * 0.5)
+		var d := at.distance_to(from)
+		if d < RECYCLE_NEAR or d > RECYCLE_FAR or not Outline.within(bounds, at):
+			continue
+		if places != null and not places.is_open(at, true):
+			continue
+		# Layers: the world and traffic, people, parked cars, the FDR's middle wall.
+		if not Placement.room_for_car(get_world_3d(), at, way, Vector3(2.3, 1.2, LENGTH + RECYCLE_ROOM * 2.0), 1 | 2 | 4 | 16, [get_rid()]):
+			continue
+		if _in_view(at, way):
+			continue
+		return {"street": st, "seg": s[1], "dir": dir, "along": s[2] if dir == 1 else a.distance_to(b) - s[2], "way": way, "at": at}
+	return {}
+
+## Which way the player is going, on foot or in a car; ZERO if they are hardly moving.
+func _player_heading() -> Vector2:
+	var who = player.get("vehicle")
+	var v = (who if who != null and is_instance_valid(who) else player).get("velocity")
+	if v == null or Vector2(v.x, v.z).length() < MOVING:
+		return Vector2.ZERO
+	return Vector2(v.x, v.z).normalized()
+
+## Whether the player sees a car that stands at `at`, pointing along `way`: some of it is in the
+## picture, or nearly, with no building before it. Other cars don't hide it, as they drive off.
+## Without a camera (a test) anything in the player's line of sight counts.
+func _in_view(at: Vector2, way: Vector2) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null and player == null:
+		return false
+	var from := cam.global_position if cam else player.global_position + Vector3(0, 1.6, 0)
+	var facing := -cam.global_basis.z if cam else Vector3.FORWARD
+	var fov := 360.0
+	if cam:
+		var size := get_viewport().get_visible_rect().size
+		fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(cam.fov * 0.5)) * size.x / maxf(size.y, 1.0))) + 2.0 * VIEW_SLACK
+	var through: Array[RID] = []
+	for group in ["traffic", "drivable", "player"]:
+		for c in get_tree().get_nodes_in_group(group):
+			if c is CollisionObject3D:
+				through.append(c.get_rid())
+	for part in [0.0, LENGTH * 0.5, -LENGTH * 0.5]:
+		var p: Vector2 = at + way * part
+		if Perception.sees(from, facing, Vector3(p.x, 1.4, p.y), fov, INF, get_world_3d().direct_space_state, through):
+			return true
+	return false
 
 func distance_along() -> float:
 	# Metres travelled along the current segment.
@@ -608,24 +728,7 @@ func _pick_next() -> Dictionary:
 
 ## The streets the car can take at the end of this OSM way: [street, dir, seg, out].
 func _corner_options(end_p: Vector2, heading: Vector2) -> Array:
-	var opts := []
-	for st in network:
-		var pts: PackedVector2Array = st.pts
-		if pts == path:
-			continue
-		for k in pts.size():
-			if pts[k].distance_to(end_p) > 3.0:
-				continue
-			# Either way along the other street, from the shared corner.
-			if k < pts.size() - 1:
-				var out := (pts[k + 1] - pts[k]).normalized()
-				if out.dot(heading) > -0.5:
-					opts.append([st, 1, k, out])
-			if k > 0 and allows(st, -1):
-				var out := (pts[k - 1] - pts[k]).normalized()
-				if out.dot(heading) > -0.5:
-					opts.append([st, -1, k - 1, out])
-	return opts
+	return _net.at(end_p).filter(func(o): return o[0].pts != path and o[3].dot(heading) > -0.5)
 
 func _next_street() -> void:
 	# At the end of this OSM way: take the street picked on the way to the corner.
@@ -644,13 +747,16 @@ func _next_street() -> void:
 	_seg = o[2]
 
 ## Round and back the way it came; on a one-way street, which has nowhere to do that, off
-## to another street. (The network's one-way streets all lead on, so that is only for the
-## edge of the map.)
+## to another street near the player, as soon as they aren't looking. (The network's one-way
+## streets all lead on, so that is only for the edge of the map.)
 func _turn_back() -> void:
 	if allows(street, -_dir):
 		_dir = -_dir
-	else:
+	elif player == null:
 		respawn_away(Vector2(global_position.x, global_position.z))
+	else:
+		_stranded = true
+		_recycle_t = RECYCLE_CHECK
 
 ## Metres left to the end of this OSM way, or `cap` if it is further than that.
 func _to_corner(cap: float) -> float:
@@ -706,10 +812,13 @@ func _heading_out(e: Array, here: Vector2) -> bool:
 func _physics_process(delta: float) -> void:
 	if path.size() < 2:
 		return
-	_stray_t += delta
-	if _stray_t >= STRAY_CHECK:
-		_stray_t = 0.0
+	_recycle_t += delta
+	if _recycle_t >= RECYCLE_CHECK and _tried_frame != Engine.get_physics_frames():
+		_recycle_t = 0.0
 		_come_back()
+	if _stranded:
+		_speed = 0.0
+		return
 	var blocker := _blocker()
 	var in_car: bool = blocker == BLOCK_PLAYER and player.get("vehicle") != null
 	_stood = _stood + delta if (blocker == BLOCK_TRAFFIC or in_car) and _speed < 0.1 else 0.0
@@ -766,6 +875,9 @@ func _physics_process(delta: float) -> void:
 		var next := _seg + _dir
 		if next < 0 or next >= path.size() - 1:
 			_next_street()
+			if _stranded:
+				_t = seg_len
+				break
 		else:
 			_seg = next
 		e = seg_ends()
