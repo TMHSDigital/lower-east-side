@@ -783,7 +783,6 @@ func _foot_prompt() -> String:
 
 # ---------------------------------------------------------------- cars
 
-## True while driving.
 ## The outline the player stays inside (world/outline.gd; main.gd sets it); empty for no edge.
 static var edge := PackedVector2Array()
 
@@ -804,6 +803,7 @@ static func keep_in(at: Vector3, vel: Vector3, area: PackedVector2Array) -> Arra
 	var going := maxf(Vector2(vel.x, vel.z).dot(out), 0.0)
 	return [Vector3(kept.x, at.y, kept.y), vel - Vector3(out.x, 0, out.y) * going]
 
+## True while driving.
 func in_vehicle() -> bool:
 	return vehicle != null
 

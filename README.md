@@ -183,7 +183,7 @@ The run saves every 30 seconds, at each milestone and when you quit, and Continu
 
 There are no hand-built levels. At startup the game reads an OpenStreetMap export of the whole Lower East Side, from East Houston Street and the Bowery down past Chatham Square to the Brooklyn Bridge and east to the river (about 2.4 km by 1.8 km), and builds the neighborhood from it:
 
-- **969 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
+- **More than 2,000 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
 - **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map.
 - **Gameplay is placed by searching the map**, not by hand. The bodega, laundromat, pizzeria, card table, dice stoop, fence and courier go on open sidewalk at the building line, cars park at the curb, and corner signs go where there's room for the plate.
 - **Rain showers** roll in every few minutes and last a minute or two. The sky goes grey, the streets turn wet and glossy and reflect the street lamps and shop windows, rings spread on the puddles, and the rain hisses. The sky greys a little before a shower and clears a little after. Walkers hurry, and about half of them put up an umbrella. It's only atmosphere: nothing about the game changes in the rain.

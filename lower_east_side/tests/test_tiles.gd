@@ -8,6 +8,7 @@ const Tiles := preload("res://scripts/world/tiles.gd")
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
+const Placement := preload("res://scripts/placement.gd")
 const Signs := preload("res://scripts/signs.gd")
 const Business := preload("res://scripts/business.gd")
 const CarTarget := preload("res://scripts/car_target.gd")
@@ -148,6 +149,10 @@ static func _moved(t: SceneTree) -> void:
 	t._check(Tiles.jumped(Vector2.ZERO, Vector2(400, 0)) and not Tiles.jumped(Vector2.ZERO, Vector2(28, 0)), "a teleport isn't taken for a second of driving")
 
 static func _live(t: SceneTree, cb, city: Node3D) -> void:
+	await t.physics_frame
+	await t.physics_frame
+	var corners: Array = Signs.corner_signs(Placement.new(city.get_world_3d(), cb.roads, cb.street_samples), cb.sign_spots)
+	t._check(corners.size() > 100, "there is a street name on a corner (%d)" % corners.size())
 	var shop := Business.new()
 	shop.configure("bodega")
 	var car := CarTarget.new()
@@ -169,8 +174,9 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	lamps.build(cb.street_samples.map(func(s): return {"p": s.p, "to_road": Vector2.RIGHT}))
 	var tiles := Tiles.new()
 	t.root.add_child(tiles)
-	tiles.start(city, cb.tiles, fronts, lamps, who)
+	tiles.start(city, cb.tiles, corners + fronts, lamps, who)
 	var D := Tiles.Detail
+	t._check(_posed(cards), "a dealer the run starts far from stands in a pose, not with their arms out as the model comes")
 	t._check(tiles.live_at(HERE), "the player starts on live ground")
 	t._check(_signs_near(city) == _fronts_near(fronts, HERE), "with every sign up in the tiles round them (%d)" % _signs_near(city))
 	await t.physics_frame
@@ -239,7 +245,7 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	t._check(tiles.live_at(FAR_OFF) and (still == null or still.active), "a jump nobody announced makes the ground live too, and the dealer moves again")
 
 	_nearest_lamps(t, lamps)
-	_reading_signs(t, tiles, fronts, who)
+	_reading_signs(t, tiles, corners + fronts, who)
 	who.global_position = Vector3(FAR_OFF.x, 0.3, FAR_OFF.y)
 	tiles.focus(FAR_OFF)
 
@@ -256,6 +262,14 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	t._check(_drawn(lamps._posts) < all / 2 and lamps._posts.get_child_count() < 30, "most of the posts further off aren't drawn (%d of %d, in %d sets)" % [_drawn(lamps._posts), all, lamps._posts.get_child_count()])
 	tiles.free()
 	await t.physics_frame
+
+## Whether a person's bones have left the pose the model comes in.
+static func _posed(person: Node) -> bool:
+	for sk in person.find_children("*", "Skeleton3D", true, false):
+		for i in sk.get_bone_count():
+			if not sk.get_bone_pose_rotation(i).is_equal_approx(sk.get_bone_rest(i).basis.get_rotation_quaternion()):
+				return true
+	return person.find_children("*", "Skeleton3D", true, false).is_empty()
 
 ## How many lamps the visible batches under `holder` draw.
 static func _drawn(holder: Node3D) -> int:
@@ -307,9 +321,11 @@ static func _reading_signs(t: SceneTree, tiles: Node, fronts: Array, who: Node3D
 			var made: int = tiles._made.get(tile, 0)
 			if made > up.get(tile, 0) and Tiles.gap(tile, p) > 300.0:
 				early += 1
-			if i % 20 == 0 and Tiles.gap(tile, p) < 200.0:
+			if i % 20 == 0 and Tiles.gap(tile, p) < 220.0:
 				for k in range(made, at[tile].size()):
-					late += 1 if at[tile][k].xz.distance_to(p) < Signs.SHOP_SIGN_RANGE + Signs.FADE + 20.0 else 0
+					# A street's name shows from further off than a shop's.
+					var shows: float = Signs.SHOP_SIGN_RANGE if at[tile][k].has("n") else Signs.STREET_SIGN_RANGE
+					late += 1 if at[tile][k].xz.distance_to(p) < shows + Signs.FADE + 20.0 else 0
 		up = tiles._made.duplicate()
 	t._check(late == 0, "at top speed every sign is up before it can be seen (%d late)" % late)
 	t._check(early == 0, "and none goes up more than 300 m off (%d did)" % early)

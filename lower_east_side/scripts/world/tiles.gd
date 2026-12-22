@@ -117,6 +117,11 @@ func focus(xz: Vector2) -> void:
 		if _detail[tile] == Detail.NEAR:
 			while _raise_one(tile):
 				pass
+		else:
+			# The street names, which show from further off than the nine tiles reach. They
+			# come before the shops in a tile's list, and there are only a few.
+			while _made.get(tile, 0) < _signs[tile].size() and not _signs[tile][_made.get(tile, 0)].has("n"):
+				_raise_one(tile)
 	_raising.assign(_raising.filter(_short_of_signs))
 
 ## The detail a tile has now.
@@ -178,6 +183,8 @@ func _set_detail(tile: Vector2i, detail: int) -> void:
 	_detail[tile] = detail
 	for ap in _figures.get(tile, []):
 		if is_instance_valid(ap):
+			if detail != Detail.NEAR and ap.active and ap.is_inside_tree():
+				ap.advance(0.0)  # into its pose first: one never yet drawn is still as the model comes, arms out
 			ap.active = detail == Detail.NEAR
 	if _lamps != null:
 		_lamps.set_far(tile, detail == Detail.FAR)
