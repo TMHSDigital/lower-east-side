@@ -19,6 +19,8 @@ static func run(t: SceneTree) -> void:
 	var c: Dictionary = CrewCatalog.ALL[0]
 	for key in ["id", "name", "color", "hostile_rep", "home_zone", "loadout", "tint"]:
 		t._check(c.has(key), "the crew has a %s" % key)
+	t._check(CrewCatalog.TURF_REV == CrewCatalog.ALL.map(func(q): return int(q.get("rev", -1))).max() and CrewCatalog.ALL.all(func(q): return q.has("rev")),
+		"every crew has a rev, and TURF_REV is the highest: older saves would never give a newer crew its turf")
 	t._check(c.hostile_rep == 2 and c.color is Color and c.tint.has("Azul"), "it turns hostile at rep 2 and has a colour and outfit")
 	t._check(is_equal_approx(c.loadout.melee, 0.7) and is_equal_approx(c.loadout.handgun, 0.3), "its mix is 70% melee, 30% handgun")
 	t._check(c.melee.all(func(id): return not WeaponCatalog.by_id(id).is_empty()), "its melee weapons are in the weapon catalog")

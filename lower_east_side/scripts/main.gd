@@ -555,8 +555,9 @@ func _draw_start() -> void:
 func can_stand_at(p: Vector2) -> bool:
 	return _places.is_open(p) and not _places.on_road(p, 0.0)
 
-## True where a job can put one of its crew down: a place to stand with nobody and no car
-## in the way. can_stand_at looks past the player, so it could put them on top of each other.
+## True where a job can put one of its crew down: a place to stand that the player and
+## passing traffic aren't on. can_stand_at looks past both, so it could put him on top of the
+## player. Neither sees a parked car or another crew member; job_spawns.gd keeps its own apart.
 func can_place_crew(p: Vector2) -> bool:
 	return _places.is_open(p, true) and not _places.on_road(p, 0.0)
 

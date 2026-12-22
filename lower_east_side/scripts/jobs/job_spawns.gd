@@ -16,6 +16,7 @@ const World := preload("res://scripts/world/world.gd")
 
 const ORDER_PAINT := Color(0.95, 0.45, 0.08)  # the special order: orange...
 const ORDER_STRIPE := Color(0.95, 0.94, 0.9)  # ...with white stripes
+const APART := 1.0  # metres kept between the members put down, and between them and the player
 const NAME_HEIGHT := 2.3  # metres: a named member's name floats over his head
 
 var holder: Node  # where spawned things go (main.gd's City)
@@ -71,11 +72,12 @@ func _crew(entry: Dictionary, at: Vector2, def: Dictionary) -> Array:
 		from = _approach(at, off, crew)
 	var out := []
 	var n := int(entry.count)
+	var taken: Array[Vector2] = []
 	for k in n:
 		var g: Node3D = Pushes.make_member(crew, zone, _rng, player)
 		var p := from if k == 0 else from + Vector2.RIGHT.rotated(TAU * k / maxf(n, 2)) * 1.6
-		if not can_stand.call(p):
-			p = from
+		p = _free_spot(p, taken)
+		taken.append(p)
 		g.position = Vector3(p.x, 0.1, p.y)
 		g.home = Vector3(at.x, 0.0, at.y)  # left idle, he walks to the job's spot
 		holder.add_child(g)
@@ -86,6 +88,20 @@ func _crew(entry: Dictionary, at: Vector2, def: Dictionary) -> Array:
 			g.join_fight()  # sent to fight: he comes at once
 		out.append(g)
 	return out
+
+## The free spot nearest p: where can_stand allows it, APART from the player and from the
+## spots `taken`. Searched in rings out to 8 m; p itself if there is none.
+func _free_spot(p: Vector2, taken: Array[Vector2]) -> Vector2:
+	var keep_off := taken.duplicate()
+	if player != null and player.is_inside_tree():
+		keep_off.append(Vector2(player.global_position.x, player.global_position.z))
+	for ring in 9:
+		var around := 1 if ring == 0 else maxi(8, ring * 6)
+		for k in around:
+			var q := p + Vector2.RIGHT.rotated(TAU * k / around) * ring
+			if keep_off.all(func(o): return o.distance_to(q) >= APART) and can_stand.call(q):
+				return q
+	return p
 
 ## Ground `dist` metres from `at` that a person can stand on, on the side the crew's
 ## nearest zone lies; trying round the circle from there; `at` itself if none.

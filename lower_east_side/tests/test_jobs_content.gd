@@ -46,6 +46,7 @@ static func run(t: SceneTree) -> void:
 	_collect(t, gs, true)
 	_roll(t, gs)
 	_beat_down(t, gs)
+	_crew_spots(t)
 	_early_down(t, gs)
 	_defend(t, gs)
 	_downed(t, gs)
@@ -292,6 +293,41 @@ static func _beat_down(t: SceneTree, gs: Node) -> void:
 		r.free()
 	player.free()
 	gs.crews = {}
+
+## A job's crew is put down on free ground: never on the player or on each other, even when
+## the place itself, or everywhere the job would have liked, is taken.
+static func _crew_spots(t: SceneTree) -> void:
+	var player := Node3D.new()
+	t.root.add_child(player)
+	player.global_position = Vector3(700, 0, 700)
+	var at := Vector2(700, 700)
+	var spawns = JobSpawns.new()
+	spawns.holder = t.root
+	spawns.player = player
+	var none := func(_p: Vector2) -> bool: return false
+	var cases := {
+		"open ground": func(_p: Vector2) -> bool: return true,
+		"a narrow sidewalk": func(p: Vector2) -> bool: return absf(p.y - 700.0) < 0.7,
+		"a spot only some metres off": func(p: Vector2) -> bool: return p.x > 704.0,
+	}
+	for what in cases:
+		spawns.can_stand = cases[what]
+		for off in [0.0, 6.0]:
+			var made: Array = spawns.make({"what": &"crew", "place": "x", "count": 3, "off": off}, at, {})
+			var spots := made.map(func(g): return Vector2(g.position.x, g.position.z))
+			var ok: bool = spots.size() == 3 and spots.all(func(p): return cases[what].call(p) and p.distance_to(at) >= 0.99)
+			for i in spots.size():
+				for k in i:
+					ok = ok and spots[i].distance_to(spots[k]) >= 0.99
+			t._check(ok, "%s, %d m off: three members on free ground, apart from the player and each other (%s)" % [what, off, spots])
+			for g in made:
+				g.free()
+	spawns.can_stand = none
+	var stuck: Array = spawns.make({"what": &"crew", "place": "x", "count": 1}, at, {})
+	t._check(stuck.size() == 1, "with no free ground at all he still comes, so the job can be finished")
+	for g in stuck:
+		g.free()
+	player.free()
 
 ## Review: a fighter tagged for the job and put down before its down step still counts.
 static func _early_down(t: SceneTree, gs: Node) -> void:
