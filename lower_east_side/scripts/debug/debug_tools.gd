@@ -32,7 +32,7 @@ extends Node
 ##   --time=day|dusk|night  set the clock before the screenshot or benchmark
 ##   --bench              after warm-up, average frame time, GPU time and draw calls
 ##                        over 300 frames (30 s for fast_drive), and the worst frame, print
-##                        them and quit
+##                        them and quit; --bench=settled waits 15 s and times 15 s
 ##   SIGNPROBE=<n> (env)  stand in front of shop sign n
 ## The checks live beside this file: autotest.gd, continue_check.gd, poses.gd and
 ## bench.gd, each run from here; this file keeps the switches, the watchdog and the

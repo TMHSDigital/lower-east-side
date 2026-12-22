@@ -31,6 +31,7 @@
   ./tools/test.ps1 -Screenshot shots/out.png -Pose street -Time dusk [-Rain] [-RainAmount 0.5]
   ./tools/test.ps1 -Screenshot shots/keys_small.png -Pose pause_keys -Size 1280x720   # a smaller window
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
+  ./tools/test.ps1 -Bench -Settled -Pose drive   # waits 15 s and times 15 s, to compare builds
   ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
   ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and write data/zones.json only if it is missing (scripts/debug/bake.gd); never changes what is there
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
@@ -44,6 +45,7 @@ param(
 	[switch]$Continue,
 	[string]$Screenshot,
 	[switch]$Bench,
+	[switch]$Settled,
 	[switch]$Balance,
 	[switch]$BakeWorld,
 	[switch]$Unbaked,
@@ -222,6 +224,7 @@ function Get-AutotestParts {
 	return @([regex]::Matches($Matches[1], '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
 }
 
+if ($Settled -and -not $Bench) { throw '-Settled needs -Bench' }
 if ($Part -and -not $Autotest) { throw '-Part needs -Autotest' }
 if ($BakeWorld -and ($Unbaked -or $WorldSeed -ge 0)) { throw '-BakeWorld bakes the real layout, so not with -Unbaked or -WorldSeed' }
 $version = (& $godot --version 2>$null | Select-Object -Last 1)
@@ -254,7 +257,7 @@ try {
 		if (-not (Test-Path $shot)) { throw "the screenshot was not written: $shot" }
 		Write-Host "saved $shot"
 	}
-	if ($Bench) { Invoke-Windowed (@('--bench') + (Get-PoseArgs)) 'bench' }
+	if ($Bench) { Invoke-Windowed (@($(if ($Settled) { '--bench=settled' } else { '--bench' })) + (Get-PoseArgs)) 'bench' }
 	if ($Balance) { Invoke-Headless @('--', '--balance') 'balance' '^BALANCE ' }
 } catch {
 	Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
