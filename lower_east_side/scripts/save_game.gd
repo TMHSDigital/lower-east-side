@@ -1,37 +1,160 @@
 extends RefCounted
-## Reads and writes the saved run (user://save.json). A missing, corrupt or
-## out-of-date file reads as {} so the game simply starts a new run.
+## Reads and writes the saved run (user://save.json). With no save the game starts a new
+## run. An M1 save (version 2) is converted when it is read (save_migrate.gd), and the old
+## file is kept as save_v2_backup.json first. A save that can't be read is left as it is
+## and reported (status()); nothing is written over it until the player starts a new
+## empire, which keeps it as a backup.
 
 const MapData := preload("res://scripts/map_data.gd")
+const SaveMigrate := preload("res://scripts/save_migrate.gd")
+const WorldData := preload("res://scripts/world/world_data.gd")
+const Zones := preload("res://scripts/world/zones.gd")
 const PATH := "user://save.json"
-const VERSION := 2
+const VERSION := 3
 const OLD_RUN_NOTICE := "Your old run was saved by an earlier version and can't carry into this one. A new empire starts here."
+const GROWN_NOTICE := "The neighbourhood got bigger while you were out. Your businesses pay less now, and they have bills."
 
 static var path := PATH  # tests point this at a scratch file
+## The save read() could not open or convert, so write() leaves it alone; "" for none.
+static var _refused := ""
 
+## Saves the run. False if it couldn't, or if the save there is one read() had to refuse.
 static func write(data: Dictionary) -> bool:
+	if _is_refused():
+		return false
 	var d := data.duplicate()
 	d["version"] = VERSION
 	return MapData.save_atomic(path, JSON.stringify(d, "\t"))
 
+## What is saved: &"none" (nothing to continue: no file, or a version 1 save, which
+## read() sets aside), &"ok", or &"unreadable" (damaged, from a newer version, or an M1
+## save that couldn't be converted). Only looks: it never converts or writes anything.
+static func status() -> StringName:
+	var found := _find()
+	if found.kind in [&"none", &"v1"]:
+		return &"none"
+	if _is_refused() or found.kind == &"unreadable":
+		return &"unreadable"
+	return &"ok"
+
+## Whether there is a saved run to continue. Only looks, as status() does.
+static func exists() -> bool:
+	return status() == &"ok"
+
+## The saved run, or {} when there is none or it can't be read (status() says which). An
+## M1 save is converted here, once: the file is version 3 afterwards.
 static func read() -> Dictionary:
-	# A crash between deleting the old save and renaming the new one into place
-	# leaves only the finished temp file; use it.
-	var file := path if FileAccess.file_exists(path) else path + ".tmp"
+	_refused = ""
+	var found := _find()
+	match found.kind:
+		&"none":
+			return {}
+		&"v1":
+			_retire_v1(found.file)
+			return {}
+		&"unreadable":
+			return _refuse("Can't read the save %s; leaving it as it is" % found.file)
+		&"v2":
+			return _convert(found)
+	if found.file != path and not _move_into_place(found.file):
+		if FileAccess.file_exists(path):
+			return _refuse("Can't move the finished save %s over the damaged one" % found.file)
+	return found.data
+
+## The file holding the run and what is in it: {file, kind, data}, with the kind
+## &"none", &"v1", &"v2", &"v3" or &"unreadable". For &"v2", `data` is the save already
+## converted (in memory), and one that can't be is &"unreadable".
+## A save cut off halfway leaves a temp file beside, or instead of, save.json. The next
+## save replaces it, so it is never older than save.json: when save.json is missing or
+## damaged and the temp file is complete, that is the run.
+static func _find() -> Dictionary:
+	var tmp := path + ".tmp"
+	if not FileAccess.file_exists(path):
+		return _look(tmp)
+	var main := _look(path)
+	if main.kind == &"unreadable" and main.get("damaged", false):
+		var spare := _look(tmp)
+		if spare.kind in [&"v2", &"v3"]:
+			return spare
+	return main
+
+static func _look(file: String) -> Dictionary:
+	var out := {"file": file, "kind": &"none", "data": {}}
 	if not FileAccess.file_exists(file):
-		return {}
+		return out
+	out.kind = &"unreadable"
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null:
+		return out  # held by another program, say: that doesn't make it damaged
+	var text := f.get_buffer(f.get_length()).get_string_from_utf8()
+	f.close()
 	var json := JSON.new()  # parse() fails quietly, unlike JSON.parse_string()
-	if json.parse(FileAccess.get_file_as_string(file)) != OK:
-		push_warning("Ignoring a corrupt save in %s" % file)
-		return {}
-	var data = json.data
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != float(VERSION):
-		if typeof(data) == TYPE_DICTIONARY and data.get("version") == 1.0:
-			_retire_v1(file)
-		else:
-			push_warning("Ignoring a save in %s that this version can't read" % file)
-		return {}
-	return data
+	if json.parse(text) != OK or not json.data is Dictionary \
+			or not typeof(json.data.get("version")) in [TYPE_INT, TYPE_FLOAT]:
+		out["damaged"] = true
+		return out
+	match int(json.data.version) if json.data.version == floorf(json.data.version) else 0:
+		1:
+			out.kind = &"v1"
+		2:
+			out.data = SaveMigrate.v2_to_v3(json.data, _zone_ids())
+			if not out.data.is_empty():
+				out.kind = &"v2"
+		VERSION:
+			out.kind = &"v3"
+			out.data = json.data
+	return out
+
+## The ids of the map's turf zones, or [] if the baked ones can't be read.
+static func _zone_ids() -> Array:
+	return Zones.new().load_baked(WorldData.zones_data()).map(func(z): return z.id)
+
+## Opens an M1 save as version 3. The old file is kept and checked first; until the new
+## one is complete beside it and moved into place, save.json (or the temp file M1 left)
+## is the old file, so a game closed at any point here opens the run again next time.
+static func _convert(found: Dictionary) -> Dictionary:
+	if not _keep(found.file, v2_backup_path()):
+		return _refuse("Couldn't keep a copy of the save %s, so it isn't converted" % found.file)
+	if found.file != path and not _move_into_place(found.file):
+		return _refuse("Couldn't move the save %s into place, so it isn't converted" % found.file)
+	var tmp := path + ".tmp"
+	var text := JSON.stringify(found.data, "\t").to_utf8_buffer()
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(text)
+		f.close()
+	if not _holds(tmp, text):
+		_drop(tmp)
+		return _refuse("Couldn't write the converted save beside %s" % path)
+	# Not MapData.save_atomic: that removes the old file whether or not the move then works.
+	if rename_fn.call(tmp, path) != OK and FileAccess.file_exists(path):
+		_drop(tmp)
+		return _refuse("Couldn't put the converted save in place of %s" % path)
+	_queue_notice(GROWN_NOTICE)
+	return found.data
+
+## Moves a finished temp file to save.json, after keeping a damaged save.json as
+## save_damaged.json. False, with both files as they were, if either can't be done.
+static func _move_into_place(tmp: String) -> bool:
+	if FileAccess.file_exists(path) and not _keep(path, path.get_base_dir().path_join("save_damaged.json")):
+		return false
+	return rename_fn.call(tmp, path) == OK
+
+## Remembers that the save can't be used, so nothing is written over it. Returns {}.
+static func _refuse(why: String) -> Dictionary:
+	push_warning(why)
+	_refused = path
+	return {}
+
+static func _is_refused() -> bool:
+	return _refused == path and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"))
+
+## Holds a notice in GameState until the HUD exists (main.gd shows it).
+static func _queue_notice(text: String) -> void:
+	# Not the GameState identifier: scripts run by the test harness don't see autoloads by name.
+	var state = Engine.get_main_loop().root.get_node_or_null("GameState")
+	if state != null:
+		state.queued_toast = text
 
 ## Version 1 saves are not migrated. Keep the file as save_v1_backup.json beside the
 ## save (once, so the notice shows once) and tell the player; GameState holds the
@@ -56,31 +179,39 @@ static func _retire_v1(file: String) -> void:
 static func backup_path() -> String:
 	return path.get_base_dir().path_join("save_backup.json")
 
-## Whether there is a saved run to continue (one read() would load).
-static func exists() -> bool:
-	return not read().is_empty()
+## The file a converted M1 save is kept in, beside the save.
+static func v2_backup_path() -> String:
+	return path.get_base_dir().path_join("save_v2_backup.json")
 
-## How back_up() moves and copies files; tests swap these to make a step fail. Each
+## How backups and conversions move and copy files; tests swap these to make a step fail. Each
 ## takes (from, to) and returns an Error, as DirAccess.rename_absolute and
 ## DirAccess.copy_absolute do.
 static var rename_fn: Callable = func(from: String, to: String) -> int: return DirAccess.rename_absolute(from, to)
 static var copy_fn: Callable = func(from: String, to: String) -> int: return DirAccess.copy_absolute(from, to)
 
-## Starting a new empire over a saved run: keep the old save as save_backup.json beside
-## it, then clear the save. The run is copied to a staging file next to the backup and
-## checked byte for byte, then moved over the old backup (or copied over it when the move
-## fails, as it can on Windows with the file held open) and checked again. Only then is
-## the save cleared: if any step fails, the save and the old backup stay as they were and
-## this returns false. With no save there is nothing to keep, and it returns true.
+## Starting a new empire over a saved run (or over a save that can't be read): keep the
+## file as save_backup.json beside it, then clear the save. If it can't be kept, the save
+## and the old backup stay as they were and this returns false. With no save there is
+## nothing to keep, and it returns true.
 static func back_up() -> bool:
-	var file := path if FileAccess.file_exists(path) else path + ".tmp"
+	var file: String = _find().file
 	if not FileAccess.file_exists(file):
 		return true
+	if not _keep(file, backup_path()):
+		return false
+	erase()
+	return true
+
+## Copies a save to a backup file. The copy is staged next to the backup and checked byte
+## for byte, then moved over the old backup (or copied over it when the move fails, as it
+## can on Windows with the file held open) and checked again. False if any step fails;
+## `file` itself is never touched.
+static func _keep(file: String, backup: String) -> bool:
 	var run := FileAccess.get_file_as_bytes(file)
-	var backup := backup_path()
 	var staged := backup + ".new"
-	if FileAccess.file_exists(staged):
-		DirAccess.remove_absolute(staged)
+	_drop(staged)
+	if _holds(backup, run):
+		return true
 	if copy_fn.call(file, staged) != OK or not _holds(staged, run):
 		push_warning("Could not stage a backup of the save %s" % file)
 		_drop(staged)
@@ -93,7 +224,6 @@ static func back_up() -> bool:
 	if not _holds(backup, run):
 		push_warning("The backup %s doesn't hold the save; the save is kept" % backup)
 		return false
-	erase()
 	return true
 
 ## Whether the file at p exists and holds exactly these bytes.
@@ -105,6 +235,7 @@ static func _drop(p: String) -> void:
 		DirAccess.remove_absolute(p)
 
 static func erase() -> void:
+	_refused = ""
 	for file in [path, path + ".tmp"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(file)

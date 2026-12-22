@@ -11,10 +11,15 @@ extends RefCounted
 ##   melee        the melee weapons its guys carry (WeaponCatalog ids, fists included)
 ##   tint         outfit colours by the character model's material names
 ##   cap          the knit cap's colour (the accessory every member wears)
+##   rev          when it joined the game: 0 for the M1 crew. A save older than that
+##                gives the crew its starting zones on loading (turf.gd's setup)
+
+## The newest `rev` below: what a run's save stores once its turf is set up.
+const TURF_REV := 0
 
 const ALL: Array[Dictionary] = [
 	{
-		"id": "vesper", "name": "Vesper Boys", "color": Color(0.12, 0.62, 0.58), "hostile_rep": 2,
+		"id": "vesper", "rev": 0, "name": "Vesper Boys", "color": Color(0.12, 0.62, 0.58), "hostile_rep": 2,
 		"home_zone": "z23", "zones": 4,
 		"loadout": {"melee": 0.7, "handgun": 0.3}, "melee": ["fists", "knuckles", "bat"],
 		"tint": {"Azul": Color(0.05, 0.15, 0.15), "Blanco": Color(0.1, 0.55, 0.5), "Negro": Color(0.03, 0.03, 0.04)},

@@ -1,9 +1,16 @@
 extends RefCounted
 ## --continue-check: buy the businesses, save, restart the scene from the save and check
-## the run comes back the same. Two passes of one function, told apart by `expect`.
+## the run comes back the same. Two passes of one function, told apart by `expect`; then a
+## third starts from a real M1 save (tests/fixtures) and checks it is converted.
 
 const SaveGame := preload("res://scripts/save_game.gd")
 const CONTINUE_SAVE := "user://_continue_check.json"
+
+## The M1 save's scratch copy: in a folder of its own, because converting it leaves a
+## backup beside it, and one beside save.json would be the player's.
+const M1_SAVE := "user://_continue_check_m1/save.json"
+const M1_FIXTURE := "res://tests/fixtures/save_v2_m1.json"
+static var from_m1 := false  # the third pass is on
 
 ## What the first pass saved. A static var outlives the scene reload, so the second
 ## pass can compare against it.
@@ -12,7 +19,7 @@ static var expect := {}
 ## Called by main.gd (through DebugTools) before it reads the save: point it at a
 ## scratch file, and start the first pass from a new run.
 static func begin() -> void:
-	SaveGame.path = CONTINUE_SAVE
+	SaveGame.path = M1_SAVE if from_m1 else CONTINUE_SAVE
 	if expect.is_empty():
 		SaveGame.erase()
 
@@ -35,6 +42,9 @@ func run(dt: Node) -> void:
 		return
 	if expect.is_empty():
 		_first_pass(dt, biz)
+		return
+	if from_m1:
+		_m1_pass(dt)
 		return
 	await _second_pass(dt, biz)
 
@@ -227,4 +237,54 @@ func _second_pass(dt: Node, biz) -> void:
 		"the milestones reached survive the restart (%s, saved %s)" % [GameState.milestones, want.milestones])
 	dt._check(hud != null and hud.milestone_log.is_empty(), "no milestone banner fires again on load (%s)" % [hud.milestone_log if hud else "no hud"])
 	dt._check(not GameState.on_title and dt.get_parent().title == null, "the reloaded scene goes straight into play, no title")
+	if dt._failures.is_empty():
+		_start_m1_pass(dt)
+	if not from_m1:
+		dt._finish_continue_check()
+
+## Puts a copy of the M1 save in place and starts the scene from it, as a cold launch would.
+func _start_m1_pass(dt: Node) -> void:
+	SaveGame.erase()
+	DirAccess.make_dir_recursive_absolute(M1_SAVE.get_base_dir())
+	var copied := DirAccess.copy_absolute(M1_FIXTURE, M1_SAVE) == OK
+	dt._check(copied, "the M1 save is copied to a scratch file")
+	if not copied:
+		return
+	from_m1 = true
+	(func() -> void:
+		_forget_run()
+		dt.get_tree().reload_current_scene()).call_deferred()
+
+## Third pass: the scene was built from the M1 save.
+func _m1_pass(dt: Node) -> void:
+	var player: CharacterBody3D = dt.player
+	var turf = dt.get_parent().turf
+	dt._check(GameState.cash == 1234 and GameState.stash == 5678, "the M1 run's cash and stash are kept ($%d, $%d)" % [GameState.cash, GameState.stash])
+	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
+		"so are the bat and the handgun with 32 rounds (%s)" % [player.inventory.to_save()])
+	dt._check(turf.owner_of("z23") == "player" and GameState.protection.get("z23") == 120, "z23 is still held, with its $120 of protection (%s)" % [GameState.protection])
+	var levels := []
+	for id in ["bodega", "laundromat", "pizzeria"]:
+		var biz = dt._placed.get(id)
+		levels.append([biz.level, biz.register] if biz != null and biz.owned else [])
+	dt._check(levels == [[3, 75], [2, 210], [1, 480]], "the three businesses are owned, with their levels and registers (%s)" % [levels])
+	var at: Array = JSON.parse_string(FileAccess.get_file_as_string(M1_FIXTURE)).pos
+	dt._check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(at[0], at[2])) < 1.0,
+		"the player is back where M1 left them (%s)" % player.global_position)
+	var hud = dt.get_tree().get_first_node_in_group("hud")
+	dt._check(hud != null and hud.toast_log.has(SaveGame.GROWN_NOTICE), "a toast says the neighbourhood got bigger")
+	dt._check(FileAccess.get_file_as_bytes(SaveGame.v2_backup_path()) == FileAccess.get_file_as_bytes(M1_FIXTURE), "the M1 save is kept beside it")
+	dt.get_parent().save_run()
+	var saved: Dictionary = SaveGame.read()
+	dt._check(saved.get("version") == 3.0 and SaveGame.num(saved, "cash") == 1234 and saved.get("job_runs") == {"delivery": 1.0, "steal_order": 1.0},
+		"the run saves as version 3 (%s)" % [saved.get("job_runs")])
 	dt._finish_continue_check()
+
+## Clears up after the last pass, so the next check starts from nothing.
+static func finish() -> void:
+	SaveGame.erase()
+	expect = {}
+	if from_m1:
+		DirAccess.remove_absolute(SaveGame.v2_backup_path())
+		DirAccess.remove_absolute(M1_SAVE.get_base_dir())
+	from_m1 = false

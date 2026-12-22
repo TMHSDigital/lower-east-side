@@ -14,7 +14,10 @@ static func run(t: SceneTree) -> void:
 	SaveGame.path = dir + "/save.json"
 	SaveGame.erase()
 	t._check(DirAccess.copy_absolute(FIXTURE, SaveGame.path) == OK, "the M1 save is copied to a scratch file")
+	var state: Node = t.root.get_node("GameState")
+	var toast: String = state.queued_toast
 	var data := SaveGame.read()
+	state.queued_toast = toast  # the conversion's notice (test_save_v3.gd checks it)
 	t._check(not data.is_empty(), "the M1 save reads")
 	var gs: Node = load("res://scripts/game_state.gd").new()
 	gs.load_save(data)
@@ -36,5 +39,6 @@ static func run(t: SceneTree) -> void:
 	t._check(gs.milestones == ["first_business", "established", "first_block"], "the three M1 milestones are reached (%s)" % [gs.milestones])
 	gs.free()
 	SaveGame.erase()
+	DirAccess.remove_absolute(SaveGame.v2_backup_path())
 	SaveGame.path = real_path
 	t._finished.append(GROUP)

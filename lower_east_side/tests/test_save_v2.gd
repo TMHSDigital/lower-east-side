@@ -1,7 +1,7 @@
 extends RefCounted
-## Save format version 2 (the empire game): a version 1 file reads as a new run, is kept
-## as a backup and raises the notice once; the new fields round-trip; bad types in any
-## of them load as defaults.
+## The empire game's saved fields (new in save version 2): a version 1 file reads as a new
+## run, is kept as a backup and raises the notice once; the fields round-trip; bad types in
+## any of them load as defaults. test_save_v3.gd has the current version and the conversion.
 
 const GROUP := "save_v2"
 
@@ -16,7 +16,7 @@ static func run(t: SceneTree) -> void:
 	SaveGame.erase()
 	if FileAccess.file_exists(backup):
 		DirAccess.remove_absolute(backup)
-	t._check(SaveGame.VERSION == 2, "the save format is version 2")
+	t._check(SaveGame.VERSION == 3, "the save format is version 3")
 
 	# A version 1 file: reads as a new run, kept as a backup, noticed once.
 	var f := FileAccess.open(SaveGame.path, FileAccess.WRITE)
@@ -35,7 +35,7 @@ static func run(t: SceneTree) -> void:
 	gs.toast.disconnect(catch)
 	gs.queued_toast = ""
 
-	# A version 2 round trip keeps every new field.
+	# A round trip keeps every field.
 	var a := _state()
 	a.stash = 700
 	a.rep = 2
@@ -47,9 +47,9 @@ static func run(t: SceneTree) -> void:
 	a.contacts_met = ["fixer"]
 	a.pos = [10.0, 0.3, -20.0]
 	a.business_levels = {"bodega": 2}
-	t._check(SaveGame.write(a.to_save()), "a version 2 run is written")
+	t._check(SaveGame.write(a.to_save()), "a run is written")
 	var back: Dictionary = SaveGame.read()
-	t._check(not back.is_empty() and gs.queued_toast == "", "a version 2 save reads back without a notice")
+	t._check(not back.is_empty() and gs.queued_toast == "", "a current save reads back without a notice")
 	var b := _state()
 	b.load_save(JSON.parse_string(JSON.stringify(back)))
 	t._check(b.stash == 700 and b.rep == 2, "stash and rep come back")

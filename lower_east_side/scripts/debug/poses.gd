@@ -194,8 +194,8 @@ func run(dt: Node) -> void:
 		await _pose_ledger(dt)
 	if pose == "map":
 		await _pose_map(dt)
-	if pose in ["title", "title_confirm"]:
-		_pose_title(dt, pose == "title_confirm")
+	if pose in ["title", "title_confirm", "title_unreadable"]:
+		_pose_title(dt, pose)
 	if pose == "milestone":
 		await _pose_milestone(dt)
 	if pose == "stash":
@@ -224,15 +224,19 @@ func run(dt: Node) -> void:
 ## --pose=title: the title screen over its camera pan (main.gd opens it for this pose),
 ## with Continue and a sample run's summary, as a returning player sees it. Best with
 ## -Time dusk or night. The pose's run isn't saved, so the summary is made up here.
-## --pose=title_confirm also opens New Empire's confirm panel.
-func _pose_title(dt: Node, confirm: bool) -> void:
+## --pose=title_confirm also opens New Empire's confirm panel, and --pose=title_unreadable
+## shows it with a save that can't be opened.
+func _pose_title(dt: Node, pose: String) -> void:
 	var title = dt.get_parent().title
 	if title == null:
 		push_warning("--pose=title: no title screen")
 		return
+	if pose == "title_unreadable":
+		title.set_unreadable(true)
+		return
 	title.set_save(true, title.summary_text({"cash": 1540, "stash": 800, "rep_level": 2, "businesses": 2,
 		"blocks": 1, "elapsed": 2052.0}))
-	if confirm:
+	if pose == "title_confirm":
 		title.choose_new_empire()
 
 ## --pose=milestone: the "established" milestone's banner (and its toast) over the street,

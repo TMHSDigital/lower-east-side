@@ -1,0 +1,433 @@
+extends RefCounted
+## Save format version 3: an M1 save (version 2) is converted when it is opened with
+## nothing lost, the old file is kept beside it, and whatever goes wrong halfway the run
+## can still be opened. A save that can't be read is reported and never written over.
+## Works on scratch copies of tests/fixtures/save_v2_m1.json.
+
+const GROUP := "save_v3"
+const FIXTURE := "res://tests/fixtures/save_v2_m1.json"
+const DIR := "user://_test_save_v3"
+const SaveGame := preload("res://scripts/save_game.gd")
+const SaveMigrate := preload("res://scripts/save_migrate.gd")
+
+static func run(t: SceneTree) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var real := [SaveGame.path, SaveGame.rename_fn, SaveGame.copy_fn, gs.queued_toast]
+	DirAccess.make_dir_recursive_absolute(DIR)
+	SaveGame.path = DIR + "/save.json"
+	# A script error ends only the function it is in, and the checks after it are skipped
+	# without a word: catch any.
+	var catcher = load("res://scripts/debug/debug_tools.gd").ErrorCatcher.new()
+	OS.add_logger(catcher)
+	catcher.capture(true)
+	_migrate(t)
+	_opens(t, gs)
+	_failing_steps(t, gs)
+	_cut_off(t)
+	_backups(t)
+	_unreadable(t)
+	_newest_wins(t)
+	_state(t)
+	_wrong_types(t)
+	_turf(t, gs)
+	_position(t)
+	_title(t)
+	catcher.capture(false)
+	OS.remove_logger(catcher)
+	t._check(catcher.caught().is_empty(), "no script errors on the way (%s)" % [catcher.caught().slice(0, 3)])
+	_clean()
+	DirAccess.remove_absolute(DIR)
+	SaveGame.path = real[0]
+	SaveGame.rename_fn = real[1]
+	SaveGame.copy_fn = real[2]
+	gs.queued_toast = real[3]
+	t._finished.append(GROUP)
+
+# ---------------------------------------------------------------- scratch files
+
+static func _clean() -> void:
+	SaveGame.erase()
+	for f in DirAccess.get_files_at(DIR):
+		DirAccess.remove_absolute(DIR + "/" + f)
+
+static func _v2_bytes() -> PackedByteArray:
+	return FileAccess.get_file_as_bytes(FIXTURE)
+
+static func _v2() -> Dictionary:
+	return JSON.parse_string(_v2_bytes().get_string_from_utf8())
+
+static func _put(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+
+static func _put_text(path: String, text: String) -> void:
+	_put(path, text.to_utf8_buffer())
+
+static func _bytes(path: String) -> PackedByteArray:
+	return FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+
+static func _v2_backup() -> String:
+	return DIR + "/save_v2_backup.json"
+
+## A folder with only the M1 save in it.
+static func _fresh_v2() -> void:
+	_clean()
+	_put(SaveGame.path, _v2_bytes())
+
+## Every file in the scratch folder and what it holds, to see that nothing was written.
+static func _folder() -> Dictionary:
+	var out := {}
+	for f in DirAccess.get_files_at(DIR):
+		out[f] = _bytes(DIR + "/" + f)
+	return out
+
+static func _is_the_run(d: Dictionary) -> bool:
+	return d.get("version") == 3 and SaveGame.num(d, "cash") == 1234 and SaveGame.num(d, "stash") == 5678 \
+		and d.turf.z23.owner == "player" and SaveGame.num(d.protection, "z23") == 120
+
+# ---------------------------------------------------------------- the conversion
+
+static func _migrate(t: SceneTree) -> void:
+	var fixture := _v2()
+	var untouched := fixture.duplicate(true)
+	var ids: Array = fixture.turf.keys()
+	var v3 := SaveMigrate.v2_to_v3(fixture, ids)
+	t._check(v3.cash == 1234 and v3.stash == 5678 and v3.rep == 740, "money and rep")
+	t._check(v3.owned.size() == 3 and v3.business_levels == fixture.business_levels, "businesses and levels")
+	t._check(v3.weapons == fixture.weapons and v3.ammo == fixture.ammo and v3.milestones == fixture.milestones, "weapons and milestones")
+	t._check(v3.turf.z23.owner == "player" and v3.protection.z23 == 120, "a held zone and its money")
+	t._check(v3.turf.z15.owner == "vesper" and v3.turf.z15.control == 30.0, "part-taken control")
+	t._check(v3.job_runs == {"delivery": 1, "steal_order": 1}, "jobs done come back as repeats")
+	t._check(v3.version == 3 and v3.turf_rev == 0 and v3.bills == {}, "version 3, with nothing owed and no later crew placed")
+	# Everything else, field by field: only the version differs.
+	for key in fixture:
+		if key != "version":
+			t._check(v3.get(key) == fixture[key], "%s is carried over as it was" % key)
+	t._check(fixture == untouched, "the version 2 data itself isn't changed")
+	# A held zone the map no longer has: its money goes to the stash.
+	var gone := SaveMigrate.v2_to_v3(fixture, ids.filter(func(i): return i != "z23"))
+	t._check(not gone.turf.has("z23") and gone.stash == 5678 + 120, "an unmatched zone's money goes to the stash")
+	t._check(not gone.protection.has("z23") and gone.turf.size() == ids.size() - 1, "and is not counted twice; the other zones stay")
+	t._check(SaveMigrate.v2_to_v3({}, ids).is_empty() and SaveMigrate.v2_to_v3({"version": 3.0}, ids).is_empty()
+		and SaveMigrate.v2_to_v3({"version": "2"}, ids).is_empty(), "anything but version 2 can't be converted")
+	t._check(SaveMigrate.v2_to_v3(fixture, []).is_empty(), "nor can a save when the map's zones are unknown: it would lose all its turf")
+	var odd := SaveMigrate.v2_to_v3({"version": 2.0, "jobs_done": {"a": 1}, "turf": [1], "protection": {"x": "lots", "y": 5.0}, "stash": "many"}, ids)
+	t._check(odd.job_runs == {} and odd.stash == 5, "wrong types don't stop it (%s)" % [odd])
+
+static func _opens(t: SceneTree, gs: Node) -> void:
+	_fresh_v2()
+	gs.queued_toast = ""
+	var before := _folder()
+	t._check(SaveGame.status() == &"ok" and SaveGame.exists(), "an M1 save is there to continue")
+	t._check(_folder() == before and gs.queued_toast == "", "asking doesn't convert or write anything")
+	var d := SaveGame.read()
+	t._check(_is_the_run(d), "it opens as version 3 with its money and turf")
+	t._check(_bytes(_v2_backup()) == _v2_bytes(), "save_v2_backup.json is the old file byte for byte")
+	t._check(_is_the_run(JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path))), "the save itself is version 3 now")
+	t._check(gs.queued_toast == SaveGame.GROWN_NOTICE and SaveGame.GROWN_NOTICE == "The neighbourhood got bigger while you were out. Your businesses pay less now, and they have bills.",
+		"the notice waits for the HUD")
+	t._check(_folder().size() == 2, "no working files are left (%s)" % [_folder().keys()])
+	gs.queued_toast = ""
+	t._check(_is_the_run(SaveGame.read()) and gs.queued_toast == "", "opened again it is just loaded: no second notice")
+	gs.queued_toast = ""
+
+## Review Focus 1, by failing calls: each file step fails in turn.
+static func _failing_steps(t: SceneTree, gs: Node) -> void:
+	var real_rename: Callable = SaveGame.rename_fn
+	var real_copy: Callable = SaveGame.copy_fn
+	var fail := func(_a: String, _b: String) -> int: return ERR_CANT_OPEN
+	var fails_onto := func(real: Callable, target: String) -> Callable:
+		return func(a: String, b: String) -> int: return ERR_CANT_CREATE if b == target else real.call(a, b)
+	# Says it worked, but only half the bytes arrive (a full disk).
+	var half := func(a: String, b: String) -> int:
+		var bytes := _bytes(a)
+		_put(b, bytes.slice(0, bytes.size() / 2))
+		return OK
+	var cases := {
+		"staging the backup": [real_rename, fail],
+		"staging only half the backup": [real_rename, half],
+		"moving and copying the backup into place": [fails_onto.call(real_rename, _v2_backup()), fails_onto.call(real_copy, _v2_backup())],
+		"moving the new save into place": [fails_onto.call(real_rename, SaveGame.path), real_copy],
+		"every step": [fail, fail],
+	}
+	for what in cases:
+		_fresh_v2()
+		gs.queued_toast = ""
+		SaveGame.rename_fn = cases[what][0]
+		SaveGame.copy_fn = cases[what][1]
+		t._check(SaveGame.read().is_empty() and SaveGame.status() == &"unreadable" and not SaveGame.exists(), "%s fails: the save is reported" % what)
+		t._check(_bytes(SaveGame.path) == _v2_bytes(), "%s fails: the save is still the old file" % what)
+		t._check(not SaveGame.write({"cash": 1}) and _bytes(SaveGame.path) == _v2_bytes(), "%s fails: a new run isn't saved over it" % what)
+		t._check(gs.queued_toast == "", "%s fails: no notice yet" % what)
+		SaveGame.rename_fn = real_rename
+		SaveGame.copy_fn = real_copy
+		t._check(_is_the_run(SaveGame.read()) and SaveGame.status() == &"ok" and _bytes(_v2_backup()) == _v2_bytes(), "after %s failed, opening it again works" % what)
+	# The backup's move fails but a copy works: carry on.
+	_fresh_v2()
+	SaveGame.rename_fn = fails_onto.call(real_rename, _v2_backup())
+	t._check(_is_the_run(SaveGame.read()) and _bytes(_v2_backup()) == _v2_bytes(), "a backup that can't be moved into place is copied there")
+	# Windows takes the old file away before the move, so the move can fail with it gone:
+	# the finished new save, still in the temp file, is the run.
+	_fresh_v2()
+	SaveGame.rename_fn = func(a: String, b: String) -> int:
+		if b != SaveGame.path:
+			return real_rename.call(a, b)
+		DirAccess.remove_absolute(b)
+		return ERR_CANT_CREATE
+	t._check(_is_the_run(SaveGame.read()), "a move that only removed the old file still opens the run")
+	SaveGame.rename_fn = real_rename
+	t._check(_is_the_run(SaveGame.read()) and SaveGame.status() == &"ok", "and so does the next launch")
+	gs.queued_toast = ""
+
+## Review Focus 1, by the files a game closed at each point leaves behind.
+static func _cut_off(t: SceneTree) -> void:
+	_fresh_v2()
+	SaveGame.read()
+	var v3 := _bytes(SaveGame.path)
+	var v2 := _v2_bytes()
+	var half2 := v2.slice(0, v2.size() / 2)
+	var half3 := v3.slice(0, v3.size() / 2)
+	var save := "save.json"
+	var tmp := "save.json.tmp"
+	var old := "save_v2_backup.json"
+	var points := {
+		"staging the backup": {save: v2, old + ".new": half2},
+		"copying the backup into place": {save: v2, old: half2, old + ".new": v2},
+		"after the backup": {save: v2, old: v2},
+		"writing the new save": {save: v2, old: v2, tmp: half3},
+		"before the new save is in place": {save: v2, old: v2, tmp: v3},
+		"with the old save gone and the new one not yet in place": {old: v2, tmp: v3},
+		"after the conversion": {save: v3, old: v2},
+		"while M1 was saving": {tmp: v2},
+		"while M1 was saving, then again after the backup": {tmp: v2, old: v2},
+	}
+	for what in points:
+		_clean()
+		for f in points[what]:
+			_put(DIR + "/" + f, points[what][f])
+		var before := _folder()
+		t._check(SaveGame.status() == &"ok" and _folder() == before, "closed %s: there is a run to continue" % what)
+		t._check(_is_the_run(SaveGame.read()), "closed %s: the run opens" % what)
+		t._check(_bytes(SaveGame.path) == v3 and _bytes(_v2_backup()) == v2, "closed %s: it ends as the new save and the old file" % what)
+
+static func _backups(t: SceneTree) -> void:
+	# An M1 save the conversion can't take leaves a good backup alone.
+	_clean()
+	_put(_v2_backup(), _v2_bytes())
+	for text in ['{"version": 2, "cash":', '{"version": 4, "cash": 5}', '{"version": 3, "cash": 5}', "[2]"]:
+		_put_text(SaveGame.path, text)
+		SaveGame.read()
+		t._check(_bytes(_v2_backup()) == _v2_bytes(), "a good M1 backup isn't replaced by %s" % text)
+	# Another M1 save is a version 2 save: it is the one to keep now.
+	var other := _v2()
+	other.cash = 4321
+	_put_text(SaveGame.path, JSON.stringify(other))
+	var bytes := _bytes(SaveGame.path)
+	t._check(SaveGame.num(SaveGame.read(), "cash") == 4321 and _bytes(_v2_backup()) == bytes, "a second M1 save converted later is backed up too")
+
+static func _unreadable(t: SceneTree) -> void:
+	_clean()
+	t._check(SaveGame.status() == &"none" and not SaveGame.exists() and SaveGame.read().is_empty() and SaveGame.status() == &"none", "no file is no save")
+	for text in ["{\"version\": 2, \"cash\":", "", "[1, 2, 3]", "{}", '{"cash": 5}', '{"version": "3"}', '{"version": true}', '{"version": 4, "cash": 5}', '{"version": 2.5}']:
+		_clean()
+		_put_text(SaveGame.path, text)
+		var before := _folder()
+		t._check(SaveGame.status() == &"unreadable" and SaveGame.read().is_empty() and SaveGame.status() == &"unreadable" and not SaveGame.exists(), "a save holding '%s' is reported" % text)
+		t._check(not SaveGame.write({"cash": 1}) and _folder() == before, "and left where it is: '%s'" % text)
+	# New Empire: only then, and with the file kept.
+	t._check(SaveGame.back_up() and SaveGame.status() == &"none" and FileAccess.get_file_as_string(SaveGame.backup_path()) == '{"version": 2.5}', "a new empire keeps the file as the backup first")
+	t._check(SaveGame.write({"cash": 1}) and SaveGame.status() == &"ok", "and then the new run saves")
+	# Version 1 is no run to continue, as before; asking about it changes nothing.
+	_clean()
+	_put_text(SaveGame.path, '{"version": 1, "cash": 5}')
+	var v1 := _folder()
+	t._check(SaveGame.status() == &"none" and not SaveGame.exists() and _folder() == v1, "asking about a version 1 save doesn't move it")
+	SaveGame.read()
+	t._check(FileAccess.file_exists(DIR + "/save_v1_backup.json") and SaveGame.status() == &"none", "opening it does")
+	# The map's zones can't be read: an M1 save waits, a version 3 one is fine.
+	var WorldData = load("res://scripts/world/world_data.gd")
+	var zones: String = WorldData.zones_path
+	WorldData.zones_path = DIR + "/no_zones.json"
+	WorldData.forget()
+	_fresh_v2()
+	t._check(SaveGame.status() == &"unreadable" and SaveGame.read().is_empty() and _folder() == {"save.json": _v2_bytes()}, "an M1 save that can't be converted is reported and nothing is written")
+	WorldData.zones_path = zones
+	WorldData.forget()
+	t._check(_is_the_run(SaveGame.read()), "and converts once it can be")
+
+## save.json damaged, with a finished save in the temp file. A temp file only outlives a
+## save that was cut off, so it is never older than save.json: it is the run.
+static func _newest_wins(t: SceneTree) -> void:
+	_fresh_v2()
+	SaveGame.read()
+	var v3 := _bytes(SaveGame.path)
+	for tmp in [v3, _v2_bytes()]:
+		_clean()
+		_put_text(SaveGame.path, '{"version": 3, "ca')
+		_put(SaveGame.path + ".tmp", tmp)
+		var before := _folder()
+		t._check(SaveGame.status() == &"ok" and _folder() == before, "a damaged save with a finished one in the temp file can be continued")
+		t._check(_is_the_run(SaveGame.read()) and _bytes(SaveGame.path) == v3, "it opens and is moved into place")
+		t._check(FileAccess.get_file_as_string(DIR + "/save_damaged.json") == '{"version": 3, "ca', "and the damaged file is kept beside it")
+	# If the damaged file can't be kept, nothing is touched.
+	_clean()
+	_put_text(SaveGame.path, "junk")
+	_put(SaveGame.path + ".tmp", v3)
+	var both := _folder()
+	var real_copy: Callable = SaveGame.copy_fn
+	SaveGame.copy_fn = func(_a: String, _b: String) -> int: return ERR_CANT_CREATE
+	t._check(SaveGame.read().is_empty() and SaveGame.status() == &"unreadable" and _folder() == both, "unless the damaged file can't be kept: then both stay as they are")
+	SaveGame.copy_fn = real_copy
+	t._check(_is_the_run(SaveGame.read()), "and the next launch opens the run")
+	# A newer version's save isn't damaged: an older temp file never replaces it.
+	_clean()
+	_put_text(SaveGame.path, '{"version": 4, "cash": 5}')
+	_put(SaveGame.path + ".tmp", v3)
+	both = _folder()
+	t._check(SaveGame.status() == &"unreadable" and SaveGame.read().is_empty() and _folder() == both, "a newer version's save isn't swapped for the temp file")
+	_clean()
+	_put(SaveGame.path + ".tmp", v3.slice(0, 40))
+	t._check(SaveGame.status() == &"unreadable" and SaveGame.read().is_empty(), "half a temp file on its own is reported, not taken for a new run")
+
+# ---------------------------------------------------------------- the run
+
+static func _state(t: SceneTree) -> void:
+	_clean()
+	var a: Node = load("res://scripts/game_state.gd").new()
+	a.job_runs = {"delivery": 3}
+	a.bills = {"bodega": {"owed": 72, "day": 4}}
+	a.turf_rev = 2
+	a.jobs_done = ["delivery"]
+	t._check(SaveGame.write(a.to_save()), "a run is written")
+	var b: Node = load("res://scripts/game_state.gd").new()
+	b.load_save(SaveGame.read())
+	t._check(b.job_runs == {"delivery": 3} and b.bills == {"bodega": {"owed": 72, "day": 4}} and b.turf_rev == 2 and b.jobs_done == ["delivery"],
+		"job runs, bills and the turf revision come back (%s, %s, %d)" % [b.job_runs, b.bills, b.turf_rev])
+	b.reset()
+	t._check(b.job_runs == {} and b.bills == {} and b.turf_rev == 0, "a reset clears them")
+	b.load_save({"job_runs": [1], "bills": "none", "turf_rev": "two"})
+	t._check(b.job_runs == {} and b.bills == {} and b.turf_rev == 0, "wrong types load as defaults")
+	b.load_save({"job_runs": {"a": "x", "b": -2}, "bills": {"bodega": 5, "x": {"owed": -5, "day": "today"}}, "turf_rev": -1})
+	t._check(b.job_runs == {"b": 0} and b.bills == {"x": {"owed": 0, "day": 0}} and b.turf_rev == 0, "bad entries are dropped or put right (%s, %s)" % [b.job_runs, b.bills])
+	b.load_save({"pos": [INF, 0.3, 5.0]})
+	t._check(b.pos == [], "a position off the end of the world is no position")
+	a.free()
+	b.free()
+
+## Every field of the M1 save, given each wrong type in turn: it still converts and
+## loads with no script error, which would leave the run half loaded.
+static func _wrong_types(t: SceneTree) -> void:
+	var catcher = load("res://scripts/debug/debug_tools.gd").ErrorCatcher.new()
+	var Main = load("res://scripts/main.gd")
+	var gs: Node = load("res://scripts/game_state.gd").new()
+	var fixture := _v2()
+	fixture["goal_done"] = true  # what older saves had
+	fixture["package"] = {}
+	var ids: Array = fixture.turf.keys()
+	OS.add_logger(catcher)
+	catcher.capture(true)
+	for key in fixture:
+		if key == "version":
+			continue
+		for wrong in [null, true, -3.5, "text", [1, "a", null, []], {"a": 1, "bodega": "x", "z01": []}, {"bodega": {"owned": "yes", "register": [], "owner": 4}}]:
+			var d := fixture.duplicate(true)
+			d[key] = wrong
+			var v3 := SaveMigrate.v2_to_v3(d, ids)
+			if v3.is_empty():
+				t._check(false, "%s = %s still converts" % [key, wrong])
+				continue
+			gs.load_save(v3)
+			Main.saved_businesses(v3)
+			Main.saved_item(v3)
+			Main.saved_cars(v3)
+			for st in Main.saved_businesses(v3).values():
+				Main.saved_owned(st)
+	catcher.capture(false)
+	OS.remove_logger(catcher)
+	t._check(catcher.caught().is_empty(), "no wrong type in a save causes a script error (%s)" % [catcher.caught().slice(0, 3)])
+	gs.free()
+
+## Turf.setup: a crew newer than the save gets its starting zones, but never the player's.
+static func _turf(t: SceneTree, gs: Node) -> void:
+	var keep := [gs.turf, gs.turf_rev, gs.queued_toast]
+	var Turf = load("res://scripts/world/turf.gd")
+	var Zones = load("res://scripts/world/zones.gd")
+	var CrewCatalog = load("res://scripts/catalog/crews.gd")
+	var zones = Zones.new()
+	zones.load_baked(load("res://scripts/world/world_data.gd").zones_data())
+	var theirs: Array = Turf.crew_zones(zones, Vector2.ZERO).keys()
+	t._check(theirs.size() == 4 and CrewCatalog.by_id("vesper").rev == 0 and CrewCatalog.TURF_REV == 0, "Vesper has four starting zones and revision 0")
+	var turf: Node = Turf.new()
+	var held := func() -> Dictionary: return {
+		theirs[0]: {"owner": "player", "control": 100.0, "biz": []},
+		theirs[1]: {"owner": "", "control": 50.0, "biz": ["bodega"]}}
+	gs.turf = held.call()
+	turf.setup(zones, Vector2.ZERO)
+	t._check(turf.owner_of(theirs[0]) == "player" and turf.owner_of(theirs[1]) == "" and turf.owner_of(theirs[2]) == "vesper",
+		"a crew the save already knows is given nothing back; a zone the save doesn't know gets its crew")
+	t._check(gs.turf.size() == zones.zones.size(), "every zone has an entry")
+	# Revision 0 is newer than -1, so Vesper stands in for a crew that came after the save.
+	gs.turf = held.call()
+	turf.setup(zones, Vector2.ZERO, -1)
+	t._check(turf.owner_of(theirs[0]) == "player" and turf.control(theirs[0]) == 100.0, "a newer crew never takes a zone the player holds")
+	t._check(turf.owner_of(theirs[1]) == "vesper" and turf.control(theirs[1]) == 50.0 and gs.turf[theirs[1]].biz == ["bodega"],
+		"it gets its others, with what the player had done there kept")
+	t._check(gs.turf_rev == CrewCatalog.TURF_REV, "and the run is up to date, so it isn't given them again")
+	turf.setup(zones, Vector2.ZERO, 7)
+	t._check(gs.turf_rev == 7, "a later build's revision isn't lowered")
+	turf.free()
+	gs.turf = keep[0]
+	gs.turf_rev = keep[1]
+
+## A saved position that is no longer open ground: the nearest open sidewalk.
+static func _position(t: SceneTree) -> void:
+	var fake := GDScript.new()
+	fake.source_code = "extends RefCounted\nvar shut: Array[Rect2] = []\nfunc is_open(p: Vector2, _b := false) -> bool:\n\treturn not shut.any(func(r): return r.has_point(p))\nfunc on_road(p: Vector2, _m: float) -> bool:\n\treturn absf(p.y) < 5.0\n"
+	fake.reload()
+	var main: Node = load("res://scripts/main.gd").new()
+	main._places = fake.new()
+	var samples := []
+	for x in range(-100, 101, 10):
+		samples.append({"p": Vector2(x, 0), "dir": Vector2.RIGHT, "w": 10.0})
+	main._builder = {"street_samples": samples}
+	t._check(main.standing_spot(Vector2(3, 9)) == Vector2(3, 9), "a good saved position is used as it is")
+	main._places.shut.append(Rect2(-25, 5, 50, 60))  # a new building over it, and over the sidewalk in front
+	t._check(main.standing_spot(Vector2(21, 40)) == Vector2(30, 6.8), "one inside a building moves to the nearest open sidewalk (%s)" % main.standing_spot(Vector2(21, 40)))
+	t._check(main.standing_spot(Vector2(50, 2)) == Vector2(50, 6.8), "one on a street moves to its sidewalk")
+	t._check(main.standing_spot(Vector2(900, 2)) == Vector2(100, 6.8), "one off the map comes back onto it")
+	main._builder = {"street_samples": []}
+	t._check(main.standing_spot(Vector2(50, 2)) == null, "with no sidewalk at all there is none, and the start place is used")
+	main.free()
+
+static func _title(t: SceneTree) -> void:
+	_clean()
+	_put_text(SaveGame.path, "junk")
+	SaveGame.read()
+	var Strings = load("res://scripts/ui/strings.gd")
+	var gs: Node = load("res://scripts/game_state.gd").new()
+	var title: CanvasLayer = load("res://scripts/ui/title_screen.gd").new()
+	title.state = gs
+	title.build()
+	title.set_save(false)
+	title.set_unreadable(true)
+	title.set_ready(true)
+	var chosen := []
+	title.continue_chosen.connect(func(): chosen.append("continue"))
+	title.new_empire_chosen.connect(func(had): chosen.append(had))
+	t._check(title.continue_button.visible and title.continue_button.disabled and title.summary_label.get_parent().visible
+		and title.summary_label.text == Strings.t("title_unreadable"), "the title shows Continue greyed out and says why")
+	title.choose_continue()
+	t._check(chosen.is_empty(), "Continue does nothing")
+	title.choose_new_empire()
+	t._check(title.confirm.visible and chosen.is_empty() and FileAccess.get_file_as_string(SaveGame.path) == "junk", "New Empire asks first")
+	title.cancel_new_empire()
+	title.choose_new_empire()
+	title.confirm_new_empire()
+	t._check(chosen == [true] and FileAccess.get_file_as_string(SaveGame.backup_path()) == "junk" and SaveGame.status() == &"none",
+		"confirmed, the file is kept as the backup and a new empire starts")
+	title.set_unreadable(false)
+	title.set_save(true, "summary")
+	t._check(not title.continue_button.disabled and title.summary_label.text == "summary", "with a good save Continue works again")
+	title.free()
+	gs.free()

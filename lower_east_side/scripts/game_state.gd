@@ -75,7 +75,7 @@ var deliveries := 0  # package runs delivered (the job "delivery"), for the resu
 var wallets := 0  # wallets lifted (pickpocket.gd)
 var tags: Array[Vector2] = []  # where the crew's tags are up (graffiti.gd's spots), saved with the run
 var heat_scale := 1.0  # share of a crime's heat that counts; day_night.gd lowers it at night
-# The empire (save version 2). Empty until the M1 systems fill them in.
+# The empire (since save version 2). Empty until the M1 systems fill them in.
 var stash := 0  # cash kept safe at home; a bust or a death takes only what is on you
 var rep := 0  # how well known the player is on the street
 var crews := {}  # crew id -> {"hostile": bool}
@@ -86,9 +86,12 @@ var since_defense := CALM_DEFAULT  # seconds since the player last beat a push (
 var weapons: Array = []  # ids of the weapons owned
 var ammo := {}  # weapon id -> rounds
 var jobs_done: Array = []  # ids of the jobs finished
+var job_runs := {}  # job id -> how often it was done
 var contacts_met: Array = []  # ids of the contacts met
 var pos: Array = []  # [x, y, z] where the player stood when the run was saved, or [] for the start
 var business_levels := {}  # business id -> upgrade level
+var bills := {}  # business id -> {"owed": dollars, "day": the last day settled}
+var turf_rev := 0  # the newest crew revision (crews.gd TURF_REV) this run's turf has been set up with
 var queued_toast := ""  # a notice raised before the HUD exists (the old-save one); main.gd shows it once the HUD is up
 var run_seed := 0  # weather, car alarms and the fence's wanted item; places come from world.gd
 var _since_crime := 999.0
@@ -300,7 +303,8 @@ func to_save() -> Dictionary:
 		"tags": tags.map(func(p: Vector2): return [p.x, p.y]),
 			"stash": stash, "rep": rep, "crews": crews, "turf": turf, "weapons": weapons, "ammo": ammo,
 			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels,
-			"protection": protection, "since_defense": since_defense}
+			"protection": protection, "since_defense": since_defense,
+			"job_runs": job_runs, "bills": bills, "turf_rev": turf_rev}
 
 ## True if a tag is up at the spot p (within a metre, so a save's rounding still matches).
 func tagged_at(p: Vector2) -> bool:
@@ -328,7 +332,7 @@ func load_save(d: Dictionary) -> void:
 				owned[named if named != "" else id] = true
 	milestones = saved_milestones(d.get("milestones"))
 	# A save from before milestones that had reached the old goal is established.
-	if d.get("goal_done") == true and not milestones.has("established"):
+	if typeof(d.get("goal_done")) == TYPE_BOOL and d.goal_done and not milestones.has("established"):
 		milestones.append("established")
 	var secs = d.get("elapsed")
 	elapsed = maxf(float(secs), 0.0) if typeof(secs) in [TYPE_INT, TYPE_FLOAT] else 0.0
@@ -348,6 +352,9 @@ func load_save(d: Dictionary) -> void:
 	weapons = saved_strings(d.get("weapons"))
 	ammo = saved_counts(d.get("ammo"))
 	jobs_done = saved_strings(d.get("jobs_done"))
+	job_runs = saved_counts(d.get("job_runs"))
+	bills = saved_bills(d.get("bills"))
+	turf_rev = maxi(SaveGame.num(d, "turf_rev"), 0)
 	contacts_met = saved_strings(d.get("contacts_met"))
 	pos = saved_pos(d.get("pos"))
 	business_levels = saved_counts(d.get("business_levels"))
@@ -397,6 +404,15 @@ static func saved_counts(d) -> Dictionary:
 				out[k] = maxi(int(d[k]), 0)
 	return out
 
+## Bills from a save: business id -> {"owed": whole dollars >= 0, "day": int >= 0}.
+static func saved_bills(d) -> Dictionary:
+	var out := {}
+	if typeof(d) == TYPE_DICTIONARY:
+		for k in d:
+			if typeof(k) == TYPE_STRING and typeof(d[k]) == TYPE_DICTIONARY:
+				out[k] = {"owed": maxi(SaveGame.num(d[k], "owed"), 0), "day": maxi(SaveGame.num(d[k], "day"), 0)}
+	return out
+
 ## Crew standings from a save: crew id -> {"hostile": bool}.
 static func saved_crews(d) -> Dictionary:
 	var out := {}
@@ -421,9 +437,9 @@ static func saved_turf(d) -> Dictionary:
 					"biz": saved_strings(z.get("biz"))}
 	return out
 
-## A saved position [x, y, z], or [] if it isn't three numbers.
+## A saved position [x, y, z], or [] if it isn't three finite numbers.
 static func saved_pos(p) -> Array:
-	if typeof(p) == TYPE_ARRAY and p.size() == 3 and p.all(func(v): return typeof(v) in [TYPE_INT, TYPE_FLOAT]):
+	if typeof(p) == TYPE_ARRAY and p.size() == 3 and p.all(func(v): return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)):
 		return [float(p[0]), float(p[1]), float(p[2])]
 	return []
 
@@ -469,6 +485,9 @@ func reset() -> void:
 	weapons = []
 	ammo = {}
 	jobs_done = []
+	job_runs = {}
+	bills = {}
+	turf_rev = 0
 	contacts_met = []
 	pos = []
 	business_levels = {}

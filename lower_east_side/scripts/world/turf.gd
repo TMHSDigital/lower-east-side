@@ -66,12 +66,18 @@ func _ready() -> void:
 ## Takes the zones of the built map and fills in any zone the save doesn't know: the
 ## crews' zones (crews.gd: from each crew's home zone outward, never the start's) and
 ## nobody's for the rest. `start_xz` is the start anchor in map metres.
-func setup(built: Zones, start_xz: Vector2) -> void:
+## `saved_rev` is the save's GameState.turf_rev. A crew newer than that (its `rev` in
+## crews.gd) wasn't in the game when the run was last played, so it gets its starting
+## zones now, except any the player holds; what the player had done in them stays.
+func setup(built: Zones, start_xz: Vector2, saved_rev := 0) -> void:
 	zones = built
 	var crew_of := crew_zones(built, start_xz)
 	for z in built.zones:
 		if not GameState.turf.has(z.id):
 			GameState.turf[z.id] = {"owner": crew_of.get(z.id, ""), "control": 0.0, "biz": []}
+		elif crew_of.has(z.id) and int(CrewCatalog.by_id(crew_of[z.id]).rev) > saved_rev and owner_of(z.id) != PLAYER:
+			GameState.turf[z.id].owner = crew_of[z.id]
+	GameState.turf_rev = maxi(saved_rev, CrewCatalog.TURF_REV)
 	print("TURF zones=%d crew=%s" % [built.zones.size(), ",".join(PackedStringArray(crew_of.keys()))])
 
 ## Which zones each crew starts with: its home zone (or, if the map has no zone by that

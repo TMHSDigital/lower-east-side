@@ -4,9 +4,12 @@ extends CanvasLayer
 ## camera pan of the city as it is built, at the run's own time of day. Keyboard, mouse
 ## and gamepad all move the focus.
 ##
-## New Empire over a saved run asks first, in a panel of its own (never a blocking OS
-## dialog); confirming keeps the old save as a backup file (SaveGame.back_up()) and
-## starts fresh. main.gd builds this only on a plain launch: the autotest, screenshots,
+## A save that can't be read (SaveGame.status()) shows Continue greyed out, with a line
+## saying the file was left alone.
+##
+## New Empire over a saved run, readable or not, asks first, in a panel of its own (never
+## a blocking OS dialog); confirming keeps the old save as a backup file
+## (SaveGame.back_up()) and starts fresh. main.gd builds this only on a plain launch: the autotest, screenshots,
 ## benchmarks, the continue check, unit tests, other --pose runs and --play skip it.
 ## While it is up GameState.on_title holds the run still, and main.gd keeps the HUD
 ## hidden and the player, the police and the turf from running.
@@ -26,6 +29,7 @@ signal quit_chosen
 const PAN_RADIUS := 80.0  # metres from the start the camera circles at...
 const PAN_HEIGHT := 48.0  # ...this high, over the rooftops...
 const PAN_SPEED := 0.03  # ...turning this many radians a second: about 3.5 minutes a lap
+const SHORT_WINDOW := 800.0  # below this height the title moves up, so Quit stays clear of the footer
 const LOOK_HEIGHT := 4.0  # it looks at this height over the start
 const CREAM := Color(0.96, 0.93, 0.86)  # the banner art's title colour
 const GREEN := Color(0.22, 0.68, 0.36)  # the banner art's rule under the title
@@ -33,6 +37,7 @@ const GOLD := Color(1, 0.85, 0.45)
 
 var state: Node  # GameState (set by main.gd or found in _ready); the tests pass their own
 var has_save := false
+var unreadable := false  # there is a save, but it can't be opened
 var summary := ""  # the Continue summary (summary_text), shown under the button
 var camera: Camera3D  # the panning camera, once start_pan() has the city
 var continue_button: Button
@@ -42,11 +47,14 @@ var quit_button: Button
 var confirm: Control  # the New Empire confirm panel
 var confirm_yes: Button
 var confirm_no: Button
+var confirm_body: Label
 var confirm_error: Label  # shown in the panel when the backup couldn't be made
 var summary_label: Label
 var status_label: Label
 var hint_label: Label
 var _menu: VBoxContainer
+var _column: VBoxContainer  # the name, the tagline and the menu
+var _gap: Control  # between the tagline and the menu
 var _center := Vector3.ZERO
 var _angle := 0.0
 var _ready_to_play := false
@@ -59,8 +67,16 @@ func _ready() -> void:
 		state = get_tree().root.get_node_or_null("GameState")
 	if not is_built():
 		build()
+	if is_inside_tree():
+		get_viewport().size_changed.connect(_fit)
+		_fit()
 	if is_inside_tree() and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _fit() -> void:
+	var short := get_viewport().get_visible_rect().size.y < SHORT_WINDOW
+	_column.position.y = 40.0 if short else 96.0
+	_gap.custom_minimum_size.y = 8.0 if short else 40.0
 
 func is_built() -> bool:
 	return _menu != null
@@ -95,6 +111,7 @@ func build() -> void:
 	col.custom_minimum_size = Vector2(760, 0)
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
+	_column = col
 	var title := Label.new()
 	title.text = Strings.t("title_name")
 	var display := Art.display_font()
@@ -124,6 +141,7 @@ func build() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 40)
 	col.add_child(gap)
+	_gap = gap
 
 	_menu = VBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 4)
@@ -202,6 +220,7 @@ func _menu_button(text: String, action: Callable) -> Button:
 	b.add_theme_color_override("font_focus_color", GOLD)
 	b.add_theme_color_override("font_pressed_color", GOLD)
 	b.add_theme_color_override("font_hover_pressed_color", GOLD)
+	b.add_theme_color_override("font_disabled_color", Color(CREAM, 0.45))
 	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	b.add_theme_constant_override("outline_size", 4)
 	b.mouse_entered.connect(func():
@@ -243,12 +262,11 @@ func _build_confirm(root: Control) -> void:
 	head.add_theme_font_size_override("font_size", 44 if display else 32)
 	head.add_theme_color_override("font_color", CREAM)
 	box.add_child(head)
-	var body := Label.new()
-	body.text = Strings.t("title_confirm_body") % SaveGame.backup_path().get_file()
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(504, 0)
-	body.add_theme_font_size_override("font_size", 20)
-	box.add_child(body)
+	confirm_body = Label.new()
+	confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	confirm_body.custom_minimum_size = Vector2(504, 0)
+	confirm_body.add_theme_font_size_override("font_size", 20)
+	box.add_child(confirm_body)
 	confirm_error = Label.new()
 	confirm_error.text = Strings.t("title_backup_failed")
 	confirm_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -278,6 +296,11 @@ func set_save(saved: bool, summary_line := "") -> void:
 	summary = summary_line if saved else ""
 	refresh()
 
+## Whether the save there can't be opened: Continue is greyed out and says so.
+func set_unreadable(on: bool) -> void:
+	unreadable = on
+	refresh()
+
 ## Shows the menu once the city is built (before that, the loading line).
 func set_ready(on: bool) -> void:
 	_ready_to_play = on
@@ -293,11 +316,13 @@ func refresh() -> void:
 		return
 	_menu.visible = _ready_to_play
 	status_label.visible = not _ready_to_play
-	continue_button.visible = has_save
-	summary_label.get_parent().visible = has_save and summary != ""
-	summary_label.text = summary
+	continue_button.visible = has_save or unreadable
+	continue_button.disabled = unreadable
+	continue_button.focus_mode = Control.FOCUS_NONE if unreadable else Control.FOCUS_ALL
+	summary_label.text = Strings.t("title_unreadable") if unreadable else summary
+	summary_label.get_parent().visible = unreadable or (has_save and summary != "")
 	if _ready_to_play and not confirm.visible:
-		_focus(continue_button if has_save else new_button)
+		_focus(continue_button if has_save and not unreadable else new_button)
 
 ## The Continue summary for a run's state: cash on you, the stash, rep level, the
 ## businesses owned, the blocks held and the time played.
@@ -331,14 +356,15 @@ static func _commas(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 func choose_continue() -> void:
-	if has_save and _ready_to_play and not confirm.visible:
+	if has_save and not unreadable and _ready_to_play and not confirm.visible:
 		continue_chosen.emit()
 
-## New Empire: straight to a new run, or, with a run saved, the confirm panel first.
+## New Empire: straight to a new run, or, with a save there, the confirm panel first.
 func choose_new_empire() -> void:
 	if not _ready_to_play or confirm.visible:
 		return
-	if has_save:
+	if has_save or unreadable:
+		confirm_body.text = Strings.t("title_confirm_body_unreadable" if unreadable else "title_confirm_body") % SaveGame.backup_path().get_file()
 		confirm.visible = true
 		confirm_error.visible = false
 		_focus(confirm_no)  # the safe choice has the focus
@@ -358,6 +384,7 @@ func confirm_new_empire() -> void:
 	if state != null:
 		state.reset()
 	has_save = false
+	unreadable = false
 	new_empire_chosen.emit(true)
 
 ## Gives a button the focus on the next frame, if it is still on screen by then.

@@ -4,14 +4,16 @@ extends Node
 ##                        part (autotest.gd's PARTS), or all of them one after another
 ##   --continue-check     buy the businesses, save, restart the scene from the save and
 ##                        check the run comes back the same: businesses, registers, cash,
-##                        goods, heat, tags and looted cars, and a job on dropped (exit 1 if not)
+##                        goods, heat, tags and looted cars, and a job on dropped; then
+##                        start from an M1 save and check it is converted (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
 ##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|ledger|anims|brawl|aim|
-##          fight|street_fight|turf|push|drive|map|title|title_confirm|milestone   stand somewhere useful for a screenshot
+##          fight|street_fight|turf|push|drive|map|title|title_confirm|title_unreadable|milestone   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street)
 ##                        (map: the map screen open, with turf held, a push, a job and a waypoint)
 ##                        (title: the title screen, which every other switch here skips;
-##                        title_confirm: with New Empire's confirm panel open)
+##                        title_confirm: with New Empire's confirm panel open;
+##                        title_unreadable: with a save that can't be opened)
 ##                        (milestone: a milestone banner over the street)
 ##   --play               skip the title screen and go straight into play (manual testing;
 ##                        the run saves and loads as a normal launch does)
@@ -36,7 +38,6 @@ extends Node
 ## main.gd adds this node only when read_switches() finds something, and
 ## read_switches() finds nothing in release builds, so exported games ignore them.
 
-const SaveGame := preload("res://scripts/save_game.gd")
 const Autotest := preload("res://scripts/debug/autotest.gd")
 const Bench := preload("res://scripts/debug/bench.gd")
 const ContinueCheck := preload("res://scripts/debug/continue_check.gd")
@@ -273,8 +274,7 @@ static func begin_continue_check() -> void:
 func _finish_continue_check() -> void:
 	if not _end_check_run("CONTINUE_CHECK"):
 		return
-	SaveGame.erase()
-	ContinueCheck.expect = {}
+	ContinueCheck.finish()
 	_quit_cleanly(1 if _failures.size() > 0 else 0)
 
 func _check(ok: bool, what: String) -> void:

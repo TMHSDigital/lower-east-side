@@ -29,6 +29,7 @@ const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
+const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const OVERPASS_URL := "https://overpass-api.de/api/interpreter"
 const BUNDLED_PATH := "res://data/les.json"
@@ -199,7 +200,7 @@ static func draws_live(switches: Dictionary) -> bool:
 static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
 	if start_mode == &"play":
 		return false
-	if str(switches.get("--pose", "")) in ["title", "title_confirm"]:
+	if str(switches.get("--pose", "")) in ["title", "title_confirm", "title_unreadable"]:
 		return true
 	if switches.has("--continue-check") or switches.has("--autotest"):
 		return false
@@ -212,7 +213,9 @@ static func seed_switch(switches: Dictionary, name := "--seed") -> int:
 	var s := str(switches.get(name, ""))
 	return int(s) if s.is_valid_int() and int(s) >= 0 else -1
 
-## Continues the saved run if there is one, otherwise starts a new one. Places come
+## Continues the saved run if there is one, otherwise starts a new one. A save that can't
+## be read also gets a new run behind the title, but SaveGame.write() refuses to save it
+## until the player picks New Empire, which keeps the old file as a backup. Places come
 ## from the fixed world (world.gd), not the run, so a continued run finds the bodega
 ## where it was; the run's seed only drives weather, car alarms and the fence's item.
 func _start_run() -> void:
@@ -221,6 +224,7 @@ func _start_run() -> void:
 	_has_save = not data.is_empty()
 	if data.is_empty():
 		GameState.reset()
+		GameState.turf_rev = CrewCatalog.TURF_REV
 		GameState.run_seed = _seed_switch if _seed_switch >= 0 else randi()
 		print("RUN new seed=%d" % GameState.run_seed)  # so a failed check's weather, alarms and fence item can be replayed with --seed
 	else:
@@ -306,6 +310,10 @@ static func saved_businesses(d: Dictionary) -> Dictionary:
 		if typeof(src.get(key)) == TYPE_DICTIONARY:
 			out[key] = src[key]
 	return out
+
+## Whether a business's saved state says it is owned.
+static func saved_owned(st: Dictionary) -> bool:
+	return st.get("owned") is bool and st.owned
 
 ## The goods the player carried in a save, or "" if none or not something the fence buys.
 static func saved_item(d: Dictionary) -> String:
@@ -430,7 +438,7 @@ func _build_turf() -> void:
 	turf.name = "Turf"
 	turf.city = _city
 	add_child(turf)
-	turf.setup(zones, _builder.start_anchor())
+	turf.setup(zones, _builder.start_anchor(), GameState.turf_rev)
 	print("ZONES blocks=%d zones=%d ms=%d" % [zones.blocks.size(), zones.zones.size(), Time.get_ticks_msec() - t0])
 
 ## The baked spot for a place (an id from PlaceCatalog.ids()), or {} when it has to be
@@ -541,16 +549,33 @@ func foot_spot_near(p: Vector2) -> Vector2:
 		r += 1.0
 	return p
 
-## A continued run puts the player back where the save left them, if that is still
-## open ground off the road; otherwise they stay at the start place.
+## Where a run saved at p goes on: p itself if it is still a place to stand, else the
+## nearest open sidewalk (the map can change between versions), or null if there is none.
+func standing_spot(p: Vector2):
+	if can_stand_at(p):
+		return p
+	var walks := []
+	for s in _builder.street_samples:
+		var n: Vector2 = Vector2(-s.dir.y, s.dir.x) * (s.w * 0.5 + Pedestrian.CURB)
+		walks.append(s.p + n)
+		walks.append(s.p - n)
+	walks.sort_custom(func(a, b): return a.distance_squared_to(p) < b.distance_squared_to(p))
+	for q in walks:
+		if can_stand_at(q):
+			return q
+	return null
+
+## A continued run puts the player back where the save left them, or on the nearest open
+## sidewalk if that is no longer somewhere to stand.
 func _restore_position() -> void:
 	var saved: Array = GameState.pos
 	if saved.size() != 3:
 		return
-	var at := Vector2(saved[0], saved[2])
-	if not can_stand_at(at):
+	var from := Vector2(saved[0], saved[2])
+	var at = standing_spot(from)
+	if at == null:
 		return
-	_player.global_position = Vector3(at.x, maxf(float(saved[1]), 0.3), at.y)
+	_player.global_position = Vector3(at.x, maxf(float(saved[1]), 0.3) if at == from else 0.3, at.y)
 	_player.velocity = Vector3.ZERO
 
 func _spawn_gameplay() -> void:
@@ -645,7 +670,7 @@ func _spawn_gameplay() -> void:
 	for key in BusinessCatalog.ids():
 		if placed.has(key) and _saved_businesses.has(key):
 			var st: Dictionary = _saved_businesses[key]
-			placed[key].restore(st.get("owned") == true, SaveGame.num(st, "register"))
+			placed[key].restore(saved_owned(st), SaveGame.num(st, "register"))
 	print("GAMEPLAY_SPAWNED bodega=%s laundromat=%s pizzeria=%s cards=%s dice=%s fence=%s cars=%d alarms=%d" % [placed.has("bodega"), placed.has("laundromat"), placed.has("pizzeria"), placed.has("cards"), placed.has("dice"), placed.has("fence"), cars.size(), alarms.count(true)])
 	_placed = placed
 	var waypoint := Waypoint.new()
@@ -703,6 +728,7 @@ func _open_title() -> void:
 	title.state = GameState
 	add_child(title)
 	title.set_save(_has_save, TitleScreen.summary_text(TitleScreen.summary_of(GameState)) if _has_save else "")
+	title.set_unreadable(_saving and SaveGame.status() == &"unreadable")
 	_loading_label.visible = false  # the title says it is loading
 	title.continue_chosen.connect(begin_play)
 	title.new_empire_chosen.connect(_on_new_empire)
