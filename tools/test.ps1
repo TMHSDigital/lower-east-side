@@ -237,7 +237,7 @@ if (-not (Test-Path (Join-Path $project '.godot'))) {
 $all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Balance -or $BakeWorld)
 try {
 	if ($BakeWorld) { Invoke-Headless @('--', '--bake-world') 'bake the layout' '^BAKE ' }
-	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^TESTS ' }
+	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^(TESTS|TIMES) ' }
 	if ($Autotest -or $all) {
 		$parts = if ($Part) { @($Part) } else { Get-AutotestParts }  # the game itself refuses an unknown part
 		for ($i = 1; $i -le $Runs; $i++) {

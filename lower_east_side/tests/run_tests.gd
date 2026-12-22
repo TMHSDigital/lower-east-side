@@ -15,10 +15,13 @@ const GROUPS := ["cash", "goal", "bust", "heat", "map_data", "card_timing", "roa
 var _failed := 0
 var _passed := 0
 var _finished: Array[String] = []
+var _les := {}
+var _times := {}  # test file, or this one's own groups -> ms it took
 
 func _initialize() -> void:
 	QuietRun.engage({}, true)  # silent and out of the way, even if run without --headless
 	# Runs once the autoloads exist (hud.gd refers to the GameState autoload).
+	var t0 := Time.get_ticks_msec()
 	_test_cash()
 	_test_goal()
 	_test_bust()
@@ -60,10 +63,15 @@ func _initialize() -> void:
 	await _test_movement_feel()
 	await _test_witnesses()
 	_test_street_lights()
+	_times["run_tests.gd"] = Time.get_ticks_msec() - t0
 	await _run_test_files()
+	if not _les.is_empty():
+		_les.city.free()
+		_les.clear()
 	# A script error aborts a test function without failing a check; catch that here.
 	for g in GROUPS:
 		_check(g in _finished, "test group '%s' ran to the end" % g)
+	_print_times(Time.get_ticks_msec() - t0)
 	print("TESTS %d passed, %d failed" % [_passed, _failed])
 	# Sounds the tests started (a break-in, a sale) would still hold their streams at
 	# exit, which the engine reports as leaks: stop them and let the audio thread let go.
@@ -72,6 +80,14 @@ func _initialize() -> void:
 		p.queue_free()
 	await create_timer(0.1).timeout
 	quit(1 if _failed > 0 else 0)
+
+## Where the run's time went: the total, then each file from the slowest.
+func _print_times(total: int) -> void:
+	print("TIMES total %.1f s" % (total / 1000.0))
+	var files := _times.keys()
+	files.sort_custom(func(a, b): return _times[a] > _times[b])
+	for f in files:
+		print("TIMES %6.1f s  %s" % [_times[f] / 1000.0, f])
 
 ## More test groups live in their own files, res://tests/test_*.gd, so new work
 ## doesn't have to edit this one. Each file has `const GROUP := "name"` and
@@ -93,7 +109,9 @@ func _run_test_files() -> void:
 		if not ok:
 			continue
 		var group: String = s.get("GROUP") if s.get("GROUP") != null else f
+		var t0 := Time.get_ticks_msec()
 		var ended := await _run_file(s)
+		_times[f] = Time.get_ticks_msec() - t0
 		_check(ended, "tests/%s finished within %d s" % [f, FILE_TIMEOUT])
 		_check(group in _finished, "test group '%s' (%s) ran to the end" % [group, f])
 
@@ -101,17 +119,46 @@ func _run_test_files() -> void:
 ## await never returns, so without this the whole run would hang there.
 const FILE_TIMEOUT := 120
 
+## The physics runs this many times faster than the clock for a file that asks: see fast().
+const FAST := 16
+
+## Lets the physics run as fast as it can, up to FAST times the clock, in the same steps of
+## 1/60 s: for a file whose checks wait for physics steps, not for the clock. A frame's delta
+## and create_timer() count that faster time too. Off again when the file ends.
+func fast(on := true) -> void:
+	Engine.time_scale = FAST if on else 1.0
+	Engine.physics_ticks_per_second = 60 * int(Engine.time_scale)
+
+## The bundled map built as the game builds it, once for every file that asks: {data (the
+## parsed map), builder (city_builder.gd), city (its Node3D), ms (how long that took)}. A file
+## puts the city in the tree if it needs to, takes it out again, and leaves all of it as it was.
+func les() -> Dictionary:
+	if _les.is_empty():
+		var t0 := Time.get_ticks_msec()
+		_les.data = JSON.parse_string(FileAccess.get_file_as_string("res://data/les.json"))
+		_les.builder = load("res://scripts/city_builder.gd").new()
+		_les.city = Node3D.new()
+		_les.builder.build(_les.data, _les.city)
+		_les.ms = Time.get_ticks_msec() - t0
+		load("res://scripts/world/waterfront.gd").build(_les.builder, _les.city)
+	return _les
+
 ## Runs one test file's run(t) and returns whether it returned in time.
 func _run_file(s: GDScript) -> bool:
 	var state := {"done": false}
+	# Every file starts inside a physics step: there move_and_slide() goes 1/60 s at a time, and
+	# not by however long the last frame took (a cop on foot walked out of reach of an arrest
+	# on a busy PC).
+	await physics_frame
 	var go := func():
 		await s.run(self)
 		state.done = true
 	go.call()
 	var waited := 0.0
 	while not state.done and waited < FILE_TIMEOUT:
-		await create_timer(0.1).timeout
+		await create_timer(0.1, true, false, true).timeout  # by the clock, also when fast() is on
 		waited += 0.1
+	fast(false)
 	return state.done
 
 func _check(ok: bool, what: String) -> void:

@@ -55,6 +55,7 @@ static func _yaw(c: Node3D) -> float:
 	return atan2(f.x, f.z)
 
 static func run(t: SceneTree) -> void:
+	t.fast()
 	var gs: Node = t.root.get_node("GameState")
 	var saved := [gs.heat, gs.heat_scale, gs.rep, DrivableCar.edge, DrivableCar.roads]
 	gs.heat_scale = 1.0

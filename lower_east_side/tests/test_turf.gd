@@ -204,11 +204,7 @@ static func run(t: SceneTree) -> void:
 	turf.free()
 
 	# The bundled map: real blocks, and the crew's turf far from the start.
-	var CityBuilder = load("res://scripts/city_builder.gd")
-	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/les.json"))
-	var cb = CityBuilder.new()
-	var city := Node3D.new()
-	cb.build(data, city)
+	var cb = t.les().builder
 	var real := Zones.new()
 	var t0 := Time.get_ticks_msec()
 	real.build(cb.roads, cb.m1_box())
@@ -224,7 +220,6 @@ static func run(t: SceneTree) -> void:
 	for id in crews:
 		near = minf(near, real.distance_to(id, anchor))
 	t._check(near > 200.0, "the crew's turf starts over 200 m from the start (%.0f m)" % near)
-	city.free()
 
 	gs.turf = saved.turf
 	gs.crews = saved.crews

@@ -16,6 +16,7 @@ const HALF := 30.0  # the test outline is a square this far each way
 const CLEAR := 0.3  # metres from the car's side to the middle of whoever got out, at least
 
 static func run(t: SceneTree) -> void:
+	t.fast()
 	var saved := [DrivableCar.edge, DrivableCar.roads, Player.edge]
 	var arena := Node3D.new()
 	t.root.add_child(arena)

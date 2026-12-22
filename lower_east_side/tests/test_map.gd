@@ -19,12 +19,10 @@ const ROUTE := 500.0  # metres a car must be able to go on for
 const STATION := 812691071  # the subway station under Delancey St and Essex St, mapped as a building
 
 static func run(t: SceneTree) -> void:
-	var t0 := Time.get_ticks_msec()
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/les.json"))
-	var cb := CityBuilder.new()
-	var city := Node3D.new()
-	cb.build(data, city)
-	var ms := Time.get_ticks_msec() - t0
+	var les: Dictionary = t.les()
+	var data: Dictionary = les.data
+	var cb: CityBuilder = les.builder
+	var ms: int = les.ms
 	var stats: Dictionary = cb.stats
 	t._check(stats.buildings > 1800 and stats.buildings < 2600, "the whole neighbourhood (%d)" % stats.buildings)
 	t._check(ms < 6000, "parsing and building the map takes under 6 s (%d ms)" % ms)
@@ -38,7 +36,6 @@ static func run(t: SceneTree) -> void:
 	_start(t, cb)
 	_lanes(t, data, cb)
 	_routes(t, cb)
-	city.free()
 	t._finished.append(GROUP)
 
 ## The file itself: no way twice, nothing far outside, nothing drawn on top of anything else.

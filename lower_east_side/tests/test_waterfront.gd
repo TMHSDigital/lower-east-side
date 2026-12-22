@@ -28,12 +28,11 @@ const HOUSTON := Vector2(1006, 137)  # where the FDR's frontage road leads on to
 const FAR_STUB := 46189291  # a way named for the Manhattan Bridge that joins nothing
 
 static func run(t: SceneTree) -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/les.json"))
-	var b := CityBuilder.new()
-	var city := Node3D.new()
+	t.fast()
+	var data: Dictionary = t.les().data
+	var b: CityBuilder = t.les().builder
+	var city: Node3D = t.les().city
 	t.root.add_child(city)
-	b.build(data, city)
-	Waterfront.build(b, city)
 	var saved := [DrivableCar.edge, DrivableCar.roads, Player.edge]
 	DrivableCar.edge = Outline.POLY
 	Player.edge = Outline.POLY
@@ -62,7 +61,7 @@ static func run(t: SceneTree) -> void:
 	DrivableCar.edge = saved[0]
 	DrivableCar.roads = saved[1]
 	Player.edge = saved[2]
-	city.queue_free()
+	t.root.remove_child(city)
 	await t.process_frame
 	t._finished.append(GROUP)
 
