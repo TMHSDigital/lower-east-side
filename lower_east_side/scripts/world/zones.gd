@@ -16,24 +16,30 @@ extends RefCounted
 ## block left on its own joins the smallest zone next to it.
 ##
 ## The game doesn't build them at launch: a bigger map would cut and number them
-## differently. It loads the zones baked from the M1 map (load_baked, data/zones.json),
-## and builds only to bake, for the --unbaked switch and when that file can't be read.
+## differently. It loads the baked ones (load_baked, data/zones.json), and builds only to
+## bake, for the --unbaked switch and when that file can't be read. z00 to z23 were cut from
+## the M1 map. extend() cuts ground that has no zone yet and leaves the zones that are there
+## exactly as they are, so a bigger map only ever adds zones.
 
 const WorldData := preload("res://scripts/world/world_data.gd")
+const Outline := preload("res://scripts/world/outline.gd")
 
 const CELL := 5.0
 const MIN_HALF_WIDTH := 4.5  # residential streets (10 m) and up; service roads are 5 m
 const MIN_BLOCK_CELLS := 24  # 600 m2: smaller regions are islands in the road, not blocks
 const TARGET := 3  # blocks per zone the grouping aims for
 const MAX_BLOCKS := 5
+const THIN := 2  # extend(): a block has a cell with this many of its own on every side (25 m across)
+const SMOOTH := 4.0  # metres the outline of a block from extend() may be off its cells
 
-const ROAD := -1
+const ROAD := -1  # and, once the zones are finished, ground that has none
 const UNSEEN := -2
+const OUTSIDE := -3  # only inside extend(): ground past the outline
 
 ## Each zone: {id: String, poly: PackedVector2Array (convex outline), center: Vector2,
 ## blocks: Array[int] (indices into `blocks`), neighbors: Array[String] (zone ids)}.
 var zones: Array[Dictionary] = []
-## Each block: {poly: PackedVector2Array, center: Vector2, cells: int, zone: int}.
+## Each block: {poly: PackedVector2Array (convex for M1's, as its cells run for later ones), center: Vector2, cells: int, zone: int}.
 var blocks: Array[Dictionary] = []
 
 var _box := Rect2()
@@ -47,15 +53,71 @@ var _index := {}  # zone id -> index in zones
 ## metres, x east and y south). Returns the zones; the same list stays in `zones`.
 func build(road_grid, bbox: Rect2) -> Array[Dictionary]:
 	_set_box(bbox)
+	blocks.clear()
+	zones.clear()
+	_index.clear()
 	_label = PackedInt32Array()
 	_label.resize(_w * _h)
 	_label.fill(UNSEEN)
 	_mark_roads(road_grid.segs)
-	var sizes := _flood_blocks()
-	_make_blocks(sizes)
-	var adjacency := _fill_roads(sizes.size())
-	_group(adjacency)
+	_make_blocks(_flood_blocks())
+	_fill_roads()
+	_group([])
 	return zones
+
+## Cuts zones out of the ground inside `outline` (a polygon, map metres) that has none, with
+## ids that run on from the last one. The zones that are there keep their blocks and borders;
+## they only get new neighbours. With no such ground left it does nothing.
+## Ground goes by the cell its middle is in: cells with their middle past the outline (in the
+## river) stay without a zone. What is too small or too thin for a block, such as the far
+## pavement of a street the outline follows, goes to the nearest new block.
+## `hints` (catalog/turf_areas.gd) say how to cut an area: {poly, target_blocks}, the most
+## blocks its zones get, for the blocks with their centre in it; and `cuts`, lines [a, b]
+## that divide a block no street does. No zone reaches across an area's edge.
+func extend(road_grid, outline: PackedVector2Array, hints: Array = []) -> void:
+	_grow_box(outline)
+	var bare := false
+	for i in _label.size():
+		if _label[i] != ROAD:
+			continue
+		var free := Geometry2D.is_point_in_polygon(_cell_center(i), outline)
+		_label[i] = UNSEEN if free else OUTSIDE
+		bare = bare or free
+	if bare:
+		var first := blocks.size()
+		_mark_roads(road_grid.segs)
+		for h in hints:
+			_mark_roads(h.get("cuts", []).map(func(c): return [c[0], c[1], MIN_HALF_WIDTH]))
+		_make_blocks(_flood_blocks(first, true), first)
+		_trace_outlines(first)
+		_fill_roads(first)
+		_fill_pockets(first)
+	for i in _label.size():
+		if _label[i] < 0:
+			_label[i] = ROAD
+	if bare:
+		_group(hints)
+
+## Widens the box to take in a polygon, by whole cells, so that every cell that is there
+## stays where it is.
+func _grow_box(around: PackedVector2Array) -> void:
+	var box := Rect2(around[0], Vector2.ZERO)
+	for p in around:
+		box = box.expand(p)
+	var at := _box.position
+	var west := maxi(ceili((at.x - box.position.x) / CELL), 0)
+	var north := maxi(ceili((at.y - box.position.y) / CELL), 0)
+	var w := west + maxi(_w, ceili((box.end.x - at.x) / CELL))
+	var h := north + maxi(_h, ceili((box.end.y - at.y) / CELL))
+	if w == _w and h == _h:
+		return
+	var label := PackedInt32Array()
+	label.resize(w * h)
+	label.fill(ROAD)
+	for i in _label.size():
+		label[(i / _w + north) * w + i % _w + west] = _label[i]
+	_label = label
+	_set_box(Rect2(at - Vector2(west, north) * CELL, Vector2(w, h) * CELL))
 
 func _set_box(bbox: Rect2) -> void:
 	_box = bbox
@@ -157,39 +219,56 @@ func _read_baked(d: Dictionary) -> bool:
 	_finish_zones(_adjacency())
 	return true
 
-## Which blocks' shares of the ground touch, as _fill_roads() records it while filling.
+## Which blocks' shares of the ground touch, facing each other across a street: for each
+## block, {neighbour index: true}.
 func _adjacency() -> Array:
 	var adjacency := []
 	for b in blocks.size():
 		adjacency.append({})
+	var last_row := _label.size() - _w
+	var west := -1  # the block of the cell before, in the same row
 	for i in _label.size():
 		var b := _label[i]
-		for j in ([i + 1] if i % _w < _w - 1 else []) + ([i + _w] if i < _label.size() - _w else []):
-			var o := _label[j]
-			if b >= 0 and o >= 0 and o != b:
-				adjacency[b][o] = true
-				adjacency[o][b] = true
+		if b >= 0:
+			if b != west and west >= 0 and i % _w != 0:
+				adjacency[b][west] = true
+				adjacency[west][b] = true
+			if i < last_row:
+				var south := _label[i + _w]
+				if south != b and south >= 0:
+					adjacency[b][south] = true
+					adjacency[south][b] = true
+		west = b
 	return adjacency
 
-## The zone id at a ground point, or "" outside the map box.
+## The zone id at a ground point, or "" outside the map.
 func zone_at(xz: Vector2) -> String:
-	var i := _cell_index(xz)
-	if i < 0:
-		return ""
-	var b := _label[i]
-	if b < 0 or b >= _zone_of_block.size():
-		return ""
-	return zones[_zone_of_block[b]].id
+	var b := block_at(xz)
+	return zones[_zone_of_block[b]].id if b >= 0 and b < _zone_of_block.size() else ""
 
 ## The zone with an id, or {} if there is none.
 func by_id(id: String) -> Dictionary:
 	return zones[_index[id]] if _index.has(id) else {}
 
-## The block index at a ground point, or -1 (outside the box, or on a road that no
-## block's fill reached).
+## The block index at a ground point, or -1 outside the map. A cell on the map's edge with its
+## middle outside has no block of its own: what of it is inside goes with the nearest cell
+## that has one.
 func block_at(xz: Vector2) -> int:
 	var i := _cell_index(xz)
-	return _label[i] if i >= 0 else -1
+	if i < 0:
+		return -1
+	if _label[i] >= 0 or not Outline.contains(xz):
+		return _label[i]
+	var best := -1
+	var best_d := INF
+	for y in range(maxi(i / _w - 2, 0), mini(i / _w + 3, _h)):
+		for x in range(maxi(i % _w - 2, 0), mini(i % _w + 3, _w)):
+			var j := y * _w + x
+			var d := _cell_center(j).distance_squared_to(xz)
+			if _label[j] >= 0 and d < best_d:
+				best = _label[j]
+				best_d = d
+	return best
 
 ## Metres from a point to a zone's outline (0 inside it). Used to decide when the
 ## player is near enough for the zone's corner guys to be out.
@@ -215,7 +294,7 @@ func _cell_index(xz: Vector2) -> int:
 func _cell_center(i: int) -> Vector2:
 	return _box.position + Vector2((i % _w) + 0.5, (i / _w) + 0.5) * CELL
 
-## Road cells: every cell whose centre is on a wide enough street, found by visiting
+## Road cells: every unseen cell whose centre is on a wide enough street, found by visiting
 ## only the cells round each segment.
 func _mark_roads(segs: Array) -> void:
 	for r in segs:
@@ -232,17 +311,17 @@ func _mark_roads(segs: Array) -> void:
 		for cy in range(y0, y1 + 1):
 			for cx in range(x0, x1 + 1):
 				var i := cy * _w + cx
-				if _label[i] == ROAD:
+				if _label[i] != UNSEEN:
 					continue
 				var p := _cell_center(i)
 				if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < hw:
 					_label[i] = ROAD
 
-## Labels each connected region of non-road cells with a block index, in scan order.
-## Regions under MIN_BLOCK_CELLS are turned back into road. Returns each block's cell count.
-func _flood_blocks() -> PackedInt32Array:
+## Labels each connected region of unseen cells with a block index, in scan order, from
+## `next` up. Regions under MIN_BLOCK_CELLS, and with `no_thin` those too thin for a block,
+## are turned back into road. Returns each block's cell count.
+func _flood_blocks(next := 0, no_thin := false) -> PackedInt32Array:
 	var sizes := PackedInt32Array()
-	var next := 0
 	for start in _label.size():
 		if _label[start] != UNSEEN:
 			continue
@@ -256,13 +335,27 @@ func _flood_blocks() -> PackedInt32Array:
 				if _label[j] == UNSEEN:
 					_label[j] = next
 					region.append(j)
-		if region.size() < MIN_BLOCK_CELLS:
+		if region.size() < MIN_BLOCK_CELLS or (no_thin and _is_thin(region)):
 			for i in region:
 				_label[i] = ROAD
 			continue
 		sizes.append(region.size())
 		next += 1
 	return sizes
+
+## True if no cell of a region has THIN cells of the same region on every side of it.
+func _is_thin(region: PackedInt32Array) -> bool:
+	var b := _label[region[0]]
+	for i in region:
+		if i % _w < THIN or i % _w >= _w - THIN or i / _w < THIN or i / _w >= _h - THIN:
+			continue
+		var thick := true
+		for dy in range(-THIN, THIN + 1):
+			for dx in range(-THIN, THIN + 1):
+				thick = thick and _label[i + dy * _w + dx] == b
+		if thick:
+			return false
+	return true
 
 func _neighbours(i: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
@@ -277,15 +370,11 @@ func _neighbours(i: int) -> PackedInt32Array:
 		out.append(i + _w)
 	return out
 
-## Shares the road cells out to the nearest block, all blocks filling at once, and
-## records which blocks meet. Returns block index -> {neighbour index: true}.
-func _fill_roads(count: int) -> Array:
-	var adjacency := []
-	for b in count:
-		adjacency.append({})
+## Shares the road cells out to the nearest block from `first` up, all of them filling at once.
+func _fill_roads(first := 0) -> void:
 	var frontier := PackedInt32Array()
 	for i in _label.size():
-		if _label[i] >= 0:
+		if _label[i] >= first:
 			for j in _neighbours(i):
 				if _label[j] == ROAD:
 					frontier.append(i)
@@ -294,28 +383,110 @@ func _fill_roads(count: int) -> Array:
 	while k < frontier.size():
 		var i := frontier[k]
 		k += 1
-		var b := _label[i]
 		for j in _neighbours(i):
-			var o := _label[j]
-			if o == ROAD:
-				_label[j] = b
+			if _label[j] == ROAD:
+				_label[j] = _label[i]
 				frontier.append(j)
-			elif o >= 0 and o != b:
-				adjacency[b][o] = true
-				adjacency[o][b] = true
-	return adjacency
 
-## Each block's outline (the convex hull of its edge cells) and centre, taken before
-## the road fill hands it its share of the street.
-func _make_blocks(sizes: PackedInt32Array) -> void:
-	blocks.clear()
+## Gives the road cells no fill could get to (older zones all round them) to the nearest
+## block from `first` up.
+func _fill_pockets(first: int) -> void:
+	for i in _label.size():
+		if _label[i] != ROAD:
+			continue
+		var best_d := INF
+		var pick := ROAD
+		for b in range(first, blocks.size()):
+			for p in blocks[b].poly:
+				var d: float = p.distance_squared_to(_cell_center(i))
+				if d < best_d:
+					best_d = d
+					pick = b
+		_label[i] = pick
+
+## Gives the blocks from `first` up the outline their cells have, smoothed to within SMOOTH
+## metres, in place of the hull, which would reach over a bend of the shore or the street.
+func _trace_outlines(first: int) -> void:
+	# Every cell side with something else behind it, the block on its right, by where it starts.
+	var sides := []
+	for b in range(first, blocks.size()):
+		sides.append({})
+	for i in _label.size():
+		if _label[i] < first:
+			continue
+		var c := Vector2i(i % _w, i / _w)
+		var ways: Dictionary = sides[_label[i] - first]
+		var from := c
+		for way: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var n := c + Vector2i(way.y, -way.x)
+			if n.x < 0 or n.y < 0 or n.x >= _w or n.y >= _h or _label[n.y * _w + n.x] != _label[i]:
+				if not ways.has(from):
+					ways[from] = []
+				ways[from].append(way)
+			from += way
+	for b in range(first, blocks.size()):
+		var line := _smooth_ring(_longest_ring(sides[b - first]))
+		if line.size() >= 3 and not Geometry2D.triangulate_polygon(line).is_empty():
+			blocks[b].poly = line
+
+## The way round a block from its sides {corner: [ways on from it]}, in map metres; the one
+## that takes in the most, if it has holes.
+func _longest_ring(sides: Dictionary) -> PackedVector2Array:
+	var best := PackedVector2Array()
+	var best_area := 0.0
+	while not sides.is_empty():
+		var at: Vector2i = sides.keys()[0]
+		var way: Vector2i = sides[at][0]
+		var ring := PackedVector2Array()
+		while sides.has(at):
+			# Where two of the block's cells meet only at a corner, stay with the one we are on.
+			var right := Vector2i(-way.y, way.x)
+			way = right if sides[at].has(right) else sides[at][0]
+			sides[at].erase(way)
+			if sides[at].is_empty():
+				sides.erase(at)
+			ring.append(_box.position + Vector2(at) * CELL)
+			at += way
+		var area := 0.0
+		for k in ring.size():
+			area += (ring[k] - ring[0]).cross(ring[(k + 1) % ring.size()] - ring[0])
+		if absf(area) > best_area:
+			best_area = absf(area)
+			best = ring
+	return best
+
+## A ring without the points that are within SMOOTH metres of it anyway.
+static func _smooth_ring(ring: PackedVector2Array) -> PackedVector2Array:
+	var far := 0
+	for k in ring.size():
+		if ring[k].distance_squared_to(ring[0]) > ring[far].distance_squared_to(ring[0]):
+			far = k
+	var back := ring.slice(far)
+	back.append(ring[0])
+	return _smooth(ring.slice(0, far + 1)) + _smooth(back).slice(1, -1)
+
+static func _smooth(line: PackedVector2Array) -> PackedVector2Array:
+	var far := 0
+	var far_d := SMOOTH
+	for k in range(1, line.size() - 1):
+		var d := Geometry2D.get_closest_point_to_segment(line[k], line[0], line[-1]).distance_to(line[k])
+		if d > far_d:
+			far = k
+			far_d = d
+	if far == 0:
+		return PackedVector2Array([line[0], line[-1]])
+	return _smooth(line.slice(0, far + 1)) + _smooth(line.slice(far)).slice(1)
+
+## Adds the blocks from `first` up: each one's outline (the convex hull of its edge cells) and
+## centre, taken before the road fill hands it its share of the street.
+func _make_blocks(sizes: PackedInt32Array, first := 0) -> void:
 	var sums: Array[Vector2] = []
 	var pts: Array[PackedVector2Array] = []
 	for b in sizes.size():
 		sums.append(Vector2.ZERO)
 		pts.append(PackedVector2Array())
 	for i in _label.size():
-		var b := _label[i]
+		var b := _label[i] - first
 		if b < 0:
 			continue
 		var c := _cell_center(i)
@@ -323,7 +494,7 @@ func _make_blocks(sizes: PackedInt32Array) -> void:
 		var nb := _neighbours(i)
 		var edge := nb.size() < 4
 		for j in nb:
-			if _label[j] != b:
+			if _label[j] != _label[i]:
 				edge = true
 				break
 		if edge:
@@ -334,22 +505,31 @@ func _make_blocks(sizes: PackedInt32Array) -> void:
 			hull.remove_at(hull.size() - 1)
 		blocks.append({"poly": hull, "center": sums[b] / float(sizes[b]), "cells": sizes[b], "zone": -1})
 
-## Groups blocks into zones of TARGET blocks (2 to MAX_BLOCKS after merging singles).
-func _group(adjacency: Array) -> void:
-	zones.clear()
-	_index.clear()
-	var members: Array = []  # zone index -> Array[int] of blocks
+## Groups the blocks that are in no zone yet into zones of TARGET blocks (2 to MAX_BLOCKS
+## after merging singles), or as the hint for their area says (extend()).
+func _group(hints: Array) -> void:
+	var adjacency := _adjacency()
+	var base := zones.size()
+	var area := PackedInt32Array()  # block -> its hint, or -1
+	for b in blocks:
+		var at := -1
+		for h in hints.size():
+			if at < 0 and Geometry2D.is_point_in_polygon(b.center, hints[h].poly):
+				at = h
+		area.append(at)
+	var members: Array = []  # zone index, from base up -> Array[int] of blocks
 	for b in blocks.size():
 		if blocks[b].zone >= 0:
 			continue
+		var target: int = hints[area[b]].target_blocks if area[b] >= 0 else TARGET
 		var group: Array[int] = [b]
-		blocks[b].zone = members.size()
-		while group.size() < TARGET:
+		blocks[b].zone = base + members.size()
+		while group.size() < target:
 			var pick := -1
 			var pick_d := INF
 			for g in group:
 				for o in adjacency[g]:
-					if blocks[o].zone >= 0:
+					if blocks[o].zone >= 0 or area[o] != area[b]:
 						continue
 					var d: float = blocks[o].center.distance_to(blocks[b].center)
 					if d < pick_d or (d == pick_d and o < pick):
@@ -357,21 +537,23 @@ func _group(adjacency: Array) -> void:
 						pick_d = d
 			if pick < 0:
 				break
-			blocks[pick].zone = members.size()
+			blocks[pick].zone = base + members.size()
 			group.append(pick)
 		members.append(group)
 	# A block left alone joins the smallest zone it touches (nearest if tied); with no
-	# neighbouring zone of room, the nearest zone with room.
+	# neighbouring zone of room, the nearest zone with room. In a hint's area it stays alone.
 	for z in members.size():
 		var group: Array = members[z]
-		if group.size() != 1:
+		if group.size() != 1 or area[group[0]] >= 0:
 			continue
 		var b: int = group[0]
+		var has_room := func(oz: int) -> bool:
+			return oz >= 0 and oz != z and not members[oz].is_empty() and members[oz].size() < MAX_BLOCKS and area[members[oz][0]] < 0
 		var best := -1
 		var best_key := Vector2(INF, INF)
 		for o in adjacency[b]:
-			var oz: int = blocks[o].zone
-			if oz == z or members[oz].size() >= MAX_BLOCKS or members[oz].size() == 0:
+			var oz: int = blocks[o].zone - base
+			if not has_room.call(oz):
 				continue
 			var key := Vector2(members[oz].size(), blocks[o].center.distance_to(blocks[b].center))
 			if key.x < best_key.x or (key.x == best_key.x and key.y < best_key.y):
@@ -379,7 +561,7 @@ func _group(adjacency: Array) -> void:
 				best_key = key
 		if best < 0:
 			for oz in members.size():
-				if oz == z or members[oz].size() >= MAX_BLOCKS or members[oz].size() == 0:
+				if not has_room.call(oz):
 					continue
 				var d: float = blocks[members[oz][0]].center.distance_to(blocks[b].center)
 				if d < best_key.y:
@@ -387,17 +569,15 @@ func _group(adjacency: Array) -> void:
 					best_key.y = d
 		if best >= 0:
 			members[best].append(b)
-			blocks[b].zone = best
+			blocks[b].zone = base + best
 			group.clear()
 	# Number the zones that are left, in order, and point each block at its zone.
-	var renumber := {}
-	for z in members.size():
-		if members[z].is_empty():
+	for group in members:
+		if group.is_empty():
 			continue
-		renumber[z] = zones.size()
-		_add_zone("z%02d" % zones.size(), members[z].duplicate())
-	for b in blocks.size():
-		blocks[b].zone = renumber[blocks[b].zone]
+		for b in group:
+			blocks[b].zone = zones.size()
+		_add_zone("z%02d" % zones.size(), group.duplicate())
 	_finish_zones(adjacency)
 
 func _add_zone(id: String, members: Array) -> void:

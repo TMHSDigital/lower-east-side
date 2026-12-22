@@ -216,10 +216,6 @@ static func run(t: SceneTree) -> void:
 	t._check(real.blocks.size() >= 40 and real.zones.size() >= 12, "the map has %d blocks in %d zones" % [real.blocks.size(), real.zones.size()])
 	t._check(ms < 600, "building the zones takes under 0.6 s (%d ms)" % ms)
 	_check_cover(t, real, "map")
-	# The crew's turf goes by the baked zones, the ones the game plays on: trimmed streets (#100)
-	# cut the bundled map a little differently.
-	real = Zones.new()
-	real.load_baked(load("res://scripts/world/world_data.gd").zones_data())
 	var anchor: Vector2 = cb.start_anchor()
 	var crews := Turf.crew_zones(real, anchor)
 	var home := String(CrewCatalog.ALL[0].home_zone)

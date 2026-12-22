@@ -2,8 +2,9 @@ extends RefCounted
 ## The baked layout (data/places.json and data/zones.json): every place, tag gate and turf
 ## border is where M1 put it, whatever map the game builds from. The M1 streets the zones
 ## were cut from are in tests/fixtures/streets_m1.json, so these checks hold when the
-## bundled map changes. Also: a missing or damaged file is an empty answer (the game then
-## draws the layout live), and baking only ever adds.
+## bundled map changes. The ground the map gained since has zones of its own, z24 and up, and
+## all of the outline has one. Also: a missing or damaged file is an empty answer (the game
+## then draws the layout live), and baking only ever adds.
 
 const GROUP := "world_data"
 const WorldData := preload("res://scripts/world/world_data.gd")
@@ -12,22 +13,44 @@ const Bake := preload("res://scripts/debug/bake.gd")
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const RoadGrid := preload("res://scripts/road_grid.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const Outline := preload("res://scripts/world/outline.gd")
+const Waterfront := preload("res://scripts/world/waterfront.gd")
+const Turf := preload("res://scripts/world/turf.gd")
+const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
+const M1_ZONES := 24
+const M1_BLOCKS := 74
+## The lines of data/zones.json as M1 baked them (commit d49e5f7), without the comma at the
+## end of each: the zones', the blocks', and the rows of cells.
+const M1_ZONE_LINES := "38cea86efc9c0e96765d6bf2cc5ff53b"
+const M1_BLOCK_LINES := "b854cf6b7f66a732478cdcbc47bee060"
+const M1_ROW_LINES := "788a5bd15729fc485106b9031135772c"
 const STREETS := "res://tests/fixtures/streets_m1.json"
 const M1_SAVE := "res://tests/fixtures/save_v2_m1.json"
 ## The M1 box, as M1's city_builder.gd had it.
 const M1_BBOX := {"south": 40.7155, "west": -73.9925, "north": 40.7225, "east": -73.9820}
 const DIR := "user://_test_world_data"
 
+static var _grid := RoadGrid.new()  # the M1 streets
+static var _baked: Zones  # data/zones.json, loaded once for all the checks that only look
+static var _live: Zones  # cut from the M1 streets
+
 static func run(t: SceneTree) -> void:
 	WorldData.forget()
+	_grid = RoadGrid.new()
+	_baked = Zones.new()
+	_live = Zones.new()
 	print("test_world_data: warnings and errors that name %s are expected (missing and damaged files, read on purpose)" % DIR)
 	_origin(t)
 	_places(t)
 	_zones(t)
+	_new_ground(t)
 	_m1_save(t)
 	_bad_files(t)
 	_baking(t)
 	_bake_run(t)
+	_grid = null
+	_baked = null
+	_live = null
 	t._finished.append(GROUP)
 
 static func _origin(t: SceneTree) -> void:
@@ -71,30 +94,142 @@ static func _places(t: SceneTree) -> void:
 
 static func _zones(t: SceneTree) -> void:
 	var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STREETS))
-	var grid := RoadGrid.new()
 	for s in src.segs:
-		grid.segs.append([Vector2(s[0], s[1]), Vector2(s[2], s[3]), float(s[4])])
+		_grid.segs.append([Vector2(s[0], s[1]), Vector2(s[2], s[3]), float(s[4])])
 	var box := Rect2(src.box[0], src.box[1], src.box[2], src.box[3])
-	var z := Zones.new()
+	var z := _baked
 	z.load_baked(WorldData.zones_data())
-	var live := Zones.new()
-	live.build(grid, box)
+	var live := _live
+	live.build(_grid, box)
 	t._check(live.zones.size() == 24 and live.zones[0].id == "z00" and live.zones[23].id == "z23", "M1's streets cut into z00 to z23")
-	t._check(z.zones.map(func(q): return q.id) == live.zones.map(func(q): return q.id), "the same 24 ids")
+	t._check(z.zones.slice(0, M1_ZONES).map(func(q): return q.id) == live.zones.map(func(q): return q.id), "the same 24 ids")
 	# 2,000 fixed points over the M1 box.
 	var points := []
 	for i in 50:
 		for j in 40:
 			points.append(box.position + box.size * Vector2((i + 0.5) / 50.0, (j + 0.5) / 40.0))
 	t._check(points.all(func(p): return z.zone_at(p) != "" and z.zone_at(p) == live.zone_at(p)), "baked borders equal M1's")
-	t._check(z._label == live._label, "down to the last 5 m cell")
-	t._check(z.zone_at(box.position - Vector2.ONE) == "" and z.zone_at(box.end + Vector2(10, 10)) == "", "off the baked ground is no zone")
-	_check_same(t, z, live, "the baked zones")
+	# The bigger box is on the same lattice of cells, so M1's lie on it one for one.
+	var off := (live._box.position - z._box.position) / Zones.CELL
+	var at := Vector2i(off.round())
+	t._check(off.distance_to(Vector2(at)) < 0.0001 and at.x >= 0 and at.y >= 0, "the cells are where M1's were (%s)" % off)
+	t._check(_m1_cells(z, at, live) == live._label, "down to the last 5 m cell")
+	t._check(z.zone_at(Vector2(-700, -500)) == "" and z.zone_at(Vector2(5000, 0)) == "", "off the map is no zone")
+	var m1_only := Zones.new()
+	m1_only.zones = z.zones.slice(0, M1_ZONES).map(func(q):
+		var c: Dictionary = q.duplicate()
+		c.neighbors = q.neighbors.filter(func(n): return not live.by_id(n).is_empty())
+		return c)
+	m1_only.blocks = z.blocks.slice(0, M1_BLOCKS)
+	m1_only._index = live._index
+	_check_same(t, m1_only, live, "the first 24 baked zones")
 
 	t._check(Zones.new().load_baked(z.to_baked()).size() == z.zones.size(), "bake and load round trip")
 	var again := Zones.new()
 	again.load_baked(JSON.parse_string(Bake.to_text(live.to_baked())))
 	_check_same(t, again, live, "freshly baked zones")
+
+## The blocks of the M1 cells in a bigger box, `at` cells in from its corner.
+static func _m1_cells(z: Zones, at: Vector2i, live: Zones) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for y in live._h:
+		var from := (y + at.y) * z._w + at.x
+		out.append_array(z._label.slice(from, from + live._w))
+	return out
+
+## The lines of one list in a baked file's text, each without the comma at its end.
+static func _lines(text: String, list: String) -> PackedStringArray:
+	var body := text.get_slice("\t\"%s\": [\n" % list, 1).get_slice("\n\t]", 0)
+	return PackedStringArray(Array(body.split("\n")).map(func(l): return l.trim_suffix(",")))
+
+## The first lines of the zones and blocks lists: M1's, whatever has been added after them.
+static func _m1_lines_kept(text: String) -> bool:
+	return "\n".join(_lines(text, "zones").slice(0, M1_ZONES)).md5_text() == M1_ZONE_LINES \
+		and "\n".join(_lines(text, "blocks").slice(0, M1_BLOCKS)).md5_text() == M1_BLOCK_LINES
+
+## The zones of the ground the map gained after M1.
+static func _new_ground(t: SceneTree) -> void:
+	var z := _baked
+	var ids := z.zones.map(func(q): return q.id)
+	t._check(ids.size() >= 50 and ids.size() <= 60, "50 to 60 zones in all (%d)" % ids.size())
+	t._check(ids == range(ids.size()).map(func(i): return "z%02d" % i), "each with an id of its own, numbered on from M1's")
+	t._check(_m1_lines_kept(FileAccess.get_file_as_string(WorldData.zones_path)), "every line M1 baked is as it was, in the same place")
+	t._check("\n".join(_lines(Bake.to_text(_live.to_baked()), "rows")).md5_text() == M1_ROW_LINES, "and the M1 streets still give M1's rows of cells")
+
+	var bare := []
+	var wrong := []
+	for x in range(-1210, 1180, 10):
+		for y in range(-620, 1235, 10):
+			var p := Vector2(x, y)
+			if Outline.contains(p) and not Waterfront.is_wet(p):
+				if z.zone_at(p) == "":
+					bare.append(p)
+			elif not Outline.contains(p, Zones.CELL) and z.zone_at(p) != "":
+				wrong.append(p)
+	t._check(bare.is_empty(), "every point in the outline has a zone (not %s)" % [bare.slice(0, 5)])
+	t._check(wrong.is_empty(), "and none past it (but %s)" % [wrong.slice(0, 5)])
+	var wet := range(z._label.size()).filter(func(i): return z._label[i] >= 0 and Waterfront.is_wet(z._cell_center(i)))
+	t._check(wet.is_empty(), "no zone has a cell in the river (%d)" % wet.size())
+	# The promenade: 4 m in from the railing, all along the shore.
+	var dry := true
+	for i in Outline.SHORE.size() - 1:
+		var a := Outline.SHORE[i]
+		var b := Outline.SHORE[i + 1]
+		for k in int(a.distance_to(b) / 10.0):
+			var p := a.move_toward(b, k * 10.0) + (b - a).normalized().orthogonal() * -4.0
+			dry = dry and (not Outline.contains(p) or z.zone_at(p) != "")
+	t._check(dry, "the promenade belongs to a zone")
+
+	var touching := z._adjacency()
+	var split := []
+	var apart := []
+	for q in z.zones.slice(M1_ZONES):
+		for n in q.neighbors:
+			if not z.by_id(n).neighbors.has(q.id):
+				split.append(q.id)
+		if not _in_one_piece(touching, q.blocks):
+			apart.append(q.id)
+	t._check(split.is_empty(), "neighbours go both ways (%s)" % [split])
+	t._check(apart.is_empty(), "each new zone is in one piece (%s)" % [apart])
+
+	# The two areas later crews start in: catalog/turf_areas.gd, its first and the rest.
+	var areas := TurfAreas.AREAS.map(func(h): return z.zones.slice(M1_ZONES).filter(func(q):
+		return q.blocks.all(func(b): return Geometry2D.is_point_in_polygon(z.blocks[b].center, h.poly))))
+	t._check(areas[0].size() >= 5 and areas[0].all(func(q): return q.blocks.size() <= 2), "at least 5 zones of 1 or 2 blocks near the Bowery (%d)" % areas[0].size())
+	t._check(_all_touch(areas[0]), "that touch each other")
+	var river := []
+	for a in areas.slice(1):
+		t._check(a.size() == 1, "one zone to each stretch of the river (%s)" % [a.map(func(q): return q.id)])
+		river.append_array(a)
+	var south := river.filter(func(q): return q.center.y > 500.0)
+	t._check(south.size() >= 6 and _all_touch(south), "at least 6 in a row in the south-east (%s)" % [south.map(func(q): return q.id)])
+	var short := river.filter(func(q): return Array(q.poly).all(func(p): return p.distance_to(q.poly[0]) < 250.0))
+	t._check(short.is_empty(), "all of them long (not %s)" % [short.map(func(q): return q.id)])
+
+	# With no ground left there is nothing to cut, whatever the streets and the hints say.
+	var again := Zones.new()
+	again.load_baked(WorldData.zones_data())
+	again.extend(_grid, Outline.POLY, [])
+	t._check(Bake.to_text(again.to_baked()) == FileAccess.get_file_as_string(WorldData.zones_path), "cutting again adds nothing and changes no byte")
+
+## Whether zones (as in `zones`) hang together by their neighbours.
+static func _all_touch(some: Array) -> bool:
+	var ids := some.map(func(q): return q.id)
+	var got := ids.slice(0, 1)
+	for id in got:
+		for q in some:
+			if q.neighbors.has(id) and not got.has(q.id):
+				got.append(q.id)
+	return got.size() == ids.size()
+
+## Whether you can go from any of these blocks to any other over their own ground.
+static func _in_one_piece(adjacency: Array, members: Array) -> bool:
+	var got := members.slice(0, 1)
+	for b in got:
+		for o in adjacency[b]:
+			if members.has(o) and not got.has(o):
+				got.append(o)
+	return got.size() == members.size()
 
 ## Everything turf, the maps and the pushes read from a zone, besides the borders.
 static func _check_same(t: SceneTree, a: Zones, b: Zones, what: String) -> void:
@@ -119,14 +254,37 @@ static func _same_poly(a: PackedVector2Array, b: PackedVector2Array) -> bool:
 			return false
 	return true
 
-## A run saved by the M1 build still finds its zones and its tag.
+## A run saved by the M1 build still finds its zones and its tag, and one saved since then
+## (version 3, still with the 24 zones) opens with every zone in the same hands and the new
+## ones in nobody's. The crew of a new run starts on the ground it had in M1.
 static func _m1_save(t: SceneTree) -> void:
 	var save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(M1_SAVE))
-	var z := Zones.new()
-	z.load_baked(WorldData.zones_data())
+	var z := _baked
 	t._check(save.turf.keys().all(func(id): return not z.by_id(id).is_empty()), "every zone in an M1 save is a baked zone")
 	var tag := Vector2(save.tags[0][0], save.tags[0][1])
 	t._check(WorldData.tag_gates().any(func(g): return g.stand.distance_to(tag) < 0.01), "an M1 save's tag is on a baked gate")
+	var gs: Node = t.root.get_node("GameState")
+	var keep := [gs.turf, gs.turf_rev]
+	var start := CityBuilder.new().start_anchor()
+	var crew: Array = Turf.crew_zones(z, start).keys()
+	t._check(crew == ["z23", "z15", "z14", "z19"], "the Vesper Boys start where M1 had them (%s)" % [crew])
+	var turf: Node = Turf.new()
+	var m2_save := {}
+	for i in M1_ZONES:
+		m2_save["z%02d" % i] = {"owner": ["", "player", "vesper"][i % 3], "control": [40.0, 100.0, 15.0][i % 3], "biz": []}
+	for old in [save.turf, m2_save]:
+		gs.turf = old.duplicate(true)
+		turf.setup(z, start, 0)
+		t._check(old.keys().all(func(id): return gs.turf[id] == old[id]), "every zone in the save is as it was saved")
+		var new: Array = gs.turf.keys().filter(func(id): return not old.has(id))
+		t._check(new.size() == z.zones.size() - M1_ZONES and new.all(func(id): return gs.turf[id] == {"owner": "", "control": 0.0, "biz": []}),
+			"and the %d new ones are nobody's" % new.size())
+	gs.turf = {}
+	turf.setup(z, start)
+	t._check(turf.crew_zone_ids() == ["z14", "z15", "z19", "z23"], "a new run has the crew on those four and no more")
+	turf.free()
+	gs.turf = keep[0]
+	gs.turf_rev = keep[1]
 
 ## Missing and damaged files: empty answers, never an error.
 static func _bad_files(t: SceneTree) -> void:
@@ -216,6 +374,7 @@ class FakeMain extends Node:
 	var layout := {}
 	var tag_gates: Array = []
 	var turf := FakeTurf.new()
+	var _builder := {"roads": RoadGrid.new()}
 
 class FakeTurf extends RefCounted:
 	var zones := Zones.new()
@@ -247,6 +406,19 @@ static func _bake_run(t: SceneTree) -> void:
 	after.places.erase("garage")
 	t._check(after == lacking, "and changes nothing else in the file")
 	t._check(FileAccess.get_file_as_string(WorldData.zones_path) == zones, "with no zones file it writes the zones")
+
+	# M1's file, as it was before the map grew: the bake adds the rest and leaves M1's lines be.
+	main._builder.roads = _grid
+	main.turf.zones = _live
+	_write(WorldData.zones_path, Bake.to_text(_live.to_baked()))
+	t._check(Bake.run(main, {}) == 0, "a bake on M1's zones succeeds")
+	var grown := FileAccess.get_file_as_string(WorldData.zones_path)
+	WorldData.forget()
+	var more := Zones.new()
+	more.load_baked(WorldData.zones_data())
+	t._check(more.zones.size() > M1_ZONES and more.zone_at(Vector2(700, 700)) != "" and _m1_lines_kept(grown), "it adds zones and changes no line of M1's (%d zones)" % more.zones.size())
+	main.turf.zones = more
+	t._check(Bake.run(main, {}) == 0 and FileAccess.get_file_as_string(WorldData.zones_path) == grown, "baking that again writes the same bytes")
 
 	var places_bytes := FileAccess.get_file_as_bytes(WorldData.places_path)
 	var zones_bytes := FileAccess.get_file_as_bytes(WorldData.zones_path)

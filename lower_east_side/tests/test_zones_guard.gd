@@ -2,8 +2,8 @@ extends RefCounted
 ## Without usable baked zones (data/zones.json) the turf zones are cut from the map, and
 ## the ids in a save could mean other ground. Such a run must not be saved, the save there
 ## must stay byte for byte as it is, whatever the player does, and they are told why.
-## Also: the ground past the zones (M2's new blocks, until they get their own) belongs to
-## no zone, and turf takes that in its stride.
+## Also: the ground past the zones (off the map, in the river) belongs to no zone, and turf
+## takes that in its stride.
 
 const GROUP := "zones_guard"
 const DIR := "user://_test_zones_guard"
@@ -77,7 +77,7 @@ static func _guarded(t: SceneTree, gs: Node, save: String, zones: String) -> voi
 	WorldData.zones_path = "res://data/zones.json"
 	WorldData.forget()
 	main._load_zones()
-	t._check(not SaveGame.locked and SaveGame.status() == &"ok" and main._zones.zones.size() == 24, "%s: with the zones back, so is the save" % what)
+	t._check(not SaveGame.locked and SaveGame.status() == &"ok" and main._zones.zones.size() == WorldData.zones_data().zones.size(), "%s: with the zones back, so is the save" % what)
 	# A run that never saves (the autotest) has nothing to lock.
 	WorldData.zones_path = zones
 	WorldData.forget()
@@ -109,11 +109,11 @@ static func _past_the_zones(t: SceneTree, gs: Node) -> void:
 	turf.setup(zones, Vector2.ZERO)
 	var held: int = gs.turf.size()
 	var bad := []
-	for p in [Vector2(-700, 700), Vector2(900, 100), Vector2(-1100, 950), Vector2(300, 900)]:
+	for p in [Vector2(-700, -300), Vector2(900, 1100), Vector2(-1300, 950), Vector2(300, 1300)]:
 		var z: String = turf.zone_at(p)
 		turf.add_control(z, 60.0, &"test")
 		turf.credit(z, &"job")
 		if z != "" or turf.owner_of(z) != "" or turf.crew_held(z) or turf.control(z) != 0.0:
 			bad.append(p)
-	t._check(bad.is_empty() and gs.turf.size() == held, "the new blocks are nobody's, and work there takes nothing (%s)" % [bad])
+	t._check(bad.is_empty() and gs.turf.size() == held, "ground off the map is nobody's, and work there takes nothing (%s)" % [bad])
 	turf.free()

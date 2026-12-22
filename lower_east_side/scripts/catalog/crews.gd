@@ -6,6 +6,8 @@ extends RefCounted
 ##   hostile_rep  the rep level from which the crew attacks you on sight in its turf
 ##   home_zone    the zone (zones.gd id) its turf grows from; turf.gd falls back to
 ##                the zone farthest from the start if the map no longer has it
+##   last_zone    the last zone, by number, its turf may start on ("" for any): the ground the
+##                map gained after M1 doesn't change where the M1 crew starts
 ##   zones        how many zones it holds at the start of a run
 ##   loadout      the share of its corner guys carrying each kind of weapon
 ##   melee        the melee weapons its guys carry (WeaponCatalog ids, fists included)
@@ -20,7 +22,7 @@ const TURF_REV := 0
 const ALL: Array[Dictionary] = [
 	{
 		"id": "vesper", "rev": 0, "name": "Vesper Boys", "color": Color(0.12, 0.62, 0.58), "hostile_rep": 2,
-		"home_zone": "z23", "zones": 4,
+		"home_zone": "z23", "last_zone": "z23", "zones": 4,
 		"loadout": {"melee": 0.7, "handgun": 0.3}, "melee": ["fists", "knuckles", "bat"],
 		"tint": {"Azul": Color(0.05, 0.15, 0.15), "Blanco": Color(0.1, 0.55, 0.5), "Negro": Color(0.03, 0.03, 0.04)},
 		"cap": Color(0.12, 0.62, 0.58),
@@ -33,6 +35,11 @@ static func by_id(id: String) -> Dictionary:
 		if c.id == id:
 			return c
 	return {}
+
+## Whether a crew's turf may start on a zone, by its last_zone.
+static func may_start_on(crew: Dictionary, zone_id: String) -> bool:
+	var last := String(crew.get("last_zone", ""))
+	return last == "" or zone_id.naturalnocasecmp_to(last) <= 0
 
 ## The crew's display name, or the id itself for an unknown crew.
 static func name_of(id: String) -> String:

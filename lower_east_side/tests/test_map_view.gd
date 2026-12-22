@@ -4,14 +4,16 @@ extends RefCounted
 ## on the map outranks everything the arrow points to, a job included, and clears itself
 ## within 10 m; blocks are tinted by who holds them; a click on the map sets the waypoint
 ## and a click on it clears it; the zoom holds to its range; the minimap stays inside its
-## draw budget with cops, fighters, a job and a waypoint on it; the two new settings
-## default on.
+## draw budget with cops, fighters, a job and a waypoint on it, on the whole map's streets
+## and turf too; a block with a bend in it is tinted no further than it reaches; the two new
+## settings default on.
 
 const GROUP := "map_view"
 const MapView := preload("res://scripts/ui/map_view.gd")
 const Minimap := preload("res://scripts/ui/minimap.gd")
 const MapScreen := preload("res://scripts/ui/map_screen.gd")
 const RoadGrid := preload("res://scripts/road_grid.gd")
+const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const Turf := preload("res://scripts/world/turf.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
@@ -103,6 +105,12 @@ class FakeJobs extends Node3D:
 	func step_place():
 		return Vector2(-80, 40)
 
+## Turf with every third zone the player's.
+class FakeTurf extends Node:
+	var zones: Zones
+	func owner_of(id: String) -> String:
+		return "player" if id.trim_prefix("z").to_int() % 3 == 0 else ""
+
 static func _tints(t: SceneTree) -> void:
 	var crew: Dictionary = CrewCatalog.ALL[0]
 	var mine := MapView.zone_tint("player")
@@ -122,6 +130,14 @@ static func _tints(t: SceneTree) -> void:
 		seen[c] = true
 	t._check(seen.has(mine) and seen.has(theirs) and seen.has(nobody) and arr[2].size() % 3 == 0,
 		"block tints follow the owner of each zone (%d colours)" % seen.size())
+	# A block that bends, as the shore's do: the tint stays inside it.
+	var bent := {"zone": 0, "poly": PackedVector2Array([Vector2(100, 0), Vector2(100, 20), Vector2(20, 20), Vector2(20, 100), Vector2(0, 100), Vector2(0, 0)])}
+	var tint := MapView.block_arrays([bent], z.zones, func(_id): return "")
+	var area := 0.0
+	for k in range(0, tint[2].size(), 3):
+		var a: Vector2 = tint[0][tint[2][k]]
+		area += absf((tint[0][tint[2][k + 1]] - a).cross(tint[0][tint[2][k + 2]] - a)) * 0.5
+	t._check(absf(area - 3600.0) < 0.1, "a block with a bend is filled just once and no further (%.0f m2 of 3600)" % area)
 	var st := MapView.street_arrays(_grid_roads().segs)
 	t._check(st[0].size() == 12 * 4 and st[2].size() == 12 * 6, "each street is one quad")
 
@@ -184,6 +200,19 @@ static func _minimap(t: SceneTree) -> void:
 	await t.process_frame
 	t._check(mm.visible and mm.draw_ops > 0 and mm.draw_ops < Minimap.MAX_DRAWS,
 		"the minimap draws in one _draw within %d draw calls (%d)" % [Minimap.MAX_DRAWS, mm.draw_ops])
+	# The game's own turf, all of it, a third of it yours: still one mesh.
+	var real := Zones.new()
+	real.load_baked(WorldData.zones_data())
+	var turf := FakeTurf.new()
+	turf.zones = real
+	holder.add_child(turf)
+	mm.setup(roads, turf, {"jobs": job}, who, wp)
+	who.position = Vector3(real.zones[-1].center.x, 0, real.zones[-1].center.y)
+	await t.process_frame
+	await t.process_frame
+	t._check(mm.draw_ops > 0 and mm.draw_ops < Minimap.MAX_DRAWS and mm.map_mesh().get_surface_count() == 1,
+		"and so it does on all %d zones (%d)" % [real.zones.size(), mm.draw_ops])
+	who.position = Vector3.ZERO
 	t._check(mm.threats()[0].size() == 8, "cops on foot and patrol cars show as dots (%d)" % mm.threats()[0].size())
 	Settings.set_value("minimap", false)
 	await t.process_frame

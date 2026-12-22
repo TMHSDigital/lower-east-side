@@ -26,6 +26,7 @@ extends Node3D
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
 const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
@@ -63,7 +64,8 @@ var _spawn_xz := Vector2.ZERO
 var _placed := {}
 var _shop_fronts := []  # every shop sign in the city as data (signs.gd), for a job at a shop front
 var _tiles: Node  # world/tiles.gd, once gameplay is spawned
-var _build_t0 := 0  # when the map build started, for the CITY_READY line
+## When reading the map started, when it was parsed and when the city stood, for the STARTUP line.
+var _startup: Array[int] = [0, 0, 0]
 var _job_spawns: RefCounted  # jobs/job_spawns.gd, kept here: the runner holds only its method
 var _can_retry := false
 var _saving := false  # off for the autotest and screenshot poses, which need a clean run
@@ -181,6 +183,7 @@ func _ready() -> void:
 	_cops.verbose = switches.has("--autotest")
 	_cops.pose = str(switches.get("--pose", ""))
 	add_child(_cops)
+	_startup[0] = Time.get_ticks_msec()
 	var text := _load_local()
 	if text.is_empty():
 		_loading_label.text = "Downloading Lower East Side map data from OpenStreetMap..."
@@ -426,6 +429,7 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, body: P
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_download_failed("result %d, HTTP %d" % [result, code])
 		return
+	_startup[0] = Time.get_ticks_msec()
 	var text := body.get_string_from_utf8()
 	var why := MapData.problem(text)
 	if why != "":
@@ -457,8 +461,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func build_city(text: String) -> void:
 	var t0 := Time.get_ticks_msec()
-	_build_t0 = t0
 	var data = JSON.parse_string(text)
+	_startup[1] = Time.get_ticks_msec()
 	if typeof(data) != TYPE_DICTIONARY or not data.has("elements"):
 		_loading_label.text = "Map data was not valid OSM JSON."
 		_map_failed("map data was not valid OSM JSON")
@@ -494,6 +498,7 @@ func build_city(text: String) -> void:
 	print("CITY_BUILT buildings=%d roads=%d skipped=%d ms=%d" % [stats.buildings, stats.roads, stats.skipped,
 		Time.get_ticks_msec() - t0])
 	_build_turf()
+	_startup[2] = Time.get_ticks_msec()
 
 ## Loads the baked turf zones (or cuts them from the map: world/zones.gd) and hands them to
 ## world/turf.gd, which gives the rival crew its blocks on a new run and keeps the saved
@@ -503,6 +508,7 @@ func _build_turf() -> void:
 	var zones := _zones
 	if zones.zones.is_empty():
 		zones.build(_builder.roads, _builder.m1_box())
+		zones.extend(_builder.roads, Outline.POLY, TurfAreas.AREAS)
 	turf = Turf.new()
 	turf.name = "Turf"
 	turf.city = _city
@@ -789,11 +795,14 @@ func _spawn_gameplay() -> void:
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
 
-## ms: from the start of the map build until the game, or the title's menu, can be used and
-## its first frame has been drawn.
+## Where the time goes from starting on the map until the game, or the title's menu, can be
+## used and its first frame has been drawn, in ms: reading and parsing the map, building the
+## city and its turf, and putting everything in it. `total` has to stay under 3000.
 func _log_ready() -> void:
 	await get_tree().process_frame
-	print("CITY_READY ms=%d" % (Time.get_ticks_msec() - _build_t0))
+	var now := Time.get_ticks_msec()
+	print("STARTUP parse=%d build=%d spawn=%d total=%d" % [_startup[1] - _startup[0], _startup[2] - _startup[1],
+		now - _startup[2], now - _startup[0]])
 
 ## A parked car's spot drawn from the map, as world_data.gd's place() gives a baked one;
 ## {} if there is no room.

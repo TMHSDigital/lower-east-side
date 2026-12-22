@@ -33,7 +33,7 @@
   ./tools/test.ps1 -Bench [-Pose street] [-Time night]
   ./tools/test.ps1 -Bench -Settled -Pose drive   # waits 15 s and times 15 s, to compare builds
   ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
-  ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and write data/zones.json only if it is missing (scripts/debug/bake.gd); never changes what is there
+  ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and zones for ground that has none to data/zones.json (scripts/debug/bake.gd); never changes what is there
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]
@@ -183,7 +183,7 @@ function Invoke-Windowed([string[]]$UserArgs, [string]$Label) {
 	try {
 		Set-Content -Path $override -Encoding utf8 -Value @($marker, '[display]', 'window/size/no_focus=true')
 		# Starts at 160x90, so at most a small corner shows; the game grows it to 1600x900 off-screen.
-		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^(BENCH|CITY_READY|POSE) '
+		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^(BENCH|STARTUP|POSE) '
 	} finally {
 		Remove-Item $override -ErrorAction SilentlyContinue
 	}

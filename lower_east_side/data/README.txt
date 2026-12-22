@@ -25,9 +25,10 @@ Map data (c) OpenStreetMap contributors, available under the Open Database Licen
 
 places.json (every place and tag gate) and zones.json (the turf zones) are where things
 stand on this map, in metres from ORIGIN in scripts/city_builder.gd. The game wrote them:
-tools/test.ps1 -BakeWorld adds missing places (and writes zones.json only if the whole
-file is missing); it never changes what is there. Don't edit them by hand: saves
-depend on the zones and tag gates staying where they are.
+tools/test.ps1 -BakeWorld adds missing places, and zones for ground inside the outline
+that has none (cut as scripts/catalog/turf_areas.gd says); it never changes what is
+there. Don't edit them by hand: saves depend on the zones and tag gates staying where
+they are.
 
 If les.json is missing, the game downloads the box round the outline on first run and
 caches it in the user data folder, as les_cache_<area>.json: the name goes by the box

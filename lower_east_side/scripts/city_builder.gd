@@ -6,7 +6,7 @@ extends RefCounted
 ## outside it are left out, and gameplay's streets end at its line.
 
 ## The M1 map's box: East Houston St south to past Grand St, Eldridge St east to Pitt St.
-## Turf zones drawn live (main.gd) cover this and no more, as the baked ones do.
+## Turf zones z00 to z23 were cut from this; the ground outside it has zones of its own.
 const M1_BBOX := {"south": 40.7155, "west": -73.9925, "north": 40.7225, "east": -73.9820}
 ## Where the player starts: the busy first blocks around Delancey, Rivington and
 ## Orchard (the first map's middle), not the middle of the bigger box.
@@ -74,7 +74,6 @@ var _m_per_lon := 111320.0 * cos(deg_to_rad(ORIGIN.lat))
 var _city: Node3D
 var _draw_area := PackedVector2Array()  # the outline and DRAW_PAST
 var _river := []  # the river and the walk along it: for paths, and for what is as wide as a street
-var _river_box := Rect2()
 var _walls := {}  # the footprints, for looking up (street_trim.gd)
 var _building_faces := {}  # tile -> Faces, while building
 var _road_faces := {}
@@ -125,7 +124,6 @@ func build(data: Dictionary, city: Node3D) -> void:
 	_city = city
 	_draw_area = Outline.grown(DRAW_PAST)
 	_river = [Waterfront.river_side(0.0), Waterfront.river_side(ROAD_WIDTHS.pedestrian * 0.5)]
-	_river_box = StreetTrim.box_of(_river[1])
 	var footprints := []
 	var streets := []
 	var parks := []  # the riverside ones, for the grass
@@ -244,10 +242,11 @@ func _off_the_boards(pieces: Array, w: float) -> Array:
 	var side: PackedVector2Array = _river[0 if w < 5.0 else 1]
 	var out := []
 	for piece in pieces:
-		if StreetTrim.box_of(piece.pts).intersects(_river_box):
-			out.append_array(StreetTrim.without(piece, StreetTrim.spans_in(piece.pts, func(_box): return [side])))
-		else:
+		# Few get there: one look at the whole of it, before one at each stretch.
+		if Geometry2D.intersect_polyline_with_polygon(piece.pts, side).is_empty():
 			out.append(piece)
+		else:
+			out.append_array(StreetTrim.without(piece, StreetTrim.spans_in(piece.pts, func(_box): return [side])))
 	return out
 
 ## Adds a line of road surface to the lookups. A fourth value false means nobody walks there.
@@ -494,16 +493,17 @@ static func _as_strips(pts: PackedVector2Array) -> PackedVector2Array:
 ## Where a ramp of the FDR goes on from the end of a wider street, a wedge from the width of
 ## the one to that of the other, instead of a step in the edge.
 func _taper_ramps(streets: Array) -> void:
-	for ramp in streets:
-		if not String(ramp.tags.highway) in NO_FOOT or StreetTrim.is_bridge(ramp.tags):
-			continue
+	var ramps := streets.filter(func(way): return String(way.tags.highway) in NO_FOOT and not StreetTrim.is_bridge(way.tags))
+	var least: float = ramps.reduce(func(w, way): return minf(w, way.w), INF)
+	var wider := streets.filter(func(way): return way.w > least and not StreetTrim.is_bridge(way.tags))
+	for ramp in ramps:
 		var back: PackedVector2Array = ramp.pts.duplicate()
 		back.reverse()
 		for pts: PackedVector2Array in [ramp.pts, back]:
 			var on := (pts[1] - pts[0]).normalized()
 			var wide := {}
-			for way in streets:
-				if is_same(way, ramp) or way.w <= ramp.w or StreetTrim.is_bridge(way.tags):
+			for way in wider:
+				if is_same(way, ramp) or way.w <= ramp.w:
 					continue
 				for ends in [[way.pts[-1], way.pts[-2]], [way.pts[0], way.pts[1]]]:
 					var into: Vector2 = (ends[0] - ends[1]).normalized()
@@ -513,7 +513,7 @@ func _taper_ramps(streets: Array) -> void:
 				continue
 			var start := pts[0]
 			var from := 0.0
-			var cut := _goes_on(streets, ramp, pts[0], on)
+			var cut := _goes_on(wider, ramp, pts[0], on)
 			if not cut.is_empty() and cut.w >= wide.w:
 				if cut.at < 0.0:
 					continue  # the wide road runs on beside the ramp: no edge to mend
@@ -525,12 +525,12 @@ func _taper_ramps(streets: Array) -> void:
 			var n1: Vector2 = (line[-1] - line[-2]).normalized().orthogonal() * ramp.w * 0.5
 			add_flat(_as_strips(PackedVector2Array([start + n0, line[-1] + n1, line[-1] - n1, start - n0])), 0.078, Color(0.38, 0.38, 0.39))
 
-## A road wider than `ramp` that goes on from p the same way as it does, `on`: where it stops
+## A road in `ways` wider than `ramp` that goes on from p the same way as it does, `on`: where it stops
 ## at the viaduct's foot, as {w, at: metres from p, p, dir}, with `at` -1 if it doesn't. Empty if
 ## there is no such road.
-func _goes_on(streets: Array, ramp: Dictionary, p: Vector2, on: Vector2) -> Dictionary:
-	for way in streets:
-		if is_same(way, ramp) or way.w <= ramp.w or StreetTrim.is_bridge(way.tags):
+func _goes_on(ways: Array, ramp: Dictionary, p: Vector2, on: Vector2) -> Dictionary:
+	for way in ways:
+		if is_same(way, ramp) or way.w <= ramp.w:
 			continue
 		var pts: PackedVector2Array = way.pts.duplicate()
 		if pts[-1].distance_to(p) < 1.0:

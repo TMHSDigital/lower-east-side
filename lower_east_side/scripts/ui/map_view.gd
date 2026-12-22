@@ -127,8 +127,8 @@ static func street_arrays(segs: Array) -> Array:
 	return [verts, cols, idx]
 
 ## The city blocks as triangles in world metres, each in its zone's tint: [verts,
-## colors, indices]. `owner_of` maps a zone id to its owner. Block outlines are convex
-## (zones.gd), so a fan fills each.
+## colors, indices]. `owner_of` maps a zone id to its owner. A block's outline may bend
+## (zones.gd's extend()), so each is cut into triangles.
 static func block_arrays(blocks: Array, zones: Array, owner_of: Callable) -> Array:
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
@@ -143,8 +143,8 @@ static func block_arrays(blocks: Array, zones: Array, owner_of: Callable) -> Arr
 		verts.append_array(poly)
 		for k in poly.size():
 			cols.append(col)
-		for k in range(1, poly.size() - 1):
-			idx.append_array([i, i + k, i + k + 1])
+		for k in Geometry2D.triangulate_polygon(poly):
+			idx.append(i + k)
 	return [verts, cols, idx]
 
 ## The river, and the footbridges to it.

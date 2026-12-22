@@ -2,15 +2,19 @@ extends RefCounted
 ## --bake-world (tools/test.ps1 -BakeWorld): writes the layout this run drew into
 ## data/places.json and data/zones.json, for world/world_data.gd to read back. The game
 ## itself places everything (main.gd): what is baked from the files, the rest live. This
-## adds the places the file lacks, and writes the zones only when their file is missing:
-## it can't add a zone to one that is there. It never changes an entry that is there, so
-## baking again with nothing missing leaves both files alone. For developers: the files
-## are checked in, and a unit test fails while a catalog place isn't in them.
+## adds the places the file lacks, and zones for the ground inside the outline that has none
+## (zones.gd's extend(), cut as catalog/turf_areas.gd says), numbered on from the last. It
+## never changes an entry that is there: every zone keeps its id, its blocks and its borders,
+## so changing how ground is cut does nothing to ground that is baked. Baking again with
+## nothing missing leaves both files alone. For developers: the files are checked in, and a
+## unit test fails while a catalog place or a piece of the map isn't in them.
 
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const MapData := preload("res://scripts/map_data.gd")
+const Outline := preload("res://scripts/world/outline.gd")
+const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
 
 ## Bakes the layout of a running game (main.gd, everything placed). Returns the exit code.
 static func run(main: Node, switches: Dictionary) -> int:
@@ -24,10 +28,11 @@ static func run(main: Node, switches: Dictionary) -> int:
 	var old := WorldData.read_file(WorldData.places_path) if FileAccess.file_exists(WorldData.places_path) else {}
 	var places := add_places(old, main.layout, main.tag_gates)
 	var ok := _write(WorldData.places_path, old, places)
-	if not FileAccess.file_exists(WorldData.zones_path):
-		ok = _write(WorldData.zones_path, {}, main.turf.zones.to_baked()) and ok
-	else:
-		print("BAKE %s unchanged" % WorldData.zones_path)
+	# With no file, main.gd has cut them all from the map already.
+	var old_zones := WorldData.read_file(WorldData.zones_path) if FileAccess.file_exists(WorldData.zones_path) else {}
+	var zones: Zones = main.turf.zones
+	zones.extend(main._builder.roads, Outline.POLY, TurfAreas.AREAS)
+	ok = _write(WorldData.zones_path, old_zones, zones.to_baked()) and ok
 	WorldData.forget()
 	return 0 if ok else 1
 

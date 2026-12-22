@@ -82,7 +82,8 @@ func setup(built: Zones, start_xz: Vector2, saved_rev := 0) -> void:
 
 ## Which zones each crew starts with: its home zone (or, if the map has no zone by that
 ## id, the zone farthest from the start), then the zones next to those, nearest the
-## home first, until it holds its count. The start's own zone is never a crew's.
+## home first, until it holds its count. The start's own zone is never a crew's, nor is one
+## past the crew's last_zone.
 ## Returns zone id -> crew id.
 static func crew_zones(built: Zones, start_xz: Vector2) -> Dictionary:
 	var out := {}
@@ -91,6 +92,8 @@ static func crew_zones(built: Zones, start_xz: Vector2) -> Dictionary:
 		var home: Dictionary = built.by_id(String(c.home_zone))
 		if home.is_empty() or home.id == start_zone:
 			for z in built.zones:
+				if not CrewCatalog.may_start_on(c, z.id):
+					continue
 				if home.is_empty() or z.center.distance_to(start_xz) > home.center.distance_to(start_xz):
 					home = z
 		if home.is_empty() or out.has(home.id):
@@ -101,7 +104,7 @@ static func crew_zones(built: Zones, start_xz: Vector2) -> Dictionary:
 			var pick_d := INF
 			for id in held:
 				for n in built.by_id(id).neighbors:
-					if held.has(n) or out.has(n) or n == start_zone:
+					if held.has(n) or out.has(n) or n == start_zone or not CrewCatalog.may_start_on(c, n):
 						continue
 					var d: float = built.by_id(n).center.distance_to(home.center)
 					if d < pick_d:
