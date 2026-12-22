@@ -198,7 +198,26 @@ func _test_map_data() -> void:
 	_check(FileAccess.get_file_as_string(path) == "two" and not FileAccess.file_exists(path + ".tmp"),
 		"atomic save leaves only the final file")
 	DirAccess.remove_absolute(path)
+	_map_cache()
 	_finished.append("map_data")
+
+func _map_cache() -> void:
+	# The bundled map is missing and the player has a cache: only one of today's area counts.
+	var Main = load("res://scripts/main.gd")
+	var old := "user://les_cache.json"  # what the first, small map was cached as
+	var small := '{"elements": [{"type": "way", "id": 1, "tags": {"building": "yes"}, "geometry": [{"lat": 40.72, "lon": -73.99}, {"lat": 40.721, "lon": -73.99}]}]}'
+	var today: String = Main.cache_path()
+	var paths := ["res://data/no_such_map.json", today]
+	_check(not FileAccess.file_exists(today) and Main.local_map(paths) == "", "with no map file at all the map is downloaded")
+	MapData.save_atomic(old, small)
+	_check(Main.local_map(paths) == "", "nor does the first map's old cache stand in for it: downloaded too")
+	_check(FileAccess.file_exists(old) and FileAccess.get_file_as_string(old) == small, "and the old cache file is left alone")
+	var whole := small.replace('"id": 1', '"id": 2')
+	MapData.save_atomic(today, whole)
+	_check(Main.local_map(paths) == whole, "a cache of today's area is used")
+	MapData.save_atomic(today, "<html>")
+	_check(Main.local_map(paths) == "" and not FileAccess.file_exists(today), "a broken one is thrown away, for a fresh download")
+	DirAccess.remove_absolute(old)
 
 func _test_card_timing() -> void:
 	var hud: CanvasLayer = load("res://scripts/hud.gd").new()

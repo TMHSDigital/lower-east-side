@@ -1,7 +1,7 @@
 extends Node3D
 ## Builds a grey-box Lower East Side from OpenStreetMap data, then places the
 ## player, the gameplay objects, signs and traffic.
-## Data order: res://data/les.json (bundled) -> user://les_cache.json -> live
+## Data order: res://data/les.json (bundled) -> user://les_cache_<area>.json -> live
 ## download from the Overpass API (saved to the cache for next time).
 ##
 ## The work is split across:
@@ -37,7 +37,7 @@ const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
 const OVERPASS_URL := "https://overpass-api.de/api/interpreter"
 const BUNDLED_PATH := "res://data/les.json"
-const CACHE_PATH := "user://les_cache.json"
+const CACHE_PATH := "user://les_cache_%s.json"  # cache_path() fills in the area
 const DOWNLOAD_TIMEOUT := 90.0  # seconds; above the 60 s the query gives the server, so a stalled connection ends
 
 @onready var _city: Node3D = $City
@@ -375,7 +375,11 @@ func _notification(what: int) -> void:
 		save_run()
 
 func _load_local() -> String:
-	for path in [BUNDLED_PATH, CACHE_PATH]:
+	return local_map([BUNDLED_PATH, cache_path()])
+
+## The first of these map files that is there and usable, or "" to download one.
+static func local_map(paths: Array) -> String:
+	for path in paths:
 		if not FileAccess.file_exists(path):
 			continue
 		var text := FileAccess.get_file_as_string(path)
@@ -383,16 +387,25 @@ func _load_local() -> String:
 		if why == "":
 			return text
 		push_warning("Ignoring map data in %s: %s" % [path, why])
-		if path == CACHE_PATH:
-			DirAccess.remove_absolute(CACHE_PATH)  # a bad cache must not block a fresh download
+		if path == cache_path():
+			DirAccess.remove_absolute(path)  # a bad cache must not block a fresh download
 	return ""
 
-func _download() -> void:
-	# The box round the outline; city_builder.gd leaves out what lies outside it.
+## Where the download is kept. The name goes by what is asked for, so a cache of another
+## area (the first, smaller map was les_cache.json) is never taken for this one.
+static func cache_path() -> String:
+	return CACHE_PATH % _map_query().md5_text().left(8)
+
+## What the download asks for: the box round the outline. city_builder.gd leaves out what
+## lies outside it.
+static func _map_query() -> String:
 	var area := Outline.bounds()
 	var nw := CityBuilder.new().to_lat_lon(area.position)
 	var se := CityBuilder.new().to_lat_lon(area.end)
-	var q := MapData.query(se.x, nw.y, nw.x, se.y)
+	return MapData.query(se.x, nw.y, nw.x, se.y)
+
+func _download() -> void:
+	var q := _map_query()
 	var req := HTTPRequest.new()
 	req.timeout = DOWNLOAD_TIMEOUT
 	add_child(req)
@@ -414,7 +427,7 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, body: P
 		_download_failed(why)
 		return
 	# Cache only data that passed the check, so one bad download can't stick.
-	MapData.save_atomic(CACHE_PATH, text)
+	MapData.save_atomic(cache_path(), text)
 	build_city(text)
 
 func _download_failed(why: String) -> void:

@@ -30,7 +30,9 @@ file is missing); it never changes what is there. Don't edit them by hand: saves
 depend on the zones and tag gates staying where they are.
 
 If les.json is missing, the game downloads the box round the outline on first run and
-caches it in the user data folder (les_cache.json). To build a different area, change the
-outline (and START_AT and M1_BBOX in scripts/city_builder.gd, with ORIGIN in the middle
-of it), then delete les.json, places.json, zones.json and the cached copy, and run
-tools/test.ps1 -BakeWorld once: without zones.json a run can't be saved.
+caches it in the user data folder, as les_cache_<area>.json: the name goes by the box
+asked for, so a cache of another area (such as the first map's les_cache.json) is
+ignored, and left where it is. To build a different area, change the outline (and
+START_AT and M1_BBOX in scripts/city_builder.gd, with ORIGIN in the middle of it), then
+delete les.json, places.json and zones.json, and run tools/test.ps1 -BakeWorld once:
+without zones.json a run can't be saved.

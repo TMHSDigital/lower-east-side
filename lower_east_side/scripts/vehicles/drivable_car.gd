@@ -296,7 +296,8 @@ func vacate(force := false) -> Vector3:
 
 ## Where the driver would stand after getting out: by the door on the curb side if that
 ## is open ground, else the other side, else the nearest open spot within EXIT_SEARCH of
-## the car. Never inside a building, a parked car or past a wall. NO_SPOT if none.
+## the car. Never inside a building, a parked car, past a wall or outside the outline
+## (`edge`). NO_SPOT if none.
 func exit_spot() -> Vector3:
 	var curb := curb_side()
 	for s in [curb, -curb]:
@@ -321,22 +322,33 @@ func curb_side() -> float:
 		return 1.0
 	return -1.0
 
-## True if a person can stand at p: nothing built over it, no wall, car or parked car
-## where their body would be, and no wall between the car and the spot.
+## True if whoever gets out can stand at p: open ground (_open_at), and no wall between
+## the car and the spot.
 func spot_ok(p: Vector3) -> bool:
-	if not is_inside_tree():
+	if not _open_at(p):
+		return false
+	var from := global_position + Vector3(0, 1.0, 0)
+	var across := PhysicsRayQueryParameters3D.create(from, Vector3(p.x, from.y, p.z), 1 | PARKED_LAYER, _own_bodies())
+	return get_world_3d().direct_space_state.intersect_ray(across).is_empty()
+
+## The car's body and its driver's, for lookups that leave them out.
+func _own_bodies() -> Array[RID]:
+	var own: Array[RID] = [get_rid()]
+	if occupant is CollisionObject3D:
+		own.append((occupant as CollisionObject3D).get_rid())
+	return own
+
+## True if a person can stand at p: inside the outline (outside it the player is pulled
+## back to the line, which can be where this car is), nothing built over it, and no
+## wall, car or parked car where their body would be. This car isn't looked at.
+func _open_at(p: Vector3) -> bool:
+	if not is_inside_tree() or not Outline.within(edge, Vector2(p.x, p.z)):
 		return false
 	var space := get_world_3d().direct_space_state
-	var skip: Array[RID] = [get_rid()]
-	if occupant is CollisionObject3D:
-		skip.append((occupant as CollisionObject3D).get_rid())
+	var skip := _own_bodies()
 	var down := PhysicsRayQueryParameters3D.create(Vector3(p.x, 150, p.z), Vector3(p.x, -1, p.z), 1 | PARKED_LAYER, skip)
 	var hit := space.intersect_ray(down)
 	if not hit.is_empty() and hit.position.y >= 0.5:
-		return false
-	var from := global_position + Vector3(0, 1.0, 0)
-	var across := PhysicsRayQueryParameters3D.create(from, Vector3(p.x, from.y, p.z), 1 | PARKED_LAYER, skip)
-	if not space.intersect_ray(across).is_empty():
 		return false
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.35
@@ -348,27 +360,56 @@ func spot_ok(p: Vector3) -> bool:
 	q.exclude = skip
 	return space.intersect_shape(q, 1).is_empty()
 
-## The nearest spot within `radius` of the car, outside its footprint, where a person can stand.
-func _search_spot(radius: float) -> Vector3:
-	var r := 1.5
+## The nearest spot `from_r` to `radius` metres off the car, outside its footprint, that
+## passes `test` (spot -> bool; spot_ok if none is given).
+func _search_spot(radius: float, test := spot_ok, from_r := 1.5) -> Vector3:
+	var r := from_r
 	while r <= radius + 0.01:
 		for i in 16:
 			var a := TAU * i / 16.0
 			var local := Vector3(sin(a) * (WIDTH * 0.5 + r), 0, cos(a) * (LENGTH * 0.5 + r))
 			var p := global_transform * local
 			p.y = global_position.y
-			if spot_ok(p):
+			if test.call(p):
 				return p
 		r += 0.5
 	return NO_SPOT
 
-## For a forced exit with nowhere near to stand: further out, then the nearest street.
+## For a forced exit with nowhere near to stand: further out, then the nearest street,
+## then open ground past the walls. Always inside the outline and clear of the car.
 func _fallback_spot() -> Vector3:
 	var p := _search_spot(10.0)
 	if p != NO_SPOT:
 		return p
-	var q := nearest_road_point(Vector2(global_position.x, global_position.z), roads)
-	return Vector3(q.x, maxf(global_position.y, 0.0), q.y)
+	var at := Vector2(global_position.x, global_position.z)
+	if roads != null and not roads.segs.is_empty():
+		p = _on_ground(nearest_road_point(at, roads))
+		if _in_edge_and_clear(p):
+			return p
+		# That one is under the car or past the edge: the nearest open bit of any street.
+		var best_d := INF
+		var best := NO_SPOT
+		for r in roads.segs:
+			var n := maxi(1, int(r[0].distance_to(r[1]) / 4.0))
+			for k in n + 1:
+				var c: Vector2 = r[0].lerp(r[1], float(k) / n)
+				var d := c.distance_squared_to(at)
+				if d < best_d and _in_edge_and_clear(_on_ground(c)) and _open_at(_on_ground(c)):
+					best_d = d
+					best = _on_ground(c)
+		if best != NO_SPOT:
+			return best
+	p = _search_spot(60.0, _open_at, 10.5)
+	return p if p != NO_SPOT else _search_spot(10.0, _in_edge_and_clear)
+
+func _on_ground(p: Vector2) -> Vector3:
+	return Vector3(p.x, maxf(global_position.y, 0.0), p.y)
+
+## True if p is inside the outline and someone standing there doesn't touch the car.
+func _in_edge_and_clear(p: Vector3) -> bool:
+	var local := global_transform.affine_inverse() * p
+	return Outline.within(edge, Vector2(p.x, p.z)) \
+		and (absf(local.x) > WIDTH * 0.5 + 0.35 or absf(local.z) > LENGTH * 0.5 + 0.35)
 
 ## The transform to draw the car with this frame, between the last two physics steps.
 func drawn_transform() -> Transform3D:

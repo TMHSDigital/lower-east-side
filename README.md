@@ -244,7 +244,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`art.gd`](lower_east_side/scripts/art.gd), [`controls.gd`](lower_east_side/scripts/controls.gd) | Shared materials, models, fonts and sounds; the key and button names shown in prompts |
 | [`quiet_run.gd`](lower_east_side/scripts/quiet_run.gd) | Keeps test, screenshot and bench runs muted, unfocused and off-screen |
 
-To play a different part of the city, change the outline in `scripts/world/outline.gd`, and `START_AT` (the player's start), `M1_BBOX` (where the turf goes) and `ORIGIN` at the top of `city_builder.gd` to points in it, then delete `data/les.json` and the cached copy (in Godot: Project > Open User Data Folder > `les_cache.json`). The places, tag gates and turf zones are baked for the bundled map, so also delete `data/places.json` and `data/zones.json`: the game then draws them from your map. Run `tools/test.ps1 -BakeWorld` to write them down again: without `data/zones.json` a run can't be saved.
+To play a different part of the city, change the outline in `scripts/world/outline.gd`, and `START_AT` (the player's start), `M1_BBOX` (where the turf goes) and `ORIGIN` at the top of `city_builder.gd` to points in it, then delete `data/les.json`. The game downloads the new area and caches it under its own name. The places, tag gates and turf zones are baked for the bundled map, so also delete `data/places.json` and `data/zones.json`: the game then draws them from your map. Run `tools/test.ps1 -BakeWorld` to write them down again: without `data/zones.json` a run can't be saved.
 
 <a id="tests"></a>
 
