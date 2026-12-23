@@ -25,6 +25,7 @@ static func run(t: SceneTree) -> void:
 	_set_edge(PackedVector2Array([MID + Vector2(-HALF, -HALF), MID + Vector2(HALF, -HALF), MID + Vector2(HALF, HALF), MID + Vector2(-HALF, HALF)]))
 	await t.physics_frame
 	await _ways_out(t, arena)
+	await _off_a_moving_car(t, arena)
 	await _boxed_in(t, arena)
 	_whole_outline(t, arena)
 	arena.free()
@@ -101,6 +102,46 @@ static func _ways_out(t: SceneTree, arena: Node) -> void:
 				"%s %s: out, inside the outline, clear of the car (put at %s, then %s, %.2f m from it)" % [how, where, put - MID, now - MID, gap])
 			player.free()
 			car.free()
+
+## Into a car straight from the roof of a moving one, which drives on: whoever gets out later
+## stays by the door, and isn't thrown off at the speed that other car has by then.
+static func _off_a_moving_car(t: SceneTree, arena: Node) -> void:
+	var step := 8.0 / 60.0  # metres it drives in a physics step, which is a 60th of a second here
+	for how in ["F", "a knockout"]:
+		var other := AnimatableBody3D.new()
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.9, 1.4, 4.4)
+		cs.shape = box
+		other.add_child(cs)
+		other.position = Vector3(MID.x + 8, 0.7, MID.y - 10)
+		arena.add_child(other)
+		var car := _car(arena, MID, Vector2(0, 1))
+		var player: CharacterBody3D = Player.new()
+		player.position = Vector3(MID.x + 8, 1.45, MID.y - 10)
+		arena.add_child(player)
+		for i in 20:
+			other.position.z += step
+			await t.physics_frame
+		var rode: bool = player.is_on_floor() and player.global_position.y > 1.3
+		var in_it: bool = player.enter_car(car)
+		for i in 20:
+			other.position.z += step
+			await t.physics_frame
+		if how == "F":
+			player.toggle_car()
+		else:
+			player.force_exit()
+		var put := _xz(player.global_position)
+		for i in 40:
+			other.position.z += step
+			await t.physics_frame
+		var now := _xz(player.global_position)
+		t._check(rode and in_it and not player.in_vehicle() and now.distance_to(put) < 0.1,
+			"%s, after getting in from the roof of a moving car: they stay where they got out (rode it %s, moved %.2f m)" % [how, rode, now.distance_to(put)])
+		player.free()
+		car.free()
+		other.free()
 
 ## A forced way out with nowhere to stand for 10 m round: the nearest street in the outline,
 ## not one outside it, nor the bit under the car; with no street, open ground further off.

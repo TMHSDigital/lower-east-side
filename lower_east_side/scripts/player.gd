@@ -893,6 +893,7 @@ func exit_car(force := false) -> bool:
 	if car is PhysicsBody3D:
 		(car as PhysicsBody3D).remove_collision_exception_with(self)
 	var fwd := car.global_basis.z
+	_forget_floor()
 	global_transform = Transform3D(Basis(), spot + Vector3(0, 0.05, 0))
 	velocity = Vector3.ZERO
 	last_ground = global_position
@@ -911,6 +912,17 @@ func exit_car(force := false) -> bool:
 		Art.play(_model, &"car_exit", 1.6, 0.1)
 	_place_camera(0.0, global_position)
 	return true
+
+## Forgets what the player last stood on. They don't move by themselves while driving, so that
+## is still whatever they got in from; if it was another car's roof, their first step on foot
+## would throw them off at the speed that car has by now, wherever it is.
+func _forget_floor() -> void:
+	var layers := platform_floor_layers
+	platform_floor_layers = 0  # a floor on no layer hands on no speed
+	velocity = Vector3.ZERO
+	move_and_slide()
+	platform_floor_layers = layers
+	velocity = Vector3.ZERO
 
 ## Out of the car whatever happens: for a bust, a knockout or a death in the driving seat.
 func force_exit() -> void:
@@ -1025,6 +1037,7 @@ func _physics_process(delta: float) -> void:
 		# The car carries the player along (drivable_car.gd places them in the seat).
 		if not is_instance_valid(vehicle):
 			vehicle = null
+			_forget_floor()
 			_shape.set_deferred("disabled", false)
 			_cam.current = true
 		else:
