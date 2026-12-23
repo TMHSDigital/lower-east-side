@@ -209,6 +209,7 @@ static func _on_a_chase(t: SceneTree) -> void:
 	const Car := preload("res://scripts/traffic_car.gd")
 	const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 	const DT := 1.0 / 60.0
+	t.fast()
 	var a := {"pts": PackedVector2Array([Vector2(1700, 300), Vector2(1760, 300)]), "w": 10.0}
 	var b := {"pts": PackedVector2Array([Vector2(1760, 300), Vector2(1760, 400)]), "w": 10.0}
 	var net := [a, b]
@@ -298,3 +299,4 @@ static func _on_a_chase(t: SceneTree) -> void:
 		other.free()
 		wall.free()
 	goal.free()
+	t.fast(false)

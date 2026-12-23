@@ -48,7 +48,7 @@ const PASS_LEAST := 0.05  # and with this much it needn't move over at all
 const PASS_FAR := 14.0  # meters of its way that have to be clear where it moves over to
 const PASS_STEP := 0.2  # meters between two places tried
 const PASS_LEFT := 1.5  # meters it goes further over to the left rather than to the right, unless that is hardly at all
-const PASS_RETRY := 20  # physics steps before it looks again when there is none
+const PASS_RETRY := 20  # physics steps before it looks for a way past again when there is none
 const CURB := 1.0  # meters the middle of the car keeps from the curb
 const TURN := 0.7  # cos of the angle from which a corner is a turn, which it comes out of in its lane
 const TURN_EARLY := 2.5  # meters before the corner it may turn already, with a car left on the corner
@@ -279,6 +279,7 @@ var open_check := Callable()  # (Vector2) -> bool, placement.gd's is_open: for a
 var _lane_shift := 0.0  # metres moved over towards the middle of the street, passing a standing car
 var _passing: Node3D = null  # the car left in its lane, just ahead or beside it, that it has to pass
 var _swerve := 0.0  # the _lane_shift that takes
+var _look_in := 0  # physics steps until it may look for one again, having found none
 var _turn_at := INF  # where on this stretch it turns off, if that is before the end
 var _next_shift := 0.0  # the _lane_shift it comes out of the coming corner with
 var _held_by_car := 0.0  # seconds held up by a standing car
@@ -444,6 +445,7 @@ func _reset_moves() -> void:
 	_lane_shift = 0.0
 	_passing = null
 	_swerve = 0.0
+	_look_in = 0
 	_turn_at = INF
 	_held_by_car = 0.0
 	_aside = 0.0
@@ -718,6 +720,7 @@ func _left_cars() -> Array:
 ## (_turn_at). Returns whether one is in the way where the car is now.
 func _has_to_pass(cars: Array, far: float) -> bool:
 	_turn_at = INF
+	_look_in = maxi(_look_in - 1, 0)
 	var near := []
 	for c: Node3D in cars:
 		var to := c.global_position - global_position
@@ -738,10 +741,12 @@ func _has_to_pass(cars: Array, far: float) -> bool:
 		_passing = lane.touched
 		# Once it is on its way over it stays with that, as long as it is a way through.
 		if _swerve == 0.0 or not _gets_through(_swerve, near, PASS_GAP - 0.1, false):
-			if _swerve != 0.0 or int(_held_by_car * 60.0) % PASS_RETRY == 0:
+			if _look_in == 0:
 				_swerve = _shift_past(near)
-				if _swerve == 0.0 and _held_by_car > TURN_ELSE:
-					_pick_past(near)
+				if _swerve == 0.0:
+					_look_in = PASS_RETRY
+					if _held_by_car > TURN_ELSE:
+						_pick_past(near)
 	return at < INF and not _turns_before(on, at)
 
 ## How far over there is a way past `cars`: the least there is, but rather to the left, as there may
@@ -1190,6 +1195,7 @@ func _untangle(delta: float) -> bool:
 		_asks = not (_t > BACK_MIN - BACK_OVER and _room_behind(BACK_MIN))
 		if not _asks:
 			_back = BACK_UP
+			_hemmed = false  # it is looked at again once the car has made room
 			_backed = 0.0
 			_rest_more = BACK_LONG
 			_stood = 0.0
