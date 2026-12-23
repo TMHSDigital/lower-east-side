@@ -1611,10 +1611,10 @@ func _driving() -> void:
 	if car == null:
 		return
 	var side: Vector3 = car.global_basis.x
-	p.global_position = car.global_position + side * 2.0 + Vector3(0, 0.5, 0)
-	if not dt._places.is_open(Vector2(p.global_position.x, p.global_position.z)):
-		p.global_position = car.global_position - side * 2.0 + Vector3(0, 0.5, 0)
-	await _tree.create_timer(0.3).timeout
+	var by: Vector3 = car.global_position + side * 2.0 + Vector3(0, 0.5, 0)
+	if not dt._places.is_open(Vector2(by.x, by.z)):
+		by = car.global_position - side * 2.0 + Vector3(0, 0.5, 0)
+	await _put_in_street(by, 0.3)
 	var hud = _tree.get_first_node_in_group("hud")
 	_log("car prompt: " + (hud.prompt_label.text if hud else ""))
 	dt._check(p.nearest_car() == car and hud != null and hud.prompt_label.text.contains("Drive"), "by a parked car the prompt offers to drive it (%s)" % (hud.prompt_label.text if hud else ""))
@@ -1666,7 +1666,7 @@ func _driving() -> void:
 		and EnterExit.box_distance(d, p.global_position) < 4.5, "standing on open ground beside the car")
 	dt._check(p.is_on_floor() or absf(p.global_position.y) < 0.6, "on their feet on the ground (y %.2f)" % p.global_position.y)
 	dt._check(hud != null and not hud.speed_label.visible, "the speed readout is gone on foot")
-	dt._check(p.nearest_car() == d, "the car can be got back into")
+	dt._check(p.nearest_car() == d, "the car can be got back into (%s)" % _cars_by_player(d))
 	d.recycle()
 	await _tree.process_frame
 	dt._check(not car.taken and car.visible, "once the car is recycled, the parked car is back at the curb")
@@ -1683,12 +1683,12 @@ func _driving() -> void:
 		return
 	tc.set_physics_process(false)
 	tc._speed = 0.0
-	p.global_position = tc.global_position + tc.global_basis.x * 2.2 + Vector3(0, 0.3, 0)
-	await _tree.create_timer(0.2).timeout
+	await _put_in_street(tc.global_position + tc.global_basis.x * 2.2 + Vector3(0, 0.3, 0), 0.2, tc)
 	var peds0 := _tree.get_nodes_in_group("pedestrians").size()
 	var at: Vector3 = tc.global_position
 	heat0 = GameState.heat
-	dt._check(p.nearest_car() == tc and p.enter_car(tc), "a stopped traffic car can be carjacked")
+	var there := _cars_by_player(tc)
+	dt._check(p.nearest_car() == tc and p.enter_car(tc), "a stopped traffic car can be carjacked (%s)" % there)
 	var j = p.vehicle
 	dt._check(j != null and j.global_position.distance_to(at) < 0.5, "the player drives the carjacked car from where it stood")
 	dt._check(GameState.heat >= heat0 + StreetRules.HEAT_EVENTS[&"carjack"].heat * GameState.heat_scale - 0.5, "carjacking adds carjack heat (%.1f -> %.1f)" % [heat0, GameState.heat])
@@ -1880,6 +1880,31 @@ func _turns_round(r: PackedVector2Array, within: float) -> bool:
 			if b.length() > 0.5 and a.normalized().dot(b.normalized()) < -0.5:
 				return true
 	return false
+
+## Puts the player down at `at`, out in the street, for `secs`: once no traffic car is on that
+## spot, and with the traffic held still, so that none runs into them there. `but` is a car
+## already held for the step, which stays held.
+func _put_in_street(at: Vector3, secs: float, but: Node3D = null) -> void:
+	var cars := _tree.get_nodes_in_group("traffic").filter(func(c): return c != but)
+	var steps := 0
+	while steps < 10 * Engine.physics_ticks_per_second and cars.any(func(c): return is_instance_valid(c) and EnterExit.box_distance(c, at) < 1.0):
+		await _tree.physics_frame
+		steps += 1
+	var held := cars.filter(func(c): return is_instance_valid(c) and c.is_physics_processing())
+	for c in held:
+		c.set_physics_process(false)
+	_p.global_position = at
+	await _tree.create_timer(secs).timeout
+	for c in held:
+		if is_instance_valid(c):
+			c.set_physics_process(true)
+
+## Where the player stands, how near the car `own` is and whether it can be taken, and which car
+## is the nearest that can be.
+func _cars_by_player(own: Node3D) -> String:
+	var tell := func(c) -> String:
+		return "none in reach" if c == null else "%s %.2f m off at %.1f m/s" % [EnterExit.kind_of(c), EnterExit.box_distance(c, _p.global_position), c.speed if c.is_in_group("drivable") else c.current_speed() if c.has_method("current_speed") else 0.0]
+	return "player at %s, the car: %s%s, %s; nearest: %s" % [_p.global_position.snapped(Vector3.ONE * 0.01), tell.call(own), ", health %.0f" % own.health if own.get("health") != null else "", "can be taken" if EnterExit.can_take(own) else "can't be taken", "the same" if _p.nearest_car() == own else tell.call(_p.nearest_car())]
 
 func _route_len(r: PackedVector2Array) -> float:
 	var n := 0.0
