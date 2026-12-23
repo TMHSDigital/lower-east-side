@@ -12,6 +12,7 @@ extends RefCounted
 ## chase camera's framing and the HUD speed text.
 
 const GROUP := "driving"
+const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
@@ -323,11 +324,14 @@ static func run(t: SceneTree) -> void:
 	left.global_basis = tc.global_basis
 	left.set_physics_process(false)
 	tc.set_physics_process(true)
-	for i in 420:
+	var hit := 0
+	for i in 600:  # it stands while it moves over
 		await t.physics_frame
+		hit += 1 if Pursuit.footprint_gap(tc.global_transform, left.global_transform) <= 0.0 else 0
 		if tc.global_position.z > left.global_position.z + 8.0:
 			break
 	t._check(tc.global_position.z > left.global_position.z + 5.0, "traffic gets past a car left in its lane (%.1f m past)" % (tc.global_position.z - left.global_position.z))
+	t._check(hit == 0, "without touching it (%d steps)" % hit)
 	left.free()
 	tc.free()
 

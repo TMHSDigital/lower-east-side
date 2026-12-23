@@ -264,6 +264,8 @@ static func _face_to_face(t: SceneTree) -> void:
 	await _side_by_side(t)
 	await _nose_to_side(t)
 	await _moved_over(t)
+	await _past_a_left_car(t)
+	await _no_way_past(t)
 
 	var arena := Node3D.new()
 	t.root.add_child(arena)
@@ -571,6 +573,131 @@ static func _moved_over(t: SceneTree) -> void:
 		t._check(car.global_position.x > 770.0 or car._dir == -1, "and drives on when it can (%s: at %s)" % [what, car.global_position])
 		car.free()
 		thing.free()
+
+## A car left standing in the lane, some way off the middle of it or across it: one that comes up
+## behind it waits until it is far enough over, then passes without touching it. With no room
+## beside it, it stays where it is.
+static func _past_a_left_car(t: SceneTree) -> void:
+	var street := {"pts": PackedVector2Array([Vector2(700, 300), Vector2(900, 300)]), "w": 10.0}
+	var z := 300.0 + Car.lane_of(5.0)
+	for off in [0.3, -0.3, 0.7, -0.7, 1.0, -1.0, 1.9, -1.9]:
+		for turned in [0.0, 0.5]:
+			var left := _left_car(t, Vector3(745, 0.02, z + off), PI / 2 + turned)
+			var car := _car(t, [street], street, 0, 1)
+			car.rotation.y = PI / 2
+			await t.physics_frame
+			var hit := 0
+			for i in 60 * 20:
+				await t.physics_frame
+				car._physics_process(dt_())
+				hit += 1 if _touch(car, left) else 0
+				if car.global_position.x > 775.0 and absf(car._lane_shift) < 0.05:
+					break
+			t._check(hit == 0 and car.global_position.x > 775.0 and absf(car._lane_shift) < 0.05,
+				"a car passes one left %.1f m off its lane, turned %.1f, without touching it, and is back in its lane (%d steps, at %s)" % [off, turned, hit, car.global_position])
+			car.free()
+			left.free()
+	for off in [0.3, 0.7, 1.0]:
+		for what in ["wall", "person", "car"]:
+			var left := _left_car(t, Vector3(745, 0.02, z + off), PI / 2)
+			var side: Node3D
+			if what == "car":
+				side = _car(t, [street], street, 0, -1)
+				side._t = 200.0 - 38.0
+				side._apply()
+				side.rotation.y = -PI / 2
+				side._speed = 0.0
+				side._lane_shift = 0.6
+				side._apply()
+			else:
+				side = _solid(t, Vector3(60, 1.4, 0.4) if what == "wall" else Vector3(0.5, 1.7, 0.5), 1 if what == "wall" else 2)
+				side.global_position = Vector3(738, 0.9, z - 1.4)
+			var car := _car(t, [street], street, 0, 1)
+			car.rotation.y = PI / 2
+			await t.physics_frame
+			var hit := 0
+			for i in 60 * 10:
+				await t.physics_frame
+				car._physics_process(dt_())
+				hit += 1 if _touch(car, left) or (what == "car" and _touch(car, side)) else 0
+			var at: float = car.global_position.x
+			t._check(hit == 0 and (what != "wall" or at < 741.0), "with a %s beside it, it touches neither (%.1f m off, %d steps, at %.1f)" % [what, off, hit, at])
+			side.free()
+			for i in 60 * 12:
+				await t.physics_frame
+				car._physics_process(dt_())
+				hit += 1 if _touch(car, left) else 0
+				if car.global_position.x > 775.0:
+					break
+			t._check(hit == 0 and car.global_position.x > 775.0, "and passes once there is room (%s, %d steps, at %s)" % [what, hit, car.global_position])
+			car.free()
+			left.free()
+
+## A narrow street with a car left in the lane and another parked opposite: the one that has gone
+## over and finds no way through doesn't stand there for good.
+static func _no_way_past(t: SceneTree) -> void:
+	var street := {"pts": PackedVector2Array([Vector2(700, 300), Vector2(900, 300)]), "w": 8.0}
+	var net := [street]
+	for k in 8:
+		net.append({"pts": PackedVector2Array([Vector2(700, 380 + k * 12), Vector2(900, 380 + k * 12)]), "w": 10.0})
+	var arena := Node3D.new()
+	t.root.add_child(arena)
+	var fake := GDScript.new()
+	fake.source_code = "extends Node3D\nvar vehicle = null\nvar velocity := Vector3.ZERO\n"
+	fake.reload()
+	var me: Node3D = fake.new()
+	arena.add_child(me)
+	me.position = Vector3(740, 0, 270)
+	var cam := Camera3D.new()
+	arena.add_child(cam)
+	cam.position = Vector3(740, 3, 270)
+	cam.look_at_from_position(cam.position, Vector3(740, 3, 330))
+	cam.make_current()
+	var left := _left_car(t, Vector3(745, 0.02, 300.0 + Car.lane_of(4.0)), PI / 2)
+	var opposite := _solid(t, Vector3(4.4, 1.4, 1.9), 4)
+	opposite.global_position = Vector3(748, 0.7, 298.0)
+	var car := _car(t, net, street, 0, 1)
+	car.rotation.y = PI / 2
+	car.player = me
+	await t.physics_frame
+	var hits := [0]
+	var gone := [false]  # put on from somewhere else, which may be the same street
+	var run := func(secs: float) -> void:
+		for i in int(secs * 60.0):
+			await t.physics_frame
+			var was: Vector3 = car.global_position
+			car._physics_process(dt_())
+			hits[0] += 1 if _touch(car, left) else 0
+			gone[0] = car.global_position.distance_to(was) > 5.0
+			if gone[0]:
+				break
+	await run.call(30.0)
+	t._check(not gone[0] and car._held_t > Car.GIVE_UP, "with no way past, in plain view, it waits, and knows it is held up (%.0f s, at %s)" % [car._held_t, car.global_position])
+	cam.look_at_from_position(cam.position, Vector3(740, 3, 200))
+	await run.call(5.0)
+	t._check(gone[0], "once out of sight it goes on from somewhere else (at %s)" % car.global_position)
+	t._check(hits[0] == 0, "and hits nothing (%d steps)" % hits[0])
+	car.free()
+	left.free()
+	opposite.free()
+	arena.free()
+
+static func _left_car(t: SceneTree, at: Vector3, yaw: float) -> Node3D:
+	var car: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
+	t.root.add_child(car)
+	car.set_physics_process(false)
+	car.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	return car
+
+static func _solid(t: SceneTree, size: Vector3, layer: int) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = size
+	body.add_child(cs)
+	t.root.add_child(body)
+	return body
 
 ## TrafficNet.at() against going through every street of the map, at 200 of its corners.
 static func _corners(t: SceneTree) -> void:

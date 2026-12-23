@@ -167,7 +167,7 @@ function Invoke-Godot([string[]]$GodotArgs, [string]$Label, [string]$Show) {
 	if ($changed) { throw $note }
 }
 
-function Invoke-Headless([string[]]$GodotArgs, [string]$Label, [string]$Show = '^(AUTOTEST|CONTINUE_CHECK) (PASSED|FAILED)|^RUN new seed=|^PLACES ') {
+function Invoke-Headless([string[]]$GodotArgs, [string]$Label, [string]$Show = '^(AUTOTEST|CONTINUE_CHECK) (PASSED|FAILED)|^RUN new seed=|^PLACES |^WARNING: the drive ') {
 	Invoke-Godot (@('--headless', '--audio-driver', 'Dummy', '--path', $project) + $GodotArgs) $Label $Show
 }
 

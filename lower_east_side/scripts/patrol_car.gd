@@ -116,7 +116,13 @@ var drops := 0  # cops let out at the curb
 var hold := false  # stand still (the screenshot pose)
 var show_lights := false  # lights on whatever the heat (the screenshot pose)
 var pinned := false  # stands exactly where it was put, lights on (the chase pose)
-var pursuing := false  # on a chase after the player's car (cop_director.gd sets it)
+var pursuing := false:  # on a chase after the player's car (cop_director.gd sets it)
+	set(on):
+		if on and not pursuing:
+			var over := _lane_shift  # it stays where it is
+			_reset_moves()
+			_lane_shift = over
+		pursuing = on
 var gave_up := false  # the player lost them: cruise and turn at random until found again
 var chase_target: Node3D = null  # the car being chased (drivable_car.gd)
 var direct := false  # off the lane, driving straight at the car
@@ -337,13 +343,18 @@ func _blocker() -> int:
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		if not over and to.length() < GIVE_WAY + LENGTH * 0.5 and to.normalized().dot(fwd) > -0.2:
 			return BLOCK_PLAYER
-	var b := super()
-	# On a chase, traffic in the lane is passed like a car left standing there.
-	return BLOCK_PARKED if pursuing and b == BLOCK_TRAFFIC else b
+	return super()
+
+## On a chase, traffic in the lane is passed like a car left standing there.
+func _passes(_c: Node3D) -> bool:
+	return pursuing
 
 ## On a chase it doesn't make room for anyone; they do for it.
 func _meets(c: Node3D, fwd: Vector3) -> bool:
 	return not pursuing and super(c, fwd)
+
+func _untangle(delta: float) -> bool:
+	return not pursuing and super(delta)
 
 ## Standing at the curb it waits for nobody, so nobody goes before it.
 func _waits_for(c: Node3D) -> bool:
@@ -442,6 +453,7 @@ func _chase_step(delta: float) -> bool:
 		snap_to_road()
 	elif not direct and dist < DIRECT_RANGE and _clear and _direct_cool <= 0.0:
 		direct = true
+		_reset_moves()
 		_yaw = rotation.y
 		_wall_t = 0.0
 		_blend = Vector3.ZERO
@@ -569,9 +581,7 @@ func snap_to_road() -> void:
 	_dir = dir
 	_t = (pts[k] if dir == 1 else pts[k + 1]).distance_to(best[2])
 	_plan = {}
-	_stranded = false
-	_lane_shift = 0.0
-	_swerve = 0.0
+	_reset_moves()
 	var before := global_position
 	var yaw := rotation.y
 	_apply()

@@ -199,4 +199,102 @@ static func run(t: SceneTree) -> void:
 	await t.process_frame
 	t._check(place.get_child_count() == 0, "and it goes again")
 	place.free()
+	await _on_a_chase(t)
 	t._finished.append(GROUP)
+
+## On a chase, following the streets: at a corner another car stands in it waits, without backing
+## up, and goes as soon as it can. What it was in the middle of before the chase is over. It passes
+## cars that stand in its lane, but not through them.
+static func _on_a_chase(t: SceneTree) -> void:
+	const Car := preload("res://scripts/traffic_car.gd")
+	const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+	const DT := 1.0 / 60.0
+	var a := {"pts": PackedVector2Array([Vector2(1700, 300), Vector2(1760, 300)]), "w": 10.0}
+	var b := {"pts": PackedVector2Array([Vector2(1760, 300), Vector2(1760, 400)]), "w": 10.0}
+	var net := [a, b]
+	var goal := Node3D.new()  # what it is after, too far to drive straight at
+	t.root.add_child(goal)
+	goal.global_position = Vector3(1760, 0, 900)
+	var make := func(kind: GDScript, st: Dictionary, along: float) -> Node3D:
+		var c: Node3D = kind.new()
+		t.root.add_child(c)
+		c.set_physics_process(false)
+		c.network = net
+		c.start(st.pts, 5.0, 0, 1)
+		c._t = along
+		c._speed = 8.0 if kind == PatrolCar else 0.0
+		for i in 40:
+			c._apply()  # round to its street's way
+		return c
+	for begin in ["at the corner", "backing up", "resting"]:
+		var car: Node3D = make.call(PatrolCar, a, 40.0)
+		# Askew just round the corner: not in its way before that.
+		var other: Node3D = make.call(Car, b, 4.95)
+		other.rotation.y = PI * 0.75
+		car.chase_target = goal
+		car.pursuing = begin == "at the corner"
+		await t.physics_frame
+		var back := 0.0
+		var most := 0.0
+		for i in 60 * 14:
+			await t.physics_frame
+			car._physics_process(DT)
+			if not car.pursuing and (car._back > 0.0 if begin == "backing up" else car._rest > 0.0):
+				car.pursuing = true
+				most = 0.0
+			most = maxf(most, car.global_position.x)
+			back = maxf(back, most - car.global_position.x) if car.pursuing else 0.0
+		t._check(car.pursuing and back < 0.05 and car.path == a.pts, "on a chase, %s when it began, it waits without backing up (%.1f m)" % [begin, back])
+		other.free()
+		await t.physics_frame
+		for i in 60:
+			await t.physics_frame
+			car._physics_process(DT)
+		t._check(car._speed > 3.0, "and is off as soon as the way is free (%.1f m/s)" % car._speed)
+		car.free()
+	# What it stood for before it went straight at the car it is after is over too.
+	var car: Node3D = make.call(PatrolCar, b, 20.0)
+	goal.global_position = car.global_position + Vector3(0, 0, 25)
+	car.chase_target = goal
+	car.pursuing = true
+	for v in ["_rest", "_rest_more", "_stood", "_held_t"]:
+		car.set(v, 8.0)
+	car._past[goal] = true
+	await t.physics_frame
+	car._physics_process(DT)
+	t._check(car.direct and car._rest == 0.0 and car._rest_more == 0.0 and car._stood == 0.0 and car._held_t == 0.0 and car._past.is_empty(), "close to the car it is after, it leaves the lane and drops what it was doing there")
+	car.pursuing = false
+	for i in 60:
+		await t.physics_frame
+		car._physics_process(DT)
+	t._check(not car.direct and car._speed > 2.0, "and drives on at once when the chase is over (%.1f m/s)" % car._speed)
+	car.free()
+	# Past a car standing in its lane, and not into one with no room beside it.
+	for what in ["standing", "no room"]:
+		car = make.call(PatrolCar, b, 5.0)
+		goal.global_position = Vector3(1760, 0, 900)
+		car.chase_target = goal
+		car.pursuing = true
+		var other: Node3D = make.call(Car, b, 30.0)
+		var wall := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = BoxShape3D.new()
+		cs.shape.size = Vector3(0.4, 1.4, 80)
+		wall.add_child(cs)
+		t.root.add_child(wall)
+		wall.global_position = other.global_position + Vector3(1.4 if what == "no room" else 30.0, 0.7, 0)
+		await t.physics_frame
+		var hit := 0
+		var passed := false
+		for i in 60 * 12:
+			await t.physics_frame
+			car._physics_process(DT)
+			hit += 1 if Pursuit.footprint_gap(car.global_transform, other.global_transform) <= 0.0 else 0
+			if car.global_position.z > other.global_position.z + 6.0:
+				passed = true
+				break
+		t._check(hit == 0 and passed == (what != "no room"), "on a chase it gets past a car in its lane without driving through it (%s: %d steps, past %s)" % [what, hit, passed])
+		car.free()
+		other.free()
+		wall.free()
+	goal.free()
