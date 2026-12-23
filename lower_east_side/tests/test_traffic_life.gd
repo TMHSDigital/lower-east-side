@@ -567,10 +567,13 @@ static func _moved_over(t: SceneTree) -> void:
 			other.free()
 		if what.begins_with("person"):
 			thing.global_position.z += 20.0
+		hit = 0
 		for i in 60 * 12:
 			await t.physics_frame
 			car._physics_process(dt_())
-		t._check(car.global_position.x > 770.0 or car._dir == -1, "and drives on when it can (%s: at %s)" % [what, car.global_position])
+			var off: Vector3 = (thing.global_position - car.global_position).abs()
+			hit += 1 if off.x < 2.2 + box.size.x * 0.5 and off.z < 0.95 + box.size.z * 0.5 else 0
+		t._check((car.global_position.x > 770.0 or car._dir == -1) and hit == 0, "and drives on when it can (%s: at %s, touching it for %d steps)" % [what, car.global_position, hit])
 		car.free()
 		thing.free()
 

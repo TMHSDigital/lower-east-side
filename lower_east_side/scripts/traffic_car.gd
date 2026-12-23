@@ -1097,7 +1097,8 @@ func _room_over(way: float) -> bool:
 
 ## Moves the car over some of the way to `shift_to`. Returns whether there was room for it. One that
 ## stands may have something right before its nose: the left car it is going to pass, or what it
-## stopped for while it was out of its lane. It moves away from that sideways, so that doesn't count.
+## stopped for while it was out of its lane. That doesn't count: only what is right beside it does, and
+## people, parked cars and walls in the lane it goes back to.
 func _slide(shift_to: float, delta: float) -> bool:
 	if absf(shift_to - _lane_shift) > 0.001:
 		var back := absf(shift_to) < absf(_lane_shift)

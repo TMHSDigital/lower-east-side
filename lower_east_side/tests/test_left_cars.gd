@@ -386,6 +386,7 @@ static func _makes_room(t: SceneTree) -> void:
 	var lane := Car.lane_of(7.0)
 	for what in ["a left car", "a parked car", "a wall"]:
 		var hits := []
+		var after := []
 		var over := 0
 		var cases := 0
 		for side in [1.0, -1.0]:
@@ -434,11 +435,24 @@ static func _makes_room(t: SceneTree) -> void:
 								most = maxf(most, absf(pair[0]._lane_shift))
 								hit += 1 if _overlaps(pair[0], thing) else 0
 							over += 1 if most > 0.2 else 0
+							var which := "%s, turned %.1f, %.1f m beside the lane, %.0f m on, %.0f m/s" % ["right" if side > 0.0 else "left", turned, beside, z, speed]
 							if hit > 0:
-								hits.append("%s, turned %.1f, %.1f m beside the lane, %.0f m on, %.0f m/s: %d steps" % ["right" if side > 0.0 else "left", turned, beside, z, speed, hit])
-							for c in pair + [thing]:
-								c.free()
+								hits.append("%s: %d steps" % [which, hit])
+							# With the other car gone it goes back to its lane and on, past the thing.
+							pair.pop_back().free()
+							hit = 0
+							var steps := 0
+							while pair[0].global_position.z > at.y - 6.0 and steps < 60 * 20:
+								await t.physics_frame
+								pair[0]._physics_process(DT)
+								hit += 1 if _overlaps(pair[0], thing) else 0
+								steps += 1
+							if hit > 0 or steps == 60 * 20:
+								after.append("%s: touching it for %d steps, %.1f m short of it" % [which, hit, pair[0].global_position.z - at.y])
+							pair[0].free()
+							thing.free()
 		t._check(hits.is_empty() and over > 0, "making room for one coming the other way, a car never moves into %s (%d of %d, moved over in %d; %s)" % [what, hits.size(), cases, over, "; ".join(hits.slice(0, 4))])
+		t._check(after.is_empty() and cases > 0, "and with that one gone, it gets past %s without touching it (not in %d of %d; %s)" % [what, after.size(), cases, "; ".join(after.slice(0, 4))])
 
 ## Whether a car touches a thing, by the shape that thing has.
 static func _overlaps(car: Node3D, thing: Node3D) -> bool:
