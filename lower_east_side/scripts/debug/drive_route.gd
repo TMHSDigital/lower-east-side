@@ -7,8 +7,6 @@ extends RefCounted
 var route := PackedVector2Array()
 var cruise := 13.0  # m/s on the straight
 var _i := 1  # the route point the car is heading for
-var _pinned := 0.0  # seconds against something that isn't traffic, with the road ahead clear
-var _backing := 0.0  # seconds left of backing off it, and then of driving along it
 var done := false  # the end was reached and the car has stopped
 
 ## A route of about `length` metres along the drivable streets (`network`, [{pts, w}]),
@@ -194,7 +192,7 @@ static func clear_length(route: PackedVector2Array, space: PhysicsDirectSpaceSta
 
 ## The driving controls for this step: [throttle, steer, handbrake]. For a drivable
 ## car's `scripted` (it calls this with itself and the step's delta).
-func controls(car: Node3D, delta: float) -> Array:
+func controls(car: Node3D, _delta: float) -> Array:
 	if route.size() < 2:
 		return [0.0, 0.0, true]
 	var p := Vector2(car.global_position.x, car.global_position.z)
@@ -212,19 +210,7 @@ func controls(car: Node3D, delta: float) -> Array:
 	var angle := atan2(f.x * to.y - f.y * to.x, f.dot(to))  # > 0: the target is to the right
 	var want := cruise * (1.0 - clampf(absf(angle) / 1.2, 0.0, 0.7))
 	want = minf(want, maxf(end_d * 0.6, 3.0))
-	var room := _room_ahead(car, p, f)
-	want = minf(want, room)
-	# Knocked off the road and nose to a wall, it backs off and drives along it a little, as anyone would.
-	# It never does that for a car in front: there it waits, so a jam shows as one.
-	_pinned = _pinned + delta if absf(spd) < 0.5 and want > 2.0 and room == INF else 0.0
-	if _pinned > 2.0:
-		_pinned = 0.0
-		_backing = 5.5
-	if _backing > 0.0 and room == INF:
-		_backing -= delta
-		var on := (route[_i] - route[_i - 1]).normalized()  # beside the road, the way the road goes
-		var turn := clampf(atan2(f.cross(on), f.dot(on)) * 2.2, -1.0, 1.0)
-		return [-1.0, -turn, false] if _backing > 3.5 else [clampf((6.0 - spd) * 0.4, -1.0, 1.0), turn, false]
+	want = minf(want, _room_ahead(car, p, f))
 	var throttle := clampf((want - spd) * 0.4, -1.0, 1.0)
 	return [throttle, clampf(angle * 2.2, -1.0, 1.0), false]
 
@@ -249,6 +235,7 @@ func _ahead(p: Vector2, dist: float) -> Vector2:
 	return route[-1]
 
 ## The speed to keep for traffic and cops in front: stop under 7 m, follow under 16 m.
+## The more a car stands across, the further to the side it is still in the way.
 func _room_ahead(car: Node3D, p: Vector2, f: Vector2) -> float:
 	var limit := INF
 	for group in ["traffic", "cops"]:
@@ -256,6 +243,8 @@ func _room_ahead(car: Node3D, p: Vector2, f: Vector2) -> float:
 			var d := Vector2(o.global_position.x, o.global_position.z) - p
 			var ahead := d.dot(f)
 			var side := absf(d.dot(Vector2(-f.y, f.x)))
-			if ahead > 0.0 and ahead < 16.0 and side < 2.6:
+			var z := Vector2(o.global_basis.z.x, o.global_basis.z.z).normalized()
+			var wide := 1.05 + absf(z.dot(f)) * 0.95 + absf(z.cross(f)) * 2.2 if group == "traffic" else 0.0
+			if ahead > 0.0 and ahead < 16.0 and side < maxf(2.6, wide):
 				limit = minf(limit, 0.0 if ahead < 7.0 else (ahead - 7.0) * 1.2)
 	return limit

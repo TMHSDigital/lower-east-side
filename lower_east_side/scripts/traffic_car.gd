@@ -57,6 +57,18 @@ const MEET_ASIDE := 2.8  # metres it goes over at most
 const CROSS_WAIT := 1.5  # seconds two cars at a corner each stand waiting for the other before one goes
 const PLAYER_WAIT := 6.0  # seconds it stands for the player's car, honking, before it looks for a way past
 const CREEP := 1.2  # metres of its way it has to have clear for that
+# Cars that all stand in each other's way: one of them backs up, and lets the others go first.
+const BACK_WAIT := 2.0  # seconds it stands like that first, up to twice as many
+const BACK_SOON := 9.0  # seconds after which it no longer leaves that to another car close by
+const BACK_UP := 5.0  # metres
+const BACK_FAR := 10.0  # at most, while it is still across the way of one that waits for it
+const BACK_MIN := 2.5  # metres it has to have for that; with less, the one behind it has to
+const BACK_OVER := 4.0  # how far past the start of its stretch: some at a corner are a metre or two long
+const BACK_SPEED := 1.5  # m/s
+const BACK_REST := 4.0  # seconds it then stays there
+const BACK_LONG := 10.0  # and as many more at most while one ahead of it still stands in the knot
+const TURN_ELSE := 1.0  # seconds a car waits for room round the corner before it takes another street
+const GIVE_UP := 15.0  # seconds held up after which it goes on from another street, if out of sight
 const RESPAWN_AWAY := 120.0  # a carjacked car comes back at least this far from the player...
 const RESPAWN_REACH := 450.0  # ...and at most this far, if there is a street that near
 const RECYCLE_DIST := 220.0  # a car further from the player than this goes on from a street near them:
@@ -264,6 +276,15 @@ var _meet_at := INF  # how near that car is
 var _tight := false  # and there isn't room to pass them yet
 var _stood := 0.0  # seconds it has stood for other traffic, or the player's car
 var _past := {}  # the cars standing at a corner that it is creeping past
+var _knot := false  # what holds it up stands too, and isn't just the car ahead in a queue
+var _asks := false  # it would back up, but for the car behind it: that one should
+var _at_corner := false  # held up at the end of its street, by a car where it comes out
+var _patience := BACK_WAIT
+var _back := 0.0  # metres still to back up
+var _backed := 0.0  # metres it has backed up this time
+var _rest_more := 0.0  # what is left of BACK_LONG
+var _rest := 0.0  # seconds it still leaves the others to go
+var _held_t := 0.0  # seconds since it last drove on properly, held up
 var _recycle_t := 0.0
 var _stranded := false  # at the end of a one-way street that leaves the map: it needs a new spot
 var _rng := RandomNumberGenerator.new()  # its own, so moving a car changes nothing the run's seed places
@@ -402,6 +423,9 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_plan = {}
 	_stranded = false
 	_past.clear()
+	_back = 0.0
+	_rest = 0.0
+	_held_t = 0.0
 	_set_signal(0)
 	_apply()
 
@@ -452,14 +476,15 @@ func respawn_away(from: Vector2) -> void:
 static func lane_of(half_w: float) -> float:
 	return clampf(half_w - 3.6, 1.3, 3.5)
 
-## Goes on from a street near the player if it is too far from them to matter, or has nowhere
-## left to drive. With no good spot it stays as it is and tries again later.
+## Goes on from a street near the player if it is too far from them to matter, has nowhere
+## left to drive or gets nowhere in a jam. With no good spot it stays as it is and tries again later.
 func _come_back() -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var pp := Vector2(player.global_position.x, player.global_position.z)
 	var police := is_in_group("patrol")  # the cop director moves those, unless they are stranded
-	if not _stranded and (police or Vector2(global_position.x, global_position.z).distance_to(pp) <= RECYCLE_DIST):
+	var given_up := _stranded or (_held_t > GIVE_UP and not police)
+	if not given_up and (police or Vector2(global_position.x, global_position.z).distance_to(pp) <= RECYCLE_DIST):
 		return
 	var here := Vector2(global_position.x, global_position.z)
 	if _in_view(here, Vector2(global_basis.z.x, global_basis.z.z)) if police else not can_recycle():
@@ -597,30 +622,42 @@ func _blocker() -> int:
 	_aside = 0.0
 	_meet_at = INF
 	_tight = false
-	var check := func(other: Vector3) -> bool:
+	var check := func(other: Vector3, wide := 2.2) -> bool:
 		var to := other - here
 		if to.y > OVER:
 			return false
 		to.y = 0
 		var ahead := to.dot(fwd)
 		var side := (to - fwd * ahead).length()
-		return ahead > 0.5 and ahead < reach and side < 2.2
+		return ahead > 0.5 and ahead < reach and side < wide
 	var held := false
+	var far := maxf(24.0, reach * 1.5)  # nothing below looks further
 	for c in get_tree().get_nodes_in_group("traffic"):
 		if c == self:
 			continue
-		if _meets(c, fwd):
-			held = (_meeting(c, fwd, reach) and not _gets_past(c, fwd)) or held
-		elif check.call(c.global_position):
-			held = not _gets_past(c, fwd) or held
-		else:
+		var there: Vector3 = c.global_position
+		if absf(there.x - here.x) > far or absf(there.z - here.z) > far:
 			_past.erase(c)
+			continue
+		var in_way: bool = _meeting(c, fwd, reach) if _meets(c, fwd) else check.call(c.global_position, _reach_across(c, fwd))
+		if not in_way:
+			_past.erase(c)
+			held = held or _lets_through(c, c.global_basis.z * c._speed, fwd)
+		elif not _gets_past(c, fwd):
+			held = true
+			_knot = _knot or (c._speed < 0.3 and (c._asks or c.global_basis.z.dot(fwd) < 0.7))
 	var theirs = player.get("vehicle") if player else null
 	if theirs != null and is_instance_valid(theirs) and _meets(theirs, fwd):
 		if _meeting(theirs, fwd, reach) and not _gets_past_theirs(theirs, fwd):
+			_knot = absf(theirs.speed) < 0.5
 			return BLOCK_PLAYER
-	elif player and theirs != null and is_instance_valid(theirs) and check.call(player.global_position) and _gets_past_theirs(theirs, fwd):
-		pass
+	elif player and theirs != null and is_instance_valid(theirs):
+		if check.call(theirs.global_position, _reach_across(theirs, fwd)):
+			if not _gets_past_theirs(theirs, fwd):
+				_knot = absf(theirs.speed) < 0.5 and (theirs.global_basis.z.dot(fwd) < -0.3 or _in_front_of(theirs))
+				return BLOCK_PLAYER
+		elif _lets_through(theirs, theirs.velocity, fwd):
+			return BLOCK_PLAYER
 	elif player and check.call(player.global_position):
 		# Only a player out on the road holds the car up; the sidewalk is theirs.
 		var streets := network if not network.is_empty() else [{"pts": path, "w": half_width * 2.0}]
@@ -638,17 +675,58 @@ func _blocker() -> int:
 
 ## Whether another car faces this one, so that the two have to pass each other.
 func _meets(c: Node3D, fwd: Vector3) -> bool:
-	return c.global_basis.z.dot(fwd) < -0.7
+	return c.global_basis.z.dot(fwd) < -0.85
+
+## Whether this car stands in front of the player's, so that they may be waiting for it.
+func _in_front_of(theirs: Node3D) -> bool:
+	var to := theirs.global_transform.affine_inverse() * global_position
+	return to.z > 0.0 and to.z < 10.0 and absf(to.x) < 3.6
+
+## How far to the side of this car's line the middle of another can be with some of it still in
+## the way: further the more it stands across.
+static func _reach_across(c: Node3D, fwd: Vector3) -> float:
+	var along := absf(c.global_basis.z.dot(fwd))
+	return maxf(2.2, 1.05 + along * 0.95 + sqrt(maxf(1.0 - along * along, 0.0)) * LENGTH * 0.5)
+
+## Which of two cars lets the other go first where their ways cross or run together: the one
+## behind if they go the same way, or else the younger. The player's always goes first, except
+## before a car in front of it.
+func _goes_after(c: Node3D, fwd: Vector3) -> bool:
+	var ahead := (c.global_position - global_position).dot(fwd)
+	if c.global_basis.z.dot(fwd) > 0.7 and absf(ahead) > 0.3:
+		return ahead > 0.0
+	return not c.is_in_group("traffic") or get_instance_id() > c.get_instance_id()
+
+## Whether this car stops for one that drives across its way or into its lane: because the other
+## goes first, or because it is too close for only one of them to brake.
+func _lets_through(c: Node3D, going: Vector3, fwd: Vector3) -> bool:
+	var soon := _would_meet(c, going, fwd)
+	return soon < INF and (_goes_after(c, fwd) or (soon <= 0.5 and c.global_basis.z.dot(fwd) < 0.7))
+
+## Whether two cars standing there would be less than `gap` metres (at most 0.4) apart.
+static func _within(a: Transform3D, b: Transform3D, gap: float) -> bool:
+	return a.origin.distance_squared_to(b.origin) < 28.0 and Pursuit.footprint_gap(a, b) < gap
+
+## Seconds until this car and one that drives across its way, or into its lane at a slant, run
+## into each other, looking a second or so ahead. INF if they don't.
+func _would_meet(c: Node3D, going: Vector3, fwd: Vector3) -> float:
+	if going.length() < 0.5 or absf(c.global_position.y - global_position.y) > OVER \
+			or c.global_position.distance_to(global_position) > 24.0 or going.normalized().dot(fwd) < -0.85:
+		return INF
+	var mine := Basis(Vector3.UP, atan2(fwd.x, fwd.z))
+	for k in range(1, 6):
+		var soon := k * 0.25
+		if _within(Transform3D(c.global_basis, c.global_position + going * soon),
+				Transform3D(mine, global_position + fwd * maxf(_speed, 3.0) * soon), 0.3):
+			return soon if Pursuit.footprint_gap(c.global_transform, global_transform) > 0.0 else INF
+	return INF
 
 ## Cars that come to a corner from different sides can each end up waiting for another. One that
-## has stood for a while, for a car that stands too, creeps on if there is really room for it;
-## and of two that are already touching, each in the other's way, the older goes.
+## has stood for a while, for a car that stands too, creeps on for as long as there is room.
 func _gets_past(c: Node3D, fwd: Vector3) -> bool:
 	if not _past.has(c) and (_stood < CROSS_WAIT or c._stood < CROSS_WAIT):
 		return false
-	var facing := c.global_basis.z.dot(fwd)
-	var older: bool = get_instance_id() < c.get_instance_id() and absf(facing) < 0.7 and (_past.has(c) or c._waits_for(self))
-	if facing > 0.7 or not (older or _clear_of(c, fwd)):
+	if c._speed > 0.5 or c.global_basis.z.dot(fwd) > 0.7 or not _clear_of(c, fwd):
 		_past.erase(c)
 		return false
 	_past[c] = true
@@ -675,7 +753,61 @@ func _waits_for(c: Node3D) -> bool:
 	var e := seg_ends()
 	var fwd: Vector2 = (e[1] - e[0]).normalized()
 	var to := Vector2(c.global_position.x - global_position.x, c.global_position.z - global_position.z)
-	return to.dot(fwd) > 0.5 and to.dot(fwd) < look_ahead(_speed) and absf(to.cross(fwd)) < 2.2
+	return to.dot(fwd) > 0.5 and to.dot(fwd) < look_ahead(_speed) and absf(to.cross(fwd)) < _reach_across(c, Vector3(fwd.x, 0.0, fwd.y))
+
+## Where the car comes out when it goes on from the end of this segment, onto the next one or
+## onto the street it picked: {at, way}.
+func _next_pose() -> Dictionary:
+	var pts := path
+	var hw := half_width
+	var seg := _seg + _dir
+	var dir := _dir
+	if seg < 0 or seg >= path.size() - 1:
+		var o: Array = _plan.get("opt", [])
+		if o.is_empty():
+			seg = _seg
+			dir = -_dir
+		else:
+			pts = o[0].pts
+			hw = o[0].w * 0.5
+			dir = o[1]
+			seg = o[2]
+	var a := pts[seg] if dir == 1 else pts[seg + 1]
+	var way := ((pts[seg + 1] - pts[seg]) * dir).normalized()
+	return {"at": a + Vector2(-way.y, way.x) * (lane_of(hw) - _lane_shift), "way": way}
+
+## Whether there is a car where this one comes out round the corner, or one about to be.
+func _corner_taken() -> bool:
+	var pose := _next_pose()
+	var e := seg_ends()
+	var fwd: Vector2 = (e[1] - e[0]).normalized()
+	var end: Vector2 = e[1] + Vector2(-fwd.y, fwd.x) * (lane_of(half_width) - _lane_shift)
+	if fwd.dot(pose.way) > 0.97 and end.distance_to(pose.at) < 1.0:
+		return false  # only a bend
+	var yaw := Basis(Vector3.UP, atan2(pose.way.x, pose.way.y))
+	var there := Transform3D(yaw, Vector3(pose.at.x, 0.08, pose.at.y))
+	var others := get_tree().get_nodes_in_group("traffic")
+	var theirs = player.get("vehicle") if player != null and is_instance_valid(player) else null
+	if theirs != null and is_instance_valid(theirs):
+		others.append(theirs)
+	for c: Node3D in others:
+		if c == self or c.global_position.distance_to(there.origin) > 18.0:
+			continue
+		var going: Vector3 = c.velocity if c == theirs else c.global_basis.z * c._speed
+		# Up against each other already: only if it gets further from it by going on.
+		var apart := Pursuit.footprint_gap(c.global_transform, global_transform) <= 0.0 \
+				and c.global_position.distance_to(there.origin) > c.global_position.distance_to(global_position)
+		for soon in [0.0, 0.2, 0.4, 0.6, 0.8]:
+			var on := Transform3D(c.global_basis, c.global_position + going * soon)
+			# It drives on from there: as far as it takes to stop, for one that stands.
+			var far := minf(maxf(_speed, 3.0) * soon, INF if going.length() >= 0.5 else 0.5 + _speed * _speed / 28.0)
+			var me := Transform3D(yaw, there.origin + yaw.z * far)
+			if not apart and _within(on, me, 0.4):
+				var standing := going.length() < 0.5
+				_knot = _knot or (standing and (c.global_basis.z.dot(yaw.z) < 0.7
+						or (_in_front_of(c) if c == theirs else c._asks or c._at_corner or c._waits_for(self))))
+				return true
+	return false
 
 ## A car coming the other way: notes how far over it takes to pass it, and returns whether it
 ## is too near to go on before there is room. They pass on the side they are on already, which
@@ -697,19 +829,137 @@ func _meeting(c: Node3D, fwd: Vector3, reach: float) -> bool:
 	return ahead < MEET_STOP
 
 ## Whether the car can go a little further over (`way` 1 to the right, -1 to the left): no wall,
-## parked car or person there.
+## car or person there.
 func _room_aside(way: float) -> bool:
+	return _is_free(0.0, 0.3 * way, LENGTH, [])
+
+## Out of its lane, whether the road just ahead is clear of what doesn't stand in a lane: parked
+## cars, people, walls. The cars on the road have rules of their own (_blocker).
+func _room_ahead() -> bool:
+	var far := 1.0 + _speed * _speed / 28.0 + _speed * 0.1
+	return _is_free((LENGTH + far) * 0.5, 0.0, far, _cars())
+
+## Whether nobody stands in the next metres of the lane the car goes back to, `right` of here.
+func _lane_ahead_free(right: float) -> bool:
+	return _is_free(LENGTH * 0.5 + 3.0, right, 6.0, _cars())
+
+func _cars() -> Array:
+	var cars := []
+	for group in ["traffic", "drivable"]:
+		for c in get_tree().get_nodes_in_group(group):
+			if c is CollisionObject3D:
+				cars.append(c.get_rid())
+	return cars
+
+func _room_behind(far := 1.0) -> bool:
+	return _is_free(-LENGTH * 0.5 - 0.1 - far * 0.5, 0.0, far, [])
+
+## Whether nothing solid is in a box `long` metres long and as wide as the car, its middle that
+## far ahead of the car's and to the right of it.
+func _is_free(ahead: float, right: float, long: float, but: Array) -> bool:
 	var e := seg_ends()
 	var fwd: Vector2 = (e[1] - e[0]).normalized()
-	var p := Vector2(global_position.x, global_position.z) + Vector2(-fwd.y, fwd.x) * 0.3 * way
+	var p := Vector2(global_position.x, global_position.z) + fwd * ahead + Vector2(-fwd.y, fwd.x) * right
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.9, 1.0, LENGTH)
+	box.size = Vector3(1.9, 1.0, long)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = box
 	q.transform = Transform3D(Basis(Vector3.UP, atan2(fwd.x, fwd.y)), Vector3(p.x, 0.8, p.y))
 	q.collision_mask = 1 | 2 | 4 | 16  # the world and traffic, people, parked cars, the FDR's middle wall
-	q.exclude = [get_rid()]
+	var skip: Array[RID] = [get_rid()]
+	skip.append_array(but)
+	q.exclude = skip
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+## Untangles cars that all wait for each other. One that has stood in a knot for a few seconds,
+## not the same number for each, backs up along its lane as far as there is room and then
+## leaves the others some time to go. With a car behind it, that one is to do it. Returns
+## whether the car is busy with it.
+func _untangle(delta: float) -> bool:
+	if _back > 0.0:
+		var step := BACK_SPEED * delta
+		if _crossed_behind():
+			return true  # one that drives past behind it first
+		if _t - step < -BACK_OVER or not _room_behind():
+			_asks = _back > 1.0 and _t - step >= -BACK_OVER  # not far enough: the one behind it too
+			_back = 0.0
+			_rest = BACK_REST
+		else:
+			_t -= step
+			_back -= step
+			_backed += step
+			if _back <= 0.0 and _backed < BACK_FAR and _across_a_way():
+				_back = 0.5
+			if _back <= 0.0:
+				_rest = BACK_REST
+			_apply()
+		return true
+	if _rest > 0.0:
+		_rest -= delta
+		if _rest <= 0.0 and _rest_more > 0.0 and _still_a_knot():
+			_rest = 0.5
+			_rest_more -= 0.5
+		return true
+	_asks = _asks and _stood > 0.0
+	if _knot and _stood > _patience and (_stood > BACK_SOON or not _another_makes_room()):
+		_patience = _stood + 0.5
+		_asks = not (_t > BACK_MIN - BACK_OVER and _room_behind(BACK_MIN))
+		if not _asks:
+			_back = BACK_UP
+			_backed = 0.0
+			_rest_more = BACK_LONG
+			_stood = 0.0
+			_patience = BACK_WAIT * (1.0 + _rng.randf())
+			return true
+	elif _stood == 0.0:
+		_patience = maxf(minf(_patience, BACK_WAIT * 2.0), BACK_WAIT)
+	return false
+
+## Whether this car stands across the way of one that waits for it.
+func _across_a_way() -> bool:
+	for c in get_tree().get_nodes_in_group("traffic"):
+		if c != self and c._speed < 0.3 and c.global_position.distance_to(global_position) < 14.0 \
+				and absf(c.global_basis.z.dot(global_basis.z)) < 0.7 and c._waits_for(self):
+			return true
+	return false
+
+## Whether a car on its way past would run into this one if it backed up further.
+func _crossed_behind() -> bool:
+	var back := Transform3D(global_basis, global_position - global_basis.z * 1.5)
+	for c in get_tree().get_nodes_in_group("traffic"):
+		if c == self or c._speed < 0.5 or c.global_position.distance_to(global_position) > 18.0:
+			continue
+		for soon in [0.3, 0.6, 0.9, 1.2]:
+			if _within(Transform3D(c.global_basis, c.global_position + c.global_basis.z * c._speed * soon), back, 0.3):
+				return true
+	return false
+
+## Whether a car ahead of this one, or beside it, still stands in the knot it backed out of.
+func _still_a_knot() -> bool:
+	for c in get_tree().get_nodes_in_group("traffic"):
+		if c != self and c._knot and c._speed < 0.3 and c._back <= 0.0 and c._rest <= 0.0:
+			var to: Vector3 = c.global_position - global_position
+			if to.length() < 12.0 and to.dot(global_basis.z) > 0.0:
+				return true
+	return false
+
+## Held up at the end of its street, a car takes another one from there, if there is room on it.
+func _turn_elsewhere() -> void:
+	if _seg + _dir >= 0 and _seg + _dir < path.size() - 1:
+		return
+	var was := _plan
+	for i in 4:
+		_plan = _pick_next()
+		if not _corner_taken():
+			return
+	_plan = was
+
+## Whether a car close by is backing up already: one at a time.
+func _another_makes_room() -> bool:
+	for c in get_tree().get_nodes_in_group("traffic"):
+		if c != self and (c._back > 0.0 or c._rest > 0.0) and c.global_position.distance_to(global_position) < 14.0:
+			return true
+	return false
 
 ## Picks the street to take at the end of this OSM way: {"opt": [street, dir, seg] or
 ## [] for a U-turn, "side": the blinker for it}. Picked ahead of the corner, so the
@@ -757,6 +1007,11 @@ func _turn_back() -> void:
 	else:
 		_stranded = true
 		_recycle_t = RECYCLE_CHECK
+
+## Metres left to the end of this stretch of the street.
+func _to_corner_of_segment() -> float:
+	var e := seg_ends()
+	return e[0].distance_to(e[1]) - _t
 
 ## Metres left to the end of this OSM way, or `cap` if it is further than that.
 func _to_corner(cap: float) -> float:
@@ -819,9 +1074,19 @@ func _physics_process(delta: float) -> void:
 	if _stranded:
 		_speed = 0.0
 		return
+	_knot = false
 	var blocker := _blocker()
+	_at_corner = blocker == BLOCK_NONE and _to_corner_of_segment() < 0.3 and _corner_taken()
+	if _at_corner:
+		blocker = BLOCK_TRAFFIC
+		if _stood > TURN_ELSE and Engine.get_physics_frames() % 20 == 0 and network.size() > 0:
+			_turn_elsewhere()
 	var in_car: bool = blocker == BLOCK_PLAYER and player.get("vehicle") != null
 	_stood = _stood + delta if (blocker == BLOCK_TRAFFIC or in_car) and _speed < 0.1 else 0.0
+	_held_t = 0.0 if _speed > 3.0 else _held_t + delta if blocker != BLOCK_NONE and (blocker != BLOCK_PLAYER or in_car) else _held_t
+	if _untangle(delta):
+		_speed = 0.0
+		return
 	# A car left in the lane: wait a moment, then move over and pass it.
 	# It stays over for SWERVE_PAST metres, past the car, then moves back into its lane.
 	_held_by_car = _held_by_car + delta if blocker == BLOCK_PARKED else 0.0
@@ -836,12 +1101,15 @@ func _physics_process(delta: float) -> void:
 			if _swerve_left <= 0.0:
 				_swerve = 0.0
 	var shift_to := _swerve if _swerve > 0.0 else clampf(_aside, -MEET_ASIDE, MEET_ASIDE)
-	if _swerve == 0.0 and absf(shift_to) > absf(_lane_shift) and not _room_aside(-signf(shift_to)):
+	if absf(shift_to - _lane_shift) > 0.001 and not (_room_aside(signf(_lane_shift - shift_to)) \
+			and (absf(shift_to) > absf(_lane_shift) or _lane_ahead_free(_lane_shift - shift_to))):
 		shift_to = _lane_shift
 	_lane_shift = move_toward(_lane_shift, shift_to, SWERVE_RATE * delta)
 	var target := 0.0 if blocker != BLOCK_NONE else speed_on(street)
 	if _tight:
 		target = minf(target, MEET_CRAWL)
+	if absf(_lane_shift) > 0.05 and not _room_ahead():
+		target = 0.0
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)
 	if corner < SIGNAL_LEAD and _plan.is_empty() and network.size() > 0:
@@ -871,6 +1139,12 @@ func _physics_process(delta: float) -> void:
 	var e := seg_ends()
 	var seg_len: float = e[0].distance_to(e[1])
 	while _t > seg_len:
+		if _plan.is_empty() and network.size() > 0 and (_seg + _dir < 0 or _seg + _dir >= path.size() - 1):
+			_plan = _pick_next()
+		if _corner_taken():
+			_t = seg_len
+			_speed = 0.0
+			break
 		_t -= seg_len
 		var next := _seg + _dir
 		if next < 0 or next >= path.size() - 1:

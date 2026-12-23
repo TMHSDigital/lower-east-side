@@ -20,6 +20,7 @@ const Damage := preload("res://scripts/combat/damage.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
+const HELD_UP := 40  # seconds the drive to the bridge may stand still at a time (26 s at most in 48 drives)
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
@@ -157,6 +158,7 @@ func _down_the_drive() -> void:
 	var on_drive := 0
 	var still := 0
 	var longest := 0
+	var held_at := Vector2.ZERO
 	while not driver.done and steps < 240 * STEPS and _p.in_vehicle() and not car.is_wrecked():
 		var at := _xz(car)
 		var here := false
@@ -168,11 +170,14 @@ func _down_the_drive() -> void:
 			on_drive += 10 if here else 0
 		top = maxf(top, car.speed)
 		still = still + 1 if absf(car.speed) < 0.5 else 0
-		longest = maxi(longest, still)
+		if still > longest:
+			longest = still
+			held_at = at
 		await _tree.physics_frame
 		steps += 1
-	_log("Houston St to the Brooklyn Bridge: %.0f m in %d s, %d s of it on the FDR, up to %.0f m/s, held up %d s at most, health %.0f" % [car.odometer, steps / STEPS, on_drive / STEPS, top, longest / STEPS, car.health])
+	_log("Houston St to the Brooklyn Bridge: %.0f m in %d s, %d s of it on the FDR, up to %.0f m/s, held up %d s at most (at %s), health %.0f" % [car.odometer, steps / STEPS, on_drive / STEPS, top, longest / STEPS, held_at.round(), car.health])
 	dt._check(driver.done, "the player drives from Houston St to the Brooklyn Bridge (at %s after %d s)" % [_xz(car).round(), steps / STEPS])
+	dt._check(longest <= HELD_UP * STEPS, "and is nowhere held up for long (%d s at %s)" % [longest / STEPS, held_at.round()])
 	dt._check(on_drive > 20 * STEPS and top > 18.0, "by the FDR (%d s on it, up to %.0f m/s)" % [on_drive / STEPS, top])
 	dt._check(not car.is_wrecked(), "with the car in one piece (health %.0f)" % car.health)
 	dt._check(_xz(car).distance_to(Vector2(-894, 1101)) < 25.0, "and stands under the bridge (%s)" % _xz(car).round())

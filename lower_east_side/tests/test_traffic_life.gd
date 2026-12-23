@@ -201,6 +201,7 @@ static func run(t: SceneTree) -> void:
 ## other way run over the same ground. Cars that meet there pass each other; so does one
 ## that meets the player's car, standing in the ramp's lane.
 static func _face_to_face(t: SceneTree) -> void:
+	t.fast()
 	var ramp := {"pts": PackedVector2Array([Vector2(597, 888), Vector2(553, 887), Vector2(506, 891), Vector2(487, 893), Vector2(469, 894), Vector2(449, 896), Vector2(412, 898)]), "w": 6.0, "oneway": true}
 	var street := {"pts": PackedVector2Array([Vector2(564, 878), Vector2(543, 883), Vector2(448, 891), Vector2(433, 894), Vector2(412, 898)]), "w": 10.0}
 	var on := {"pts": PackedVector2Array([Vector2(412, 898), Vector2(291, 908)]), "w": 10.0}
@@ -242,16 +243,31 @@ static func _face_to_face(t: SceneTree) -> void:
 		c._speed = 0.0
 		c._apply()
 	var both: bool = a._waits_for(b) and b._waits_for(a)
-	for i in 60 * 12:
+	var parted := false
+	var again := 0
+	var got_on := [false, false]
+	for i in 60 * 30:
+		await t.physics_frame
 		a._physics_process(dt)
 		b._physics_process(dt)
-	t._check(both and a.global_position.z > 120.0 and b.global_position.x > 720.0, "two that each wait for the other at a corner both get on (%s, %s)" % [a.global_position.round(), b.global_position.round()])
+		parted = parted or not _touch(a, b)
+		again += 1 if parted and _touch(a, b) else 0
+		got_on = [got_on[0] or a.global_position.z > 120.0, got_on[1] or b.global_position.x > 720.0]
+	t._check(parted and again == 0, "two that already touch come apart and stay apart (%s, %d steps)" % [parted, again])
+	t._check(both and got_on[0] and got_on[1], "two that each wait for the other at a corner both get on (%s, %s)" % [a.global_position.round(), b.global_position.round()])
 	a.free()
 	b.free()
 
+	await _standing_broadside(t)
+	await _round_the_corner(t)
+	await _onto_the_player(t)
+	await _side_by_side(t)
+	await _nose_to_side(t)
+	await _moved_over(t)
+
 	var arena := Node3D.new()
 	t.root.add_child(arena)
-	await _against_a_wall(t, arena)
+	await _driver_waits(t, arena)
 	var mine: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
 	arena.add_child(mine)
 	mine.set_physics_process(false)
@@ -323,6 +339,238 @@ static func _face_to_face(t: SceneTree) -> void:
 			t._check(other._speed < 0.1 and not hit and other.global_position.z < 5.0, "but with no room it stays (at %s, touched it: %s)" % [other.global_position.round(), hit])
 		other.free()
 	arena.free()
+
+## A car standing across the way in a queue of its own, not waiting for the one that comes up to
+## it: that one never drives into it, whichever of them is the older, nor when only its nose is
+## in the way.
+static func _standing_broadside(t: SceneTree) -> void:
+	var main := {"pts": PackedVector2Array([Vector2(640, 100), Vector2(760, 100)]), "w": 10.0}
+	var cross := {"pts": PackedVector2Array([Vector2(700, 40), Vector2(700, 160)]), "w": 10.0}
+	for case in [[true, 0.0, 6.4], [false, 0.0, 6.4], [true, 0.0, 30.0], [false, 0.0, 30.0], [true, 2.8, 30.0], [false, 2.8, 30.0]]:
+		var cars := {}
+		for name in ["mine", "theirs"] if case[0] else ["theirs", "mine"]:
+			cars[name] = _car(t, [main, cross], main if name == "mine" else cross, 0, 1)
+		var theirs: Node3D = cars.theirs
+		theirs._t = 61.4 + case[1]
+		theirs._apply()
+		theirs.rotation.y = 0.0
+		theirs._speed = 0.0
+		theirs._stood = 60.0
+		var mine: Node3D = cars.mine
+		mine._t = theirs.global_position.x - 640.0 - case[2]
+		mine._apply()
+		mine.rotation.y = PI / 2
+		if case[2] < 10.0:
+			mine._speed = 0.0
+			mine._stood = 60.0
+		var hit := 0
+		for i in 60 * 12:
+			await t.physics_frame
+			mine._physics_process(dt_())
+			hit += 1 if _touch(mine, theirs) else 0
+		t._check(hit == 0 and mine.global_position.x < theirs.global_position.x, "a car never drives into one standing across its way (%s: %d steps, at %s)" % [case, hit, mine.global_position.round()])
+		mine.free()
+		theirs.free()
+
+static func dt_() -> float:
+	return 1.0 / 60.0
+
+## Turning at a corner a car goes straight into the next street's lane. Not onto a car that is there.
+static func _round_the_corner(t: SceneTree) -> void:
+	var up := {"pts": PackedVector2Array([Vector2(600, 0), Vector2(640, 0)]), "w": 10.0}
+	var off := {"pts": PackedVector2Array([Vector2(640, 0), Vector2(640, 90)]), "w": 10.0}
+	for at in [1.0, 4.0]:
+		var there := _car(t, [up, off], off, 0, 1)
+		there._t = at
+		there._apply()
+		there.rotation.y = 0.0
+		there._speed = 0.0
+		var car := _car(t, [up, off], up, 0, 1)
+		car._t = 15.0
+		car._apply()
+		car.rotation.y = PI / 2
+		var hit := 0
+		for i in 60 * 10:
+			await t.physics_frame
+			car._physics_process(dt_())
+			hit += 1 if _touch(car, there) else 0
+		t._check(hit == 0, "a car doesn't turn onto one standing %d m round the corner (%d steps)" % [at, hit])
+		for i in 60 * 12:
+			await t.physics_frame
+			there._physics_process(dt_())
+			car._physics_process(dt_())
+			hit += 1 if _touch(car, there) else 0
+		t._check(hit == 0 and car.global_position.z > 15.0, "and follows when it has gone (at %s, %d steps)" % [car.global_position.round(), hit])
+		car.free()
+		there.free()
+
+## Where a ramp's lane runs into a street's at a slant, two cars side by side don't drive into
+## each other: the one that is behind, or the younger, lets the other go first.
+static func _side_by_side(t: SceneTree) -> void:
+	var main := {"pts": PackedVector2Array([Vector2(600, 0), Vector2(800, 0)]), "w": 10.0}
+	var ramp := {"pts": PackedVector2Array([Vector2(600, -14), Vector2(800, 6)]), "w": 10.0}
+	for lead in [-3.0, 0.0, 3.0]:
+		var a := _car(t, [main, ramp], main, 0, 1)
+		var b := _car(t, [main, ramp], ramp, 0, 1)
+		a._t = 50.0
+		b._t = 50.0 + lead
+		for c in [a, b]:
+			c._apply()
+			c.rotation.y = PI / 2
+		var hit := 0
+		for i in 60 * 15:
+			await t.physics_frame
+			a._physics_process(dt_())
+			b._physics_process(dt_())
+			hit += 1 if _touch(a, b) else 0
+		t._check(hit == 0 and a.global_position.x > 690.0 and b.global_position.x > 690.0, "two cars whose lanes run together don't touch (%.0f m ahead: %d steps, at %s and %s)" % [lead, hit, a.global_position.round(), b.global_position.round()])
+		a.free()
+		b.free()
+
+## One waits to turn into a street just where another stands with its nose, and that one waits
+## because the first is across its lane, with the player's car behind it: the first makes room
+## at once, so nobody stands there for long (from the drive to the bridge, at (-386,1012)).
+static func _nose_to_side(t: SceneTree) -> void:
+	var on := {"pts": PackedVector2Array([Vector2(700, 0), Vector2(600, 0)]), "w": 11.8}
+	var cross := {"pts": PackedVector2Array([Vector2(640, -60), Vector2(640, 0)]), "w": 10.0}
+	var further := {"pts": PackedVector2Array([Vector2(640, 0), Vector2(560, 0)]), "w": 11.8}
+	var behind := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(4.4, 1.4, 1.9)
+	behind.add_child(cs)
+	t.root.add_child(behind)
+	for first in ["a", "b"]:
+		var cars := {}
+		for name in ["a", "b"] if first == "a" else ["b", "a"]:
+			cars[name] = _car(t, [on, cross, further], cross if name == "a" else on, 0, 1)
+		var a: Node3D = cars.a
+		var b: Node3D = cars.b
+		a._t = 59.9
+		b._t = 55.5
+		for c in [a, b]:
+			c._apply()
+			c._speed = 0.0
+		a.rotation.y = 0.0
+		b.rotation.y = -PI / 2
+		behind.global_position = b.global_position + Vector3(5.4, 0.7, 0)
+		await t.physics_frame
+		var hit := 0
+		var gone := 0.0
+		for i in 60 * 40:
+			await t.physics_frame
+			a._physics_process(dt_())
+			b._physics_process(dt_())
+			hit += 1 if _touch(a, b) else 0
+			if b.global_position.x < 628.0:
+				break
+			gone += dt_()
+		t._check(hit == 0 and gone < 14.0, "two that stand in each other's way at a turn are off soon (%s first: %.0f s, %d steps)" % [first, gone, hit])
+		a.free()
+		b.free()
+	behind.free()
+
+## Nor onto the player's car, standing round the corner or driving through it: what knocked the
+## autotest's driver off the road at (412,898).
+static func _onto_the_player(t: SceneTree) -> void:
+	var up := {"pts": PackedVector2Array([Vector2(600, 0), Vector2(640, 0)]), "w": 10.0}
+	var off := {"pts": PackedVector2Array([Vector2(640, 0), Vector2(640, 90)]), "w": 10.0}
+	var mine: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
+	t.root.add_child(mine)
+	mine.set_physics_process(false)
+	var fake := GDScript.new()
+	fake.source_code = "extends Node3D\nvar vehicle = null\n"
+	fake.reload()
+	var me: Node3D = fake.new()
+	t.root.add_child(me)
+	me.vehicle = mine
+	mine.occupant = me
+	for speed in [0.0, 14.0]:
+		for start in [4.0] if speed == 0.0 else [-8.0, -14.0, -20.0]:
+			mine.global_transform = Transform3D(Basis(), Vector3(640.0 - Car.lane_of(5.0), 0.05, start))
+			mine.velocity = Vector3(0, 0, speed)
+			mine.speed = speed
+			me.global_position = mine.global_position
+			var car := _car(t, [up, off], up, 0, 1)
+			car.player = me
+			car._t = 26.0
+			car._apply()
+			car.rotation.y = PI / 2
+			var hit := 0
+			for i in 60 * 6:
+				await t.physics_frame
+				mine.global_position.z += speed * dt_()
+				me.global_position = mine.global_position
+				car._physics_process(dt_())
+				hit += 1 if _touch(car, mine) else 0
+			t._check(hit == 0, "a car doesn't turn onto the player's (%.0f m/s from %.0f m: %d steps)" % [speed, start, hit])
+			car.free()
+	mine.free()
+	me.free()
+
+## Out of its lane for a car coming the other way, or on its way back into it, a car runs into
+## nothing beside the lane: a parked car, a person, someone standing where its lane is.
+static func _moved_over(t: SceneTree) -> void:
+	var street := {"pts": PackedVector2Array([Vector2(700, 300), Vector2(900, 300)]), "w": 10.0}
+	var z := 300.0 + Car.lane_of(5.0)
+	for what in ["parked car", "person beside the lane", "person in the lane", "person in the lane, the car standing"]:
+		var parked: bool = what == "parked car"
+		var thing := StaticBody3D.new()
+		thing.collision_layer = 4 if parked else 2
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(4.4, 1.4, 1.9) if parked else Vector3(0.5, 1.7, 0.5)
+		cs.shape = box
+		thing.add_child(cs)
+		t.root.add_child(thing)
+		var car := _car(t, [street], street, 0, 1)
+		car._t = 20.0
+		var other: Node3D = null
+		if what.begins_with("person in the lane"):
+			# It is over to the left, with nothing to pass any more.
+			car._lane_shift = 2.6
+			thing.global_position = Vector3(720.0 if what.ends_with("standing") else 727.0, 0.9, z)
+			if what.ends_with("standing"):
+				other = _car(t, [street], street, 0, 1)
+				other._t = 26.8
+				other._lane_shift = 2.6
+				other._apply()
+				other.rotation.y = PI / 2
+				other._speed = 0.0
+				car._speed = 0.0
+		else:
+			# One the other way, over the middle: it goes over to the right for that.
+			other = _car(t, [street], street, 0, -1)
+			other._t = 200.0 - 45.0
+			other._lane_shift = 1.8
+			other._apply()
+			other.rotation.y = -PI / 2
+			other._speed = 0.0
+			thing.global_position = Vector3(749.0, 0.7, 303.4) if parked else Vector3(749.0, 0.9, 302.85)
+		car._apply()
+		car.rotation.y = PI / 2
+		await t.physics_frame
+		await t.physics_frame
+		var most := 0.0
+		var hit := 0
+		for i in 60 * 14:
+			await t.physics_frame
+			car._physics_process(dt_())
+			most = maxf(most, absf(car._lane_shift))
+			var off: Vector3 = (thing.global_position - car.global_position).abs()
+			hit += 1 if off.x < 2.2 + box.size.x * 0.5 and off.z < 0.95 + box.size.z * 0.5 else 0
+		t._check(most > 0.5 and hit == 0, "moved over %.1f m, a car doesn't hit a %s (%d steps, at %s)" % [most, what, hit, car.global_position])
+		# With the other car gone it is back in its lane and away.
+		if other != null:
+			other.free()
+		if what.begins_with("person"):
+			thing.global_position.z += 20.0
+		for i in 60 * 12:
+			await t.physics_frame
+			car._physics_process(dt_())
+		t._check(car.global_position.x > 770.0 or car._dir == -1, "and drives on when it can (%s: at %s)" % [what, car.global_position])
+		car.free()
+		thing.free()
 
 ## TrafficNet.at() against going through every street of the map, at 200 of its corners.
 static func _corners(t: SceneTree) -> void:
@@ -520,47 +768,43 @@ static func _recycling(t: SceneTree) -> void:
 	c.free()
 	arena.free()
 
-## The scripted driver, knocked off its road and nose to a wall, gets back to it by itself; with
-## a car in front it stands there for as long as that does.
-static func _against_a_wall(t: SceneTree, arena: Node3D) -> void:
+## The autotest's driver stops for a car in its way, for one that stands across the road with only
+## its nose in the way too, and keeps on past one beside its lane.
+static func _driver_waits(t: SceneTree, arena: Node3D) -> void:
 	t.fast()
-	for box in [[Vector3(200, 1, 200), Vector3(2000, -0.5, 0)], [Vector3(16, 4, 10), Vector3(2000, 2, 12)]]:
-		var body := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		cs.shape = BoxShape3D.new()
-		cs.shape.size = box[0]
-		body.add_child(cs)
-		arena.add_child(body)
-		body.position = box[1]
-	for jam in [false, true]:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(200, 1, 200)
+	body.add_child(cs)
+	arena.add_child(body)
+	body.position = Vector3(2000, -0.5, 0)
+	for case in [["in its lane", 0.0, 0.0, true], ["across the road, its nose in the way", 3.0, PI / 2, true], ["the other way, beside its lane", 2.9, PI, false]]:
 		var car: Node3D = load("res://scripts/vehicles/drivable_car.gd").new()
-		car.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(2003, 0.05, 20.5))  # facing -z, the wall just ahead
+		car.transform = Transform3D(Basis(), Vector3(2000, 0.05, -40))
 		arena.add_child(car)
 		var driver = load("res://scripts/debug/drive_route.gd").new()
-		driver.route = PackedVector2Array([Vector2(2060, 0), Vector2(2000, 0), Vector2(1950, 0)])
-		driver._i = 2
+		driver.route = PackedVector2Array([Vector2(2000, -60), Vector2(2000, 0), Vector2(2000, 60)])
 		var who := Node3D.new()
 		arena.add_child(who)
 		car.occupant = who
 		car.scripted = func(c, dl): return driver.controls(c, dl)
-		var ahead: Node3D = null
-		if jam:
-			ahead = Car.new()
-			arena.add_child(ahead)
-			ahead.set_physics_process(false)
-			ahead.global_position = Vector3(2003, 0.08, 15.0)
-		var back := 0.0
-		for i in 60 * (12 if jam else 40):
+		var there: Node3D = Car.new()
+		arena.add_child(there)
+		there.set_physics_process(false)
+		there.global_transform = Transform3D(Basis(Vector3.UP, case[2]), Vector3(2000 + case[1], 0.08, 0.0))
+		var gap := INF
+		for i in 60 * 12:
 			await t.physics_frame
-			back = maxf(back, car.global_position.z - 20.5)
-			if driver.done:
-				break
-		if jam:
-			t._check(back < 1.0 and not driver.done, "but behind a car it waits (%.1f m back)" % back)
-			ahead.free()
+			gap = minf(gap, load("res://scripts/vehicles/pursuit.gd").footprint_gap(car.global_transform, there.global_transform))
+		if case[3]:
+			t._check(gap > 1.0 and car.global_position.z < 0.0 and absf(car.speed) < 0.5, "the scripted driver waits for a car %s (at %s, %.1f m off)" % [case[0], car.global_position.round(), gap])
 		else:
-			t._check(driver.done, "the scripted driver backs off a wall and drives on (at %s)" % car.global_position.round())
+			t._check(gap > 0.5 and car.global_position.z > 20.0, "but not for one %s (at %s, %.1f m off)" % [case[0], car.global_position.round(), gap])
 		car.free()
+		there.free()
+		who.free()
+	body.free()
 	t.fast(false)
 
 ## Whether two cars' footprints overlap.
