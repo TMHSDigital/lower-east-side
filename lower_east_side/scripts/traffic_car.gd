@@ -1096,12 +1096,14 @@ func _room_over(way: float) -> bool:
 	return far < 0.1 or _is_free((LENGTH + far) * 0.5, clampf(way, -0.3, 0.3), far, _but(way, get_tree().get_nodes_in_group("traffic")))
 
 ## Moves the car over some of the way to `shift_to`. Returns whether there was room for it. One that
-## stands behind a left car it is going to pass has that before its nose, and waits until it is over.
+## stands may have something right before its nose: the left car it is going to pass, or what it
+## stopped for while it was out of its lane. It moves away from that sideways, so that doesn't count.
 func _slide(shift_to: float, delta: float) -> bool:
 	if absf(shift_to - _lane_shift) > 0.001:
-		var to_pass := shift_to != 0.0 and shift_to == _swerve and _speed < 0.1
-		if not _room_aside(_lane_shift - shift_to) or not (to_pass or _room_over(_lane_shift - shift_to)) \
-				or (absf(shift_to) < absf(_lane_shift) and not _lane_ahead_free(_lane_shift - shift_to)):
+		var back := absf(shift_to) < absf(_lane_shift)
+		var stands := _speed < 0.1 and (back or (shift_to != 0.0 and shift_to == _swerve))
+		if not _room_aside(_lane_shift - shift_to) or not (stands or _room_over(_lane_shift - shift_to)) \
+				or (back and not _lane_ahead_free(_lane_shift - shift_to)):
 			return false
 		_lane_shift = move_toward(_lane_shift, shift_to, SWERVE_RATE * delta)
 	return true
