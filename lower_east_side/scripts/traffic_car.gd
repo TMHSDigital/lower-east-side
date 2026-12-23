@@ -1082,13 +1082,25 @@ func _meeting(c: Node3D, fwd: Vector3, reach: float) -> bool:
 ## car or person there. The one it moves over for doesn't count,
 ## nor do those in `but`.
 func _room_aside(way: float, but := []) -> bool:
-	var away: bool = _passing != null and way * (_passing.global_position - global_position).dot(global_basis.x) > 0.0
-	return _is_free(0.0, clampf(way, -0.3, 0.3), LENGTH, but.map(func(c): return c.get_rid()) + ([_passing.get_rid()] if away else []))
+	return _is_free(0.0, clampf(way, -0.3, 0.3), LENGTH, _but(way, but))
 
-## Moves the car over some of the way to `shift_to`. Returns whether there was room for it.
+## What doesn't count when it moves over that way: `but`, and the car it passes, if that takes it away from it.
+func _but(way: float, but: Array) -> Array:
+	var away: bool = _passing != null and way * (_passing.global_position - global_position).dot(global_basis.x) > 0.0
+	return but.map(func(c): return c.get_rid()) + ([_passing.get_rid()] if away else [])
+
+## Whether it is clear there too as far on as the car still goes before it stands, so that it doesn't
+## drive into something while it moves over. Those in traffic have rules of their own (_blocker).
+func _room_over(way: float) -> bool:
+	var far := _still_goes()
+	return far < 0.1 or _is_free((LENGTH + far) * 0.5, clampf(way, -0.3, 0.3), far, _but(way, get_tree().get_nodes_in_group("traffic")))
+
+## Moves the car over some of the way to `shift_to`. Returns whether there was room for it. One that
+## stands behind a left car it is going to pass has that before its nose, and waits until it is over.
 func _slide(shift_to: float, delta: float) -> bool:
 	if absf(shift_to - _lane_shift) > 0.001:
-		if not _room_aside(_lane_shift - shift_to) \
+		var to_pass := shift_to != 0.0 and shift_to == _swerve and _speed < 0.1
+		if not _room_aside(_lane_shift - shift_to) or not (to_pass or _room_over(_lane_shift - shift_to)) \
 				or (absf(shift_to) < absf(_lane_shift) and not _lane_ahead_free(_lane_shift - shift_to)):
 			return false
 		_lane_shift = move_toward(_lane_shift, shift_to, SWERVE_RATE * delta)
@@ -1115,12 +1127,13 @@ func _oncoming() -> bool:
 ## Out of its lane, whether the road just ahead is clear of what doesn't stand in a lane: parked
 ## cars, people, walls. The cars on the road have rules of their own (_blocker).
 func _room_ahead() -> bool:
+	var far := _still_goes()
+	return far < 0.1 or _is_free((LENGTH + far) * 0.5, 0.0, far, _cars())
+
+## How many meters of its line the car needs to stop, and a little more: no further than it goes that way.
+func _still_goes() -> float:
 	var far := 1.0 + _speed * _speed / 28.0 + _speed * 0.1
-	if _turns_off():
-		far = minf(far, _to_corner_of_segment())  # no further than it goes that way
-		if far < 0.1:
-			return true
-	return _is_free((LENGTH + far) * 0.5, 0.0, far, _cars())
+	return minf(far, _to_corner_of_segment()) if _turns_off() else far
 
 ## Whether nobody stands in the next metres of the lane the car goes back to, `right` of here.
 func _lane_ahead_free(right: float) -> bool:

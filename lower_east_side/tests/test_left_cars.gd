@@ -35,9 +35,18 @@ static func run(t: SceneTree) -> void:
 	await _it_leaves(t)
 	await _looks_now_and_then(t)
 	await _gives_way(t)
+	await _makes_room(t)
 	t.fast(false)
 	t._check(_ran > 150, "%d of %d cases tried" % [_ran, _case])
 	t._finished.append(GROUP)
+
+## Counts a case, and says whether this run does it.
+static func _runs() -> bool:
+	_case += 1
+	if _case % _every != 0 and OS.get_environment("LEFT_CARS") != "all":
+		return false
+	_ran += 1
+	return true
 
 ## Checks what _drive() returned for some cases. That none of them ran is a failure too.
 static func _all_well(t: SceneTree, tried: Array, what: String) -> void:
@@ -369,15 +378,87 @@ static func _gives_way(t: SceneTree) -> void:
 	car.free()
 	left.free()
 
+## A car that makes room for one coming the other way moves over only as far as the road there is
+## clear: not into a car left askew beside its lane, a parked car or a wall. To the right, and to the
+## left, where the other one stands on the wrong side.
+static func _makes_room(t: SceneTree) -> void:
+	var street := {"pts": PackedVector2Array([O + Vector2(0, 60), O + Vector2(0, -60)]), "w": 14.0}
+	var lane := Car.lane_of(7.0)
+	for what in ["a left car", "a parked car", "a wall"]:
+		var hits := []
+		var over := 0
+		var cases := 0
+		for side in [1.0, -1.0]:
+			for turned in [0.6, -0.6] if what != "a wall" else [0.0]:
+				for beside in [0.1, 0.3, 0.6]:
+					for z in [-2.0, 1.0, 4.0]:
+						for speed in [8.0, 3.0]:
+							if not _runs():
+								continue
+							cases += 1
+							# How far it reaches to the side, so that much is left between it and a car in its lane.
+							var reach: float = 0.2 if what == "a wall" else 0.95 * cos(turned) + 2.2 * absf(sin(turned))
+							var at := O + Vector2(lane + side * (0.95 + beside + reach), z)
+							var thing: Node3D = _left_at(t, at) if what == "a left car" else StaticBody3D.new()
+							if what != "a left car":
+								var cs := CollisionShape3D.new()
+								cs.shape = BoxShape3D.new()
+								cs.shape.size = Vector3(0.4, 1.4, 4.4) if what == "a wall" else Vector3(1.9, 1.4, 4.4)
+								thing.add_child(cs)
+								thing.collision_layer = 1 if what == "a wall" else 4
+								t.root.add_child(thing)
+								thing.global_position = Vector3(at.x, 0.7, at.y)
+							thing.rotation.y = turned
+							var pair: Array[Node3D] = []
+							for k in 2:
+								var c: Node3D = Car.new()
+								t.root.add_child(c)
+								c.set_physics_process(false)
+								c.network = [street]
+								c.start(street.pts, 7.0, 0, 1 if k == 0 else -1)
+								pair.append(c)
+							pair[0]._t = 40.0
+							pair[1]._t = 48.0  # 12 m past the middle, half in the way
+							pair[1]._lane_shift = 2.0 * lane - side * 1.4
+							for i in 40:
+								pair[0]._apply()
+								pair[1]._apply()
+							pair[0]._speed = speed
+							await t.physics_frame
+							await t.physics_frame
+							var hit := 0
+							var most := 0.0
+							for i in 60 * 5:
+								await t.physics_frame
+								pair[0]._physics_process(DT)
+								most = maxf(most, absf(pair[0]._lane_shift))
+								hit += 1 if _overlaps(pair[0], thing) else 0
+							over += 1 if most > 0.2 else 0
+							if hit > 0:
+								hits.append("%s, turned %.1f, %.1f m beside the lane, %.0f m on, %.0f m/s: %d steps" % ["right" if side > 0.0 else "left", turned, beside, z, speed, hit])
+							for c in pair + [thing]:
+								c.free()
+		t._check(hits.is_empty() and over > 0, "making room for one coming the other way, a car never moves into %s (%d of %d, moved over in %d; %s)" % [what, hits.size(), cases, over, "; ".join(hits.slice(0, 4))])
+
+## Whether a car touches a thing, by the shape that thing has.
+static func _overlaps(car: Node3D, thing: Node3D) -> bool:
+	if thing is StaticBody3D:
+		var q := PhysicsShapeQueryParameters3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.9, 1.0, 4.4)
+		q.shape = box
+		q.transform = car.global_transform.translated(Vector3(0, 0.7, 0))
+		q.collision_mask = 1 | 4
+		return car.get_world_3d().direct_space_state.intersect_shape(q, 8).any(func(h): return h.collider == thing)
+	return Pursuit.footprint_gap(car.global_transform, thing.global_transform) <= 0.0
+
 ## Drives a car from `along` meters down the street until it is well past the first of the left
 ## cars. Returns what went wrong as one line, "" if nothing did, and [] for a case this run leaves
 ## out. A negative `along`: that far before the middle of stretch `seg`, if the street is that
 ## long. `to` is the street it means to take. Without a way round it only mustn't touch anything.
 static func _drive(t: SceneTree, kind: GDScript, net: Array, street: Dictionary, along: float, left: Array, parked: Array, what: String, edge := PackedVector2Array(), seg := 0, way_round := true, to := {}) -> Array:
-	_case += 1
-	if _case % _every != 0 and OS.get_environment("LEFT_CARS") != "all":
+	if not _runs():
 		return []
-	_ran += 1
 	var things: Array[Node3D] = []
 	for l in left:
 		var c: Node3D = DrivableCar.new()
