@@ -20,7 +20,7 @@ signal start_chosen(look: Dictionary)
 signal title_chosen
 
 const STEPS_BACK := 60
-const STAND := 4.9  # meters from the shop fronts to where the person stands
+const STAND := 3.9  # meters from the shop fronts to where the person stands
 const EYE := 8.4  # and to the camera on the street
 const STEP_ASIDE := 2.3  # meters the person walks toward the shop at either side
 const WALK := 1.5  # m/s
@@ -38,7 +38,7 @@ var place := ""  # "" on the street, or the shop we are in
 var at := 1  # the chosen shop on the street
 var tab := 0
 var row := 0
-var spot := 0  # the place on the face
+var spot := 2  # the place on the face, of spots()
 var asking := false  # the small question on the street
 var answer := 0  # its chosen button
 var note := ""  # a line about something that went wrong
@@ -61,6 +61,7 @@ var _gesture := ""  # changes under the same name are one step back
 var _shaping := Vector2.ZERO  # the right stick
 var _hidden: Array[Node3D] = []
 var _want: Array = []  # pictures still to be taken
+var _rest := {}  # slider -> what is left of a pull too small to count yet
 var _black := 1.0  # the fade
 var _cut := true  # the camera jumps
 
@@ -195,7 +196,7 @@ func rows() -> Array:
 	return Choices.rows(place, tabs()[tab], look, spots()[spot] if not spots().is_empty() else "") if place != "" else []
 
 func spots() -> Array:
-	return []
+	return Choices.FACE.keys() if place == "barber" and tabs()[tab] == "face" else []
 
 ## Whether this place shows the person in the mirror.
 func in_mirror() -> bool:
@@ -208,7 +209,7 @@ func enter(shop: int) -> void:
 	place = Choices.SHOPS[shop]
 	tab = 0
 	row = 0
-	turned = 0.0
+	turned = 0.25 if in_mirror() else 0.0
 	_gesture = ""
 	_let_go()
 	_black = 1.0
@@ -258,17 +259,17 @@ func _input(event: InputEvent) -> void:
 	Controls.note(event)
 	if not ready_to_use or get_tree().paused:
 		return
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion or event is InputEventMouse):
+		return
+	get_viewport().set_input_as_handled()  # first: Start and Title take this screen away
 	if event is InputEventKey:
 		_key(event)
 	elif event is InputEventJoypadButton:
 		_button(event)
 	elif event is InputEventJoypadMotion:
 		_stick(event)
-	elif event is InputEventMouse:
-		board.mouse(event)
 	else:
-		return
-	get_viewport().set_input_as_handled()
+		board.mouse(event)
 
 const KEY_DIRS := {KEY_A: Vector2i.LEFT, KEY_LEFT: Vector2i.LEFT, KEY_D: Vector2i.RIGHT, KEY_RIGHT: Vector2i.RIGHT,
 	KEY_W: Vector2i.UP, KEY_UP: Vector2i.UP, KEY_S: Vector2i.DOWN, KEY_DOWN: Vector2i.DOWN}
@@ -400,8 +401,46 @@ func _empty(line: Dictionary) -> bool:
 	return line.has("pick") and line.pick != "spot" and Choices.options(line, look).is_empty()
 
 func _push(line: Dictionary, by: float) -> void:
-	var was := Choices.value(line, look)
-	change(Choices.slide(line, look, was + by), "held %s" % [line.slide])
+	change(Choices.slide(line, look, _finer(line, by)), "held %s" % [line.slide])
+
+## Pulls at the chosen place of the face, in halves of a slider: right and down are positive.
+func pull(by: Vector2) -> void:
+	var lines := rows().filter(func(line): return line.has("slide"))
+	var side: Dictionary = lines[0]
+	var up: Dictionary = lines[1] if lines.size() > 1 else {}
+	if spots()[spot] == "brows":  # brows go up and down
+		up = side
+		side = {}
+	var to := look
+	if not side.is_empty() and by.x != 0.0:
+		to = Choices.slide(side, to, _finer(side, by.x))
+	if not up.is_empty() and by.y != 0.0:
+		# Pulling down makes a nose or a chin longer; pulling up raises and fills the rest.
+		to = Choices.slide(up, to, _finer(up, by.y if spots()[spot] in ["nose", "jaw"] else -by.y))
+	change(to, "pull")
+
+## Where a slider pulled by a little goes. Sliders keep whole hundredths; what is less than one
+## is kept for the next time.
+func _finer(line: Dictionary, by: float) -> float:
+	var key := str(line.slide)
+	var sum: float = by + _rest.get(key, 0.0)
+	var step := Look.hundredth(sum)
+	_rest[key] = sum - step
+	return Choices.value(line, look) + step
+
+func choose_spot(i: int) -> void:
+	spot = i
+	row = 0
+	_gesture = ""
+
+## How high the middle of the head is over the ground.
+func head_up() -> float:
+	var sk: Skeleton3D = figure.get_child(0).find_children("*", "Skeleton3D", true, false)[0]
+	return (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))).origin.y - figure.global_position.y + 0.075
+
+## Where a place of the face is on screen.
+func dot(which: String) -> Vector2:
+	return camera.unproject_position(Look.point_of(figure, look, Choices.DOTS[look.base][which]))
 
 ## E, or A on a controller.
 func _go() -> void:
@@ -446,6 +485,9 @@ func _process(delta: float) -> void:
 	board.queue_redraw()
 
 func _right_stick(delta: float) -> void:
+	if not spots().is_empty():
+		pull(Vector2(_shaping.x, _shaping.y) * GLIDE * delta)
+		return
 	turned = wrapf(turned + _shaping.x * SPIN * delta, -PI, PI)
 
 func _walk(delta: float) -> void:

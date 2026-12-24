@@ -18,6 +18,7 @@ static func run(t: SceneTree) -> void:
 	_fronts(t)
 	await _keys(t)
 	await _controller(t)
+	await _mirror(t)
 	await _undo(t)
 	_save_waits(t)
 	Controls.using_pad = pad
@@ -27,13 +28,17 @@ static func run(t: SceneTree) -> void:
 static func _choices(t: SceneTree) -> void:
 	var bad: Array[String] = []
 	var tried := 0
+	for places in Choices.FACE:
+		for line in Choices.rows("barber", "face", Look.DEFAULT, places):
+			if line.has("slide") and Strings.t("slide_" + line.slide[-1]) == "slide_" + line.slide[-1]:
+				bad.append("no word for %s" % [line.slide])
 	for shop in Choices.TABS:
 		for tab in Choices.TABS[shop]:
 			if Strings.t("make_" + tab) == "make_" + tab:
 				bad.append("no word for " + tab)
 			for start in [Look.DEFAULT, Look.clean({"base": "f", "wear": {"all": ["denim", ""], "shoe": ["black", ""]}})]:
 				for line in Choices.rows(shop, tab, start):
-					if not line.has("pick"):
+					if not line.has("pick") or line.pick == "spot":
 						continue
 					for i in Choices.options(line, start).size():
 						var look: Dictionary = Choices.pick(line, start, i)
@@ -65,7 +70,7 @@ static func _random(t: SceneTree) -> void:
 	for i in 300:
 		var look := Choices.random(Look.DEFAULT, "", rng)
 		var face: int = look.sliders.keys().filter(func(s): return not s.begins_with("body-")).size()
-		if look != Look.clean(look) or face > 5 or look.sliders.values().any(func(v): return v > 0.6):
+		if look != Look.clean(JSON.parse_string(JSON.stringify(look))) or face > 5 or look.sliders.values().any(func(v): return v > 0.6):
 			bad += 1
 		seen[look.base + look.hair] = true
 	t._check(bad == 0 and seen.size() == 22, "300 rolled people are whole, and none is extreme (%d bad, %d kinds)" % [bad, seen.size()])
@@ -152,14 +157,86 @@ static func _drive(t: SceneTree, c: Creator, keys: Dictionary, what: String) -> 
 	c.get_parent().free()
 	await t.process_frame
 
+static func _at_barber(t: SceneTree, keys: Dictionary, what: String) -> void:
+	var c := _made(t)
+	c.walk_to(0)
+	await _pages(t, c, keys, what)
+
 static func _keys(t: SceneTree) -> void:
-	await _drive(t, _made(t), {"right": KEY_D, "down": KEY_S, "go": KEY_E, "tab": KEY_E, "undo": KEY_Z, "random": KEY_R, "back": KEY_ESCAPE, "start": KEY_ENTER}, "keyboard")
+	var keys := {"right": KEY_D, "left": KEY_A, "down": KEY_S, "go": KEY_E, "tab": KEY_E, "undo": KEY_Z, "random": KEY_R, "back": KEY_ESCAPE, "start": KEY_ENTER}
+	await _drive(t, _made(t), keys, "keyboard")
+	await _at_barber(t, keys, "keyboard")
 
 static func _controller(t: SceneTree) -> void:
 	var b := func(i: int) -> int: return -i - 1
-	await _drive(t, _made(t), {"right": b.call(JOY_BUTTON_DPAD_RIGHT), "down": b.call(JOY_BUTTON_DPAD_DOWN), "go": b.call(JOY_BUTTON_A),
+	var keys := {"right": b.call(JOY_BUTTON_DPAD_RIGHT), "left": b.call(JOY_BUTTON_DPAD_LEFT), "down": b.call(JOY_BUTTON_DPAD_DOWN), "go": b.call(JOY_BUTTON_A),
 		"tab": b.call(JOY_BUTTON_RIGHT_SHOULDER), "undo": b.call(JOY_BUTTON_X), "random": b.call(JOY_BUTTON_Y), "back": b.call(JOY_BUTTON_B),
-		"start": b.call(JOY_BUTTON_START)}, "controller")
+		"start": b.call(JOY_BUTTON_START)}
+	await _drive(t, _made(t), keys, "controller")
+	await _at_barber(t, keys, "controller")
+
+## Every page of the barber and the pharmacy, with the same few keys.
+static func _pages(t: SceneTree, c: Creator, keys: Dictionary, what: String) -> void:
+	_tap(c, keys.go)
+	t._check(c.place == "barber", "%s: into the barber" % what)
+	var spots := {}
+	for i in c.spots().size():
+		spots[c.spots()[c.spot]] = true
+		_tap(c, keys.right)
+	t._check(spots.size() == 7, "%s: every place of the face can be chosen (%s)" % [what, spots.keys()])
+	_tap(c, keys.down)
+	_tap(c, keys.right)
+	t._check(c.look.sliders.size() > Look.DEFAULT.sliders.size() or c.look.sliders != Look.DEFAULT.sliders, "%s: and shaped (%s)" % [what, c.look.sliders])
+	var stuck: Array[String] = []
+	for go in ["build", "hair", "skin"]:
+		if go == "skin":
+			_tap(c, keys.back)
+			_tap(c, keys.right)
+			_tap(c, keys.go)
+		else:
+			_tap(c, keys.tab)
+		if c.tabs()[c.tab] != go:
+			stuck.append("no way to " + go)
+		for r in c.rows().size():
+			var before := c.look.duplicate(true)
+			_tap(c, keys.right)
+			if c.look == before:
+				_tap(c, keys.left)
+				_tap(c, keys.left)
+			if c.row != r or c.look == before:
+				stuck.append("%s %d" % [go, r])
+			_tap(c, keys.down)
+	t._check(stuck.is_empty() and c.place == "pharmacy", "%s: every row of the other pages can be changed (%s)" % [what, stuck])
+	c.get_parent().free()
+	await t.process_frame
+
+## The mirror: the dots lie on the face and go with it, and pulling at it moves the sliders.
+static func _mirror(t: SceneTree) -> void:
+	for base in ["m", "f"]:
+		var c := _made(t)
+		c.change(Look.clean({"base": base, "sliders": {}}))
+		c.enter(0)
+		c._process(0.1)
+		t._check(c.in_mirror() and c.spots().size() == 7, "%s: the barber has a mirror with the face's places" % base)
+		var at := {}
+		for n in Choices.DOTS[base]:
+			at[n] = Look.point_of(c.figure, c.look, Choices.DOTS[base][n]) - c.figure.position
+		t._check(at.brows.y > at.eyes.y and at.eyes.y > at.nose.y and at.nose.y > at.lips.y and at.lips.y > at.jaw.y and at.cheeks.y < at.eyes.y,
+			"%s: from the brows down to the jaw (%s)" % [base, at])
+		var before: Vector3 = at.nose
+		c.choose_spot(c.spots().find("nose"))
+		c.pull(Vector2(0.5, 0.5))
+		t._check(c.look.sliders.get("nose-wide") == 0.5 and c.look.sliders.get("nose-long") == 0.5, "%s: pulling at the nose makes it wide and long (%s)" % [base, c.look.sliders])
+		var after: Vector3 = Look.point_of(c.figure, c.look, Choices.DOTS[base].nose) - c.figure.position
+		t._check(after.distance_to(before) > 0.0005 and after.distance_to(before) < 0.03, "%s: and its dot goes with it (%.4f m)" % [base, after.distance_to(before)])
+		for i in 30:  # a slow pull still arrives
+			c.pull(Vector2(-0.004, 0))
+		t._check(absf(c.look.sliders.get("nose-wide", 0.0) - 0.38) < 0.011, "%s: small pulls add up (%s)" % [base, c.look.sliders.get("nose-wide")])
+		c.choose_spot(c.spots().find("brows"))
+		c.pull(Vector2(0.3, -0.3))
+		t._check(c.look.sliders.get("brow-up") == 0.3, "%s: brows go up" % base)
+		c.get_parent().free()
+		await t.process_frame
 
 static func _undo(t: SceneTree) -> void:
 	var c := _made(t)

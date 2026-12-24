@@ -759,7 +759,8 @@ func _pose_wardrobe(dt: Node, which: String) -> void:
 	_shoot(dt)
 
 ## --pose=creator_street: the character creator on its block, and creator_shop: in the thrift
-## shop there.
+## shop there. creator_mirror, creator_build and creator_hair are the barber's pages, and
+## creator_skin the pharmacy.
 func _pose_creator(dt: Node, what: String) -> void:
 	var main := dt.get_parent()
 	GameState.on_title = true
@@ -768,8 +769,9 @@ func _pose_creator(dt: Node, what: String) -> void:
 	main._make_creator()
 	main._open_creator()
 	var creator: CanvasLayer = main.creator
-	if what == "shop":
-		creator.enter(2)
+	creator.enter({"shop": 2, "skin": 1}.get(what, 0)) if what != "street" else null
+	if what in ["build", "hair"]:
+		creator.show_tab(["face", "build", "hair"].find(what))
 	await dt.get_tree().create_timer(1.5).timeout
 	_shoot(dt)
 

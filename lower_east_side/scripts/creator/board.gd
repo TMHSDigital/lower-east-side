@@ -23,6 +23,8 @@ var _hits: Array[Dictionary] = []  # {rect, click: Callable} or {rect, drag: Cal
 var _drag := Callable()
 var _drag_rect := Rect2()
 var _turning := false
+var _pics := {}
+var _pulling := false  # dragging on the face
 var _big: Font
 var _text: Font
 var _bold: Font
@@ -39,9 +41,21 @@ func _init() -> void:
 ## Where on screen the person stands in a shop, how many meters that picture is high, and how
 ## high up its middle is.
 func shot() -> Dictionary:
+	if creator.in_mirror():
+		match creator.tabs()[creator.tab]:
+			"build": return {"rect": mirror(), "tall": 2.15, "up": 0.99}
+			"hair": return {"rect": mirror(), "tall": 0.6, "up": creator.head_up() - 0.05}
+		return {"rect": mirror(), "tall": 0.42, "up": creator.head_up()}
 	return {"rect": Rect2(0, 0, size.x * 0.36, size.y - BAR), "tall": 2.35, "up": 0.98}
 
+func mirror() -> Rect2:
+	var side := minf(size.y - BAR - 56, size.x * 0.46)
+	return Rect2(size.x * 0.395 - side * 0.5, 28, side, size.y - BAR - 56)
+
 func panel() -> Rect2:
+	if creator.in_mirror():
+		var from := mirror().end.x + (118 if not creator.spots().is_empty() else 40)
+		return Rect2(from, 16, size.x - from - 20, size.y - BAR - 32)
 	var left := size.x * 0.36
 	return Rect2(left, 24, size.x - left - 28, size.y - BAR - 48)
 
@@ -51,6 +65,8 @@ func mouse(event: InputEventMouse) -> void:
 	if event is InputEventMouseMotion:
 		if _drag.is_valid():
 			_drag.call(_part_of(_drag_rect, event.position))
+		elif _pulling:
+			creator.pull(event.relative / 160.0)
 		elif _turning:
 			creator.turned = wrapf(creator.turned + event.relative.x * 0.01, -PI, PI)
 		return
@@ -59,6 +75,7 @@ func mouse(event: InputEventMouse) -> void:
 	if not event.pressed:
 		_drag = Callable()
 		_turning = false
+		_pulling = false
 		creator._gesture = ""
 		return
 	for i in range(_hits.size() - 1, -1, -1):  # what was drawn last lies on top
@@ -69,6 +86,8 @@ func mouse(event: InputEventMouse) -> void:
 			_drag = hit.drag
 			_drag_rect = hit.rect
 			_drag.call(_part_of(_drag_rect, event.position))
+		elif hit.has("pull"):
+			_pulling = true
 		else:
 			hit.click.call()
 		return
@@ -92,6 +111,8 @@ func _draw() -> void:
 		return
 	if creator.place == "":
 		_street()
+	elif creator.in_mirror():
+		_mirror()
 	else:
 		_rails()
 	_bar()
@@ -121,7 +142,9 @@ func _street() -> void:
 		var r := Rect2(corners[0], Vector2.ZERO)
 		for p in corners:
 			r = r.expand(p)
-		r = r.intersection(Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y - BAR - 16)))
+		r = r.intersection(Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y - BAR - 16)).abs())
+		if not r.has_area():
+			continue
 		var on: bool = i == creator.at
 		if on:
 			draw_rect(r, DARK, false, 14.0)
@@ -130,7 +153,7 @@ func _street() -> void:
 		var lines := Strings.t("make_" + Choices.SHOPS[i] if open else "make_closed").split("\n")
 		var px := int(size.y * 0.062)
 		for k in lines.size():
-			var at := Vector2(r.position.x + 26, r.position.y + r.size.y * 0.42 + k * px * 1.1)
+			var at := Vector2(r.position.x + 26, r.position.y + r.size.y * 0.6 + k * px * 1.1)
 			_words(_big, lines[k], at, px, CREAM if on else Color(CREAM, 0.85), r.size.x - 52,
 				HORIZONTAL_ALIGNMENT_RIGHT if i == 2 else HORIZONTAL_ALIGNMENT_LEFT, 10)
 		_click(r, func() -> void:
@@ -143,7 +166,7 @@ func _street() -> void:
 
 func _rails() -> void:
 	var p := panel()
-	draw_rect(p, Color(DARK, 0.9))
+	draw_rect(p, Color(DARK, 0.97))
 	var x := p.position.x + 24
 	var y := _tabs(p)
 	var lines: Array = creator.rows()
@@ -188,9 +211,10 @@ func _cards(r: int, line: Dictionary, area: Rect2, across: int) -> void:
 		var part := "%s_%s" % [kind, all[i]]
 		_chosen_box(box, i == now, r == creator.row)
 		var pic: Texture2D = creator.picture(part)
-		var side := minf(box.size.x - 8, box.size.y - 30)
+		var room := box.size.y - 30
+		var side := minf(box.size.x - 8, room)
 		if pic != null:
-			draw_texture_rect(pic, Rect2(box.get_center().x - side * 0.5, box.position.y + 4, side, side), false)
+			draw_texture_rect(pic, Rect2(box.get_center().x - side * 0.5, box.position.y + 4 + (room - side) * 0.5, side, side), false)
 		_fit(Strings.t("part_" + part), Rect2(box.position.x + 3, box.end.y - 24, box.size.x - 6, 20), 16)
 		_click(box, creator.choose.bind(r, i))
 
@@ -215,9 +239,10 @@ func _swatches(r: int, line: Dictionary, at: Vector2, side: float) -> void:
 		var box := Rect2(at + Vector2(i * (side + 8), 0), Vector2(side, side))
 		if all[i] is String and all[i] == "":  # the garment's own picture
 			var kind: String = line.pick.trim_prefix("color:")
-			var own := Look.pic_of(creator.look, kind)
+			var own: Texture2D = creator.picture("%s_%s" % [kind, creator.look.wear[kind][0]])
 			if own != null:
-				draw_texture_rect_region(own, box, Rect2(own.get_size() * Vector2(0.30, 0.55), own.get_size() * 0.1))
+				draw_rect(box, Color(0.3, 0.3, 0.3))
+				draw_texture_rect_region(own, box, Rect2(own.get_size() * 0.3, own.get_size() * 0.4))
 		else:
 			draw_rect(box, Color(all[i]))
 		draw_rect(box, Color(1, 1, 1, 0.35), false, 1.0)
@@ -226,6 +251,161 @@ func _swatches(r: int, line: Dictionary, at: Vector2, side: float) -> void:
 		_click(box.grow(3), creator.choose.bind(r, i))
 
 const Look := preload("res://scripts/look.gd")
+
+# ---------------------------------------------------------------- the mirror
+
+const WALL := Color(0.24, 0.07, 0.065)
+const JOINT := Color(0.13, 0.035, 0.035)
+const GOLD := Color(0.72, 0.53, 0.24)
+const PALE := Color(1.0, 0.85, 0.5)
+
+## A tiled wall with a hole in it, through which the 3D picture shows the person.
+func _mirror() -> void:
+	var m := mirror()
+	var h := size.y - BAR
+	var wall := [Rect2(0, 0, m.position.x, h), Rect2(m.end.x, 0, size.x - m.end.x, h),
+		Rect2(m.position.x, 0, m.size.x, m.position.y), Rect2(m.position.x, m.end.y, m.size.x, h - m.end.y)]
+	for r in wall:
+		draw_rect(r, WALL)
+		for x in range(int(ceilf(r.position.x / 100.0)) * 100, int(r.end.x) + 1, 100):
+			draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), JOINT, 2.0)
+		for y in range(int(ceilf(r.position.y / 50.0)) * 50, int(r.end.y) + 1, 50):
+			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), JOINT, 2.0)
+	draw_rect(m.grow(6), Color(0, 0, 0, 0.5), false, 22.0)
+	draw_rect(m.grow(4), GOLD, false, 14.0)
+	var tab: String = creator.tabs()[creator.tab]
+	_words(_big, Strings.t("make_title_" + creator.place), Vector2(28, 78), 56, PALE)
+	if tab == "face":
+		_hits.append({"rect": m, "pull": true})
+		_dots(m)
+	var p := panel()
+	var y := _tabs(p) if creator.tabs().size() > 1 else p.position.y + 20
+	_lines(p, y)
+
+func _dots(m: Rect2) -> void:
+	var names: Array = creator.spots()
+	var next := {-1: 0.0, 1: 0.0}
+	var at := {}
+	for i in names.size():
+		if Choices.DOTS.m.has(names[i]):
+			at[i] = creator.dot(names[i])
+	var order := at.keys()
+	order.sort_custom(func(a, b): return at[a].y < at[b].y)
+	for i in order:
+		var on: bool = i == creator.spot
+		var to: int = -1 if names[i] in ["brows", "cheeks", "jaw"] else 1
+		var word := Strings.t("make_spot_" + names[i])
+		var w := _wide(_text, word, 18) + 22
+		var y := maxf(at[i].y, next[to])
+		next[to] = y + 38
+		var edge := m.position.x - 14 if to < 0 else m.end.x + 14
+		var box := Rect2(edge - w if to < 0 else edge, y - 16, w, 32)
+		draw_line(Vector2(edge, y), at[i], PALE, 2.0, true)
+		draw_circle(at[i], 9.0, PALE)
+		draw_circle(at[i], 6.0, PALE if on else Color(0.15, 0.05, 0.04))
+		if on:
+			draw_circle(at[i], 13.0, PALE, false, 2.0, true)
+		draw_rect(box, PALE if on else Color(0.13, 0.07, 0.06))
+		_words(_bold if on else _text, word, Vector2(box.position.x, y + 6), 18, Color(0.15, 0.05, 0.04) if on else CREAM, w, HORIZONTAL_ALIGNMENT_CENTER)
+		_click(box, creator.choose_spot.bind(i))
+		_click(Rect2(at[i] - Vector2(16, 16), Vector2(32, 32)), creator.choose_spot.bind(i))
+
+## The rows of a page under each other, in the panel beside the mirror.
+func _lines(p: Rect2, y: float) -> void:
+	var lines: Array = creator.rows()
+	var x := p.position.x + 24
+	var w := p.size.x - 40
+	for r in lines.size():
+		var line: Dictionary = lines[r]
+		var on: bool = r == creator.row
+		var from := y
+		if line.has("slide"):
+			_words(_text, Strings.t("slide_" + line.slide[-1]), Vector2(x, y + 18), 18, YELLOW if on else CREAM)
+			_slider(r, line, Rect2(x, y + 28, w, 14), on)
+			y += 58
+		elif line.pick == "spot":
+			var name: String = creator.spots()[creator.spot]
+			_words(_big, Strings.t("make_spot_" + name), Vector2(x, y + 36), 38, YELLOW if on else PALE)
+			_arrows(Rect2(x + w - 84, y + 6, 84, 34), creator.choose_spot.bind(posmod(creator.spot - 1, creator.spots().size())),
+				creator.choose_spot.bind(posmod(creator.spot + 1, creator.spots().size())))
+			y += 58
+		else:
+			_words(_text, Strings.t("make_pick_" + line.pick), Vector2(x, y + 18), 18, YELLOW if on else CREAM)
+			y = _options(r, line, Rect2(x, y + 28, w, p.end.y - y - 28)) + 16
+		if on:
+			draw_rect(Rect2(x - 14, from + 4, 5, y - from - 16), YELLOW)
+
+func _arrows(box: Rect2, back: Callable, on: Callable) -> void:
+	for i in 2:
+		var b := Rect2(box.position + Vector2(i * 44, 0), Vector2(40, box.size.y))
+		draw_rect(b, Color(0.13, 0.07, 0.06))
+		var c := b.get_center()
+		var to := 1.0 if i == 1 else -1.0
+		draw_colored_polygon(PackedVector2Array([c + Vector2(7 * to, 0), c + Vector2(-5 * to, -9), c + Vector2(-5 * to, 9)]), PALE)
+		_click(b, on if i == 1 else back)
+
+func _slider(r: int, line: Dictionary, bar: Rect2, on: bool) -> void:
+	var least := Choices.least(line)
+	var part := inverse_lerp(least, 1.0, Choices.value(line, creator.look))
+	draw_rect(bar, Color(0.1, 0.05, 0.045))
+	draw_rect(bar, YELLOW if on else GOLD, false, 3.0 if on else 2.0)
+	if least < 0.0:
+		draw_line(Vector2(bar.get_center().x, bar.position.y - 3), Vector2(bar.get_center().x, bar.end.y + 3), GOLD, 2.0)
+	draw_rect(Rect2(bar.position.x + part * (bar.size.x - 14), bar.position.y - 8, 14, bar.size.y + 16), YELLOW if on else PALE)
+	var reach := bar.grow_individual(0, 12, 0, 12)
+	_hits.append({"rect": reach, "drag": func(where: Vector2) -> void:
+		creator.row = r
+		creator.change(Choices.slide(line, creator.look, lerpf(least, 1.0, where.x)), "drag %d" % r)})
+
+## A picture that stays loaded while the creator is open; drawing alone doesn't hold on to it.
+func _kept(name: String) -> Texture2D:
+	if not _pics.has(name):
+		_pics[name] = Look._pic(name)
+	return _pics[name]
+
+## The choices of a row in as many lines as they need; returns where they end.
+func _options(r: int, line: Dictionary, area: Rect2) -> float:
+	var all := Choices.options(line, creator.look)
+	var now := Choices.chosen(line, creator.look)
+	var key: String = line.pick
+	var side := 34.0
+	match key:
+		"hair": side = clampf((area.size.x - 4 * 8) / 5.0, 48.0, 96.0) if size.y < 800 else clampf((area.size.x - 3 * 8) / 4.0, 60.0, 96.0)
+		"skin", "eyes": side = clampf((area.size.x - 4 * 8) / 5.0, 44.0, 64.0)
+		"brow", "base": side = clampf((area.size.x - 2 * 8) / 3.0, 60.0, 110.0)
+	var high := side * (0.45 if key in ["brow", "base"] else 1.0)
+	var across := maxi(int((area.size.x + 8) / (side + 8)), 1)
+	for i in all.size():
+		var box := Rect2(area.position + Vector2(i % across * (side + 8), i / across * (high + 8)), Vector2(side, high))
+		var pic: Texture2D = null
+		match key:
+			"hair", "brow":
+				draw_rect(box, Color(0.42, 0.3, 0.26))
+				pic = creator.picture("%s_%s" % [key, all[i]])
+				if pic != null:
+					draw_texture_rect_region(pic, box, Rect2(Vector2(0, pic.get_size().y * (0.275 if key == "brow" else 0.0)), pic.get_size() * Vector2(1, 0.45 if key == "brow" else 1.0)))
+				elif all[i] == "":
+					_fit(Strings.t("make_shaved"), box.grow(-4), 16)
+			"skin":
+				pic = _kept("skin_%s_%d" % [creator.look.base, all[i]])
+				draw_texture_rect_region(pic, box, Rect2(pic.get_size() * Vector2(0.24, 0.12), pic.get_size() * 0.05), Color(creator.look.tone))
+			"eyes":
+				pic = _kept("eye_" + all[i])
+				draw_texture_rect_region(pic, box, Rect2(pic.get_size() * Vector2(0.575, 0.167), pic.get_size() * 0.26))
+			"base":
+				draw_rect(box, Color(0.13, 0.07, 0.06))
+				_fit(Strings.t("make_base_" + all[i]), box.grow(-4), 18)
+			"tone":
+				draw_rect(box, Color(0.93, 0.76, 0.64) * Color(all[i]))
+			_:
+				draw_rect(box, Color(all[i]))
+		if key == "skin":
+			_words(_bold, str(all[i]), Vector2(box.position.x + 5, box.end.y - 6), 14, CREAM, -1, HORIZONTAL_ALIGNMENT_LEFT, 4)
+		draw_rect(box, Color(1, 1, 1, 0.3), false, 1.0)
+		if i == now:
+			draw_rect(box.grow(3), YELLOW if r == creator.row else Color(YELLOW, 0.65), false, 4.0 if r == creator.row else 2.0)
+		_click(box.grow(3), creator.choose.bind(r, i))
+	return area.position.y + ceilf(all.size() / float(across)) * (high + 8)
 
 # ---------------------------------------------------------------- the bar
 
@@ -261,7 +441,14 @@ func hints() -> Array:
 		["B" if pad else "Esc", "make_back", creator._back]]
 	if creator.place == "":
 		return [["LB RB" if pad else "A D", "make_walk"], ["A" if pad else Controls.KeyBindings.key_name("interact"), "make_go_in", creator._go]] + last
-	return [["L" if pad else "WASD", "make_choose"], ["LB RB" if pad else "Q E", "make_tab"], ["R" if pad else "T", "make_turn"]] + last
+	var out := [["L" if pad else "WASD", "make_choose"]]
+	if creator.tabs().size() > 1:
+		out.append(["LB RB" if pad else "Q E", "make_tab"])
+	if not creator.spots().is_empty():
+		out.append(["R" if pad else "Drag", "make_shape"])
+	else:
+		out.append(["R" if pad else "T", "make_turn"])
+	return out + last
 
 func _key(keys: String, x: float, y: float) -> float:
 	for k in keys.split(" "):

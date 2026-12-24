@@ -58,7 +58,9 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
 
 ## The hustle
 
-You start with nothing. The game opens on its title screen, over a slow pan across the neighbourhood: **Continue** picks up your saved run (it shows your cash on you, the stash, your rep level, the businesses you own, the blocks you hold and the time played), **New Empire** starts over (with a run saved, it asks first and keeps the old save as `save_backup.json`), and **Settings** and **Quit** do what they say. Keys, mouse and a controller all work there.
+You start with nothing. The game opens on its title screen, over a slow pan across the neighbourhood: **Continue** picks up your saved run (it shows your cash on you, the stash, your rep level, the businesses you own, the blocks you hold and the time played), **New Empire** starts over in the character creator (with a run saved, it asks first), and **Settings** and **Quit** do what they say. Keys, mouse and a controller all work there.
+
+The character creator stands on a real block of the map with three shops side by side: the **barber** has a mirror for the face, the build and the hair, the **pharmacy** changes the skin and the eyes, and the **thrift shop** has the clothes. Random and Undo help along, and **Start** begins the run from anywhere in it. Only then is an old save set aside as `save_backup.json`; going back to the title keeps the old run. It works with the keyboard alone, with a mouse, or with a controller alone.
 
 Then build an empire, one **milestone** at a time. The line under the heat, top right, shows the next one and how close you are ("NEXT  Established: $1,540 / $2,000"):
 
@@ -175,7 +177,7 @@ The keyboard keys can be changed in the pause menu under Keys: select an action,
 
 You get up to speed and stop over a fraction of a second rather than instantly, and steer only a little in mid-jump. On a controller, a slight push of the stick walks slowly. The view widens a little at a sprint. The right stick turns slowly near the middle, for aiming, and at full speed at the rim. The camera keeps clear of walls and passing cars: it pulls in at once when something gets in the way and eases back out afterwards.
 
-The run saves every 30 seconds, at each milestone and when you quit, and Continue on the title picks up where you left off, down to the goods in your hands and your heat. Esc > New run starts over after a second press, keeping the old run as `save_backup.json` (if the backup can't be written, nothing changes and the button says so); Esc > Save and quit to title goes back to the title. The game also pauses when its window loses focus.
+The run saves every 30 seconds, at each milestone and when you quit, and Continue on the title picks up where you left off, down to the goods in your hands and your heat. Esc > New run starts over in the character creator after a second press; Start there keeps the old run as `save_backup.json` (if the backup can't be written, nothing changes and the creator says so); Esc > Save and quit to title goes back to the title. The game also pauses when its window loses focus.
 
 <a id="how-it-works"></a>
 
@@ -231,6 +233,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`ui/map_screen.gd`](lower_east_side/scripts/ui/map_screen.gd) | The full-screen map on M: pause, zoom, pan, the key, setting and clearing the waypoint |
 | [`ui/minimap.gd`](lower_east_side/scripts/ui/minimap.gd) | The corner minimap: 120 m round you, turned with the camera, cops, fighters, the job and the arrow's target |
 | [`ui/title_screen.gd`](lower_east_side/scripts/ui/title_screen.gd) | The title screen: Continue with its summary, New Empire and its confirm panel, Settings, Quit, over a camera pan of the city |
+| [`creator/`](lower_east_side/scripts/creator/) | The character creator: the walk between its shops, looks and steps back (`creator.gd`), what each shop offers and Random (`choices.gd`), and everything drawn on its screens (`board.gd`) |
 | [`ui/strings.gd`](lower_east_side/scripts/ui/strings.gd) | The words of the map, the minimap, the title screen and the milestone banner in one table, for a later translation |
 | [`key_bindings.gd`](lower_east_side/scripts/key_bindings.gd) | Rebindable keyboard keys, saved in `settings.cfg` |
 | [`settings.gd`](lower_east_side/scripts/settings.gd) | Settings, key bindings and the best time, kept in `settings.cfg` |
@@ -262,6 +265,7 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Bench
 ./tools/test.ps1 -Autotest -Runs 1 -Seed 12345   # replay the seed a failed check printed
 ./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
+./tools/test.ps1 -Screenshot shots/creator.png -Pose creator_mirror   # the character creator (also creator_street, _shop, _build, _hair, _skin)
 ./tools/test.ps1 -Screenshot shots/keys.png -Pose pause_keys -Size 1280x720   # a smaller window
 ./tools/test.ps1 -Balance            # the economy by numbers: cash a minute from hustles, jobs and businesses
 ./tools/test.ps1 -BakeWorld          # add places that aren't in data/places.json yet, and turf zones for ground that has none to data/zones.json

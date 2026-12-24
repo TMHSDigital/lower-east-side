@@ -7,12 +7,15 @@ extends RefCounted
 ##   {"slide": [low, high]}   a slider from -1 to 1, two ends of the same thing
 ##   {"slide": [name]}        a slider from 0 to 1
 ##   {"slide": ["height"]}    how tall, also from 0 to 1
+##   {"pick": "spot"}         which place on the face the sliders are for
 
 const Look := preload("res://scripts/look.gd")
 
 const SHOPS: Array[String] = ["barber", "pharmacy", "thrift"]
 ## Where each tab leads: shop -> tabs. The words are in ui/strings.gd under "make_" + the name.
 const TABS := {
+	"barber": ["face", "build", "hair"],
+	"pharmacy": ["skin"],
 	"thrift": ["tops", "pants", "shoes", "hats", "outfits"],
 }
 ## The two rails of each thrift tab: the thing itself, and what goes with it.
@@ -37,6 +40,22 @@ const NATURAL := 10  # how many of those hair can be without dye
 const BROWS: Array[String] = ["01", "02", "03", "06", "09", "12"]
 const TONES: Array[String] = ["ffffff", "fff0e4", "f4e0e0", "f0dcc8", "e6c8b0", "d4b096", "bc967c", "a07c66"]
 
+## The places on the face that have a dot in the mirror, and the whole face, with their
+## sliders. Pulling at the face moves the first sideways and the second up and down.
+const FACE := {
+	"brows": [["brow-down", "brow-up"]],
+	"eyes": [["eyes-small", "eyes-big"]],
+	"nose": [["nose-narrow", "nose-wide"], ["nose-long"], ["nose-hump"]],
+	"cheeks": [["cheeks-full"], ["cheekbones"]],
+	"lips": [["mouth-wide"], ["lips-full"]],
+	"jaw": [["jaw-narrow", "jaw-wide"], ["chin-long"]],
+	"shape": [["features-1"], ["features-2"], ["features-3"], ["face-round"], ["face-square"], ["face-age"], ["ears-big"]],
+}
+## The body's point (look.gd) under each dot.
+const DOTS := {
+	"m": {"brows": 83, "eyes": 829, "nose": 718, "cheeks": 123, "lips": 717, "jaw": 113},
+	"f": {"brows": 937, "eyes": 76, "nose": 795, "cheeks": 974, "lips": 834, "jaw": 962},
+}
 const PAIRED := [["nose-narrow", "nose-wide"], ["jaw-narrow", "jaw-wide"], ["eyes-small", "eyes-big"], ["brow-down", "brow-up"]]
 const BUILD := [["body-lean", "body-heavy"], ["body-strong"], ["body-belly"], ["body-shoulders"]]
 const MOST := 0.6  # how far Random moves a slider
@@ -44,13 +63,23 @@ const MOST_FACE := 5  # and how many of the face's
 
 # ---------------------------------------------------------------- the rows
 
-static func rows(shop: String, tab: String, _look: Dictionary, _spot := "") -> Array:
+static func rows(shop: String, tab: String, _look: Dictionary, spot := "nose") -> Array:
 	if shop == "thrift":
 		var out := []
 		for slot in RAILS[tab]:
 			out.append({"pick": "wear:" + slot})
 			out.append({"pick": "color:" + slot})
 		return out
+	match tab:
+		"face":
+			var out: Array = [{"pick": "spot"}] + FACE[spot].map(func(names): return {"slide": names})
+			return out + [{"pick": "brow"}] if spot == "brows" else out
+		"build":
+			return [{"pick": "base"}] + BUILD.map(func(names): return {"slide": names}) + [{"slide": ["height"]}]
+		"hair":
+			return [{"pick": "hair"}, {"pick": "hair_color"}, {"pick": "brow"}]
+		"skin":
+			return [{"pick": "skin"}, {"pick": "tone"}, {"pick": "eyes"}]
 	return []
 
 ## What a pick row offers with this look: the values themselves, in the order shown.
@@ -135,9 +164,9 @@ static func value(row: Dictionary, look: Dictionary) -> float:
 
 static func slide(row: Dictionary, look: Dictionary, to: float) -> Dictionary:
 	var out := look.duplicate(true)
-	to = snappedf(clampf(to, least(row), 1.0), 0.01)
+	to = Look.hundredth(clampf(to, least(row), 1.0))
 	if row.slide[0] == "height":
-		out.height = snappedf(lerpf(Look.LOW, Look.HIGH, to), 0.01)
+		out.height = Look.hundredth(lerpf(Look.LOW, Look.HIGH, to))
 		return out
 	for i in row.slide.size():
 		var v := to if i == row.slide.size() - 1 else -to
@@ -156,7 +185,7 @@ static func random(look: Dictionary, shop: String, rng: RandomNumberGenerator) -
 	if shop in ["", "barber"]:
 		out.base = any.call(["m", "f"])
 		out.sliders = {}
-		out.height = snappedf(rng.randf_range(1.63, 1.87), 0.01)
+		out.height = Look.hundredth(rng.randf_range(1.63, 1.87))
 		for names in BUILD:
 			if rng.randf() < 0.6:
 				out = slide({"slide": names}, out, rng.randf_range(-MOST if names.size() == 2 else 0.0, MOST))

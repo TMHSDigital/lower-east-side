@@ -79,7 +79,7 @@ static func clean(raw: Variant) -> Dictionary:
 	if d.get("base") is String and data().has(d.base):
 		out.base = d.base
 	if _number(d.get("height")):
-		out.height = clampf(float(d.height), LOW, HIGH)
+		out.height = hundredth(clampf(float(d.height), LOW, HIGH))
 	if _number(d.get("skin")) and d.skin >= 1 and d.skin <= SKINS:
 		out.skin = int(d.skin)
 	for key in ["tone", "hair_color"]:
@@ -94,8 +94,8 @@ static func clean(raw: Variant) -> Dictionary:
 	if d.get("sliders") is Dictionary:
 		out.sliders = {}
 		for s in d.sliders:
-			if s in SLIDERS and _number(d.sliders[s]) and d.sliders[s] > 0.0:
-				out.sliders[s] = minf(float(d.sliders[s]), 1.0)
+			if s in SLIDERS and _number(d.sliders[s]) and d.sliders[s] >= 0.005:
+				out.sliders[s] = hundredth(minf(float(d.sliders[s]), 1.0))
 	if d.get("wear") is Dictionary:
 		var wear := {}
 		for slot in ["top", "bot", "all", "shoe", "hat"]:
@@ -134,6 +134,11 @@ static func clean_closet(raw: Variant, look: Dictionary) -> Dictionary:
 
 static func has_part(base: String, part: String) -> bool:
 	return data().get(base, {}).get("parts", {}).has(part)
+
+## Heights and sliders are whole hundredths, rounded so that a save gives back the same number
+## (snappedf() can be off in the last digit).
+static func hundredth(v: float) -> float:
+	return roundf(v * 100.0) / 100.0
 
 static func _number(v: Variant) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
@@ -464,7 +469,33 @@ static func alone(base: String, part: String, color: String) -> MeshInstance3D:
 	mi.material_override = _material(part, data()[base].parts[part], {"wear": {slot: [part, color]} if not slot in ["hair", "brow"] else {}, "hair_color": "6b4226"})
 	return mi
 
-## The picture a garment of this look has when it isn't dyed, or null.
-static func pic_of(look: Dictionary, slot: String) -> Texture2D:
-	var part: Dictionary = data()[look.base].parts["%s_%s" % [slot, look.wear[slot][0]]]
-	return _pic(part.own) if part.has("own") else null
+static var _points := {}  # base -> {point's number: [where it is, {slider: how far it moves it}]}
+
+## Where one of the body's points is in the world now, on the head of a live person().
+static func point_of(holder: Node3D, look: Dictionary, id: int) -> Vector3:
+	var sk: Skeleton3D = holder.get_child(0).find_children("*", "Skeleton3D", true, false)[0]
+	var key := "%s%d" % [look.base, id]
+	if not _points.has(key):
+		_points[key] = _read_point(sk.get_node("body"), id)
+	var at: Vector3 = _points[key][0]
+	for s in look.sliders:
+		at += _points[key][1].get(s, Vector3.ZERO) * look.sliders[s]
+	var head := sk.find_bone("head")
+	return sk.global_transform * (sk.get_bone_global_pose(head) * (sk.get_bone_global_rest(head).affine_inverse() * at))
+
+static func _read_point(body: MeshInstance3D, id: int) -> Array:
+	var mesh: ArrayMesh = body.mesh
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		for v in a[Mesh.ARRAY_VERTEX].size():
+			if int(a[Mesh.ARRAY_TEX_UV2][v].x * 4096.0) != id:
+				continue
+			var at: Vector3 = a[Mesh.ARRAY_VERTEX][v]
+			var moves := {}
+			var shapes := mesh.surface_get_blend_shape_arrays(s)
+			for i in shapes.size():
+				# Imported meshes keep where a point goes, not how far it moves.
+				var to: Vector3 = shapes[i][Mesh.ARRAY_VERTEX][v]
+				moves[String(mesh.get_blend_shape_name(i))] = to - at if mesh.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED else to
+			return [at, moves]
+	return [Vector3(0, 1.6, 0.13), {}]

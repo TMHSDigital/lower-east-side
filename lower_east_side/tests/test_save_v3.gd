@@ -724,8 +724,11 @@ static func _title(t: SceneTree) -> void:
 	title.cancel_new_empire()
 	title.choose_new_empire()
 	title.confirm_new_empire()
-	t._check(chosen == [true] and FileAccess.get_file_as_string(SaveGame.backup_path()) == "junk" and SaveGame.status() == &"none",
-		"confirmed, the file is kept as the backup and a new empire starts")
+	t._check(chosen == [true] and FileAccess.get_file_as_string(SaveGame.path) == "junk", "confirmed, the creator comes next and the file still waits")
+	var fresh: Node = load("res://scripts/game_state.gd").new()
+	t._check(fresh.begin_run(fresh.look) and FileAccess.get_file_as_string(SaveGame.backup_path()) == "junk" and SaveGame.status() == &"none",
+		"Start there keeps the file as the backup")
+	fresh.free()
 	title.set_unreadable(false)
 	title.set_save(true, "summary")
 	t._check(not title.continue_button.disabled and title.summary_label.text == "summary", "with a good save Continue works again")
