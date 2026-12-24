@@ -22,6 +22,8 @@ Every file bundled in `assets/`:
 | sfx/break_in.ogg, sfx/engine.ogg | Kenney, Racing starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/alert.ogg, sfx/bust.ogg | Kenney, FPS starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | anims/actions.res | Quaternius, Universal Animation Library (Standard, free) (quaternius.com, quaternius.itch.io/universal-animation-library; glTF mirror github.com/J-Ponzo/gltf-universal-animation-library). Retargeted onto the mannequin by anims/retarget_anims.gd (this project's own script); punch_3 is the mannequin's own fight_punch | CC0 |
+| anims/actions_player_m.res | The same Quaternius library, put on the MakeHuman skeleton of people/player | CC0 |
+| people/player/ (body, clothes, hair, eyes and their pictures) | MakeHuman: the data files of MPFB 2.0.18 (github.com/makehumancommunity/mpfb2) and the MakeHuman system assets (static.makehumancommunity.org), exported as parts. The label on the jeans is painted over. The data is CC0; none of MPFB's program code (GPLv3) is used | CC0 |
 | chars/mannequiny.glb | GDQuest Open 3D Mannequin (github.com/gdquest-demos/godot-3d-mannequin). Credit: GDQuest and contributors (https://www.gdquest.com/) | CC-BY 4.0 (attribution required) |
 
 The other sounds (punches and swings, gunshots, the car horn, tyre skids, the spray can, rain, pigeon wings) are generated in code and use no files.

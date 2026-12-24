@@ -271,8 +271,8 @@ func run(dt: Node) -> void:
 		await _pose_milestone(dt)
 	if pose == "stash":
 		await _pose_stash(dt)
-	if pose == "anims":
-		await _pose_anims(dt)
+	if pose in ["anims", "moves"]:
+		await _pose_anims(dt, pose == "moves")
 	if pose == "brawl":
 		await _pose_brawl(dt)
 	if pose == "aim":
@@ -285,8 +285,10 @@ func run(dt: Node) -> void:
 		await _pose_turf(dt)
 	if pose == "push":
 		await _pose_push(dt)
-	if pose == "drive":
+	if pose in ["drive", "driver"]:
 		await _pose_drive(dt)
+	if pose == "driver":
+		_look_at_driver(dt)
 	if pose == "fast_drive":
 		await _pose_fast_drive(dt)
 	if pose == "chase":
@@ -447,6 +449,20 @@ func _pose_drive(dt: Node) -> void:
 	driver.cruise = 14.0
 	car.scripted = func(c, dl): return driver.controls(c, dl)  # the lambda keeps the driver alive
 
+
+## --pose=driver: the drive pose's car standing still, seen from close by its door, to check
+## how whoever is at the wheel sits.
+func _look_at_driver(dt: Node) -> void:
+	var car: Node3D = dt.player.vehicle
+	if car == null:
+		return
+	car.scripted = func(_c, _dl): return [0.0, 0.0, true]
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	car.add_child(cam)
+	cam.position = Vector3(2.6, 1.7, 1.9)
+	cam.look_at(car.global_transform * Vector3(0.3, 0.8, 0.0))
+	cam.make_current()
 
 ## --pose=fast_drive (for -Bench): at the wheel at top speed along the longest clear run of
 ## streets on the map, with the traffic gone, to see what crossing the city costs. bench.gd
@@ -658,8 +674,9 @@ func _pose_brawl(dt: Node) -> void:
 
 ## --pose=anims: four people in a row ahead of the camera, frozen mid-punch, mid-swing,
 ## aiming a pistol and falling, to check the retargeted animations (assets/anims) read
-## right on the mannequin: no T-pose, no twisted limbs, feet on the ground.
-func _pose_anims(dt: Node) -> void:
+## right: no T-pose, no twisted limbs, feet on the ground. --pose=moves shows four others:
+## walking, running, sitting at a wheel and lying down. With --look they are the new figure.
+func _pose_anims(dt: Node, moves := false) -> void:
 	await dt.get_tree().create_timer(0.5).timeout
 	for g in ["pedestrians", "traffic"]:
 		for n in dt.get_tree().get_nodes_in_group(g):
@@ -679,8 +696,22 @@ func _pose_anims(dt: Node) -> void:
 		["pistol_aim", 0.5, Color(0.07, 0.1, 0.24)],
 		["fall_ko", 0.55, Color(0.25, 0.45, 0.2)],
 	]
+	if moves:
+		shots = [
+			["walk", 0.25, Color(0.55, 0.1, 0.1)],
+			["run", 0.25, Color(0.15, 0.3, 0.55)],
+			["sit_drive", 0.5, Color(0.07, 0.1, 0.24)],
+			["fall_ko", 1.0, Color(0.25, 0.45, 0.2)],
+		]
+	var Look := load("res://scripts/look.gd")
 	for i in shots.size():
 		var guy := Art.person({"Azul": shots[i][2], "Blanco": Color(0.75, 0.72, 0.65), "Negro": Color(0.1, 0.1, 0.1)})
+		if Look.asked() != "":
+			var crowd: bool = Look.asked() == "crowd" and Look.has_trial()
+			var figure: Node3D = Look.trial(i + (4 if moves else 0), 1.72) if crowd else Look.person(Look.TEST)
+			if figure:
+				guy.free()
+				guy = figure
 		dt.get_parent().add_child(guy)
 		var at: Vector3 = base + right * (-1.8 + i * 1.2)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, 1, [dt.player.get_rid()]))

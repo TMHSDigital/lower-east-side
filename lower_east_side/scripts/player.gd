@@ -26,6 +26,7 @@ const TELEPORT := 2.0  # metres in one physics step that can only be a respawn o
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
+const Look := preload("res://scripts/look.gd")
 const Inventory := preload("res://scripts/combat/inventory.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Outcomes := preload("res://scripts/combat/outcomes.gd")
@@ -173,6 +174,12 @@ func _ready() -> void:
 	_body.position.y = 0.9
 	_visual.add_child(_body)
 	_model = Art.person({"Azul": Color(0.42, 0.38, 0.3), "Blanco": Color(0.85, 0.45, 0.12), "Negro": Color(0.1, 0.1, 0.11)})
+	if Look.asked() != "":  # the debug switch --look: the new figure instead
+		var figure := Look.person(Look.TEST)
+		if figure:
+			if _model:
+				_model.free()
+			_model = figure
 	if _model:
 		_visual.add_child(_model)
 		_body.visible = false
