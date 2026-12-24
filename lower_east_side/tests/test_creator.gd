@@ -74,6 +74,17 @@ static func _random(t: SceneTree) -> void:
 			bad += 1
 		seen[look.base + look.hair] = true
 	t._check(bad == 0 and seen.size() == 22, "300 rolled people are whole, and none is extreme (%d bad, %d kinds)" % [bad, seen.size()])
+	var odd := 0
+	var colors := {}
+	for i in 1500:
+		var look := Choices.random(Look.DEFAULT, "", rng)
+		var fair: bool = (int(look.skin) - 1) % 3 == 2
+		colors[look.eyes] = true
+		colors[look.hair_color] = true
+		if not fair and not look.eyes in ["brown", "brownlight"] or look.hair_color in ["7a2f5a", "2f5d8a"]:
+			odd += 1
+	t._check(odd > 0 and odd < 150, "Random seldom gives somebody eyes or hair that don't go with the skin (%d of 1500)" % odd)
+	t._check(Look.EYES.all(func(e): return colors.has(e)) and Choices.HAIR_COLORS.all(func(h): return colors.has(h)), "but every eye and hair color comes up now and then")
 	var dressed := Choices.random(Look.DEFAULT, "thrift", rng)
 	dressed.wear = Look.DEFAULT.wear.duplicate(true)
 	t._check(dressed == Look.DEFAULT, "in the thrift shop only the clothes are rolled")

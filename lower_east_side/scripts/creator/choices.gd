@@ -36,7 +36,6 @@ const PAIRS := [["e8e4da", "2f3d5d"], ["7a2f2b", "232327"], ["2f5d62", "9a7a50"]
 	["232327", "8a8a8a"], ["5d2230", "2f3d5d"], ["b46a78", "232327"], ["9a7a50", "6b4a2f"], ["8a8a8a", "232327"]]
 const HAIR: Array[String] = ["", "short01", "short02", "short03", "short04", "afro01", "bob01", "bob02", "long01", "ponytail01", "braid01"]
 const HAIR_COLORS: Array[String] = ["161212", "2a1c15", "4a2f1e", "6b4226", "8a5a30", "b98a4a", "d8bc7c", "8a3a1c", "8a8a8a", "d8d4cc", "7a2f5a", "2f5d8a"]
-const NATURAL := 10  # how many of those hair can be without dye
 const BROWS: Array[String] = ["01", "02", "03", "06", "09", "12"]
 const TONES: Array[String] = ["ffffff", "fff0e4", "f4e0e0", "f0dcc8", "e6c8b0", "d4b096", "bc967c", "a07c66"]
 
@@ -178,6 +177,30 @@ static func slide(row: Dictionary, look: Dictionary, to: float) -> Dictionary:
 
 # ---------------------------------------------------------------- Random
 
+## What goes together by nature, for Random: how often each tone, eye and hair color comes up on
+## the three kinds of skin, which go round (1, 2, 3, 1...), and in fair or red hair's company.
+const NATURE := [
+	{"tones": {"ffffff": 6, "fff0e4": 1, "e6c8b0": 1, "d4b096": 1}, "eyes": {"brown": 14, "brownlight": 2},
+		"hair": {"161212": 9, "2a1c15": 6, "4a2f1e": 1}},
+	{"tones": {"ffffff": 5, "fff0e4": 2, "f0dcc8": 2, "e6c8b0": 2, "d4b096": 1}, "eyes": {"brown": 12, "brownlight": 3},
+		"hair": {"161212": 9, "2a1c15": 6, "4a2f1e": 2}},
+	{"tones": {"ffffff": 5, "fff0e4": 2, "f4e0e0": 1, "f0dcc8": 2, "e6c8b0": 1}, "eyes": {"brown": 7, "brownlight": 4, "green": 2, "blue": 2, "deepblue": 1, "grey": 1},
+		"hair": {"161212": 2, "2a1c15": 5, "4a2f1e": 5, "6b4226": 5, "8a5a30": 3, "b98a4a": 2, "d8bc7c": 2, "8a3a1c": 1}},
+]
+const FAIR := {"b98a4a": true, "d8bc7c": true, "8a3a1c": true}
+const FAIR_EYES := {"blue": 4, "lightblue": 1, "green": 3, "grey": 2, "bluegreen": 1, "brownlight": 3, "brown": 2}
+const GRAY := {"8a8a8a": 3, "d8d4cc": 2}
+const GRAYING: Array[float] = [0.0, 0.15, 0.65]  # how often by age: young, middle-aged, old
+const UNUSUAL := 0.08  # how often anything goes
+
+static func _weighted(from: Dictionary, rng: RandomNumberGenerator) -> String:
+	var left := rng.randf() * float(from.values().reduce(func(a, b): return a + b))
+	for key in from:
+		left -= from[key]
+		if left < 0.0:
+			return key
+	return from.keys()[-1]
+
 ## A look rolled at random: everything, or only what one shop changes.
 static func random(look: Dictionary, shop: String, rng: RandomNumberGenerator) -> Dictionary:
 	var out := look.duplicate(true)
@@ -196,13 +219,24 @@ static func random(look: Dictionary, shop: String, rng: RandomNumberGenerator) -
 		for i in rng.randi_range(2, MOST_FACE):
 			var names: Array = face.pop_at(rng.randi_range(0, face.size() - 1))
 			out = slide({"slide": names}, out, rng.randf_range(-MOST if names.size() == 2 else 0.1, MOST))
-		out.hair = any.call(HAIR)
-		out.hair_color = HAIR_COLORS[rng.randi_range(0, (NATURAL if rng.randf() < 0.85 else HAIR_COLORS.size()) - 1)]
-		out.brow = any.call(BROWS)
 	if shop in ["", "pharmacy"]:
 		out.skin = rng.randi_range(1, Look.SKINS)
-		out.tone = "ffffff" if rng.randf() < 0.6 else any.call(TONES)
-		out.eyes = any.call(Look.EYES)
+		out.tone = _weighted(NATURE[(out.skin - 1) % 3].tones, rng) if rng.randf() > UNUSUAL else any.call(TONES)
+	var kind := (int(out.skin) - 1) % 3
+	if shop in ["", "barber"]:
+		out.hair = any.call(HAIR)
+		while out.hair == "afro01" and kind != 0 and rng.randf() < 0.85:
+			out.hair = any.call(HAIR)
+		out.brow = any.call(BROWS)
+		if rng.randf() < UNUSUAL:
+			out.hair_color = any.call(HAIR_COLORS)
+		else:
+			out.hair_color = _weighted(GRAY if rng.randf() < GRAYING[(int(out.skin) - 1) / 3] else NATURE[kind].hair, rng)
+	if shop in ["", "pharmacy"]:
+		if rng.randf() < UNUSUAL:
+			out.eyes = any.call(Look.EYES)
+		else:
+			out.eyes = _weighted(FAIR_EYES if kind == 2 and FAIR.has(out.hair_color) else NATURE[kind].eyes, rng)
 	if shop in ["", "thrift"]:
 		out.wear = {}
 		var pair: Array = any.call(PAIRS)
