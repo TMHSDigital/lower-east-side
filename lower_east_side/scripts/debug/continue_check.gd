@@ -76,6 +76,9 @@ func _first_pass(dt: Node, biz) -> void:
 	GameState.stash = 340  # banked money survives the restart too
 	player.inventory.give("bat")
 	player.inventory.give("handgun")
+	GameState.look = GameState.Look.clean({"base": "f", "height": 1.62, "skin": 4, "hair": "bob01", "wear": {"all": ["overalls", ""], "shoe": ["black", ""]}})
+	GameState.closet = GameState.Look.clean_closet({"top_tee": ["7a2f2b"]}, GameState.look)
+	GameState.look_offered = true
 	player.inventory.add_ammo("handgun", 20)
 	# Review Focus 1 and 5: a job with people out (Dot's beat-down, its man in crew turf)
 	# is on when the run is saved; loading drops it, with nobody it brought left over.
@@ -126,7 +129,7 @@ func _first_pass(dt: Node, biz) -> void:
 	# Task 27: the milestones reached so far (the bodega bought, the zone taken) are saved.
 	dt._check(GameState.reached("first_business") and GameState.reached("first_block"),
 		"the first pass has reached first_business and first_block (%s)" % [GameState.milestones])
-	expect = {"bills": GameState.bills.duplicate(true), "milestones": GameState.milestones.duplicate(), "stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
+	expect = {"look": GameState.look.duplicate(true), "closet": GameState.closet.duplicate(true), "bills": GameState.bills.duplicate(true), "milestones": GameState.milestones.duplicate(), "stash": GameState.stash, "rep": GameState.rep, "pos": biz.global_position, "places": place_positions(placed), "register": 75, "cash": GameState.cash, "heat": GameState.heat,
 		"job": GameState.job.get("id", ""), "job_people": job_people, "tag": tag_at, "biz_zone": biz_zone, "crew_zone": crew_zone,
 		"turf": GameState.turf.duplicate(true), "spots": spots.size(), "cars": cars.size(), "stood": stood_at, "start": start_at}
 	print("CONTINUE saved bodega at %s, cash %d" % [biz.global_position, GameState.cash])
@@ -170,6 +173,8 @@ func _second_pass(dt: Node, biz) -> void:
 	var now_places := place_positions(placed)
 	dt._check(now_places == want.places, "every place is where it was before the restart (%s, saved %s)" % [now_places, want.places])
 	dt._check(biz.owned and GameState.owned.has(biz.id), "the bodega is still owned")
+	dt._check(GameState.look == want.look and GameState.closet == want.closet and GameState.look_offered and player._look == want.look,
+		"the player looks and owns what they did (%s)" % [GameState.look])
 	dt._check(biz.register == want.register, "the register is restored (%d, saved %d)" % [biz.register, want.register])
 	dt._check(biz.level == 2 and GameState.business_levels.get("bodega") == 2 and biz.register_cap == roundi(biz.base_cap * 1.5)
 		and biz.income == roundi(biz.base_income * 1.25),

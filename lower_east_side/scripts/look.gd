@@ -44,22 +44,110 @@ static var _trial: Array = []
 static var _trial_read := false
 static var _asked := "?"
 
+const SKINS := 9  # for each body: 1 to 3 young, 4 to 6 middle-aged, 7 to 9 old
+const EYES: Array[String] = ["brown", "brownlight", "green", "bluegreen", "blue", "lightblue", "deepblue", "ice", "grey"]
+const LOW := 1.55  # meters: the shortest and...
+const HIGH := 1.95  # ...the tallest somebody can be
+## Every slider, 0 to 1. The first eight pairs are two ends of one slider on screen.
+const SLIDERS: Array[String] = ["body-lean", "body-heavy", "nose-narrow", "nose-wide", "jaw-narrow", "jaw-wide",
+	"eyes-small", "eyes-big", "brow-down", "brow-up", "body-strong", "body-belly", "body-shoulders",
+	"features-1", "features-2", "features-3", "face-age", "face-round", "face-square", "nose-long", "nose-hump",
+	"chin-long", "cheeks-full", "cheekbones", "lips-full", "mouth-wide", "ears-big"]
+
 ## What the debug switch --look asks for: "" (nothing) or "crowd".
 static func asked() -> String:
 	if _asked == "?":
 		_asked = str(load("res://scripts/debug/debug_tools.gd").read_switches().get("--look", ""))
 	return _asked
 
+## data/people.json, read once: for each body its height and its parts.
+static func data() -> Dictionary:
+	if _data.is_empty():
+		var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+		_data = read if read is Dictionary else {}
+	return _data
+
+# ---------------------------------------------------------------- saved looks
+
+## A look that person() can build out of anything a save may hold: each value that makes no
+## sense becomes the default's, and the others stay.
+static func clean(raw: Variant) -> Dictionary:
+	var d: Dictionary = raw if raw is Dictionary else {}
+	var out := DEFAULT.duplicate(true)
+	if d.get("base") is String and data().has(d.base):
+		out.base = d.base
+	if _number(d.get("height")):
+		out.height = clampf(float(d.height), LOW, HIGH)
+	if _number(d.get("skin")) and d.skin >= 1 and d.skin <= SKINS:
+		out.skin = int(d.skin)
+	for key in ["tone", "hair_color"]:
+		if _color(d.get(key)):
+			out[key] = d[key]
+	if d.get("eyes") is String and d.eyes in EYES:
+		out.eyes = d.eyes
+	if d.get("hair") is String and (d.hair == "" or has_part(out.base, "hair_" + d.hair)):
+		out.hair = d.hair
+	if d.get("brow") is String and has_part(out.base, "brow_" + d.brow):
+		out.brow = d.brow
+	if d.get("sliders") is Dictionary:
+		out.sliders = {}
+		for s in d.sliders:
+			if s in SLIDERS and _number(d.sliders[s]) and d.sliders[s] > 0.0:
+				out.sliders[s] = minf(float(d.sliders[s]), 1.0)
+	if d.get("wear") is Dictionary:
+		var wear := {}
+		for slot in ["top", "bot", "all", "shoe", "hat"]:
+			var on: Variant = d.wear.get(slot)
+			if on is Array and on.size() == 2 and on[0] is String and has_part(out.base, "%s_%s" % [slot, on[0]]):
+				wear[slot] = [on[0], on[1] if _color(on[1]) else ""]
+		if wear.has("all"):  # one piece instead of a top and pants
+			wear.erase("top")
+			wear.erase("bot")
+		for slot in ["shoe"] if wear.has("all") else ["top", "bot", "shoe"]:
+			if not wear.has(slot):
+				wear[slot] = DEFAULT.wear[slot].duplicate()
+		out.wear = wear
+	return out
+
+## The clothes owned, from a save: part -> the colors of it ("" is its own picture). What the
+## person wears is always among them.
+static func clean_closet(raw: Variant, look: Dictionary) -> Dictionary:
+	var out := {}
+	if raw is Dictionary:
+		for part in raw:
+			if part is String and part.get_slice("_", 0) in ["top", "bot", "all", "shoe", "hat"] and has_part("m", part) and raw[part] is Array:
+				var colors: Array = []
+				for c in raw[part]:
+					if (c is String and c == "" or _color(c)) and not c in colors:
+						colors.append(c)
+				if not colors.is_empty():
+					out[part] = colors
+	for slot in look.wear:
+		var part := "%s_%s" % [slot, look.wear[slot][0]]
+		if not out.has(part):
+			out[part] = []
+		if not look.wear[slot][1] in out[part]:
+			out[part].append(look.wear[slot][1])
+	return out
+
+static func has_part(base: String, part: String) -> bool:
+	return data().get(base, {}).get("parts", {}).has(part)
+
+static func _number(v: Variant) -> bool:
+	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v)
+
+static func _color(v: Variant) -> bool:
+	return v is String and v.length() == 6 and v.is_valid_hex_number()
+
+# ---------------------------------------------------------------- building
+
 ## The person, facing +z with the soles on the floor, in the same kind of holder as
 ## Art.person(): the model, a "ContactShadow" and an AnimationPlayer with the same clip names.
 ## Null if the body isn't there. A part that isn't there is left out, with a warning.
 ## With `live` the sliders can still be moved (the creator); otherwise they are baked in.
 static func person(look: Dictionary, live := false) -> Node3D:
-	if _data.is_empty():
-		var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
-		_data = read if read is Dictionary else {}
 	var base := String(look.get("base", "m"))
-	var info: Dictionary = _data.get(base, {})
+	var info: Dictionary = data().get(base, {})
 	var model := _scene(DIR + base + "/body.glb")
 	if model == null or info.is_empty():
 		push_warning("Look: no body '%s'" % base)
@@ -98,7 +186,7 @@ static func person(look: Dictionary, live := false) -> Node3D:
 	body.material_override = _skin(base, look)
 	if not live:
 		settle(sk, body, hidden)
-	var k: float = clampf(look.get("height", info.height), 1.55, 1.95) / info.height
+	var k: float = clampf(look.get("height", info.height), LOW, HIGH) / info.height
 	model.scale = Vector3.ONE * k
 	model.position.y = sole * k
 	return _holder(model, CLIPS % base)

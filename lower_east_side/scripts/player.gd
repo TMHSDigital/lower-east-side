@@ -101,6 +101,8 @@ var _cam_dist := ARM_LENGTH
 var _arm_ready := false  # the arm measures in the physics step, so wait for its first one
 var _body: MeshInstance3D
 var _carry_mesh: MeshInstance3D
+var _look := {}  # what _model wears
+var _dress_queued := false
 var _model: Node3D
 var _nearby: Array = []
 
@@ -172,7 +174,11 @@ func _ready() -> void:
 	_body.mesh = mesh
 	_body.position.y = 0.9
 	_visual.add_child(_body)
-	dress(Look.DEFAULT)
+	# The look comes with the save, or with the reset for a new run, both of them after this
+	# _ready: the figure is built once, when they are through.
+	GameState.loaded.connect(_dress_soon)
+	GameState.was_reset.connect(_dress_soon)
+	_dress_soon()
 
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
@@ -214,6 +220,16 @@ func _ready() -> void:
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func _dress_soon() -> void:
+	if not _dress_queued:
+		_dress_queued = true
+		_dress_now.call_deferred()
+
+func _dress_now() -> void:
+	_dress_queued = false
+	if _model == null or GameState.look != _look:
+		dress(GameState.look)
+
 ## Puts the player in a look (look.gd), in place of the figure they had.
 func dress(look: Dictionary) -> void:
 	var figure := Art.player(look)
@@ -223,6 +239,7 @@ func dress(look: Dictionary) -> void:
 		figure.rotation = _model.rotation
 		_model.free()
 	_model = figure
+	_look = look.duplicate(true)
 	_visual.add_child(_model)
 	_body.visible = false
 	if vehicle != null:

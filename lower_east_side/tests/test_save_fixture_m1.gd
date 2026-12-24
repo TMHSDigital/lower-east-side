@@ -37,6 +37,7 @@ static func run(t: SceneTree) -> void:
 	t._check(gs.tags.size() == 1, "one tag is up")
 	t._check(gs.jobs_done == ["delivery", "steal_order"], "two jobs are done")
 	t._check(gs.milestones == ["first_business", "established", "first_block"], "the three M1 milestones are reached (%s)" % [gs.milestones])
+	t._check(gs.look == gs.Look.DEFAULT and not gs.look_offered, "the player has the default look, and the free visit still to come")
 	gs.free()
 	SaveGame.erase()
 	DirAccess.remove_absolute(SaveGame.v2_backup_path())
