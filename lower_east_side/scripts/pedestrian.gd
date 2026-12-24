@@ -18,6 +18,7 @@ extends Node3D
 ## A car coming at them slowly enough is dodged: they jump aside and run
 ## (vehicles/drivable_car.gd); faster than DODGE_SPEED, there's no time.
 
+const Look := preload("res://scripts/look.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 
@@ -155,6 +156,11 @@ func _ready() -> void:
 	var legs: Color = CLOTHES[rng.randi() % CLOTHES.size()]
 	_height = rng.randf_range(1.65, 1.9)
 	_model = Art.person({"Azul": top, "Blanco": legs, "Negro": Color(0.08, 0.07, 0.06)}, _height)
+	if Look.asked() == "crowd" and Look.has_trial():
+		var figure := Look.trial(get_tree().get_nodes_in_group("pedestrians").size(), _height)
+		if figure:
+			_model.free()
+			_model = figure
 	has_umbrella = rng.randf() < UMBRELLA_SHARE
 	_rain_t = rng.randf() * RAIN_CHECK  # spread the weather checks over the frames
 	if _model:
