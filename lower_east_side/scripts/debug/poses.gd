@@ -273,8 +273,8 @@ func run(dt: Node) -> void:
 		await _pose_stash(dt)
 	if pose in ["anims", "moves"]:
 		await _pose_anims(dt, pose == "moves")
-	if String(pose).begins_with("wardrobe_"):
-		await _pose_wardrobe(dt, String(pose).trim_prefix("wardrobe_"))
+	if str(pose).begins_with("wardrobe_"):
+		await _pose_wardrobe(dt, str(pose).trim_prefix("wardrobe_"))
 	if pose == "brawl":
 		await _pose_brawl(dt)
 	if pose == "aim":
