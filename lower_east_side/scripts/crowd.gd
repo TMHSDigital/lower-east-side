@@ -18,13 +18,15 @@ const PEDESTRIANS: Array[String] = ["Business_Female_01", "Male_Adult_02", "Fema
 ## Who stands at the hustles and hands out the jobs.
 const STREET := {"lenny": "Delivery_Male_01", "dot": "Business_Female_02", "fence": "Business_Male_04",
 	"dice": "Male_Adult_12", "dealer": "Male_Adult_13", "job": "Male_Adult_07"}
+## The rival crew, in its teal.
+const CREW: Array[String] = ["Male_Adult_18", "Male_Adult_17", "Male_Adult_04", "Male_Adult_10"]
 
 var _coming: Array[String] = []
 var _kept: Array[Resource] = []
 
 static func everybody() -> Array[String]:
 	var all := PEDESTRIANS.duplicate()
-	for more in [STREET.values()]:
+	for more in [STREET.values(), CREW]:
 		all.append_array(more)
 	return all
 

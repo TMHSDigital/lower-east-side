@@ -18,6 +18,8 @@ signal heard_gunfire(pos: Vector3)
 ## About to leave the world: faded out after being killed, or fled out of sight.
 signal gone
 
+const Crowd := preload("res://scripts/crowd.gd")
+const Look := preload("res://scripts/look.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
 const Gun := preload("res://scripts/combat/gun.gd")
@@ -82,6 +84,7 @@ var run_speed := RUN_SPEED
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _rng := RandomNumberGenerator.new()
+var figure := ""  # who in crowd.gd they look like; "" = a mannequin in tints
 var _model: Node3D
 var _think_t := 0.0
 var _state_t := 0.0
@@ -130,7 +133,7 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	add_child(cs)
-	_model = Art.person(tints, 1.8)
+	_model = Crowd.person(figure, 1.8, tints) if figure != "" else Art.person(tints, 1.8)
 	if _model:
 		add_child(_model)
 	else:
@@ -283,7 +286,7 @@ func _act(delta: float) -> void:
 			_melee_fight(delta, t)
 	if _model and _swing_t < 0.0 and _aim_t < 0.0 and not staggered and _hold_t <= 0.0:
 		var hs := Vector2(velocity.x, velocity.z).length()
-		Art.animate(_model, hs > 0.3, 1.0 if hs > WALK_SPEED + 0.5 else 0.55)
+		Look.move(_model, hs, state in [State.FIGHT, State.THREATEN])
 
 ## Closes to reach and swings on a timer; the blow lands SWING_WIND_UP after the swing
 ## starts, if the target is still in reach and in front.
