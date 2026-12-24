@@ -34,7 +34,6 @@
   ./tools/test.ps1 -Bench -Settled -Pose drive   # waits 15 s and times 15 s, to compare builds
   ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
   ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and zones for ground that has none to data/zones.json (scripts/debug/bake.gd); never changes what is there
-  ./tools/test.ps1 -Screenshot shots/new.png -Pose moves -Look crowd   # with the trial people (scripts/look.gd); also for -Bench, -Autotest and -Continue
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]
@@ -53,7 +52,6 @@ param(
 	[string]$Pose,
 	[ValidateSet('', 'day', 'dusk', 'night')][string]$Time = '',
 	[switch]$Rain,
-	[ValidateSet('', 'crowd')][string]$Look = '',
 	[double]$RainAmount = -1,
 	[long]$Seed = -1,
 	[ValidatePattern('^(\d+x\d+)?$')][string]$Size = '',
@@ -198,11 +196,9 @@ function Get-PoseArgs {
 	if ($RainAmount -ge 0) { $a += "--rain=$RainAmount" } elseif ($Rain) { $a += '--rain' }
 	if ($Seed -ge 0) { $a += "--seed=$Seed" }
 	if ($Size) { $a += "--window-size=$Size" }  # the game's window size instead of 1600x900
-	return $a + @(Get-LookArgs) + @(Get-LayoutArgs)
+	return $a + @(Get-LayoutArgs)
 }
 
-## -Look crowd shows the pedestrians as trial people (scripts/look.gd).
-function Get-LookArgs { if ($Look) { "--look=$Look" } }
 
 ## -Seed N replays one run's seed: the autotest and continue check print the seed they
 ## used ("RUN new seed=...") so a failure can be run again with the same weather, car
@@ -210,7 +206,7 @@ function Get-LookArgs { if ($Look) { "--look=$Look" } }
 function Get-SeedArgs {
 	$a = @()
 	if ($Seed -ge 0) { $a += "--seed=$Seed" }
-	return $a + @(Get-LookArgs) + @(Get-LayoutArgs)
+	return $a + @(Get-LayoutArgs)
 }
 
 ## -Unbaked and -WorldSeed N try the game on another layout: drawn from the map, not read

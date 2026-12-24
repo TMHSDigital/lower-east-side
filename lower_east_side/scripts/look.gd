@@ -3,8 +3,7 @@ extends RefCounted
 ## eyes, lashes and brows (assets/people/player, made from MakeHuman's CC0 parts). What each
 ## part covers and which pictures it wears is in data/people.json.
 ##
-## Art.player() uses it for the player. All other people are still mannequins; the debug
-## switch --look=crowd (debug_tools.gd) puts trial people on the pedestrians.
+## Art.player() uses it for the player. Everybody else is in crowd.gd.
 ##
 ## A look is a plain dictionary:
 ##   base     "m": which skeleton and set of fitted parts
@@ -35,14 +34,7 @@ const CAB_ROOM := 1.32
 const SIT_LOW := -0.05
 const SIT_HIGH := 1.4
 
-## People to try the crowd's speed with (Microsoft Rocketbox). The files are for testing only
-## and not part of the game yet, so none may be there: then the pedestrians stay as they are.
-const TRIAL := "res://assets/people/trial/"
-
 static var _data := {}
-static var _trial: Array = []
-static var _trial_read := false
-static var _asked := "?"
 
 ## The hairstyles that fit under a hat; any other is drawn as the first of them with one on.
 const UNDER_HAT: Array[String] = ["short04"]
@@ -55,12 +47,6 @@ const SLIDERS: Array[String] = ["body-lean", "body-heavy", "nose-narrow", "nose-
 	"eyes-small", "eyes-big", "brow-down", "brow-up", "body-strong", "body-belly", "body-shoulders",
 	"features-1", "features-2", "features-3", "face-age", "face-round", "face-square", "nose-long", "nose-hump",
 	"chin-long", "cheeks-full", "cheekbones", "lips-full", "mouth-wide", "ears-big"]
-
-## What the debug switch --look asks for: "" (nothing) or "crowd".
-static func asked() -> String:
-	if _asked == "?":
-		_asked = str(load("res://scripts/debug/debug_tools.gd").read_switches().get("--look", ""))
-	return _asked
 
 ## data/people.json, read once: for each body its height and its parts.
 static func data() -> Dictionary:
@@ -335,7 +321,7 @@ static func move(holder: Node, speed: float, ready_to_fight := false) -> void:
 	var ap := Art.anim_player(holder)
 	if ap == null:
 		return
-	if not ap.has_animation(&"idle_fight"):
+	if not ap.has_animation(&"sprint"):
 		Art.animate(holder, speed > STILL, clampf(speed / 6.0, 0.7, 1.4) if speed > STILL else 1.0)
 		return
 	var now := ap.current_animation
@@ -373,28 +359,6 @@ static func sit(holder: Node3D, seat: float) -> void:
 static func stand(holder: Node3D) -> void:
 	holder.scale = Vector3.ONE
 	holder.position.y = 0.0
-
-# ---------------------------------------------------------------- the trial crowd
-
-## Whether --look=crowd is on and there is somebody to show.
-static func has_trial() -> bool:
-	if not _trial_read:
-		_trial_read = true
-		if DirAccess.dir_exists_absolute(TRIAL):
-			for f in DirAccess.get_files_at(TRIAL):
-				if f.ends_with(".glb.import"):
-					_trial.append(f.trim_suffix(".import"))
-	return not _trial.is_empty()
-
-## The trial person number `i`, going round, of a height in meters.
-static func trial(i: int, height: float) -> Node3D:
-	var file: String = _trial[i % _trial.size()]
-	var model := _scene(TRIAL + file)
-	if model == null:
-		return null
-	var high: float = model.find_children("*", "MeshInstance3D", true, false)[0].mesh.get_aabb().size.y
-	model.scale = Vector3.ONE * height / high
-	return _holder(model, TRIAL + ("rb_f.res" if file.begins_with("Female") else "rb_m.res"))
 
 # ---------------------------------------------------------------- pieces
 

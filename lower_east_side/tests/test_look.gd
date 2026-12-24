@@ -1,6 +1,6 @@
 extends RefCounted
 ## The new figure (look.gd): its parts share the body's bones, it has every clip the game
-## plays, an unknown part is a warning and not a crash, and nothing shows it unasked.
+## plays, and an unknown part is a warning and not a crash.
 
 const GROUP := "look"
 const Look := preload("res://scripts/look.gd")
@@ -9,7 +9,6 @@ const CLIPS := ["idle", "idle_fight", "walk", "run", "sprint", "punch_1", "punch
 	"car_enter", "car_exit", "sit_drive"]
 
 static func run(t: SceneTree) -> void:
-	t._check(Look.asked() == "", "without --look nobody asks for the trial people")
 	var dressed: Dictionary = Look.clean({"base": "f", "hair": "bob01", "wear": {"top": ["tee", "7a2f2b"]}})
 	Look.fetch(dressed)
 	t._check(Look._coming.size() > 10, "a look's files can be read ahead (%d)" % Look._coming.size())

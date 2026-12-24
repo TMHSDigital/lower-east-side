@@ -682,7 +682,7 @@ func _pose_brawl(dt: Node) -> void:
 ## --pose=anims: four people in a row ahead of the camera, frozen mid-punch, mid-swing,
 ## aiming a pistol and falling, to check the retargeted animations (assets/anims) read
 ## right: no T-pose, no twisted limbs, feet on the ground. --pose=moves shows four others:
-## walking, running, sitting at a wheel and lying down. With --look=crowd they are trial people.
+## walking, running, sitting at a wheel and lying down, people from crowd.gd.
 func _pose_anims(dt: Node, moves := false) -> void:
 	await dt.get_tree().create_timer(0.5).timeout
 	for g in ["pedestrians", "traffic"]:
@@ -701,8 +701,7 @@ func _pose_anims(dt: Node, moves := false) -> void:
 		else [["punch_2", 0.45], ["swing_1", 0.3], ["pistol_aim", 0.5], ["fall_ko", 0.55]]
 	var Look := load("res://scripts/look.gd")
 	for i in shots.size():
-		var crowd: bool = Look.asked() == "crowd" and Look.has_trial()
-		var guy: Node3D = Look.trial(i + (4 if moves else 0), 1.72) if crowd else Art.player(Look.DEFAULT)
+		var guy: Node3D = Art.player(Look.DEFAULT) if not moves else load("res://scripts/crowd.gd").person(["Female_Adult_11", "Male_Adult_05", "Male_Adult_08", "Female_Adult_03"][i])
 		dt.get_parent().add_child(guy)
 		var at: Vector3 = base + right * (-1.8 + i * 1.2)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, 1, [dt.player.get_rid()]))

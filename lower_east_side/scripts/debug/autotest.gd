@@ -327,7 +327,7 @@ func _placement() -> bool:
 	_turns0 = _tcars.map(func(c): return c.path)
 	_peds = _tree.get_nodes_in_group("pedestrians")
 	_p0 = _peds.map(func(n): return n.global_position)
-	dt._check(_peds.size() == 12, "12 people walk the sidewalks (got %d)" % _peds.size())
+	dt._check(_peds.size() == 16, "16 people walk the sidewalks (got %d)" % _peds.size())
 	# Every catalog place was placed: the fixed world (world.gd) is chosen so they all fit.
 	var keys := []
 	for spec in PlaceCatalog.ALL:

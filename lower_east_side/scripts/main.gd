@@ -109,12 +109,13 @@ const MapData := preload("res://scripts/map_data.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Crowd := preload("res://scripts/crowd.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
 const DayNight := preload("res://scripts/day_night.gd")
 const Weather := preload("res://scripts/weather.gd")
 const Pigeons := preload("res://scripts/pigeons.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
-const PEDESTRIANS := 12
+const PEDESTRIANS := 16  # one of each in Crowd.PEDESTRIANS
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
@@ -192,6 +193,7 @@ func _ready() -> void:
 		_debug_tools.player = _player
 		_debug_tools.hud = hud
 		add_child(_debug_tools)
+	add_child(Crowd.new())  # starts reading everybody while the city is built
 	_cops = CopDirector.new()
 	_cops.player = _player
 	_cops.city = _city
@@ -513,7 +515,7 @@ func build_city(text: String) -> void:
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
-	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. Player: MakeHuman (CC0). Other people: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH
+	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. People: Microsoft Rocketbox avatar library, Copyright (c) 2020 Microsoft (MIT). MakeHuman community (CC0)." % GameState.GOAL_CASH
 	if not GameState.on_title:
 		hud.set_info(_info)
 	_spawn_gameplay.call_deferred()
@@ -1233,6 +1235,7 @@ func _spawn_pedestrians(count: int) -> void:
 				continue
 			var ped := Pedestrian.new()
 			ped.rng.seed = rng.randi()
+			ped.who = Crowd.PEDESTRIANS[i % Crowd.PEDESTRIANS.size()]
 			ped.player = _player
 			ped.network = streets
 			ped.open_check = _places.walkable

@@ -19,6 +19,7 @@ extends Node3D
 ## (vehicles/drivable_car.gd); faster than DODGE_SPEED, there's no time.
 
 const Look := preload("res://scripts/look.gd")
+const Crowd := preload("res://scripts/crowd.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 
@@ -52,13 +53,12 @@ const GET_UP_TIME := 0.8  # standing up, before running off
 const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
 const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
-const CLOTHES := [Color(0.55, 0.12, 0.1), Color(0.12, 0.25, 0.5), Color(0.2, 0.35, 0.2), Color(0.6, 0.55, 0.45),
-	Color(0.15, 0.15, 0.17), Color(0.45, 0.3, 0.5), Color(0.7, 0.45, 0.15), Color(0.85, 0.85, 0.82)]
 
 var path: PackedVector2Array  # street centreline
 var half_width := 5.0
 var side := 1.0  # 1 = right of the centreline going forwards, -1 = left
 var player: Node3D
+var who := ""  # one of Crowd.PEDESTRIANS; "" = any of them
 var network: Array = []  # every drivable street: [{pts, w}], for respawning
 var open_check := Callable()  # (Vector2) -> bool: no building there; empty = all open
 var rng := RandomNumberGenerator.new()
@@ -67,7 +67,8 @@ var _seg := 0
 var _t := 0.0  # metres along the current segment, from path[_seg]
 var _dir := 1  # 1 = forwards along path, -1 = backwards
 var _model: Node3D
-var _anim := -1.0  # speed scale of the current animation; -1 = idle
+var _anim := -1.0  # the speed the current animation is for; -1 = standing
+var _moves: AnimationPlayer
 var _flee := 0.0  # seconds of running left
 var _chase_t := 0.0
 var _respawn_t := 0.0
@@ -152,20 +153,14 @@ static func pick_spot(net: Array, from: Vector2, r: RandomNumberGenerator, min_d
 
 func _ready() -> void:
 	add_to_group("pedestrians")
-	var top: Color = CLOTHES[rng.randi() % CLOTHES.size()]
-	var legs: Color = CLOTHES[rng.randi() % CLOTHES.size()]
-	_height = rng.randf_range(1.65, 1.9)
-	_model = Art.person({"Azul": top, "Blanco": legs, "Negro": Color(0.08, 0.07, 0.06)}, _height)
-	if Look.asked() == "crowd" and Look.has_trial():
-		var figure := Look.trial(get_tree().get_nodes_in_group("pedestrians").size(), _height)
-		if figure:
-			_model.free()
-			_model = figure
+	if who == "":
+		who = Crowd.PEDESTRIANS[rng.randi() % Crowd.PEDESTRIANS.size()]
+	_height = rng.randf_range(1.58, 1.74) if who.contains("Female") else rng.randf_range(1.7, 1.88)
+	_model = Crowd.person(who, _height)
 	has_umbrella = rng.randf() < UMBRELLA_SHARE
 	_rain_t = rng.randf() * RAIN_CHECK  # spread the weather checks over the frames
 	if _model:
 		add_child(_model)
-		Art.animate(_model, false)
 	pickpocket = load("res://scripts/pickpocket.gd").new()
 	pickpocket.victim = self
 	add_child(pickpocket)
@@ -404,11 +399,11 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	if speed > 0.0:
 		advance(speed * delta)
-	# Strides quicken with a hurried walk; a run has its own pace.
-	var anim := -1.0 if speed == 0.0 else (0.45 * stroll / SPEED if speed == stroll else 1.0)
-	if _model and anim != _anim:
-		Art.animate(_model, anim > 0.0, anim if anim > 0.0 else 1.0)
-	_anim = anim
+	var pace := speed if speed > 0.0 else -1.0
+	if _model and (pace != _anim or _moves == null or not _moves.is_playing()):
+		_moves = Art.anim_player(_model)
+		Look.move(_model, speed)
+	_anim = pace
 
 ## Takes in the rain strength r: the walking pace follows it in _physics_process,
 ## and one who carries an umbrella puts it up or folds it.
@@ -563,7 +558,7 @@ func _recycle() -> void:
 		mi.transparency = 0.0
 	_revive()
 	if _model:
-		Art.animate(_model, false)
+		Look.move(_model, 0.0)
 	if not respawn_near(Vector2(player.global_position.x, player.global_position.z)):
 		park()
 

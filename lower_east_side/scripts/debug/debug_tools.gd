@@ -19,7 +19,6 @@ extends Node
 ##   --play               skip the title screen and go straight into play (manual testing;
 ##                        the run saves and loads as a normal launch does)
 ##                        (patrol poses are run by cop_director.gd, given the pose by main.gd)
-##   --look=crowd         the pedestrians as trial people (look.gd), if their files are there.
 ##                        Plays and saves as usual
 ##   --rain[=x]           hold a shower of strength x (default 1) for a screenshot or bench
 ##   --seed=N             start a new run with seed N: its weather, car alarms and the
