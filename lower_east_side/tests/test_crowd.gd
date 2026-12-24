@@ -1,10 +1,11 @@
 extends RefCounted
 ## Everybody but the player (crowd.gd): each file is there with its pictures, nobody has two
-## jobs, sixteen different pedestrians, everyone has every clip the game plays, and
-## the license travels along.
+## jobs, sixteen different pedestrians, everyone has every clip the game plays, the cops
+## who come fit the heat, and the license travels along.
 
 const GROUP := "crowd"
 const Crowd := preload("res://scripts/crowd.gd")
+const Cop := preload("res://scripts/cop.gd")
 const Anims := preload("res://tests/test_anims.gd")
 
 static func run(t: SceneTree) -> void:
@@ -31,5 +32,7 @@ static func run(t: SceneTree) -> void:
 		var high: float = Crowd.tall(who.get_child(0)) * (who.get_child(0) as Node3D).scale.y
 		t._check(absf(high - 1.7) < 0.01, "%s is as tall as asked (%.2f m)" % [id, high])
 		who.free()
+	t._check(Cop.figure_for(0, 0) in Crowd.BEAT and Cop.figure_for(1, 1) in Crowd.BEAT, "the beat walks in uniform")
+	t._check(Cop.figure_for(2, 0) in Crowd.BEAT and Cop.figure_for(3, 0) in Crowd.CHASE and Cop.figure_for(4, 3) in Crowd.MANHUNT, "Hunted and a Manhunt bring others")
 	t._check(FileAccess.get_file_as_string("res://assets/people/LICENSE-Rocketbox.txt").contains("Permission is hereby granted"), "Microsoft's license lies next to them")
 	t._finished.append(GROUP)

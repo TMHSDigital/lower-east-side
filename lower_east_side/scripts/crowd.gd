@@ -20,13 +20,17 @@ const STREET := {"lenny": "Delivery_Male_01", "dot": "Business_Female_02", "fenc
 	"dice": "Male_Adult_12", "dealer": "Male_Adult_13", "job": "Male_Adult_07"}
 ## The rival crew, in its teal.
 const CREW: Array[String] = ["Male_Adult_18", "Male_Adult_17", "Male_Adult_04", "Male_Adult_10"]
+## The police who come for someone Wanted, Hunted, and in a Manhunt.
+const BEAT: Array[String] = ["Security_Male_01", "Security_Female_01"]
+const CHASE: Array[String] = ["Police_Male_06", "Police_Male_07"]
+const MANHUNT: Array[String] = ["Police_Male_02"]
 
 var _coming: Array[String] = []
 var _kept: Array[Resource] = []
 
 static func everybody() -> Array[String]:
 	var all := PEDESTRIANS.duplicate()
-	for more in [STREET.values(), CREW]:
+	for more in [STREET.values(), CREW, BEAT, CHASE, MANHUNT]:
 		all.append_array(more)
 	return all
 

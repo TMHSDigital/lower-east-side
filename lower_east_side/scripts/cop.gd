@@ -17,12 +17,16 @@ const UNIFORM := {"Azul": Color(0.07, 0.1, 0.24), "Blanco": Color(0.85, 0.72, 0.
 var _catch := 0.0
 var _stuck_t := 0.0
 var _stuck_from := Vector3.ZERO
-var _hat: Node3D
-var _head: BoneAttachment3D
 
 ## A cop's weapons at a heat level: a baton always, and a handgun only in a Manhunt.
 static func loadout_for(level: int) -> Dictionary:
 	return {"melee": "baton", "gun": "handgun" if level >= ARMED_LEVEL else ""}
+
+## Who comes at a heat level: the beat in uniform for someone Wanted, detectives in vests for
+## someone Hunted, and the heavy squad in a Manhunt. `i` goes round them.
+static func figure_for(level: int, i: int) -> String:
+	var them := Crowd.BEAT if level <= HOSTILE_LEVEL else (Crowd.CHASE if level < ARMED_LEVEL else Crowd.MANHUNT)
+	return them[i % them.size()]
 
 ## How far this cop is through an arrest, 0 to 1; the HUD shows it (#62).
 func catch_progress() -> float:
@@ -41,68 +45,10 @@ func _ready() -> void:
 	loadout = loadout_for(level)
 	hostile_to_player = level >= HOSTILE_LEVEL
 	add_to_group("cops")
+	figure = figure_for(level, get_tree().get_nodes_in_group("cops").size())
 	super._ready()
 	if hostile_to_player:
 		_enter(State.FIGHT)
-	_make_hat()
-
-func _make_hat() -> void:
-	# Peaked cap that rides on the head bone, so it bobs with the run cycle.
-	_hat = Node3D.new()
-	_hat.top_level = true
-	var navy := StandardMaterial3D.new()
-	navy.albedo_color = Color(0.05, 0.06, 0.12)
-	navy.roughness = 0.7
-	var crown := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.135
-	cm.bottom_radius = 0.115
-	cm.height = 0.09
-	cm.material = navy
-	crown.mesh = cm
-	crown.position.y = 0.045
-	_hat.add_child(crown)
-	var band := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.118
-	bm.bottom_radius = 0.118
-	bm.height = 0.025
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color(0.8, 0.66, 0.25)
-	gold.metallic = 0.6
-	gold.roughness = 0.4
-	bm.material = gold
-	band.mesh = bm
-	band.position.y = 0.013
-	_hat.add_child(band)
-	var peak := MeshInstance3D.new()
-	var pk := BoxMesh.new()
-	pk.size = Vector3(0.17, 0.012, 0.09)
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.02, 0.02, 0.02)
-	black.roughness = 0.2
-	pk.material = black
-	peak.mesh = pk
-	peak.position = Vector3(0, 0.005, 0.15)
-	peak.rotation.x = 0.25
-	_hat.add_child(peak)
-	add_child(_hat)
-	_hat.visible = false
-	if _model:
-		var sk := _model.find_children("*", "Skeleton3D", true, false)
-		if not sk.is_empty():
-			var skel := sk[0] as Skeleton3D
-			if skel.find_bone("head") >= 0:
-				_head = BoneAttachment3D.new()
-				_head.bone_name = "head"
-				skel.add_child(_head)
-				_hat.visible = true
-
-func _process(_delta: float) -> void:
-	# The head bone sits at the base of the skull; the cap sits just above it.
-	if _head and _hat.visible:
-		_hat.global_position = _head.global_position + Vector3.UP * 0.07
-		_hat.global_rotation = Vector3(0, rotation.y, 0)
 
 ## The fighter's tick, then the arrest: within CATCH_DIST of a standing player for
 ## CATCH_TIME while Wanted is a bust. Also gives up a chase it is wedged out of.
