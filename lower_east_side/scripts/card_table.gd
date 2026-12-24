@@ -1,6 +1,7 @@
 extends Interactable
 ## Street card game: a timing check. Hit the green zone to win the mark's money.
 
+const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const COOLDOWN := 3.0
@@ -13,11 +14,10 @@ func _ready() -> void:
 	setup("FIND THE QUEEN\n(card game)", Color(0.15, 0.5, 0.25), Vector3(1.4, 0.9, 0.9))
 	marker.visible = false
 	add_child(Art.card_table())
-	var dealer := Art.person({"Azul": Color(0.4, 0.08, 0.08), "Blanco": Color(0.75, 0.72, 0.65), "Negro": Color(0.1, 0.1, 0.1)})
+	var dealer := Crowd.person(Crowd.STREET.dealer)
 	if dealer:
 		dealer.position = Vector3(0, 0, -0.5)
 		add_child(dealer)
-		Art.animate(dealer, false)
 
 func prompt(_player) -> String:
 	if _cooldown > 0.0:

@@ -15,13 +15,16 @@ const CLIPS := "res://assets/anims/actions_crowd_%s.res"
 const PEDESTRIANS: Array[String] = ["Business_Female_01", "Male_Adult_02", "Female_Adult_02", "Business_Male_05",
 	"Female_Adult_03", "Male_Adult_03", "Female_Adult_05", "Male_Adult_05", "Female_Adult_06", "Male_Adult_08",
 	"Female_Adult_07", "Male_Adult_09", "Female_Adult_11", "Male_Adult_14", "Female_Adult_13", "Wood_Male_01"]
+## Who stands at the hustles and hands out the jobs.
+const STREET := {"lenny": "Delivery_Male_01", "dot": "Business_Female_02", "fence": "Business_Male_04",
+	"dice": "Male_Adult_12", "dealer": "Male_Adult_13", "job": "Male_Adult_07"}
 
 var _coming: Array[String] = []
 var _kept: Array[Resource] = []
 
 static func everybody() -> Array[String]:
 	var all := PEDESTRIANS.duplicate()
-	for more in []:
+	for more in [STREET.values()]:
 		all.append_array(more)
 	return all
 

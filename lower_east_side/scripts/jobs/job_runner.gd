@@ -14,6 +14,7 @@ signal step_done(i: int)
 signal done(job_id: String)
 signal failed(job_id: String, why: String)
 
+const Crowd := preload("res://scripts/crowd.gd")
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
@@ -472,7 +473,6 @@ class JobMarker extends Interactable:
 		label.position.y = 3.2
 		waiting = Node3D.new()
 		add_child(waiting)
-		var guy := Art.person({"Azul": Color(0.25, 0.3, 0.45), "Blanco": Color(0.7, 0.68, 0.62), "Negro": Color(0.12, 0.1, 0.1)})
+		var guy := Crowd.person(Crowd.STREET.job)
 		if guy:
 			waiting.add_child(guy)
-			Art.animate(guy, false)

@@ -7,6 +7,7 @@ extends Interactable
 ## (contacts.gd `sells`/`ammo`, jobs/arms.gd) shows a second line, "Hold E: Buy ...",
 ## and holding the use key buys it, alongside whatever the tap does.
 
+const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
@@ -39,11 +40,10 @@ func _on_rep_changed(_rep: int) -> void:
 
 ## The contact's figure; courier.gd adds a hand truck.
 func _build_look() -> void:
-	var guy := Art.person(info.get("look", {}))
+	var guy := Crowd.person(Crowd.STREET.get(contact_id, ""))
 	if guy:
 		guy.position = Vector3(0, 0, -0.2)
 		add_child(guy)
-		Art.animate(guy, false)
 
 ## Whether the player's rep is high enough for this contact to be about.
 func available() -> bool:

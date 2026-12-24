@@ -1,6 +1,7 @@
 extends Interactable
 ## Buys stolen goods. No questions asked.
 
+const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const PRICES := {"car stereo": 140, "laptop bag": 220, "GPS unit": 90, "sunglasses case": 60, "phone": 160}
 # Every few minutes of play the fence asks for one item and pays double for it.
@@ -34,11 +35,10 @@ func _ready() -> void:
 	var front := Art.bodega_front("PAWN  &  GOLD", Color(0.1, 0.1, 0.12), Color(0.08, 0.08, 0.1), false)
 	front.position.z = -0.4
 	add_child(front)
-	var guy := Art.person({"Azul": Color(0.13, 0.13, 0.14), "Blanco": Color(0.85, 0.7, 0.2), "Negro": Color(0.05, 0.05, 0.05)})
+	var guy := Crowd.person(Crowd.STREET.fence)
 	if guy:
 		guy.position = Vector3(0.9, 0, 0.3)
 		add_child(guy)
-		Art.animate(guy, false)
 
 func prompt(player) -> String:
 	if player.carrying == "":

@@ -4,6 +4,7 @@ extends Interactable
 ## win or lose, the crowd needs a moment before the next one, and nobody plays
 ## with cops around.
 
+const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const DiceRules := preload("res://scripts/dice_rules.gd")
@@ -18,11 +19,10 @@ func _ready() -> void:
 	setup("STREET DICE\n(stoop game)", Color(0.6, 0.45, 0.2), Vector3(1.4, 0.9, 0.9))
 	marker.visible = false
 	add_child(Art.stoop_dice())
-	var shooter := Art.person({"Azul": Color(0.15, 0.3, 0.55), "Blanco": Color(0.9, 0.88, 0.82), "Negro": Color(0.12, 0.1, 0.08)})
+	var shooter := Crowd.person(Crowd.STREET.dice)
 	if shooter:
 		shooter.position = Vector3(0.7, 0, -0.6)
 		add_child(shooter)
-		Art.animate(shooter, false)
 
 func prompt(_player) -> String:
 	if _cooldown > 0.0:
