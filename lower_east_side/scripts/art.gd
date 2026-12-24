@@ -150,8 +150,18 @@ static func person(tints: Dictionary, height := 1.8) -> Node3D:
 		var s := height / box.size.y
 		model.scale = Vector3.ONE * s
 		model.position.y = -box.position.y * s
-	# Soft contact shadow under the feet, so characters stay grounded even where the
-	# directional shadow map is too coarse to show a thin figure.
+	holder.add_child(contact_shadow())
+	var ap := anim_player(holder)
+	if ap:
+		_add_actions(ap)
+		for n in ap.get_animation_list():
+			if n.ends_with("idle") or n.ends_with("run"):
+				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	return holder
+
+## A soft contact shadow to go under a person's feet, so characters stay grounded even where
+## the directional shadow map is too coarse to show a thin figure.
+static func contact_shadow() -> MeshInstance3D:
 	# A flat, unlit quad rather than a Decal: decals were too faint on the PC renderer.
 	var g := Gradient.new()
 	g.set_color(0, Color(0, 0, 0, 0.95))
@@ -178,14 +188,7 @@ static func person(tints: Dictionary, height := 1.8) -> Node3D:
 	blob.position.y = 0.025
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blob.name = "ContactShadow"
-	holder.add_child(blob)
-	var ap := anim_player(holder)
-	if ap:
-		_add_actions(ap)
-		for n in ap.get_animation_list():
-			if n.ends_with("idle") or n.ends_with("run"):
-				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
-	return holder
+	return blob
 
 ## The fighting, gun, fall and car animations (assets/anims/actions.res, retargeted from
 ## Quaternius' Universal Animation Library by assets/anims/retarget_anims.gd), added to
