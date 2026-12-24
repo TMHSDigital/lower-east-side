@@ -45,7 +45,7 @@ static var _trial_read := false
 static var _asked := "?"
 
 ## The hairstyles that fit under a hat; any other is drawn as the first of them with one on.
-const UNDER_HAT: Array[String] = ["short04", "short03"]
+const UNDER_HAT: Array[String] = ["short04"]
 const SKINS := 9  # for each body: 1 to 3 young, 4 to 6 middle-aged, 7 to 9 old
 const EYES: Array[String] = ["brown", "brownlight", "green", "bluegreen", "blue", "lightblue", "deepblue", "ice", "grey"]
 const LOW := 1.55  # meters: the shortest and...
@@ -484,6 +484,8 @@ static func _cloth(slot: String, part: Dictionary, color: String) -> ShaderMater
 	if part.has("bumps"):
 		m.set_shader_parameter("bumps", _pic(part.bumps))
 	m.set_shader_parameter("rough", 0.6 if slot == "shoe" else 0.9)
+	if slot == "hat":
+		m.set_shader_parameter("push", 0.004)  # or the hair comes through it
 	return m
 
 ## One part on its own, in a color ("" for its own picture), for a picture of it.

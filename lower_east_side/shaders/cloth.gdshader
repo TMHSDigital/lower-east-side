@@ -5,7 +5,12 @@ render_mode cull_disabled;
 uniform sampler2D pic : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic;
 uniform vec4 color : source_color = vec4(1.0);
+uniform float push = 0.0;  // metres the cloth is wider all around
 uniform float rough : hint_range(0.0, 1.0) = 0.9;
+
+void vertex() {
+	VERTEX += NORMAL * push;
+}
 
 void fragment() {
 	float inside = FRONT_FACING ? 1.0 : 0.15;
