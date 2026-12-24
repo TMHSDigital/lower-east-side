@@ -116,10 +116,10 @@ static func _zones(t: SceneTree) -> void:
 	t._check(_m1_cells(z, at, live) == live._label, "down to the last 5 m cell")
 	t._check(z.zone_at(Vector2(-700, -500)) == "" and z.zone_at(Vector2(5000, 0)) == "", "off the map is no zone")
 	var m1_only := Zones.new()
-	m1_only.zones = z.zones.slice(0, M1_ZONES).map(func(q):
+	m1_only.zones.assign(z.zones.slice(0, M1_ZONES).map(func(q):  # assign: 4.5 refuses an untyped array
 		var c: Dictionary = q.duplicate()
 		c.neighbors = q.neighbors.filter(func(n): return not live.by_id(n).is_empty())
-		return c)
+		return c))
 	m1_only.blocks = z.blocks.slice(0, M1_BLOCKS)
 	m1_only._index = live._index
 	_check_same(t, m1_only, live, "the first 24 baked zones")
