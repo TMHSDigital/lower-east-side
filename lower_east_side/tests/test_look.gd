@@ -10,6 +10,13 @@ const CLIPS := ["idle", "idle_fight", "walk", "run", "sprint", "punch_1", "punch
 
 static func run(t: SceneTree) -> void:
 	t._check(Look.asked() == "", "without --look nobody asks for the trial people")
+	var dressed: Dictionary = Look.clean({"base": "f", "hair": "bob01", "wear": {"top": ["tee", "7a2f2b"]}})
+	Look.fetch(dressed)
+	t._check(Look._coming.size() > 10, "a look's files can be read ahead (%d)" % Look._coming.size())
+	var early := Look.person(dressed)
+	t._check(early != null and Look._coming.is_empty() and early.find_child("hair_bob01", true, false) != null, "and the person made of them is whole")
+	if early != null:
+		early.free()
 	var who := Look.person(Look.DEFAULT)
 	t._check(who != null, "the default look makes a person")
 	if who == null:

@@ -28,6 +28,7 @@ extends Node3D
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Creator := preload("res://scripts/creator/creator.gd")
+const Look := preload("res://scripts/look.gd")
 const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
 const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
@@ -161,6 +162,7 @@ func _ready() -> void:
 	_load_zones()
 	_startup[1] = Time.get_ticks_msec()
 	_start_run(creating)
+	Look.fetch(GameState.look)
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we and Art.apply_sky(we.environment):
 		print("ART sky=hdri")

@@ -153,6 +153,8 @@ static func _color(v: Variant) -> bool:
 ## Null if the body isn't there. A part that isn't there is left out, with a warning.
 ## With `live` the sliders can still be moved (the creator); otherwise they are baked in.
 static func person(look: Dictionary, live := false) -> Node3D:
+	var ahead := _coming.map(func(file): return ResourceLoader.load_threaded_get(file))  # held until the end
+	_coming.clear()
 	var base := String(look.get("base", "m"))
 	var info: Dictionary = data().get(base, {})
 	var model := _scene(DIR + base + "/body.glb")
@@ -213,6 +215,32 @@ static func parts_of(look: Dictionary) -> Array[String]:
 		names.append("hair_" + hair)
 	names.append_array(["face_eyes", "face_lashes", "brow_" + String(look.get("brow", "01"))])
 	return names
+
+static var _coming: Array[String] = []  # files being read ahead
+
+## Starts reading a look's files in the background, for a person() of it that comes soon.
+static func fetch(look: Dictionary) -> void:
+	var info: Dictionary = data().get(look.base, {})
+	if info.is_empty():
+		return
+	var files: Array[String] = [DIR + look.base + "/body.glb", CLIPS % look.base]
+	var pics: Array = ["skin_%s_%d" % [look.base, look.skin], "scalp_" + look.base, "eye_" + look.eyes]
+	for n in parts_of(look):
+		if not info.parts.has(n):
+			continue
+		var part: Dictionary = info.parts[n]
+		files.append(DIR + look.base + "/" + n + ".glb")
+		var dyed: bool = n.get_slice("_", 0) in look.wear and look.wear[n.get_slice("_", 0)][1] != ""
+		for key in ["tint" if dyed else "own", "bumps"]:
+			if part.has(key):
+				pics.append(part[key])
+	for pic in pics:
+		for ext in [".jpg", ".png"]:
+			if ResourceLoader.exists(DIR + "tex/" + pic + ext):
+				files.append(DIR + "tex/" + pic + ext)
+	for file in files:
+		if not file in _coming and ResourceLoader.exists(file) and ResourceLoader.load_threaded_request(file) == OK:
+			_coming.append(file)
 
 ## The numbers of the body's points that the clothes lie over.
 static func _hidden(look: Dictionary) -> Dictionary:
