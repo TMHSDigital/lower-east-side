@@ -7,7 +7,7 @@ extends Node
 ##                        goods, heat, tags and looted cars, and a job on dropped; then
 ##                        start from an M1 save and check it is converted (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
-##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|moves|wardrobe_m1|brawl|aim|
+##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|moves|wardrobe_m1|creator_street|creator_shop|brawl|aim|
 ##          fight|street_fight|turf|push|drive|fast_drive|waterfront|fdr|viaduct|bridge|map|title|title_confirm|title_unreadable|milestone|moves|driver   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street;
 ##                        fast_drive: at top speed across the map, with no traffic)

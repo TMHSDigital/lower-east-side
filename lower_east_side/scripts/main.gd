@@ -21,11 +21,13 @@ extends Node3D
 ##                    on your zones and the protection points they pay into
 ##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger,
 ##                    and the title screen the game opens on (title_screen.gd)
+##   creator/         the character creator a new run starts in (creator.gd)
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
+const Creator := preload("res://scripts/creator/creator.gd")
 const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
 const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
@@ -82,7 +84,8 @@ var _autosave: Timer
 var _notice_unseen := false  # the save says the player hasn't seen the conversion notice yet
 var _zones := Zones.new()  # the baked turf zones; empty when they can't be used
 var _save_failed := false  # the last save didn't work, and the player has been told
-var _frozen := {}  # node -> its process_mode, for what the title holds still
+var creator: CanvasLayer  # creator/creator.gd while a character is being made, else null
+var _frozen := {}  # node -> its process_mode, for what the title or the creator holds still
 var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
 var _info := ""  # the HUD's goal, controls and credits block, shown once play starts
 
@@ -147,16 +150,17 @@ func _ready() -> void:
 		_rain_switch = 0.0
 	if switches.has("--continue-check"):
 		DebugTools.begin_continue_check()  # saves to a scratch file, never the player's
-	var on_title := shows_title(switches, GameState.start_mode)
+	var creating := GameState.start_mode == &"create"
+	var on_title := not creating and shows_title(switches, GameState.start_mode)
 	GameState.start_mode = &""
-	GameState.on_title = on_title
+	GameState.on_title = on_title or creating
 	# A screenshot pose shows only what it is for: milestones it reaches are recorded
 	# without a banner, except on the pose that shows the banner.
 	GameState.quiet_milestones = switches.has("--pose") and str(switches["--pose"]) != "milestone"
 	_startup[0] = Time.get_ticks_msec()
 	_load_zones()
 	_startup[1] = Time.get_ticks_msec()
-	_start_run()
+	_start_run(creating)
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we and Art.apply_sky(we.environment):
 		print("ART sky=hdri")
@@ -166,11 +170,14 @@ func _ready() -> void:
 	add_child(hud)
 	if SaveGame.locked:
 		GameState.queued_toast = Strings.t("no_zones")
-	if not on_title:
+	if not GameState.on_title:
 		_show_queued_toast()
 	if on_title:
 		hud.visible = false  # the HUD and the minimap wait until play starts
 		_open_title()
+	elif creating:
+		hud.visible = false
+		_make_creator()
 	add_child(PauseMenu.new())
 	var results := Results.new()
 	results.record = _saving and not SaveGame.locked and not switches.has("--continue-check")
@@ -218,10 +225,10 @@ static func draws_live(switches: Dictionary) -> bool:
 ## Whether a launch opens on the title screen: a plain launch does. The autotest, the
 ## continue check (and the scene it reloads), screenshots, benchmarks, every other --pose
 ## and --play (manual testing) go straight into play; --pose=title shows it. A reload
-## asked for by the game itself (start_mode) wins: &"play" after New Empire or a new run,
+## asked for by the game itself (start_mode) wins: &"create" after New Empire or a new run,
 ## &"title" after quitting to the title.
 static func shows_title(switches: Dictionary, start_mode := &"") -> bool:
-	if start_mode == &"play":
+	if start_mode == &"create":
 		return false
 	if str(switches.get("--pose", "")) in ["title", "title_confirm", "title_unreadable", "title_no_zones"]:
 		return true
@@ -252,9 +259,10 @@ func _load_zones() -> void:
 ## until the player picks New Empire, which keeps the old file as a backup. Places come
 ## from the fixed world (world.gd), not the run, so a continued run finds the bodega
 ## where it was; the run's seed only drives weather, car alarms and the fence's item.
-func _start_run() -> void:
+## With `fresh` a new run starts whatever is saved, and the save isn't opened.
+func _start_run(fresh := false) -> void:
 	randomize()
-	var data := SaveGame.read() if _saving else {}
+	var data := SaveGame.read() if _saving and not fresh else {}
 	_has_save = not data.is_empty()
 	if data.is_empty():
 		GameState.reset()
@@ -450,6 +458,9 @@ func _download_failed(why: String) -> void:
 	_loading_label.text = "Map download failed (%s). Check your connection and press R to try again." % why
 	if title != null:
 		title.set_status(_loading_label.text)
+	elif creator != null:
+		creator.note = _loading_label.text
+		creator.board.queue_redraw()
 	_can_retry = true
 	_map_failed("download failed: " + why)
 
@@ -497,7 +508,7 @@ func build_city(text: String) -> void:
 
 	_loading_label.visible = false
 	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. Player: MakeHuman (CC0). Other people: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH
-	if title == null:
+	if not GameState.on_title:
 		hud.set_info(_info)
 	_spawn_gameplay.call_deferred()
 	var stats: Dictionary = _builder.stats
@@ -795,10 +806,14 @@ func _spawn_gameplay() -> void:
 	_start_ambience()
 	if title != null:
 		_hold_for_title()
+	elif creator != null:
+		_hold_still()
 	_tiles = Tiles.new()
 	add_child(_tiles)
 	# The title looks at the start, wherever the saved run left the player.
 	_tiles.start(_city, _builder.tiles, corners + _shop_fronts, lamps, _player if title == null else title.camera)
+	if creator != null:
+		_open_creator()
 	_log_ready()
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
@@ -850,6 +865,11 @@ func _open_title() -> void:
 ## the player and the floating titles, and start the camera pan. Traffic, walkers, pigeons, weather and the lights
 ## go on as they are.
 func _hold_for_title() -> void:
+	_hold_still()
+	title.start_pan(self, Vector3(_spawn_xz.x, 0.0, _spawn_xz.y))
+	title.set_ready(true)
+
+func _hold_still() -> void:
 	var still: Array[Node] = [_player, _cops, turf, pushes, jobs]
 	for n in get_tree().get_nodes_in_group("fighters"):
 		still.append(n)
@@ -865,14 +885,11 @@ func _hold_for_title() -> void:
 			_frozen[n] = n.process_mode
 			n.process_mode = Node.PROCESS_MODE_DISABLED
 	_player.visible = false
-	title.start_pan(self, Vector3(_spawn_xz.x, 0.0, _spawn_xz.y))
-	title.set_ready(true)
 
-## Leaves the title for play: everything held goes again, the HUD and the player come
-## back with the player's camera, and the autosave starts. Continue calls this, and New
-## Empire when there was no run to set aside.
+## Leaves the title or the character creator for play: everything held goes again, the HUD
+## and the player come back with the player's camera, and the autosave starts.
 func begin_play() -> void:
-	if title == null:
+	if title == null and creator == null:
 		return
 	GameState.on_title = false
 	for n in _frozen:
@@ -886,8 +903,12 @@ func begin_play() -> void:
 	_player.visible = true
 	_player._cam.current = true
 	_tiles.watch(_player)
-	title.dismiss()
-	title = null
+	if title != null:
+		title.dismiss()
+		title = null
+	if creator != null:
+		creator.close()
+		creator = null
 	hud.visible = true
 	if _info != "":
 		hud.set_info(_info)
@@ -898,16 +919,51 @@ func begin_play() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("TITLE play")
 
-## New Empire: with a run set aside (the title kept it as the backup), the city is built
-## again from nothing, straight into play; without one, the new run behind the title
-## simply starts.
+## New Empire goes on to the character creator: with a run set aside the city is built again
+## from nothing first; without one, the run behind the title is a new one already.
 func _on_new_empire(had_save: bool) -> void:
-	if not had_save:
-		begin_play()
+	if had_save:
+		GameState.forget_notices()  # the set-aside run's "job dropped" isn't the new run's
+		GameState.start_mode = &"create"
+		get_tree().reload_current_scene()
 		return
-	GameState.forget_notices()  # the set-aside run's "job dropped" isn't the new run's
-	GameState.start_mode = &"play"
-	get_tree().reload_current_scene()
+	title.dismiss()
+	title = null
+	_make_creator()
+	_open_creator()
+
+# ---------------------------------------------------------------- the character creator
+
+## Puts the creator's screen up. It says it is loading until _open_creator().
+func _make_creator() -> void:
+	_loading_label.visible = false
+	creator = Creator.new()
+	creator.last_time = GameState.last_look
+	creator.start_chosen.connect(_on_creator_start)
+	creator.title_chosen.connect(func():
+		GameState.start_mode = &"title"
+		get_tree().reload_current_scene())
+	add_child(creator)
+
+## Shows the creator on its block, with the world held still.
+func _open_creator() -> void:
+	var shops := Creator.find_fronts(_shop_fronts)
+	var at: Vector2 = shops[1].xz + shops[1].n * Creator.STAND
+	_tiles.focus(at)
+	var from := Vector3(at.x, 6.0, at.y)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 12.0, 1))
+	creator.open(self, shops, hit.position.y if not hit.is_empty() else 0.0)
+	_tiles.watch(creator.camera)
+	print("CREATOR open")
+
+## Start: only now is the old run's save moved to its backup, and the new run saved.
+func _on_creator_start(look: Dictionary) -> void:
+	if not GameState.begin_run(look):
+		creator.fail(Strings.t("title_backup_failed"))
+		return
+	_player.dress(GameState.look)
+	begin_play()
+	save_run()
 
 ## The node for one place in places.gd (not "start" or "cars"), or null for an id
 ## this build has no script for.

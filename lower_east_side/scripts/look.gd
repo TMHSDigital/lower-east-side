@@ -44,6 +44,8 @@ static var _trial: Array = []
 static var _trial_read := false
 static var _asked := "?"
 
+## The hairstyles that fit under a hat; any other is drawn as the first of them with one on.
+const UNDER_HAT: Array[String] = ["short04", "short03"]
 const SKINS := 9  # for each body: 1 to 3 young, 4 to 6 middle-aged, 7 to 9 old
 const EYES: Array[String] = ["brown", "brownlight", "green", "bluegreen", "blue", "lightblue", "deepblue", "ice", "grey"]
 const LOW := 1.55  # meters: the shortest and...
@@ -154,42 +156,96 @@ static func person(look: Dictionary, live := false) -> Node3D:
 		return null
 	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var body: MeshInstance3D = sk.find_children("*", "MeshInstance3D", true, false)[0]
-	var names: Array[String] = []
-	var wear: Dictionary = look.get("wear", {})
-	for slot in wear:
-		names.append("%s_%s" % [slot, wear[slot][0]])
-	if look.get("hair", "") != "":
-		names.append("hair_" + look.hair)
-	names.append_array(["face_eyes", "face_lashes", "brow_" + look.get("brow", "01")])
 	var sole := 0.0
-	var hidden := {}  # the body's points that clothes lie over
-	for n in names:
+	for n in parts_of(look):
 		var part: Variant = info.parts.get(n)
 		var mi := _part(DIR + base + "/" + n + ".glb") if part != null else null
 		if mi == null:
 			push_warning("Look: no part '%s'" % n)
 			continue
 		mi.name = n
-		mi.material_override = _material(n, part, look)
 		sk.add_child(mi)  # every part has the same bones in the same order, so its skin fits
 		mi.skeleton = NodePath("..")
 		sole = maxf(sole, part.get("sole", 0.0))
-		var under := Marshalls.base64_to_raw(part.get("hides", ""))
+	body.name = "body"
+	_paint(sk, look, live)
+	_shape(sk, look)
+	if not live:
+		settle(sk, body, _hidden(look))
+	model.set_meta("sole", sole)
+	_scale(model, look)
+	var holder := _holder(model, CLIPS % base)
+	if live:
+		holder.set_meta("look", look.duplicate(true))
+	return holder
+
+## Changes a live person() in place, which is quick enough for a slider being dragged. False
+## if the new look has other parts: then it takes a new person().
+static func restyle(holder: Node3D, look: Dictionary) -> bool:
+	var was: Dictionary = holder.get_meta("look", {})
+	if was.is_empty() or was.base != look.base or parts_of(was) != parts_of(look):
+		return false
+	var model: Node3D = holder.get_child(0)
+	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	if ["skin", "tone", "eyes", "hair_color", "wear"].any(func(key): return was[key] != look[key]):
+		_paint(sk, look, true)
+	_shape(sk, look)
+	_scale(model, look)
+	holder.set_meta("look", look.duplicate(true))
+	return true
+
+## The parts a look is made of, besides the body.
+static func parts_of(look: Dictionary) -> Array[String]:
+	var names: Array[String] = []
+	var wear: Dictionary = look.get("wear", {})
+	for slot in ["top", "bot", "all", "shoe", "hat"]:
+		if wear.has(slot):
+			names.append("%s_%s" % [slot, wear[slot][0]])
+	var hair := String(look.get("hair", ""))
+	if hair != "" and wear.has("hat") and not hair in UNDER_HAT:
+		hair = UNDER_HAT[0]
+	if hair != "":
+		names.append("hair_" + hair)
+	names.append_array(["face_eyes", "face_lashes", "brow_" + String(look.get("brow", "01"))])
+	return names
+
+## The numbers of the body's points that the clothes lie over.
+static func _hidden(look: Dictionary) -> Dictionary:
+	var hidden := {}
+	var parts: Dictionary = data().get(look.get("base", "m"), {}).get("parts", {})
+	for n in parts_of(look):
+		var under := Marshalls.base64_to_raw(parts.get(n, {}).get("hides", ""))
 		for i in under.size() * 8:
 			if under[i >> 3] >> (i & 7) & 1:
 				hidden[i] = true
+	return hidden
+
+static func _paint(sk: Skeleton3D, look: Dictionary, live: bool) -> void:
+	var base := String(look.get("base", "m"))
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
-		for s in look.get("sliders", {}):
-			var i := mi.find_blend_shape_by_name(s)
-			if i >= 0:
-				mi.set_blend_shape_value(i, look.sliders[s])
-	body.material_override = _skin(base, look)
-	if not live:
-		settle(sk, body, hidden)
-	var k: float = clampf(look.get("height", info.height), LOW, HIGH) / info.height
+		if mi.name != &"body":
+			mi.material_override = _material(mi.name, data()[base].parts[String(mi.name)], look)
+			continue
+		var skin := _skin(base, look)
+		if live:  # settle() takes these points out of the mesh; here the shader leaves them out
+			var dots := PackedByteArray()
+			dots.resize(4096)
+			for i in _hidden(look):
+				dots[i] = 255
+			skin.set_shader_parameter("hidden", ImageTexture.create_from_image(Image.create_from_data(4096, 1, false, Image.FORMAT_R8, dots)))
+		mi.material_override = skin
+
+static func _shape(sk: Skeleton3D, look: Dictionary) -> void:
+	var on: Dictionary = look.get("sliders", {})
+	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.get_blend_shape_count():
+			mi.set_blend_shape_value(i, on.get(String(mi.mesh.get_blend_shape_name(i)), 0.0))
+
+static func _scale(model: Node3D, look: Dictionary) -> void:
+	var tall: float = data()[look.get("base", "m")].height
+	var k: float = clampf(look.get("height", tall), LOW, HIGH) / tall
 	model.scale = Vector3.ONE * k
-	model.position.y = sole * k
-	return _holder(model, CLIPS % base)
+	model.position.y = model.get_meta("sole") * k
 
 ## Melts the sliders into the meshes and joins the body's regions into one surface, without
 ## what lies under clothes, so skin never pokes through them. There is no mesh to read back
@@ -396,3 +452,19 @@ static func _cloth(slot: String, part: Dictionary, color: String) -> ShaderMater
 		m.set_shader_parameter("bumps", _pic(part.bumps))
 	m.set_shader_parameter("rough", 0.6 if slot == "shoe" else 0.9)
 	return m
+
+## One part on its own, in a color ("" for its own picture), for a picture of it.
+static func alone(base: String, part: String, color: String) -> MeshInstance3D:
+	if not has_part(base, part):
+		return null
+	var mi := _part(DIR + base + "/" + part + ".glb")
+	if mi == null:
+		return null
+	var slot := part.get_slice("_", 0)
+	mi.material_override = _material(part, data()[base].parts[part], {"wear": {slot: [part, color]} if not slot in ["hair", "brow"] else {}, "hair_color": "6b4226"})
+	return mi
+
+## The picture a garment of this look has when it isn't dyed, or null.
+static func pic_of(look: Dictionary, slot: String) -> Texture2D:
+	var part: Dictionary = data()[look.base].parts["%s_%s" % [slot, look.wear[slot][0]]]
+	return _pic(part.own) if part.has("own") else null

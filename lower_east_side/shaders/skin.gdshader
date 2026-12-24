@@ -6,7 +6,19 @@ uniform vec4 tone : source_color = vec4(1.0);
 uniform vec4 hair : source_color = vec4(0.05, 0.04, 0.035, 1.0);
 uniform float roots : hint_range(0.0, 1.0) = 0.0;  // 0 shaved, 0.9 under a hairstyle
 
+// For a figure being changed in the creator: 1 for each body point that clothes lie over, by the
+// point's number (look.gd). Where all of a triangle's points are hidden it isn't drawn.
+uniform sampler2D hidden : hint_default_black, filter_nearest;
+varying float under;
+
+void vertex() {
+	under = textureLod(hidden, vec2(UV2.x, 0.5), 0.0).r;
+}
+
 void fragment() {
+	if (under > 0.999) {
+		discard;
+	}
 	vec3 c = texture(skin, UV).rgb * tone.rgb;
 	ALBEDO = mix(c, hair.rgb, texture(scalp, UV).r * roots);
 	ROUGHNESS = 0.62;

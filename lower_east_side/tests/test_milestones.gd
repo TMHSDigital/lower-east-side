@@ -243,7 +243,8 @@ static func _title(t: SceneTree) -> void:
 	title.choose_new_empire()
 	title.confirm_new_empire()
 	t._check(chosen == [true] and not title.confirm.visible, "Start fresh starts a new empire, saying a run was set aside")
-	t._check(not SaveGame.exists() and FileAccess.file_exists(SaveGame.backup_path()), "the save is gone and kept as %s" % SaveGame.backup_path().get_file())
+	t._check(SaveGame.exists() and int(SaveGame.read().get("cash", 0)) == 777, "the save stays until Start in the creator")
+	t._check(gs.begin_run(gs.look) and not SaveGame.exists() and FileAccess.file_exists(SaveGame.backup_path()), "then it is gone and kept as %s" % SaveGame.backup_path().get_file())
 	var kept = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.backup_path()))
 	t._check(typeof(kept) == TYPE_DICTIONARY and int(kept.get("cash", 0)) == 777, "the backup is the old run")
 	t._check(gs.cash == 0 and gs.owned.is_empty() and gs.milestones.is_empty() and gs.turf.is_empty(), "the state is fresh")
@@ -297,7 +298,7 @@ static func _backup_failure(t: SceneTree) -> void:
 	t._check(not SaveGame.back_up() and SaveGame.exists() and FileAccess.get_file_as_string(backup) == "old backup",
 		"a failed staging copy changes nothing")
 
-	# The title: Start fresh with no way to back up keeps the panel up, says why, resets nothing.
+	# The title: Start fresh goes on to the creator and touches no file, so it needs no backup yet.
 	SaveGame.copy_fn = copy_not_to_backup
 	var gs: Node = load("res://scripts/game_state.gd").new()
 	gs.cash = 556
@@ -310,18 +311,18 @@ static func _backup_failure(t: SceneTree) -> void:
 	var chosen := []
 	title.new_empire_chosen.connect(func(had): chosen.append(had))
 	title.choose_new_empire()
-	t._check(title.confirm.visible and not title.confirm_error.visible, "the panel opens without the error line")
 	title.confirm_new_empire()
-	t._check(title.confirm.visible and title.confirm_error.visible and chosen.is_empty(),
-		"a failed backup keeps the confirm panel up with its message and starts nothing")
-	t._check(gs.cash == 556 and gs.owned.has("bodega") and SaveGame.exists(), "the run is neither reset nor erased")
-	# Once the files behave again, Start fresh goes through.
+	t._check(chosen == [true] and not title.confirm.visible and gs.cash == 0 and int(SaveGame.read().get("cash", 0)) == 556,
+		"Start fresh leads on and leaves the save where it is")
+	# Start in the creator does need the backup: it changes nothing without one...
+	t._check(not gs.begin_run({"hair": "bob01"}) and gs.look.hair != "bob01" and int(SaveGame.read().get("cash", 0)) == 556
+		and FileAccess.get_file_as_string(backup) == "old backup", "Start with no way to back up starts nothing and erases nothing")
+	# ...and goes through once the files behave again.
 	SaveGame.rename_fn = real_rename
 	SaveGame.copy_fn = real_copy
-	title.confirm_new_empire()
-	t._check(chosen == [true] and not title.confirm.visible and not SaveGame.exists()
+	t._check(gs.begin_run({"hair": "bob01"}) and gs.look.hair == "bob01" and not SaveGame.exists()
 		and int(JSON.parse_string(FileAccess.get_file_as_string(backup)).get("cash", 0)) == 556,
-		"trying again with working files backs the run up and starts fresh")
+		"trying again with working files backs the run up and starts")
 	title.free()
 	gs.free()
 	SaveGame.rename_fn = real_rename
@@ -330,8 +331,8 @@ static func _backup_failure(t: SceneTree) -> void:
 	SaveGame.erase()
 	SaveGame.path = real_path
 
-## Task 28: the pause menu's New run keeps the run as the backup file, the same safe
-## way as the title (SaveGame.back_up()), and changes nothing when it can't.
+## Task 28: the pause menu's New run asks twice, and leaves the save for the creator's Start,
+## the same way as the title.
 static func _pause_new_run(t: SceneTree) -> void:
 	var SaveGame = load("res://scripts/save_game.gd")
 	var Strings = load("res://scripts/ui/strings.gd")
@@ -347,34 +348,28 @@ static func _pause_new_run(t: SceneTree) -> void:
 	gs.cash = 777
 	gs.queued_toast = gs.JOB_DROPPED_NOTICE  # left by loading a save that was mid-job
 	gs.dropped_job = "beat_down"
-	t._check(gs.new_run(false), "New run goes through when the backup can be made")
+	gs.new_run(false)
 	t._check(gs.queued_toast == "" and gs.dropped_job == "",
 		"the new run doesn't open with the old run's job-dropped notice (%s)" % gs.queued_toast)
+	t._check(gs.cash == 0 and gs.start_mode == &"create", "the run is reset, and the creator comes next")
+	t._check(int(SaveGame.read().get("cash", 0)) == 777 and not FileAccess.file_exists(backup), "the old run is still the save")
+	t._check(gs.begin_run(gs.look), "Start goes through when the backup can be made")
 	var kept = JSON.parse_string(FileAccess.get_file_as_string(backup)) if FileAccess.file_exists(backup) else null
 	t._check(typeof(kept) == TYPE_DICTIONARY and int(kept.get("cash", 0)) == 777 and not SaveGame.exists(),
 		"the old run is in the backup file and the save is cleared")
-	t._check(gs.cash == 0 and gs.start_mode == &"play", "the run is reset, straight into play")
 	SaveGame.write({"cash": 778})
-	gs.cash = 778
 	SaveGame.copy_fn = func(_a: String, _b: String) -> int: return ERR_CANT_OPEN
-	t._check(not gs.new_run(false), "New run says so when no backup can be made")
-	t._check(gs.cash == 778 and SaveGame.exists() and int(SaveGame.read().get("cash", 0)) == 778
-		and int(JSON.parse_string(FileAccess.get_file_as_string(backup)).get("cash", 0)) == 777,
-		"a failed backup neither resets nor erases the run, and the old backup stays")
+	t._check(not gs.begin_run(gs.look), "Start says so when no backup can be made")
+	t._check(int(SaveGame.read().get("cash", 0)) == 778 and int(JSON.parse_string(FileAccess.get_file_as_string(backup)).get("cash", 0)) == 777,
+		"a failed backup doesn't erase the run, and the old backup stays")
 	gs.free()
-	# Through the pause menu's button (the live GameState; the backup still fails, so
-	# nothing in it changes).
-	var live: Node = t.root.get_node("GameState")
-	var cash0: int = live.cash
+	# The pause menu's button.
 	var menu: CanvasLayer = load("res://scripts/pause_menu.gd").new()
 	menu._build()
 	menu.visible = true
 	menu._on_new_run()
 	t._check(menu._new_run.text == Strings.t("pause_new_run_confirm") and SaveGame.exists(),
 		"the first press only asks, and says the run is kept")
-	menu._on_new_run()
-	t._check(menu._new_run.text == Strings.t("pause_new_run_failed") and menu.visible and SaveGame.exists()
-		and live.cash == cash0, "a failed backup keeps the menu up, says so and keeps the run")
 	menu.free()
 	SaveGame.copy_fn = real_copy
 	DirAccess.remove_absolute(backup)
@@ -391,7 +386,7 @@ static func _launch(t: SceneTree) -> void:
 		t._check(not Main.shows_title(sw), "%s skips the title" % [sw.keys()])
 	t._check(Main.shows_title({"--pose": "title", "--screenshot": "x.png", "--time": "dusk"}), "--pose=title shows it")
 	t._check(Main.shows_title({"--pose": "title_confirm"}), "--pose=title_confirm shows it too")
-	t._check(not Main.shows_title({}, &"play"), "a reload asked for play (New Empire, a new run) skips it")
+	t._check(not Main.shows_title({}, &"create"), "a reload for the creator (New Empire, a new run) skips it")
 	t._check(Main.shows_title({"--play": true}, &"title"), "quitting to the title shows it, even in a --play run")
 	t._check(not Main.shows_title({"--continue-check": true}, &"title"), "the continue check's reload never shows it")
 	var PauseMenu = load("res://scripts/pause_menu.gd")

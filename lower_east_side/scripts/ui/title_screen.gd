@@ -8,8 +8,8 @@ extends CanvasLayer
 ## saying the file was left alone.
 ##
 ## New Empire over a saved run, readable or not, asks first, in a panel of its own (never
-## a blocking OS dialog); confirming keeps the old save as a backup file
-## (SaveGame.back_up()) and starts fresh. main.gd builds this only on a plain launch: the autotest, screenshots,
+## a blocking OS dialog); confirming goes on to the character creator. The old save stays
+## as it is until Start there, which keeps it as a backup file. main.gd builds this only on a plain launch: the autotest, screenshots,
 ## benchmarks, the continue check, unit tests, other --pose runs and --play skip it.
 ## While it is up GameState.on_title holds the run still, and main.gd keeps the HUD
 ## hidden and the player, the police and the turf from running.
@@ -48,7 +48,6 @@ var confirm: Control  # the New Empire confirm panel
 var confirm_yes: Button
 var confirm_no: Button
 var confirm_body: Label
-var confirm_error: Label  # shown in the panel when the backup couldn't be made
 var summary_label: Label
 var notice := ""  # set_notice()
 var status_label: Label
@@ -268,14 +267,6 @@ func _build_confirm(root: Control) -> void:
 	confirm_body.custom_minimum_size = Vector2(504, 0)
 	confirm_body.add_theme_font_size_override("font_size", 20)
 	box.add_child(confirm_body)
-	confirm_error = Label.new()
-	confirm_error.text = Strings.t("title_backup_failed")
-	confirm_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	confirm_error.custom_minimum_size = Vector2(504, 0)
-	confirm_error.add_theme_font_size_override("font_size", 18)
-	confirm_error.add_theme_color_override("font_color", Color(1, 0.5, 0.4))
-	confirm_error.visible = false
-	box.add_child(confirm_error)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -374,22 +365,18 @@ func choose_new_empire() -> void:
 	if has_save or unreadable:
 		confirm_body.text = Strings.t("title_confirm_body_unreadable" if unreadable else "title_confirm_body") % SaveGame.backup_path().get_file()
 		confirm.visible = true
-		confirm_error.visible = false
 		_focus(confirm_no)  # the safe choice has the focus
 		return
 	new_empire_chosen.emit(false)
 
-## Confirmed: keep the old save as the backup file, clear the run and start fresh. If
-## the backup can't be made, nothing changes: the panel stays up and says so.
+## Confirmed: clear the run and start fresh. The saved one isn't touched here.
 func confirm_new_empire() -> void:
 	if not confirm.visible:
 		return
-	if not SaveGame.back_up():
-		confirm_error.visible = true
-		_focus(confirm_no)
-		return
 	confirm.visible = false
 	if state != null:
+		if has_save:
+			state.last_look = state.look.duplicate(true)
 		state.reset()
 	has_save = false
 	unreadable = false

@@ -46,15 +46,16 @@ var cash := 0
 var heat := 0.0
 var owned := {}  # business id -> true
 var milestones: Array = []  # ids of the milestones reached (catalog/milestones.gd), saved
-## True while the title screen is up (ui/title_screen.gd): the run isn't being played,
+## True while the title screen (ui/title_screen.gd) or the character creator is up: the run isn't being played,
 ## so the clock, heat and milestones stand still. main.gd sets it.
 var on_title := false
 ## Milestones reached are recorded without banners (screenshot poses other than the
 ## milestone one, so a pose's frame shows only what it is for). main.gd sets it.
 var quiet_milestones := false
-## How the next load of the main scene starts: &"play" skips the title (a new empire
-## from the title, a new run), &"title" shows it (quit to title). main.gd reads and
-## clears it; &"" leaves it to the launch switches.
+## How the next load of the main scene starts: &"create" opens the character creator for a
+## new run and leaves the saved one alone (a new empire from the title, a new run),
+## &"title" shows the title (quit to title). main.gd reads and clears it; &"" leaves it to
+## the launch switches.
 var start_mode := &""
 const MILESTONE_POLL := 0.5  # seconds between milestone checks (turf and the stash change elsewhere)
 var _milestone_poll := 0.0
@@ -94,6 +95,7 @@ var business_levels := {}  # business id -> upgrade level
 var bills := {}  # business id -> {"owed": dollars, "day": the last day settled}
 var turf_rev := 0  # the newest crew revision (crews.gd TURF_REV) this run's turf has been set up with
 var look: Dictionary = Look.DEFAULT.duplicate(true)  # how the player looks (look.gd)
+var last_look := {}  # how the player looked in the run before this one, or {}; not saved
 var closet: Dictionary = Look.clean_closet({}, Look.DEFAULT)  # the clothes owned: part -> its colors
 ## Whether this run has had its one free visit to the whole creator: at its start, or, in a run
 ## from before the creator, later on.
@@ -525,19 +527,27 @@ func forget_notices() -> void:
 	queued_toast = ""
 	dropped_job = ""
 
-## Starts a fresh run, straight into play: the save is kept as the backup file first,
-## the same safe way the title's New Empire does it (SaveGame.back_up()), then the city
-## is rebuilt. If no backup can be made nothing changes and this returns false.
+## Clears the run and builds the city again for a new one, which starts in the character
+## creator. The saved run stays where it is until Start there (begin_run()).
 ## `restart` false skips the scene reload (for tests).
-func new_run(restart := true) -> bool:
-	if not SaveGame.back_up():
-		return false
+func new_run(restart := true) -> void:
+	last_look = look.duplicate(true)
 	reset()
 	forget_notices()
-	start_mode = &"play"
+	start_mode = &"create"
 	if restart:
 		get_tree().paused = false
 		get_tree().reload_current_scene()
+
+## Start in the character creator: the run saved before is kept as the backup file
+## (SaveGame.back_up()), and the new one takes this look. If no backup can be made nothing
+## changes and this returns false.
+func begin_run(chosen: Dictionary) -> bool:
+	if not SaveGame.back_up():
+		return false
+	look = Look.clean(chosen)
+	closet = Look.clean_closet({}, look)
+	look_offered = true
 	return true
 
 func _process(delta: float) -> void:

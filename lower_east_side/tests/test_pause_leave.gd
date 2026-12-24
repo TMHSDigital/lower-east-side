@@ -11,21 +11,12 @@ static func run(t: SceneTree) -> void:
 	t.root.add_child(main)
 	t.current_scene = main
 	# The real menu, noting where it would have gone instead of going there.
-	var menu := _script("extends \"res://scripts/pause_menu.gd\"\nvar gone := []\nvar kept := true\nfunc _quit_now() -> void:\n\tgone.append(\"quit\")\nfunc _to_title() -> void:\n\tgone.append(\"title\")\nfunc _start_over() -> bool:\n\tgone.append(\"new\" if kept else \"no backup\")\n\treturn kept\n").new() as CanvasLayer
+	var menu := _script("extends \"res://scripts/pause_menu.gd\"\nvar gone := []\nfunc _quit_now() -> void:\n\tgone.append(\"quit\")\nfunc _to_title() -> void:\n\tgone.append(\"title\")\nfunc _start_over() -> void:\n\tgone.append(\"new\")\n").new() as CanvasLayer
 	t.root.add_child(menu)
 	await t.process_frame
 	for way in [["quit", menu._quit, "pause_quit", 1, "pause_save_failed"], ["title", menu._quit_title, "pause_quit_to_title", 1, "pause_save_failed"],
 			["new", menu._new_run, "pause_new_run", 2, "pause_new_run_save_failed"]]:
 		_way_out(t, main, menu, way[0], way[1], Strings.t(way[2]), way[3], Strings.t(way[4]))
-	# New run with neither a save nor a backup: it says which one failed, and starts nothing.
-	menu.open()
-	main.works = false
-	menu.kept = false
-	menu.gone.clear()
-	for i in 3:
-		menu._new_run.pressed.emit()
-	t._check(menu.gone == ["no backup"] and menu.visible and menu._new_run.text == Strings.t("pause_new_run_failed"), "New run without a backup stays too (%s)" % menu._new_run.text)
-	_shut(t, menu)
 	menu.free()
 	t.current_scene = scene_before
 	main.free()

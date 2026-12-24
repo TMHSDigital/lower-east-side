@@ -409,23 +409,17 @@ func _input(event: InputEvent) -> void:
 		open()
 		get_viewport().set_input_as_handled()
 
-## New run starts over, so it asks for a second press. The run is saved first, then kept
-## as the backup file (GameState.new_run()); if either fails, nothing changes and the
-## button says so. After a failed save a further press goes ahead, and the backup is then
-## of the last save that worked.
+## New run starts over, so it asks for a second press. The run is saved first; if that
+## fails the button says so, and a further press goes ahead. The save stays until Start in
+## the character creator, which keeps it as the backup file (GameState.begin_run()).
 func _on_new_run() -> void:
 	if _new_run.text == Strings.t("pause_new_run"):
 		_new_run.text = Strings.t("pause_new_run_confirm")
 		return
-	if _new_run.text == Strings.t("pause_new_run_failed"):
-		_new_run.text = Strings.t("pause_new_run_confirm")
-		return
 	if not _saved_or_agreed(_new_run, Strings.t("pause_new_run_save_failed")):
 		return  # the backup should hold the run as it is now
-	if not _start_over():
-		_new_run.text = Strings.t("pause_new_run_failed")
-		return
 	visible = false
+	_start_over()
 
 ## Saves the run before `button` leaves it. When that fails the button says `failed` and
 ## this is false; pressed again, it tries once more and is true either way.
@@ -452,8 +446,8 @@ func quit_to_title() -> void:
 func _quit_now() -> void:
 	get_tree().quit()
 
-func _start_over() -> bool:
-	return GameState.new_run(is_inside_tree())
+func _start_over() -> void:
+	GameState.new_run(is_inside_tree())
 
 func _to_title() -> void:
 	visible = false

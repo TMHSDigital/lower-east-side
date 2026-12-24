@@ -70,7 +70,8 @@ static func _guarded(t: SceneTree, gs: Node, save: String, zones: String) -> voi
 	t._check(not main.save_run() and not SaveGame.write({"cash": 1}), "%s: the run isn't saved, and leaving says so" % what)
 	main._start_run()
 	t._check(not main._has_save, "%s: a new run starts" % what)
-	t._check(gs.new_run(false), "%s: and can be started over" % what)
+	gs.new_run(false)
+	t._check(gs.begin_run(gs.look), "%s: and can be started over" % what)
 	SaveGame.erase()
 	t._check(_files() == before, "%s: every file is as it was" % what)
 	# A later start with the zones back in order finds the save again.

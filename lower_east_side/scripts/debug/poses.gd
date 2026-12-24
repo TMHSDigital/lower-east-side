@@ -275,6 +275,8 @@ func run(dt: Node) -> void:
 		await _pose_anims(dt, pose == "moves")
 	if str(pose).begins_with("wardrobe_"):
 		await _pose_wardrobe(dt, str(pose).trim_prefix("wardrobe_"))
+	if str(pose).begins_with("creator_"):
+		await _pose_creator(dt, str(pose).trim_prefix("creator_"))
 	if pose == "brawl":
 		await _pose_brawl(dt)
 	if pose == "aim":
@@ -754,6 +756,21 @@ func _pose_wardrobe(dt: Node, which: String) -> void:
 	high.look_at_from_position(dt.player.global_position * Vector3(1, 0, 1) - f * 2.9 + Vector3(0, 1.15, 0), dt.player.global_position * Vector3(1, 0, 1) + f + Vector3(0, 0.9, 0))
 	high.make_current()
 	await dt.get_tree().create_timer(0.4).timeout
+	_shoot(dt)
+
+## --pose=creator_street: the character creator on its block, and creator_shop: in the thrift
+## shop there.
+func _pose_creator(dt: Node, what: String) -> void:
+	var main := dt.get_parent()
+	GameState.on_title = true
+	main.hud.visible = false
+	main._hold_still()
+	main._make_creator()
+	main._open_creator()
+	var creator: CanvasLayer = main.creator
+	if what == "shop":
+		creator.enter(2)
+	await dt.get_tree().create_timer(1.5).timeout
 	_shoot(dt)
 
 ## --pose=pause_keys: the pause menu open, to see that the keys list fits the screen.
