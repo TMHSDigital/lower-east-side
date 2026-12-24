@@ -5,6 +5,7 @@ const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const RepCatalog := preload("res://scripts/catalog/rep.gd")
 const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 const Look := preload("res://scripts/look.gd")
+const ShopCatalog := preload("res://scripts/catalog/shops.gd")
 signal cash_changed(amount: int)
 signal stash_changed(amount: int)
 signal heat_changed(heat: float)
@@ -549,6 +550,23 @@ func begin_run(chosen: Dictionary) -> bool:
 	closet = Look.clean_closet({}, look)
 	look_offered = true
 	return true
+
+## Pays for a new look at a shop (catalog/shops.gd) of this kind with the cash on you, and puts
+## what was bought in the closet. Only what that shop sells changes. False, and nothing
+## changed, when the cash isn't enough.
+func buy_look(kind: String, to: Dictionary) -> bool:
+	var want := ShopCatalog.only(kind, look, Look.clean(to))
+	if not spend(ShopCatalog.total(ShopCatalog.bill(look, want, closet))):
+		return false
+	look = want
+	closet = Look.clean_closet(closet, look)
+	return true
+
+## The one free visit to the whole creator of a run from before there was one.
+func take_free_look(to: Dictionary) -> void:
+	look = Look.clean(to)
+	closet = Look.clean_closet(closet, look)
+	look_offered = true
 
 func _process(delta: float) -> void:
 	if on_title:

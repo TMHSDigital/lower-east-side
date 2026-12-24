@@ -8,16 +8,21 @@ extends CanvasLayer
 ##
 ## Nothing is written until Start: the saved run stays where it is, and Back to title goes back
 ## to it.
+##
+## The barbers and thrift shops of a run (`visit`) are the same screen: one shop, with prices.
+## There Start is Buy, which asks first, and Back leaves as you came.
 
 const Look := preload("res://scripts/look.gd")
 const Choices := preload("res://scripts/creator/choices.gd")
 const Board := preload("res://scripts/creator/board.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
+const Shops := preload("res://scripts/catalog/shops.gd")
+const DayNight := preload("res://scripts/day_night.gd")
 
-## Start was chosen. The one who listens tells the player when it can't be done: fail().
+## Start (or Buy, or Done) was chosen. The one who listens tells the player when it can't be done: fail().
 signal start_chosen(look: Dictionary)
-signal title_chosen
+signal title_chosen  # or a shop was left without buying
 
 const STEPS_BACK := 60
 const STAND := 3.9  # meters from the shop fronts to where the person stands
@@ -32,6 +37,8 @@ const GLIDE := 0.8  # of a slider's half, a second, while the key is held
 const SPIN := 2.6  # radians a second
 
 var look: Dictionary = Look.DEFAULT.duplicate(true)
+var visit := ""  # "" for a new run, "shop" in one of the run's shops, "free" for its one free visit
+var first := {}  # the look we came in with, for a visit
 var steps: Array[Dictionary] = []  # the looks before this one, for Undo
 var last_time := {}  # the look of the run before, which is the first step back
 var place := ""  # "" on the street, or the shop we are in
@@ -52,6 +59,7 @@ var turned := 0.0  # radians the person is turned from facing the camera
 
 var _rng := RandomNumberGenerator.new()
 var _stage: Node3D
+var _lamp: OmniLight3D
 var _middle := Vector3.ZERO  # on the ground, where the person stands at first
 var _n := Vector3.BACK  # out of the shops
 var _side := Vector3.RIGHT  # to the right, seen from the street
@@ -111,6 +119,8 @@ static func find_fronts(signs: Array) -> Array[Dictionary]:
 ## Sets the scene in front of the shops, on ground `ground` high, and shows it.
 func open(stage: Node3D, shops: Array[Dictionary], ground: float) -> void:
 	_stage = stage
+	if visit != "":
+		first = look.duplicate(true)
 	fronts = shops
 	_n = Vector3(shops[1].n.x, 0, shops[1].n.y)
 	_side = Vector3(_n.z, 0, -_n.x)
@@ -119,12 +129,30 @@ func open(stage: Node3D, shops: Array[Dictionary], ground: float) -> void:
 	camera.name = "CreatorCamera"
 	camera.far = 600.0
 	stage.add_child(camera)
+	var dark := DayNight.darkness(GameState.elapsed) if visit != "" else 0.0
+	if dark > 0.0:  # the shop's own light, or nobody could tell the colors
+		_lamp = OmniLight3D.new()
+		_lamp.light_color = Color(1.0, 0.95, 0.86)
+		_lamp.light_energy = 3.2 * dark
+		_lamp.omni_range = 7.0
+		_lamp.position = _middle + _n * 2.4 + _side * 0.9 + Vector3(0, 2.7, 0)
+		stage.add_child(_lamp)
 	_rebuild()
 	figure.position = _middle
 	_aim(1.0)
 	camera.make_current()
 	ready_to_use = true
 	_ask_pictures()
+
+## The same for one shop of the run, `kind` "barber" or "thrift": straight in, and it is the only one.
+func open_shop(stage: Node3D, kind: String, front: Dictionary, ground: float) -> void:
+	place = kind
+	turned = 0.25 if in_mirror() else 0.0
+	open(stage, [front, front, front] as Array[Dictionary], ground)
+
+## What the look would cost now: catalog/shops.gd's bill().
+func bill() -> Array[Dictionary]:
+	return Shops.bill(first, look, GameState.closet) if visit == "shop" else ([] as Array[Dictionary])
 
 func close() -> void:
 	for n in _hidden:
@@ -135,6 +163,8 @@ func close() -> void:
 		figure.queue_free()
 	if camera != null:
 		camera.queue_free()
+	if _lamp != null:
+		_lamp.queue_free()
 	queue_free()
 
 ## Something went wrong with Start: say it and stay.
@@ -147,6 +177,7 @@ func fail(why: String) -> void:
 func change(to: Dictionary, gesture := "") -> void:
 	if to == look:
 		return
+	note = ""
 	if gesture == "" or gesture != _gesture:
 		steps.append(look)
 		if steps.size() > STEPS_BACK:
@@ -164,7 +195,8 @@ func undo() -> void:
 		_wear(to)
 
 func roll() -> void:
-	change(Choices.random(look, place, _rng))
+	var rolled := Choices.random(look, place, _rng)
+	change(Shops.only(place, look, rolled) if visit == "shop" else rolled)
 
 func _wear(to: Dictionary) -> void:
 	look = to.duplicate(true)
@@ -177,6 +209,7 @@ func _rebuild() -> void:
 	figure = Look.person(look, true)
 	if figure == null:
 		figure = Art.player(look)
+	figure.process_mode = Node.PROCESS_MODE_ALWAYS  # a shop's world stands still
 	_stage.add_child(figure)
 	if was != null:
 		figure.transform = was.transform
@@ -190,7 +223,7 @@ func _rebuild() -> void:
 # ---------------------------------------------------------------- where we are
 
 func tabs() -> Array:
-	return Choices.TABS.get(place, [])
+	return ["hair"] if visit == "shop" and place == "barber" else Choices.TABS.get(place, [])
 
 func rows() -> Array:
 	return Choices.rows(place, tabs()[tab], look, spots()[spot] if not spots().is_empty() else "") if place != "" else []
@@ -237,27 +270,46 @@ func walk_to(shop: int) -> void:
 func choose(r: int, i: int) -> void:
 	row = r
 	var line: Dictionary = rows()[r]
-	change(Choices.pick(line, look, i))
+	change(Choices.pick(line, look, i, GameState.closet if visit == "shop" else {}))
 
 func start() -> void:
 	note = ""
 	asking = false
+	if visit == "shop":
+		var costs := Shops.total(bill())
+		if look == first:
+			title_chosen.emit()
+			return
+		if costs > GameState.cash:
+			note = Strings.t("shop_short") % [costs, GameState.cash]
+			return
+		if costs > 0:
+			asking = true
+			answer = 0
+			return
 	start_chosen.emit(look)
 
 func answers() -> Array[String]:
+	match visit:
+		"free": return ["make_done", "make_ask_stay", "shop_leave"]
+		"shop": return ["shop_buy" if not bill().is_empty() else "shop_wear", "make_ask_stay", "shop_leave"]
 	return ["make_ask_start", "make_ask_stay", "make_ask_title"]
 
 func reply(i: int) -> void:
 	asking = false
 	match i:
-		0: start()
+		0:
+			if visit == "shop" and Shops.total(bill()) <= GameState.cash:
+				start_chosen.emit(look)  # asked already
+			else:
+				start()
 		2: title_chosen.emit()
 
 # ---------------------------------------------------------------- keys
 
 func _input(event: InputEvent) -> void:
 	Controls.note(event)
-	if not ready_to_use or get_tree().paused:
+	if not ready_to_use or get_tree().paused and visit == "":
 		return
 	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion or event is InputEventMouse):
 		return
@@ -453,6 +505,12 @@ func _go() -> void:
 func _back() -> void:
 	if asking:
 		asking = false
+	elif visit == "shop" and look == first:
+		title_chosen.emit()
+	elif visit == "shop":
+		asking = true
+		answer = 2
+		note = ""
 	elif place != "":
 		leave()
 	else:

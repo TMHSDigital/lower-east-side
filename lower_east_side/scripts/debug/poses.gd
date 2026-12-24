@@ -275,6 +275,9 @@ func run(dt: Node) -> void:
 		await _pose_anims(dt, pose == "moves")
 	if str(pose).begins_with("wardrobe_"):
 		await _pose_wardrobe(dt, str(pose).trim_prefix("wardrobe_"))
+	if str(pose).begins_with("visit_"):
+		await _pose_visit(dt, str(pose).trim_prefix("visit_"))
+		return
 	if str(pose).begins_with("creator_"):
 		await _pose_creator(dt, str(pose).trim_prefix("creator_"))
 	if pose == "brawl":
@@ -772,6 +775,35 @@ func _pose_creator(dt: Node, what: String) -> void:
 	creator.enter({"shop": 2, "skin": 1}.get(what, 0)) if what != "street" else null
 	if what in ["build", "hair"]:
 		creator.show_tab(["face", "build", "hair"].find(what))
+	await dt.get_tree().create_timer(1.5).timeout
+	_shoot(dt)
+
+## --pose=visit_barber and visit_thrift: a shop of the run, with a few new things on and the
+## bill; visit_ask: the question before paying; visit_far: the shops on the creator's block;
+## visit_free: an old save's one free visit; visit_door: the prompt outside.
+func _pose_visit(dt: Node, what: String) -> void:
+	var main := dt.get_parent()
+	var doors: Array = dt._placed.shops
+	var door: Node3D = doors[4] if what == "far" else doors[2] if what == "farbarber" else doors[0] if what in ["barber", "free", "door"] else doors[1]
+	GameState.look_offered = what != "free"
+	GameState.add_cash(100)
+	dt.player.global_position = door.global_position + Vector3(0, 0.2, 0)
+	main._tiles.watch(dt.player)
+	await dt.get_tree().create_timer(0.4).timeout
+	if what == "door":
+		dt.player.face_yaw(door.rotation.y + 0.5)
+		await dt.get_tree().create_timer(1.2).timeout
+		_shoot(dt)
+		return
+	door.use(dt.player)
+	var creator: CanvasLayer = main.creator
+	if what != "free":
+		creator.choose(0, 5 if door.kind == "barber" else 0)
+		creator.choose(1, 7)
+	if door.kind == "thrift":
+		creator.choose(2, 2)
+	if what == "ask":
+		creator.start()
 	await dt.get_tree().create_timer(1.5).timeout
 	_shoot(dt)
 

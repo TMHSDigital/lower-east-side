@@ -121,6 +121,7 @@ func _city() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.time_scale = 2.0
 	dt._calm_down()
+	await _shops()
 	await _down_the_drive()
 	await _into_the_railing()
 	await _over_a_footbridge()
@@ -128,6 +129,51 @@ func _city() -> void:
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	dt._check(DrivableCar.rescues == 0, "no car had to be rescued from inside a building (%d were)" % DrivableCar.rescues)
+
+## Into a barber and a thrift shop on foot, as the player would: closed while Wanted, the world
+## still while inside, out without paying, and out with something bought.
+func _shops() -> void:
+	var main: Node = dt.get_parent()
+	var doors: Array = dt._placed.get("shops", [])
+	dt._check(doors.size() == 5, "five shops have a door (%d)" % doors.size())
+	GameState.look_offered = true
+	var was := {"cash": GameState.cash, "look": GameState.look.duplicate(true)}
+	for door in doors.slice(0, 2):
+		GameState.cash = 100
+		GameState.heat = 60.0
+		_p.global_position = door.global_position + Vector3(0, 0.3, 0)
+		for i in 10:
+			await _tree.physics_frame
+		dt._check(_p.nearest_interactable() == door, "the player is at the %s's door" % door.kind)
+		door.use(_p)
+		dt._check(main.creator == null, "it is closed while Wanted: %s" % door.prompt(_p))
+		dt._calm_down()
+		door.use(_p)
+		var inside: CanvasLayer = main.creator
+		dt._check(inside != null and _tree.paused and inside.place == door.kind, "and open again when calm: %s" % door.prompt(_p))
+		if inside == null:
+			continue
+		var clock := GameState.elapsed
+		for i in 20:
+			await _tree.process_frame
+		dt._check(GameState.elapsed == clock and not _p.visible, "the world stands still inside")
+		var line: Dictionary = inside.rows()[0]
+		var things: Array = ["short01", "bob01"] if door.kind == "barber" else ["tee", "stripe"]
+		inside.choose(0, inside.Choices.options(line, inside.look).find(things[0]))
+		inside.reply(2)
+		await _tree.process_frame
+		dt._check(main.creator == null and not _tree.paused and GameState.cash == 100 and _p._look == was.look and _p.visible, "out again as before, nothing paid")
+		door.use(_p)
+		inside = main.creator
+		inside.choose(0, inside.Choices.options(line, inside.look).find(things[0]))
+		inside.start()
+		dt._check(GameState.cash == 100 and inside.asking, "Buy asks before it takes the money")
+		inside.reply(0)
+		await _tree.process_frame
+		dt._check(main.creator == null and GameState.cash == 85 and _p._look == GameState.look and GameState.look != was.look, "bought for $15, and worn (%d)" % GameState.cash)
+		was.look = GameState.look.duplicate(true)
+	GameState.cash = was.cash
+	_log("shops done")
 
 const STEPS := 60  # physics steps in a second of the game, whatever the clock does
 

@@ -216,8 +216,8 @@ func _process(delta: float) -> void:
 class Legend extends Control:
 	const ROW := 22.0
 	const ROWS := ["legend_you", "legend_held", "legend_crew", "legend_neutral", "legend_owned", "legend_for_sale",
-		"legend_contact", "legend_job", "legend_push", "legend_protect", "legend_lockup", "legend_waypoint"]
-	const KINDS := ["you", "held", "crew", "neutral", "owned", "for_sale", "contact", "job", "push", "protect", "lockup", "waypoint"]
+		"legend_contact", "legend_job", "legend_push", "legend_protect", "legend_shop", "legend_lockup", "legend_waypoint"]
+	const KINDS := ["you", "held", "crew", "neutral", "owned", "for_sale", "contact", "job", "push", "protect", "shop", "lockup", "waypoint"]
 
 	static func height() -> float:
 		return 40.0 + ROWS.size() * ROW + 10.0

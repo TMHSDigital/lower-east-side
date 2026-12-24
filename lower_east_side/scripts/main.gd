@@ -128,6 +128,8 @@ const Minimap := preload("res://scripts/ui/minimap.gd")
 const MapScreen := preload("res://scripts/ui/map_screen.gd")
 const TitleScreen := preload("res://scripts/ui/title_screen.gd")
 const Results := preload("res://scripts/results.gd")
+const ShopCatalog := preload("res://scripts/catalog/shops.gd")
+const ShopDoor := preload("res://scripts/world/shop_door.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
@@ -299,6 +301,8 @@ func _show_queued_toast() -> void:
 	if GameState.queued_toast != "":
 		hud.show_toast(GameState.queued_toast, NOTICE_SECS)
 		GameState.queued_toast = ""
+	if _has_save and not GameState.look_offered:  # a run from before the character creator
+		hud.show_toast(Strings.t("shop_hint"), NOTICE_SECS)
 	if _notice_unseen:
 		get_tree().create_timer(NOTICE_SECS, false).timeout.connect(_on_notice_seen)
 
@@ -779,6 +783,7 @@ func _spawn_gameplay() -> void:
 	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots())
 	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
 	placed["tags"] = _place_tags(corners)
+	placed["shops"] = _open_shops()
 	if _debug_tools:
 		_debug_tools.probe_sign(_shop_fronts)
 	turf.start(_player, _places, _builder.street_samples)
@@ -952,9 +957,7 @@ func _open_creator() -> void:
 	var shops := Creator.find_fronts(_shop_fronts)
 	var at: Vector2 = shops[1].xz + shops[1].n * Creator.STAND
 	_tiles.focus(at)
-	var from := Vector3(at.x, 6.0, at.y)
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 12.0, 1))
-	creator.open(self, shops, hit.position.y if not hit.is_empty() else 0.0)
+	creator.open(self, shops, _ground_at(at))
 	_tiles.watch(creator.camera)
 	print("CREATOR open")
 
@@ -966,6 +969,83 @@ func _on_creator_start(look: Dictionary) -> void:
 	_player.dress(GameState.look)
 	begin_play()
 	save_run()
+
+# ---------------------------------------------------------------- shops during a run
+
+## Puts a door in front of each shop of catalog/shops.gd whose sign is up, where there is
+## room to stand.
+func _open_shops() -> Array:
+	var out := []
+	for shop in ShopCatalog.OPEN:
+		for s in _shop_fronts:
+			var at: Vector2 = s.xz + s.n * ShopDoor.STEP
+			if s.text == shop.sign and s.xz.distance_to(shop.xz) < 1.0 and can_stand_at(at):
+				var door := ShopDoor.new()
+				door.kind = shop.kind
+				door.front = s
+				door.visit = _visit_shop
+				_place(door, at, s.n)
+				out.append(door)
+				break
+	if _builder.facade_material:
+		var where := PackedVector2Array(out.map(func(d): return d.front.xz))
+		where.resize(5)
+		_builder.facade_material.set_shader_parameter("open_shops", where)
+	print("SHOPS open=%d" % out.size())
+	return out
+
+## Goes into a shop: the creator's screen, while the run stands still. A run from before the
+## creator gets the whole of it, once, at its first barber.
+func _visit_shop(door: Node3D) -> void:
+	if creator != null or title != null or get_tree().paused:
+		return
+	creator = Creator.new()
+	creator.look = GameState.look.duplicate(true)
+	creator.visit = "free" if door.kind == "barber" and not GameState.look_offered else "shop"
+	creator.start_chosen.connect(_on_shop_done)
+	creator.title_chosen.connect(_leave_shop)
+	add_child(creator)
+	get_tree().paused = true
+	hud.visible = false
+	_player.visible = false
+	for d in _placed.shops:
+		d.label.visible = false
+	if creator.visit == "free":
+		_open_creator()
+	else:
+		creator.open_shop(self, door.kind, door.front, _ground_at(door.front.xz + door.front.n * Creator.STAND))
+
+func _on_shop_done(look: Dictionary) -> void:
+	var before: int = GameState.cash
+	if creator.visit == "free":
+		GameState.take_free_look(look)
+	elif not GameState.buy_look(creator.place, look):
+		creator.fail(Strings.t("shop_short") % [ShopCatalog.total(creator.bill()), GameState.cash])
+		return
+	_player.dress(GameState.look)
+	_leave_shop()
+	save_run()
+	if GameState.cash < before:
+		GameState.toast.emit("-$%d  %s" % [before - GameState.cash, Strings.t("shop_bought")])
+
+func _leave_shop() -> void:
+	get_tree().paused = false
+	creator.close()
+	creator = null
+	hud.visible = true
+	_player.visible = true
+	for d in _placed.shops:
+		d.label.visible = true
+	_player._cam.current = true
+	_tiles.watch(_player)
+	if QuietRun.may_capture_mouse():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## How high the ground is at a place.
+func _ground_at(at: Vector2) -> float:
+	var from := Vector3(at.x, 6.0, at.y)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 12.0, 1))
+	return hit.position.y if not hit.is_empty() else 0.0
 
 ## The node for one place in places.gd (not "start" or "cars"), or null for an id
 ## this build has no script for.

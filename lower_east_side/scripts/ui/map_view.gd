@@ -37,6 +37,7 @@ const CONTACT_INK := Color(0.82, 0.58, 0.95)
 const JOB_INK := Color(1.0, 0.56, 0.22)
 const PUSH_INK := Color(1.0, 0.26, 0.22)
 const PROTECT_INK := Color(0.48, 0.92, 0.52)
+const SHOP_INK := Color(1.0, 0.62, 0.7)
 const LOCKUP_INK := Color(0.62, 0.8, 1.0)
 const WAYPOINT_INK := Color(1.0, 0.92, 0.32)
 const OUTLINE := Color(0.02, 0.02, 0.03, 0.9)
@@ -305,6 +306,11 @@ func protection() -> Array:
 			out.append({"at": _xz(pp), "amount": int(pp.register)})
 	return out
 
+## The barbers and thrift shops that are open: {at, name}.
+func shops() -> Array:
+	return places.get("shops", []).filter(func(d): return is_instance_valid(d) and d.kind != "pharmacy") \
+		.map(func(d): return {"at": _xz(d), "name": Strings.t("make_title_" + d.kind)})
+
 ## The lockup, or null.
 func lockup():
 	var s = places.get("safe_spot")
@@ -335,7 +341,7 @@ static func _ring(poly: PackedVector2Array) -> PackedVector2Array:
 
 ## One of the map's marks, drawn on any canvas item (the view, or the legend), centred
 ## on `at`, about `s` pixels across. Kinds: owned, for_sale, contact, job, push, protect,
-## lockup, waypoint, held, crew, neutral (the last three are swatches for the legend).
+## shop, lockup, waypoint, held, crew, neutral (the last three are swatches for the legend).
 static func draw_mark(ci: CanvasItem, kind: String, at: Vector2, s: float, pulse := 0.0) -> void:
 	var h := s * 0.5
 	match kind:
@@ -362,6 +368,9 @@ static func draw_mark(ci: CanvasItem, kind: String, at: Vector2, s: float, pulse
 			ci.draw_circle(at, h + 1.5, OUTLINE)
 			ci.draw_circle(at, h, PROTECT_INK)
 			ci.draw_line(at + Vector2(0, -h * 0.6), at + Vector2(0, h * 0.6), OUTLINE, 2.0)
+		"shop":
+			ci.draw_circle(at, h, OUTLINE)
+			ci.draw_circle(at, h - 2.0, SHOP_INK)
 		"lockup":
 			ci.draw_rect(Rect2(at - Vector2(h, h), Vector2(s, s)), OUTLINE)
 			ci.draw_rect(Rect2(at - Vector2(h - 2, h - 2), Vector2(s - 4, s - 4)), LOCKUP_INK)
@@ -447,6 +456,10 @@ func _draw_marks(pulse: float) -> void:
 		_mark("contact", at, 14.0)
 		names.append([at + Vector2(12, 5), c.name, CONTACT_INK])
 	names.append_array(sale)
+	for s in shops():
+		var at := world_to_view(s.at)
+		_mark("shop", at, 13.0)
+		names.append([at + Vector2(11, 5), s.name, SHOP_INK])
 	if lk != null:
 		var at := world_to_view(lk)
 		_mark("lockup", at, 14.0)

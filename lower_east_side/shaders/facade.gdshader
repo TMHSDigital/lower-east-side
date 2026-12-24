@@ -23,6 +23,7 @@ float hash(vec2 p) {
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
 }
+uniform vec2 open_shops[5];  // where main.gd put doors to shops (catalog/shops.gd)
 vec3 to_lin(vec3 c) { return pow(c, vec3(2.2)); }
 
 void vertex() {
@@ -152,6 +153,9 @@ void fragment() {
 			bool pier = sx < 0.06;
 			if (!pier && fy > 0.1 && fy < 0.72) {
 				float shutter = step(0.72, hash(vec2(floor(u / 6.0), seed)));
+				for (int i = 0; i < 5; i++) {
+					shutter *= step(2.8, distance(wpos.xz, open_shops[i]));  // these are open for business
+				}
 				if (shutter > 0.5) {
 					col = vec3(0.32, 0.33, 0.33) * (0.85 + 0.15 * step(0.5, fract(v * 6.0)));
 					rough = 0.6;

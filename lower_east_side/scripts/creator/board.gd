@@ -7,8 +7,10 @@ extends Control
 const Controls := preload("res://scripts/controls.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const Choices := preload("res://scripts/creator/choices.gd")
+const Shops := preload("res://scripts/catalog/shops.gd")
 
 const BAR := 64.0
+const BILL := 46.0  # the line over it with what a shop's things come to
 const CREAM := Color(0.97, 0.94, 0.86)
 const YELLOW := Color(1.0, 0.82, 0.2)
 const DARK := Color(0.07, 0.08, 0.1)
@@ -38,6 +40,10 @@ func _init() -> void:
 
 # ---------------------------------------------------------------- where things are
 
+## How much of the bottom the bar takes, with the bill over it in a shop.
+func low() -> float:
+	return BAR + (BILL if creator.visit == "shop" else 0.0)
+
 ## Where on screen the person stands in a shop, how many meters that picture is high, and how
 ## high up its middle is.
 func shot() -> Dictionary:
@@ -46,18 +52,18 @@ func shot() -> Dictionary:
 			"build": return {"rect": mirror(), "tall": 2.15, "up": 0.99}
 			"hair": return {"rect": mirror(), "tall": 0.6, "up": creator.head_up() - 0.05}
 		return {"rect": mirror(), "tall": 0.42, "up": creator.head_up()}
-	return {"rect": Rect2(0, 0, size.x * 0.36, size.y - BAR), "tall": 2.35, "up": 0.98}
+	return {"rect": Rect2(0, 0, size.x * 0.36, size.y - low()), "tall": 2.35, "up": 0.98}
 
 func mirror() -> Rect2:
-	var side := minf(size.y - BAR - 56, size.x * 0.46)
-	return Rect2(size.x * 0.395 - side * 0.5, 28, side, size.y - BAR - 56)
+	var side := minf(size.y - low() - 56, size.x * 0.46)
+	return Rect2(size.x * 0.395 - side * 0.5, 28, side, size.y - low() - 56)
 
 func panel() -> Rect2:
 	if creator.in_mirror():
 		var from := mirror().end.x + (118 if not creator.spots().is_empty() else 40)
-		return Rect2(from, 16, size.x - from - 20, size.y - BAR - 32)
+		return Rect2(from, 16, size.x - from - 20, size.y - low() - 32)
 	var left := size.x * 0.36
-	return Rect2(left, 24, size.x - left - 28, size.y - BAR - 48)
+	return Rect2(left, 24, size.x - left - 28, size.y - low() - 48)
 
 # ---------------------------------------------------------------- the mouse
 
@@ -91,7 +97,7 @@ func mouse(event: InputEventMouse) -> void:
 		else:
 			hit.click.call()
 		return
-	_turning = not creator.asking and event.position.y < size.y - BAR
+	_turning = not creator.asking and event.position.y < size.y - low()
 
 static func _part_of(r: Rect2, p: Vector2) -> Vector2:
 	return ((p - r.position) / r.size).clamp(Vector2.ZERO, Vector2.ONE)
@@ -116,6 +122,8 @@ func _draw() -> void:
 	else:
 		_rails()
 	_bar()
+	if creator.visit == "shop":
+		_bill()
 	if creator.asking:
 		_question()
 	if creator._black > 0.0:
@@ -142,7 +150,7 @@ func _street() -> void:
 		var r := Rect2(corners[0], Vector2.ZERO)
 		for p in corners:
 			r = r.expand(p)
-		r = r.intersection(Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y - BAR - 16)).abs())
+		r = r.intersection(Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y - low() - 16)).abs())
 		if not r.has_area():
 			continue
 		var on: bool = i == creator.at
@@ -216,7 +224,17 @@ func _cards(r: int, line: Dictionary, area: Rect2, across: int) -> void:
 		if pic != null:
 			draw_texture_rect(pic, Rect2(box.get_center().x - side * 0.5, box.position.y + 4 + (room - side) * 0.5, side, side), false)
 		_fit(Strings.t("part_" + part), Rect2(box.position.x + 3, box.end.y - 24, box.size.x - 6, 20), 16)
+		if creator.visit == "shop" and all[i] != "":
+			_price(box, Shops.CLOTHES.get(part, 0) if not GameState.closet.has(part) else 0)
 		_click(box, creator.choose.bind(r, i))
+
+## What a thing costs, in the corner of its box: "Yours" for 0.
+func _price(box: Rect2, price: int) -> void:
+	var text := "$%d" % price if price > 0 else Strings.t("shop_yours")
+	var w := _wide(_bold, text, 15) + 10
+	var tag := Rect2(box.end.x - w - 2, box.position.y + 2, w, 21)
+	draw_rect(tag, Color(DARK, 0.85))
+	_words(_bold, text, tag.position + Vector2(5, 16), 15, YELLOW if price > 0 else CREAM)
 
 ## Text in the middle of a box, smaller if it has to be.
 func _fit(text: String, box: Rect2, px: int, color := CREAM) -> void:
@@ -246,6 +264,12 @@ func _swatches(r: int, line: Dictionary, at: Vector2, side: float) -> void:
 		else:
 			draw_rect(box, Color(all[i]))
 		draw_rect(box, Color(1, 1, 1, 0.35), false, 1.0)
+		if i == now and creator.visit == "shop":
+			var slot: String = line.pick.trim_prefix("color:")
+			var part := "%s_%s" % [slot, creator.look.wear[slot][0]]
+			var price := Shops.garment(part, all[i], GameState.closet)
+			_words(_text, Strings.t("shop_yours") if price == 0 else Strings.t("shop_color" if GameState.closet.has(part) else "shop_new") % price,
+				Vector2(at.x + all.size() * (side + 8) + 10, at.y + side * 0.5 + 6), 17, CREAM if price == 0 else YELLOW)
 		if i == now:
 			draw_rect(box.grow(4), YELLOW if r == creator.row else Color(YELLOW, 0.6), false, 4.0 if r == creator.row else 2.0)
 		_click(box.grow(3), creator.choose.bind(r, i))
@@ -262,7 +286,7 @@ const PALE := Color(1.0, 0.85, 0.5)
 ## A tiled wall with a hole in it, through which the 3D picture shows the person.
 func _mirror() -> void:
 	var m := mirror()
-	var h := size.y - BAR
+	var h := size.y - low()
 	var wall := [Rect2(0, 0, m.position.x, h), Rect2(m.end.x, 0, size.x - m.end.x, h),
 		Rect2(m.position.x, 0, m.size.x, m.position.y), Rect2(m.position.x, m.end.y, m.size.x, h - m.end.y)]
 	for r in wall:
@@ -330,7 +354,10 @@ func _lines(p: Rect2, y: float) -> void:
 				creator.choose_spot.bind(posmod(creator.spot + 1, creator.spots().size())))
 			y += 58
 		else:
-			_words(_text, Strings.t("make_pick_" + line.pick), Vector2(x, y + 18), 18, YELLOW if on else CREAM)
+			var word := Strings.t("make_pick_" + line.pick)
+			if creator.visit == "shop" and line.pick != "hair":
+				word += "   $%d" % (Shops.HAIR_COLOR if line.pick == "hair_color" else Shops.BROWS)
+			_words(_text, word, Vector2(x, y + 18), 18, YELLOW if on else CREAM)
 			y = _options(r, line, Rect2(x, y + 28, w, p.end.y - y - 28)) + 16
 		if on:
 			draw_rect(Rect2(x - 14, from + 4, 5, y - from - 16), YELLOW)
@@ -401,6 +428,8 @@ func _options(r: int, line: Dictionary, area: Rect2) -> float:
 				draw_rect(box, Color(all[i]))
 		if key == "skin":
 			_words(_bold, str(all[i]), Vector2(box.position.x + 5, box.end.y - 6), 14, CREAM, -1, HORIZONTAL_ALIGNMENT_LEFT, 4)
+		if key == "hair" and creator.visit == "shop":
+			_price(box, Shops.HAIR.get(all[i], 0) if all[i] != creator.first.hair else 0)
 		draw_rect(box, Color(1, 1, 1, 0.3), false, 1.0)
 		if i == now:
 			draw_rect(box.grow(3), YELLOW if r == creator.row else Color(YELLOW, 0.65), false, 4.0 if r == creator.row else 2.0)
@@ -422,23 +451,64 @@ func _bar() -> void:
 			_click(Rect2(x - 40, r.position.y + 8, w + 48, BAR - 12), h[2])
 		x += w + 22
 	var button := Rect2(size.x - 150, r.position.y + 11, 130, BAR - 18)
-	draw_rect(button, GREEN)
+	draw_rect(button, GREEN if creator.visit != "shop" or Shops.total(creator.bill()) <= GameState.cash else Color(0.3, 0.3, 0.32))
 	draw_rect(button, CREAM, false, 3.0)
-	_words(_big, Strings.t("make_start").to_upper(), Vector2(button.position.x, button.position.y + 34), 32, CREAM, button.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_words(_big, Strings.t(_go_word()).to_upper(), Vector2(button.position.x, button.position.y + 34), 32, CREAM, button.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	_click(button, creator.start)
 	x = button.position.x - 74
 	_key("Menu" if Controls.using_pad else "Enter", x, r.position.y + 36)
 	if creator.note != "":
-		var box := Rect2(size.x * 0.5 - 360, r.position.y - 84, 720, 64)
+		var box := Rect2(size.x * 0.5 - 360, size.y - low() - 84, 720, 64)
 		draw_rect(box, Color(0.35, 0.05, 0.05, 0.95))
 		draw_multiline_string(_text, box.position + Vector2(16, 26), creator.note, HORIZONTAL_ALIGNMENT_CENTER, box.size.x - 32, 18, 2, CREAM)
+
+## What the big button does.
+func _go_word() -> String:
+	if creator.visit == "":
+		return "make_start"
+	if creator.visit == "free":
+		return "make_done"
+	if creator.look == creator.first:
+		return "shop_out"
+	return "shop_wear" if creator.bill().is_empty() else "shop_buy"
+
+## Everything on the bill in words, as one line.
+func _bill_words(lines: Array[Dictionary]) -> String:
+	var out: Array[String] = []
+	for line in lines:
+		var word := Strings.t("part_" + line.part) if line.part != "" else Strings.t("bill_" + line.what)
+		if line.what == "color":
+			word = Strings.t("bill_color") % word
+		out.append("%s $%d" % [word, line.price])
+	return "    ".join(out)
+
+## The line over the bar: what the new things cost, the cash on you and what stays of it.
+func _bill() -> void:
+	var r := Rect2(0, size.y - low(), size.x, BILL)
+	draw_rect(r, DARK)
+	draw_rect(Rect2(r.position, Vector2(size.x, 2)), GOLD)
+	var lines: Array[Dictionary] = creator.bill()
+	var costs := Shops.total(lines)
+	var left := GameState.cash - costs
+	var sums := Strings.t("bill_sum") % [costs, GameState.cash]
+	var end := Strings.t("bill_left") % left if left >= 0 else Strings.t("bill_short") % -left
+	var w := _wide(_bold, end, 20)
+	_words(_bold, end, Vector2(size.x - 24 - w, r.position.y + 31), 20, CREAM if left >= 0 else Color(1.0, 0.5, 0.42))
+	var w2 := _wide(_text, sums, 20)
+	_words(_text, sums, Vector2(size.x - 54 - w - w2, r.position.y + 31), 20, YELLOW if costs > 0 else CREAM)
+	var text := _bill_words(lines) if costs > 0 else Strings.t("bill_none" if creator.look == creator.first else "bill_owned")
+	var room := size.x - 110 - w - w2
+	var px := 19
+	while px > 12 and _wide(_text, text, px) > room:
+		px -= 1
+	draw_string(_text, Vector2(24, r.position.y + 30), text, HORIZONTAL_ALIGNMENT_LEFT, room, px, CREAM)
 
 ## The keys that work now: [keys, words, what a click on them does].
 func hints() -> Array:
 	var pad: bool = Controls.using_pad
 	var undo := "make_undo_last" if creator.steps.is_empty() and not creator.last_time.is_empty() else "make_undo"
 	var last := [["Y" if pad else "R", "make_random", creator.roll], ["X" if pad else "Z", undo, creator.undo],
-		["B" if pad else "Esc", "make_back", creator._back]]
+		["B" if pad else "Esc", "shop_out" if creator.visit == "shop" else "make_back", creator._back]]
 	if creator.place == "":
 		return [["LB RB" if pad else "A D", "make_walk"], ["A" if pad else Controls.KeyBindings.key_name("interact"), "make_go_in", creator._go]] + last
 	var out := [["L" if pad else "WASD", "make_choose"]]
@@ -469,8 +539,20 @@ func _question() -> void:
 	var box := Rect2(size * 0.5 - Vector2(330, 110), Vector2(660, 220))
 	draw_rect(box, Color(0.05, 0.05, 0.06, 0.97))
 	draw_rect(Rect2(box.position, Vector2(box.size.x, 4)), YELLOW)
-	_words(_big, Strings.t("make_ask"), box.position + Vector2(28, 58), 40, CREAM)
-	_words(_text, Strings.t("make_ask_body"), box.position + Vector2(28, 100), 19, CREAM)
+	var ask := Strings.t("make_ask")
+	var body := Strings.t("make_ask_body")
+	if creator.visit == "free":
+		body = Strings.t("shop_ask_free")
+	elif creator.visit == "shop":
+		var lines: Array[Dictionary] = creator.bill()
+		var costs := Shops.total(lines)
+		ask = Strings.t("shop_ask") % costs if costs > 0 else Strings.t("shop_ask_wear")
+		body = _bill_words(lines) if costs > 0 else Strings.t("bill_owned")
+	_words(_big, ask, box.position + Vector2(28, 58), 40, CREAM)
+	var px := 19
+	while px > 11 and _wide(_text, body, px) > box.size.x - 56:
+		px -= 1
+	draw_string(_text, box.position + Vector2(28, 100), body, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 56, px, CREAM)
 	var names: Array = creator.answers()
 	for i in 3:
 		var b := Rect2(box.position + Vector2(28 + i * 204, 140), Vector2(194, 50))

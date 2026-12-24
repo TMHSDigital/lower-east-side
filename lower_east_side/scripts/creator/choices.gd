@@ -115,8 +115,9 @@ static func chosen(row: Dictionary, look: Dictionary) -> int:
 		has = look[key]
 	return options(row, look).find(has)
 
-## The look with option number i of a pick row taken.
-static func pick(row: Dictionary, look: Dictionary, i: int) -> Dictionary:
+## The look with option number i of a pick row taken. With a closet, what is owned is put on in a
+## color that is owned.
+static func pick(row: Dictionary, look: Dictionary, i: int, closet := {}) -> Dictionary:
 	var all := options(row, look)
 	var out := look.duplicate(true)
 	if i < 0 or i >= all.size():
@@ -126,21 +127,22 @@ static func pick(row: Dictionary, look: Dictionary, i: int) -> Dictionary:
 	if key.begins_with("color:"):
 		out.wear[slot][1] = all[i]
 	elif key.begins_with("wear:"):
-		put_on(out, slot, all[i])
+		put_on(out, slot, all[i], closet)
 	else:
 		out[key] = all[i]
 	return out
 
 ## Puts a garment on, "" for none (a hat). A whole outfit takes the place of a top and pants,
 ## and either of those takes it off again.
-static func put_on(look: Dictionary, slot: String, part: String) -> void:
+static func put_on(look: Dictionary, slot: String, part: String, closet := {}) -> void:
 	var wear: Dictionary = look.wear
 	if part == "":
 		wear.erase(slot)
 		return
 	if wear.has(slot) and wear[slot][0] == part:
 		return
-	wear[slot] = [part, FIRST.get("%s_%s" % [slot, part], "")]
+	var name := "%s_%s" % [slot, part]
+	wear[slot] = [part, closet[name][-1] if closet.has(name) else FIRST.get(name, "")]
 	if slot == "all":
 		wear.erase("top")
 		wear.erase("bot")
@@ -149,6 +151,10 @@ static func put_on(look: Dictionary, slot: String, part: String) -> void:
 		for other in ["top", "bot"]:
 			if not wear.has(other):
 				wear[other] = Look.DEFAULT.wear[other].duplicate()
+				for owned: String in closet:  # one's own, if there is one, and not something to pay for
+					if owned.begins_with(other + "_"):
+						wear[other] = [owned.trim_prefix(other + "_"), closet[owned][-1]]
+						break
 
 # ---------------------------------------------------------------- sliders
 

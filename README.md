@@ -62,6 +62,8 @@ You start with nothing. The game opens on its title screen, over a slow pan acro
 
 The character creator stands on a real block of the map with three shops side by side: the **barber** has a mirror for the face, the build and the hair, the **pharmacy** changes the skin and the eyes, and the **thrift shop** has the clothes. Random and Undo help along, and **Start** begins the run from anywhere in it. Only then is an old save set aside as `save_backup.json`; going back to the title keeps the old run. It works with the keyboard alone, with a mouse, or with a controller alone.
 
+During a run, the barbers and thrift shops marked **OPEN** (pink dots on the map) sell haircuts, brows and clothes for the cash on you. Trying things on is free, Buy asks before it takes the money, and leaving puts your own clothes back; what you bought stays yours. They let nobody in who is Wanted, has a cop close by, carries goods or is on a job against the clock. A run saved before there was a character creator gets the whole creator once, for free, at its first barber.
+
 Then build an empire, one **milestone** at a time. The line under the heat, top right, shows the next one and how close you are ("NEXT  Established: $1,540 / $2,000"):
 
 1. **First business**: own a business.
@@ -234,6 +236,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`ui/minimap.gd`](lower_east_side/scripts/ui/minimap.gd) | The corner minimap: 120 m round you, turned with the camera, cops, fighters, the job and the arrow's target |
 | [`ui/title_screen.gd`](lower_east_side/scripts/ui/title_screen.gd) | The title screen: Continue with its summary, New Empire and its confirm panel, Settings, Quit, over a camera pan of the city |
 | [`creator/`](lower_east_side/scripts/creator/) | The character creator: the walk between its shops, looks and steps back (`creator.gd`), what each shop offers and Random (`choices.gd`), and everything drawn on its screens (`board.gd`) |
+| [`catalog/shops.gd`](lower_east_side/scripts/catalog/shops.gd), [`world/shop_door.gd`](lower_east_side/scripts/world/shop_door.gd) | The barbers and thrift shops of a run: which are open and every price, and the door that lets you in or says why not |
 | [`ui/strings.gd`](lower_east_side/scripts/ui/strings.gd) | The words of the map, the minimap, the title screen and the milestone banner in one table, for a later translation |
 | [`key_bindings.gd`](lower_east_side/scripts/key_bindings.gd) | Rebindable keyboard keys, saved in `settings.cfg` |
 | [`settings.gd`](lower_east_side/scripts/settings.gd) | Settings, key bindings and the best time, kept in `settings.cfg` |
@@ -265,7 +268,7 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Bench
 ./tools/test.ps1 -Autotest -Runs 1 -Seed 12345   # replay the seed a failed check printed
 ./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
-./tools/test.ps1 -Screenshot shots/creator.png -Pose creator_mirror   # the character creator (also creator_street, _shop, _build, _hair, _skin)
+./tools/test.ps1 -Screenshot shots/creator.png -Pose creator_mirror   # the character creator (also creator_street, _shop, _build, _hair, _skin; visit_barber and visit_thrift are the shops of a run)
 ./tools/test.ps1 -Screenshot shots/keys.png -Pose pause_keys -Size 1280x720   # a smaller window
 ./tools/test.ps1 -Balance            # the economy by numbers: cash a minute from hustles, jobs and businesses
 ./tools/test.ps1 -BakeWorld          # add places that aren't in data/places.json yet, and turf zones for ground that has none to data/zones.json
