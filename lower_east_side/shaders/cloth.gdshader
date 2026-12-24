@@ -1,0 +1,16 @@
+shader_type spatial;
+render_mode cull_disabled;
+// A garment: its own picture, or a light gray one times a color. The inside is dark, so a fold
+// that opens at an armpit looks like shade and not like a hole.
+uniform sampler2D pic : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic;
+uniform vec4 color : source_color = vec4(1.0);
+uniform float rough : hint_range(0.0, 1.0) = 0.9;
+
+void fragment() {
+	float inside = FRONT_FACING ? 1.0 : 0.15;
+	ALBEDO = texture(pic, UV).rgb * color.rgb * inside;
+	NORMAL_MAP = texture(bumps, UV).rgb;
+	ROUGHNESS = rough;
+	SPECULAR = 0.5 * inside;
+}

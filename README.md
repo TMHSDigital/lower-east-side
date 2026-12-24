@@ -346,8 +346,9 @@ Pull requests are welcome. Issues labelled [good first issue](https://github.com
 The code is licensed under the [Apache License 2.0](LICENSE).
 
 - **Map data** (`lower_east_side/data/les.json`) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and is available under the Open Database License (ODbL).
-- **Character:** [GDQuest](https://www.gdquest.com/) Open 3D Mannequin, CC-BY 4.0, by GDQuest and contributors.
-- **Fighting, gun, fall and driving animations** from [Quaternius](https://quaternius.com)' Universal Animation Library, CC0, retargeted to the mannequin.
+- **The player:** body, clothes and hair made from [MakeHuman](http://www.makehumancommunity.org) data (MPFB and the MakeHuman system assets), CC0.
+- **Everyone else:** [GDQuest](https://www.gdquest.com/) Open 3D Mannequin, CC-BY 4.0, by GDQuest and contributors.
+- **Walking, fighting, gun, fall and driving animations** from [Quaternius](https://quaternius.com)' Universal Animation Library, CC0, retargeted to both. The player's standing move is from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ([notice](lower_east_side/assets/people/LICENSE-Rocketbox.txt)).
 - **Fonts:** League Gothic and Atkinson Hyperlegible, under the SIL Open Font License (licence files in `lower_east_side/assets/fonts`).
 - **Textures** from [ambientCG](https://ambientcg.com) and the **sky** from [Poly Haven](https://polyhaven.com), CC0.
 - **Vehicles and sound effects** from [Kenney](https://kenney.nl), CC0.

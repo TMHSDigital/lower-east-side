@@ -496,7 +496,7 @@ func build_city(text: String) -> void:
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
-	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. Character: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH
+	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. Player: MakeHuman (CC0). Other people: GDQuest Open 3D Mannequin (CC-BY 4.0)" % GameState.GOAL_CASH
 	if title == null:
 		hud.set_info(_info)
 	_spawn_gameplay.call_deferred()

@@ -3,8 +3,8 @@ extends RefCounted
 ## eyes, lashes and brows (assets/people/player, made from MakeHuman's CC0 parts). What each
 ## part covers and which pictures it wears is in data/people.json.
 ##
-## For now only the debug switch --look=test (debug_tools.gd) shows one, on the player, and
-## --look=crowd also puts trial people on the pedestrians. Without it nothing here runs.
+## Art.player() uses it for the player. All other people are still mannequins; the debug
+## switch --look=crowd (debug_tools.gd) puts trial people on the pedestrians.
 ##
 ## A look is a plain dictionary:
 ##   base     "m": which skeleton and set of fitted parts
@@ -14,13 +14,26 @@ extends RefCounted
 ##   wear     {slot: [part, color]}; an empty color means the garment's own picture
 
 const Art := preload("res://scripts/art.gd")
+const FigureShadow := preload("res://scripts/figure_shadow.gd")
 const DIR := "res://assets/people/player/"
 const CLIPS := "res://assets/anims/actions_player_%s.res"
 const DATA := "res://data/people.json"
 
-const TEST := {"base": "m", "height": 1.8, "skin": 2, "tone": "ffffff", "eyes": "brown", "hair": "short04",
+## The look of a player who never chose one.
+const DEFAULT := {"base": "m", "height": 1.8, "skin": 2, "tone": "ffffff", "eyes": "brown", "hair": "short04",
 	"hair_color": "2a1c15", "brow": "01", "sliders": {"nose-wide": 0.3, "body-strong": 0.4, "jaw-wide": 0.3},
 	"wear": {"top": ["jacket", ""], "bot": ["jeans", ""], "shoe": ["boots", ""]}}
+
+## How fast each gait goes over the ground without sliding, in m/s, for a figure of the size
+## it was made in (1.73 m), and the speed from which the next one takes over.
+const GAITS := [[&"walk", 1.2, 2.2], [&"run", 5.9, 6.6], [&"sprint", 8.2, INF]]
+const STILL := 0.5  # m/s below which somebody stands
+## A seated person: the cab's floor above the road and its height inside (every car is the same
+## make, 4.4 m long), and how low and how high the sitting clip reaches, for a size of 1.
+const CAB_FLOOR := 0.62
+const CAB_ROOM := 1.32
+const SIT_LOW := -0.05
+const SIT_HIGH := 1.4
 
 ## People to try the crowd's speed with (Microsoft Rocketbox). The files are for testing only
 ## and not part of the game yet, so none may be there: then the pedestrians stay as they are.
@@ -31,7 +44,7 @@ static var _trial: Array = []
 static var _trial_read := false
 static var _asked := "?"
 
-## What the debug switch --look asks for: "" (nothing), "test" or "crowd".
+## What the debug switch --look asks for: "" (nothing) or "crowd".
 static func asked() -> String:
 	if _asked == "?":
 		_asked = str(load("res://scripts/debug/debug_tools.gd").read_switches().get("--look", ""))
@@ -40,7 +53,8 @@ static func asked() -> String:
 ## The person, facing +z with the soles on the floor, in the same kind of holder as
 ## Art.person(): the model, a "ContactShadow" and an AnimationPlayer with the same clip names.
 ## Null if the body isn't there. A part that isn't there is left out, with a warning.
-static func person(look: Dictionary) -> Node3D:
+## With `live` the sliders can still be moved (the creator); otherwise they are baked in.
+static func person(look: Dictionary, live := false) -> Node3D:
 	if _data.is_empty():
 		var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 		_data = read if read is Dictionary else {}
@@ -82,7 +96,8 @@ static func person(look: Dictionary) -> Node3D:
 			if i >= 0:
 				mi.set_blend_shape_value(i, look.sliders[s])
 	body.material_override = _skin(base, look)
-	settle(sk, body, hidden)
+	if not live:
+		settle(sk, body, hidden)
 	var k: float = clampf(look.get("height", info.height), 1.55, 1.95) / info.height
 	model.scale = Vector3.ONE * k
 	model.position.y = sole * k
@@ -134,6 +149,54 @@ static func join(mesh: ArrayMesh, hidden := {}) -> ArrayMesh:
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 	return out
 
+# ---------------------------------------------------------------- moving
+
+## Stands, walks, runs or sprints by how fast the person goes (m/s), the feet keeping up with
+## the ground. `ready_to_fight` picks the stance for standing still. Leaves a punch or a fall
+## that is still playing alone, as Art.animate() does, which takes over for a mannequin.
+static func move(holder: Node, speed: float, ready_to_fight := false) -> void:
+	var ap := Art.anim_player(holder)
+	if ap == null:
+		return
+	if not ap.has_animation(&"idle_fight"):
+		Art.animate(holder, speed > STILL, clampf(speed / 6.0, 0.7, 1.4) if speed > STILL else 1.0)
+		return
+	var now := ap.current_animation
+	if ap.is_playing() and now != "" and ap.get_animation(now).loop_mode == Animation.LOOP_NONE:
+		return
+	var want: StringName = &"idle_fight" if ready_to_fight else &"idle"
+	var rate := 1.0
+	if speed > STILL:
+		for gait in GAITS:
+			want = gait[0]
+			rate = clampf(speed / (gait[1] * size_of(holder)), 0.5, 2.0)
+			if speed < gait[2]:
+				break
+	if now != want:
+		var in_step := now in ["walk", "run", "sprint"] and speed > STILL
+		var phase := ap.current_animation_position / ap.current_animation_length if in_step else 0.0
+		ap.play(want, 0.2)
+		if in_step:
+			ap.seek(phase * ap.current_animation_length)  # the same foot goes on
+	ap.speed_scale = rate
+
+## How large the person is drawn against the size they were made in.
+static func size_of(holder: Node) -> float:
+	return (holder.get_child(0) as Node3D).scale.y
+
+## Puts the person behind the wheel: feet on the cab's floor, head under its roof, whoever they
+## are. `seat` is the height of the car's seat point, where the holder is.
+static func sit(holder: Node3D, seat: float) -> void:
+	var size := size_of(holder)
+	var k := minf(1.0, CAB_ROOM / ((SIT_HIGH - SIT_LOW) * size))
+	holder.scale = Vector3.ONE * k
+	holder.position.y = CAB_FLOOR - seat - SIT_LOW * size * k
+	Art.play(holder, &"sit_drive", 1.0, 0.0)
+
+static func stand(holder: Node3D) -> void:
+	holder.scale = Vector3.ONE
+	holder.position.y = 0.0
+
 # ---------------------------------------------------------------- the trial crowd
 
 ## Whether --look=crowd is on and there is somebody to show.
@@ -175,13 +238,17 @@ static func _part(path: String) -> MeshInstance3D:
 static func _holder(model: Node3D, clips: String) -> Node3D:
 	var holder := Node3D.new()
 	holder.add_child(model)
-	holder.add_child(Art.contact_shadow())
+	var shadow := Art.contact_shadow()
+	shadow.set_script(FigureShadow)
+	shadow.setup(model.find_children("*", "Skeleton3D", true, false)[0])
+	holder.add_child(shadow)
 	var ap := AnimationPlayer.new()
 	model.add_child(ap)
 	ap.root_node = NodePath("..")
 	var lib := load(clips) as AnimationLibrary if ResourceLoader.exists(clips) else null
 	if lib:
 		ap.add_animation_library("", lib)
+		ap.play(&"idle")
 	return holder
 
 static func _pic(n: String) -> Texture2D:
@@ -201,11 +268,12 @@ static func _skin(base: String, look: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("roots", 0.9 if look.get("hair", "") != "" else 0.0)
 	return m
 
-static func _material(n: String, part: Dictionary, look: Dictionary) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.roughness = 0.9
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+static func _material(n: String, part: Dictionary, look: Dictionary) -> Material:
 	var slot := n.get_slice("_", 0)
+	if look.get("wear", {}).has(slot):
+		return _cloth(slot, part, String(look.wear[slot][1]))
+	var m := StandardMaterial3D.new()
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if n == "face_eyes":
 		m.albedo_texture = _pic("eye_" + look.get("eyes", "brown"))
 		m.roughness = 0.15
@@ -218,21 +286,25 @@ static func _material(n: String, part: Dictionary, look: Dictionary) -> Standard
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.roughness = 0.6
-	elif slot == "brow" or n == "face_lashes":
+	else:  # brows and lashes
 		m.albedo_texture = _pic(part.own)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	else:
-		var color := String(look.wear[slot][1])
-		if color == "" and part.has("own"):
-			m.albedo_texture = _pic(part.own)
-		else:
-			m.albedo_texture = _pic(part.tint) if part.has("tint") else null
-			m.albedo_color = Color(color if color != "" else "9a9a9a")
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		if slot == "shoe":
-			m.roughness = 0.6
 	if part.has("bumps"):
 		m.normal_enabled = true
 		m.normal_texture = _pic(part.bumps)
+	return m
+
+## A garment in a color, or in its own picture when the color is empty.
+static func _cloth(slot: String, part: Dictionary, color: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/cloth.gdshader")
+	if color == "" and part.has("own"):
+		m.set_shader_parameter("pic", _pic(part.own))
+	else:
+		m.set_shader_parameter("pic", _pic(part.tint) if part.has("tint") else null)
+		m.set_shader_parameter("color", Color(color if color != "" else "9a9a9a"))
+	if part.has("bumps"):
+		m.set_shader_parameter("bumps", _pic(part.bumps))
+	m.set_shader_parameter("rough", 0.6 if slot == "shoe" else 0.9)
 	return m

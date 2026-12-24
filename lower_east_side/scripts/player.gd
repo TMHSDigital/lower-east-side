@@ -54,8 +54,7 @@ const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Controls := preload("res://scripts/controls.gd")
-const SIT_DROP := -0.42  # the model's drop in the seat: the sitting clip keeps standing hip height
-const ENTER_ANIM := 0.75  # seconds of the getting-in clip before the sitting pose
+const FIGHT_STANCE := 4.0  # seconds after a swing the player still stands ready to fight
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -173,16 +172,7 @@ func _ready() -> void:
 	_body.mesh = mesh
 	_body.position.y = 0.9
 	_visual.add_child(_body)
-	_model = Art.person({"Azul": Color(0.42, 0.38, 0.3), "Blanco": Color(0.85, 0.45, 0.12), "Negro": Color(0.1, 0.1, 0.11)})
-	if Look.asked() != "":  # the debug switch --look: the new figure instead
-		var figure := Look.person(Look.TEST)
-		if figure:
-			if _model:
-				_model.free()
-			_model = figure
-	if _model:
-		_visual.add_child(_model)
-		_body.visible = false
+	dress(Look.DEFAULT)
 
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
@@ -223,6 +213,20 @@ func _ready() -> void:
 
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Puts the player in a look (look.gd), in place of the figure they had.
+func dress(look: Dictionary) -> void:
+	var figure := Art.player(look)
+	if figure == null:
+		return  # not even the mannequin is there: the capsule stays
+	if _model:
+		figure.rotation = _model.rotation
+		_model.free()
+	_model = figure
+	_visual.add_child(_model)
+	_body.visible = false
+	if vehicle != null:
+		Look.sit(_model, vehicle.SEAT.y)
 
 func _footsteps(hs: float) -> void:
 	if _steps == null:
@@ -876,12 +880,7 @@ func enter_car(car: Node3D) -> bool:
 	_body.rotation.y = 0.0
 	if _model:
 		_model.rotation.y = 0.0
-		Art.play(_model, &"car_enter", 1.7, 0.1)
-		var d_id := d.get_instance_id()  # by id: the car may be gone (recycled, a bust) by then
-		get_tree().create_timer(ENTER_ANIM, false).timeout.connect(func():
-			if vehicle != null and is_instance_valid(vehicle) and vehicle.get_instance_id() == d_id and _model:
-				_model.position.y = SIT_DROP
-				Art.play(_model, &"sit_drive", 1.0, 0.15))
+		Look.sit(_model, d.SEAT.y)  # at once: the car's windows are opaque
 	_seat_visual()
 	return true
 
@@ -914,7 +913,7 @@ func exit_car(force := false) -> bool:
 	if _car_cam:
 		_car_cam.current = false
 	if _model:
-		_model.position.y = 0.0
+		Look.stand(_model)
 		_model.rotation.y = _body.rotation.y
 		Art.play(_model, &"car_exit", 1.6, 0.1)
 	_place_camera(0.0, global_position)
@@ -1105,7 +1104,7 @@ func _physics_process(delta: float) -> void:
 	_stay_in()
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if _model and not blocking and not aiming:
-		Art.animate(_model, hs > 0.5, clamp(hs / 6.0, 0.7, 1.4) if hs > 0.5 else 1.0)
+		Look.move(_model, hs, _since_swing < FIGHT_STANCE)
 	_footsteps(hs)
 
 	if is_on_floor():

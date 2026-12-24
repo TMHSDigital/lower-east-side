@@ -273,6 +273,8 @@ func run(dt: Node) -> void:
 		await _pose_stash(dt)
 	if pose in ["anims", "moves"]:
 		await _pose_anims(dt, pose == "moves")
+	if String(pose).begins_with("wardrobe_"):
+		await _pose_wardrobe(dt, String(pose).trim_prefix("wardrobe_"))
 	if pose == "brawl":
 		await _pose_brawl(dt)
 	if pose == "aim":
@@ -675,7 +677,7 @@ func _pose_brawl(dt: Node) -> void:
 ## --pose=anims: four people in a row ahead of the camera, frozen mid-punch, mid-swing,
 ## aiming a pistol and falling, to check the retargeted animations (assets/anims) read
 ## right: no T-pose, no twisted limbs, feet on the ground. --pose=moves shows four others:
-## walking, running, sitting at a wheel and lying down. With --look they are the new figure.
+## walking, running, sitting at a wheel and lying down. With --look=crowd they are trial people.
 func _pose_anims(dt: Node, moves := false) -> void:
 	await dt.get_tree().create_timer(0.5).timeout
 	for g in ["pedestrians", "traffic"]:
@@ -689,29 +691,13 @@ func _pose_anims(dt: Node, moves := false) -> void:
 	var space: PhysicsDirectSpaceState3D = dt.player.get_world_3d().direct_space_state
 	var base: Vector3 = dt.player.global_position + f * 0.6
 	dt.player.visible = false  # the camera stays behind where they stand
-	# [clip, how far through it (0..1), tints]
-	var shots := [
-		["punch_2", 0.45, Color(0.55, 0.1, 0.1)],
-		["swing_1", 0.3, Color(0.15, 0.3, 0.55)],
-		["pistol_aim", 0.5, Color(0.07, 0.1, 0.24)],
-		["fall_ko", 0.55, Color(0.25, 0.45, 0.2)],
-	]
-	if moves:
-		shots = [
-			["walk", 0.25, Color(0.55, 0.1, 0.1)],
-			["run", 0.25, Color(0.15, 0.3, 0.55)],
-			["sit_drive", 0.5, Color(0.07, 0.1, 0.24)],
-			["fall_ko", 1.0, Color(0.25, 0.45, 0.2)],
-		]
+	# [clip, how far through it (0..1)]
+	var shots := [["walk", 0.25], ["run", 0.25], ["sit_drive", 0.5], ["fall_ko", 1.0]] if moves \
+		else [["punch_2", 0.45], ["swing_1", 0.3], ["pistol_aim", 0.5], ["fall_ko", 0.55]]
 	var Look := load("res://scripts/look.gd")
 	for i in shots.size():
-		var guy := Art.person({"Azul": shots[i][2], "Blanco": Color(0.75, 0.72, 0.65), "Negro": Color(0.1, 0.1, 0.1)})
-		if Look.asked() != "":
-			var crowd: bool = Look.asked() == "crowd" and Look.has_trial()
-			var figure: Node3D = Look.trial(i + (4 if moves else 0), 1.72) if crowd else Look.person(Look.TEST)
-			if figure:
-				guy.free()
-				guy = figure
+		var crowd: bool = Look.asked() == "crowd" and Look.has_trial()
+		var guy: Node3D = Look.trial(i + (4 if moves else 0), 1.72) if crowd else Art.player(Look.DEFAULT)
 		dt.get_parent().add_child(guy)
 		var at: Vector3 = base + right * (-1.8 + i * 1.2)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, 1, [dt.player.get_rid()]))
@@ -726,6 +712,47 @@ func _pose_anims(dt: Node, moves := false) -> void:
 		ap.seek(ap.get_animation(shots[i][0]).length * shots[i][1], true)
 		ap.pause()
 	print("POSE anims ", shots.map(func(s): return s[0]))
+	await dt.get_tree().create_timer(0.4).timeout
+	_shoot(dt)
+
+## --pose=wardrobe_m1|m2|f1|f2: six people in a row who together wear half of the player's clothes and
+## hair, on the body m or f, to see that every part fits. wardrobe_m1b shows them from behind.
+const OUTFITS := [["top_tee 7a2f2b", "bot_shorts", "shoe_sneakers e8e4da", "short01"], ["top_long 2f5d62", "bot_leggings 232327", "shoe_black", "bob01"],
+	["top_stripe", "bot_skirt", "shoe_leather", "long01"], ["top_jacket", "bot_jeans", "shoe_boots", "afro01"],
+	["top_suit", "bot_slacks", "shoe_dress", "short02"], ["top_blouse", "bot_jeans 232327", "shoe_black", "ponytail01"],
+	["top_slimtee d8c9a3", "bot_slacks", "shoe_sneakers 9a9a9a", "bob02"], ["all_denim", "shoe_boots", "braid01"],
+	["all_overalls", "shoe_leather", "short03"], ["top_suit 6b2230", "bot_skirt 2f3d5d", "shoe_dress", "hat_fedora", "short04"],
+	["top_stripe c08a2e", "bot_shorts 4d5b3a", "shoe_leather", ""], ["top_jacket 8a6a45", "bot_leggings 5d2a4a", "shoe_boots", "bob02"]]
+
+func _pose_wardrobe(dt: Node, which: String) -> void:
+	await dt.get_tree().create_timer(0.5).timeout
+	for g in ["pedestrians", "traffic"]:
+		for n in dt.get_tree().get_nodes_in_group(g):
+			n.visible = false
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam: Camera3D = dt.get_viewport().get_camera_3d()
+	var f := -cam.global_basis.z
+	f = Vector3(f.x, 0, f.z).normalized()
+	var right := Vector3(-f.z, 0, f.x)
+	dt.player.visible = false
+	for i in 6:
+		var n := i + (6 if "2" in which else 0)
+		var look: Dictionary = load("res://scripts/look.gd").DEFAULT.duplicate(true)
+		look.merge({"base": which[0], "height": 1.75, "skin": n % 9 + 1, "hair": OUTFITS[n][-1], "wear": {},
+			"brow": ["01", "02", "03", "06", "09", "12"][i], "eyes": ["blue", "bluegreen", "brown", "green", "grey", "ice"][i],
+			"hair_color": ["2a1c15", "6b4226", "b98a4a", "161212", "8a3a1c", "9a9a9a"][i]}, true)
+		for w: String in OUTFITS[n].slice(0, -1):
+			look.wear[w.get_slice("_", 0)] = [w.get_slice(" ", 0).get_slice("_", 1), w.get_slice(" ", 1) if " " in w else ""]
+		var guy := Art.player(look)
+		dt.get_parent().add_child(guy)
+		guy.global_position = dt.player.global_position - Vector3(0, dt.player.global_position.y, 0) + right * (-1.75 + i * 0.7) + f * 1.0
+		var facing := f if "b" in which else -f
+		guy.rotation.y = atan2(facing.x, facing.z)
+	var high := Camera3D.new()
+	dt.get_parent().add_child(high)
+	high.fov = 34
+	high.look_at_from_position(dt.player.global_position * Vector3(1, 0, 1) - f * 2.9 + Vector3(0, 1.15, 0), dt.player.global_position * Vector3(1, 0, 1) + f + Vector3(0, 0.9, 0))
+	high.make_current()
 	await dt.get_tree().create_timer(0.4).timeout
 	_shoot(dt)
 

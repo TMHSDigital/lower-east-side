@@ -4,14 +4,14 @@ extends RefCounted
 
 const GROUP := "look"
 const Look := preload("res://scripts/look.gd")
-const CLIPS := ["idle", "walk", "run", "sprint", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "block", "hit",
+const CLIPS := ["idle", "idle_fight", "walk", "run", "sprint", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "block", "hit",
 	"hit_head", "fall_ko", "get_up", "fall_dead", "pistol_idle", "pistol_aim", "pistol_fire", "pistol_reload",
 	"car_enter", "car_exit", "sit_drive"]
 
 static func run(t: SceneTree) -> void:
-	t._check(Look.asked() == "", "without --look nobody asks for the new figure")
-	var who := Look.person(Look.TEST)
-	t._check(who != null, "the test look makes a person")
+	t._check(Look.asked() == "", "without --look nobody asks for the trial people")
+	var who := Look.person(Look.DEFAULT)
+	t._check(who != null, "the default look makes a person")
 	if who == null:
 		t._finished.append(GROUP)
 		return
@@ -35,7 +35,10 @@ static func run(t: SceneTree) -> void:
 		Art.animate(who, true)
 		t._check(ap.current_animation == "punch_1", "Art.play and Art.animate treat it like any person")
 	who.free()
-	var odd := Look.TEST.duplicate(true)
+	_every_part(t)
+	_seats(t)
+	_gaits(t)
+	var odd := Look.DEFAULT.duplicate(true)
 	odd.wear.top[0] = "no_such_thing"
 	odd.hair = "no_such_hair"
 	odd.sliders["no-such-slider"] = 1.0
@@ -45,6 +48,60 @@ static func run(t: SceneTree) -> void:
 		other.free()
 	t._check(Look.person({"base": "no_such_body"}) == null, "an unknown body gives nothing, so the caller keeps the mannequin")
 	t._finished.append(GROUP)
+
+## Every part and picture named in data/people.json is there, for both bodies, on the same bones.
+static func _every_part(t: SceneTree) -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Look.DATA))
+	t._check(data.keys() == ["m", "f"], "there are two bodies")
+	for base in data:
+		var body := Look._part(Look.DIR + base + "/body.glb")
+		var bad: Array[String] = []
+		for n in data[base].parts:
+			var part: Dictionary = data[base].parts[n]
+			var mi := Look._part(Look.DIR + base + "/" + n + ".glb")
+			if mi == null or mi.skin.get_bind_count() != body.skin.get_bind_count():
+				bad.append(n)
+			for key in ["own", "tint", "bumps"]:
+				if part.has(key) and Look._pic(part[key]) == null:
+					bad.append("%s (%s)" % [n, key])
+			if mi:
+				mi.free()
+		body.free()
+		t._check(bad.is_empty(), "body %s: every part and its pictures are there (%s)" % [base, ", ".join(bad)])
+
+## The shortest and the tallest sit between the cab's floor and its roof.
+static func _seats(t: SceneTree) -> void:
+	const SEAT := 0.15
+	for base in ["m", "f"]:
+		for height in [1.55, 1.95]:
+			var look := Look.DEFAULT.duplicate(true)
+			look.base = base
+			look.height = height
+			var who := Look.person(look)
+			t.root.add_child(who)
+			Look.sit(who, SEAT)
+			Art.anim_player(who).advance(0.0)
+			var sk: Skeleton3D = who.find_children("*", "Skeleton3D", true, false)[0]
+			var y := func(b: String) -> float: return SEAT + (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin.y
+			t._check(y.call("ball_l") > Look.CAB_FLOOR and y.call("ball_r") > Look.CAB_FLOOR and y.call("head") + 0.17 < Look.CAB_FLOOR + Look.CAB_ROOM,
+				"base %s, %.2f m tall: feet over the car's floor, head under its roof (%.2f to %.2f)" % [base, height, y.call("ball_l"), y.call("head")])
+			Look.stand(who)
+			t._check(who.position.y == 0.0 and who.scale == Vector3.ONE, "and stands up at full size again")
+			who.free()
+
+## The gait goes with the speed, and at the player's own speeds the feet keep up with the ground.
+static func _gaits(t: SceneTree) -> void:
+	var who := Look.person(Look.DEFAULT)
+	t.root.add_child(who)
+	var ap := Art.anim_player(who)
+	for c in [[0.0, false, "idle"], [0.0, true, "idle_fight"], [1.2, false, "walk"], [4.5, false, "run"], [8.0, false, "sprint"]]:
+		Look.move(who, c[0], c[1])
+		t._check(ap.current_animation == c[2], "at %.1f m/s: '%s' (%s)" % [c[0], c[2], ap.current_animation])
+	t._check(absf(ap.speed_scale - 8.0 / (8.2 * Look.size_of(who))) < 0.01, "a sprint is played at the speed of the ground (%.2f)" % ap.speed_scale)
+	Art.play(who, &"punch_1")
+	Look.move(who, 4.5)
+	t._check(ap.current_animation == "punch_1", "a punch isn't cut off by moving")
+	who.free()
 
 ## As in test_anims.gd: standing clips keep the head up and a foot near the floor, falls end lying down.
 static func _poses(t: SceneTree, sk: Skeleton3D, ap: AnimationPlayer) -> void:

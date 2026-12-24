@@ -159,6 +159,16 @@ static func person(tints: Dictionary, height := 1.8) -> Node3D:
 				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return holder
 
+## The player in the look they chose (look.gd): the same kind of holder as person(), with the
+## same clip names. If the figure can't be built, the mannequin stands in for it.
+static func player(look: Dictionary) -> Node3D:
+	var Look := load("res://scripts/look.gd")
+	var figure: Node3D = Look.person(look)
+	if figure == null:
+		push_warning("Art.player: no figure for this look; showing the mannequin")
+		figure = person({"Azul": Color(0.42, 0.38, 0.3), "Blanco": Color(0.85, 0.45, 0.12), "Negro": Color(0.1, 0.1, 0.11)})
+	return figure
+
 ## A soft contact shadow to go under a person's feet, so characters stay grounded even where
 ## the directional shadow map is too coarse to show a thin figure.
 static func contact_shadow() -> MeshInstance3D:

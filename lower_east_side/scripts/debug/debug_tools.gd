@@ -7,7 +7,7 @@ extends Node
 ##                        goods, heat, tags and looted cars, and a job on dropped; then
 ##                        start from an M1 save and check it is converted (exit 1 if not)
 ##   --pose=edge|traffic|cards|courier|package|order|garage|wall|witness|street|lamp|tag|tagged|
-##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|brawl|aim|
+##          pigeons|pigeons_fly|cop_alert|manhunt|patrol|patrol_lights|pause_keys|pause_unsaved|ledger|upkeep|for_sale|protection|anims|moves|wardrobe_m1|brawl|aim|
 ##          fight|street_fight|turf|push|drive|fast_drive|waterfront|fdr|viaduct|bridge|map|title|title_confirm|title_unreadable|milestone|moves|driver   stand somewhere useful for a screenshot
 ##                        (drive: at the wheel, a scripted lap down the longest wide street;
 ##                        fast_drive: at top speed across the map, with no traffic)
@@ -19,8 +19,8 @@ extends Node
 ##   --play               skip the title screen and go straight into play (manual testing;
 ##                        the run saves and loads as a normal launch does)
 ##                        (patrol poses are run by cop_director.gd, given the pose by main.gd)
-##   --look=test|crowd    test: the player as the new figure (look.gd); crowd: the pedestrians
-##                        as trial people too, if their files are there. Plays and saves as usual
+##   --look=crowd         the pedestrians as trial people (look.gd), if their files are there.
+##                        Plays and saves as usual
 ##   --rain[=x]           hold a shower of strength x (default 1) for a screenshot or bench
 ##   --seed=N             start a new run with seed N: its weather, car alarms and the
 ##                        fence's wanted item (every new run prints its seed; the
