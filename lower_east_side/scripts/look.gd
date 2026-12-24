@@ -445,14 +445,27 @@ static func _skin(base: String, look: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("roots", 0.9 if look.get("hair", "") != "" else 0.0)
 	return m
 
+## The brows go with the hair: a little darker than light hair, and brown under dyed hair.
+static func brow_color(hair: Color) -> Color:
+	if hair.s > 0.3 and hair.h > 0.45 and hair.h < 0.95:
+		return Color("2a1c15")
+	return hair.lerp(Color("3a2a20"), clampf(hair.get_luminance() * 1.2, 0.0, 0.55))
+
 static func _material(n: String, part: Dictionary, look: Dictionary) -> Material:
 	var slot := n.get_slice("_", 0)
 	if look.get("wear", {}).has(slot):
 		return _cloth(slot, part, String(look.wear[slot][1]))
+	if slot == "brow":
+		var brow := ShaderMaterial.new()
+		brow.shader = load("res://shaders/brow.gdshader")
+		brow.set_shader_parameter("pic", _pic(part.own))
+		brow.set_shader_parameter("color", brow_color(Color(look.get("hair_color", "2a1c15"))))
+		return brow
 	var m := StandardMaterial3D.new()
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if n == "face_eyes":
 		m.albedo_texture = _pic("eye_" + look.get("eyes", "brown"))
+		m.albedo_color = Color(0.74, 0.73, 0.72)  # no lids shade them, so they would glow
 		m.roughness = 0.15
 	elif slot == "hair":
 		m.albedo_texture = _pic(part.own)
@@ -463,7 +476,7 @@ static func _material(n: String, part: Dictionary, look: Dictionary) -> Material
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.roughness = 0.6
-	else:  # brows and lashes
+	else:  # lashes
 		m.albedo_texture = _pic(part.own)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -20,7 +20,9 @@ void fragment() {
 		discard;
 	}
 	vec3 c = texture(skin, UV).rgb * tone.rgb;
-	ALBEDO = mix(c, hair.rgb, texture(scalp, UV).r * roots);
+	// The pictures were taken in bright light: pale skin would be bleached in the game's sun.
+	c /= 1.0 + 2.4 * max(dot(c, vec3(0.2126, 0.7152, 0.0722)) - 0.12, 0.0);
+	ALBEDO = mix(c, hair.rgb * 0.7, texture(scalp, UV).r * roots);
 	ROUGHNESS = 0.62;
 	SPECULAR = 0.4;
 }
