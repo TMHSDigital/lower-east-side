@@ -1324,6 +1324,7 @@ func _test_car_fence() -> void:
 
 func _test_cop_count() -> void:
 	# #47: the director keeps 0, 0, 2 or 4 cops by heat level and sends the farthest away first.
+	# Sent away is dismiss(): when each one goes, out of sight, is tested in test_cops_m1.gd.
 	var state: Node = root.get_node("GameState")
 	var saved_heat: float = state.heat
 	var director: Node = load("res://scripts/cop_director.gd").new()
@@ -1337,15 +1338,16 @@ func _test_cop_count() -> void:
 	var make_cops := func(dists: Array) -> Array:
 		var out := []
 		for d in dists:
-			var cop := Node3D.new()
-			cop.add_to_group("cops")
+			var cop: Node3D = load("res://scripts/cop.gd").new()
+			cop.target = player
+			cop.position = Vector3(d, 0, 0)
 			root.add_child(cop)
-			cop.global_position = Vector3(d, 0, 0)
+			cop.set_physics_process(false)
 			out.append(cop)
 			made.append(cop)
 		return out
 	var gone := func(cops: Array) -> Array:
-		return cops.filter(func(c): return c.is_queued_for_deletion())
+		return cops.filter(func(c): return c.dismissed)
 	var clear := func():
 		for c in made:
 			if c.is_in_group("cops"):

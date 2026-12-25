@@ -9,11 +9,14 @@ extends "res://scripts/npc/fighter.gd"
 const SPEED := 6.0  # runs a touch faster than a rival, as fast as the player jogs
 const CATCH_DIST := 1.8
 const CATCH_TIME := 1.2
+const UNSEEN_DIST := 8.0  # metres: no nearer than this does a cop go missing, even behind a corner
 const HOSTILE_LEVEL := 2  # Wanted: the level from which cops come for you
 const ARMED_LEVEL := 4  # Manhunt: the level at which cops draw handguns
 const POLICE := "police"
 
 var _catch := 0.0
+## Not needed any more (cop_director.gd): walks off, and makes no arrest.
+var dismissed := false
 var _stuck_t := 0.0
 var _stuck_from := Vector3.ZERO
 
@@ -48,6 +51,22 @@ func _ready() -> void:
 	if hostile_to_player:
 		_enter(State.FIGHT)
 
+## The police want fewer cops here: this one walks off, and is gone once the player can't see it.
+func dismiss() -> void:
+	dismissed = true
+	if state == State.DOWN:
+		return
+	if state != State.FLEE:
+		_leaving = true
+		_enter(State.FLEE)
+	var t := _target()
+	if t == null or (_flat_dist(t) > UNSEEN_DIST and not _in_view_of(t)):
+		_despawn()
+
+## Wanted here after all: think() puts it back on the chase.
+func recall() -> void:
+	dismissed = false
+
 ## The fighter's tick, then the arrest: within CATCH_DIST of a standing player for
 ## CATCH_TIME while Wanted is a bust. Also gives up a chase it is wedged out of.
 func step(delta: float) -> void:
@@ -60,7 +79,7 @@ func step(delta: float) -> void:
 		return
 	var dist := _flat_dist(t)
 	# Only a cop on an active chase can make an arrest; after a bust heat is 0.
-	if dist < CATCH_DIST and GameState.heat_level() >= HOSTILE_LEVEL and not staggered and not _is_down(t):
+	if dist < CATCH_DIST and GameState.heat_level() >= HOSTILE_LEVEL and not dismissed and not staggered and not _is_down(t):
 		_catch += delta
 		if _catch >= CATCH_TIME:
 			_catch = 0.0
@@ -74,7 +93,7 @@ func step(delta: float) -> void:
 		return
 	_stuck_t += delta
 	if _stuck_t > 5.0:
-		if global_position.distance_to(_stuck_from) < 2.0 and dist > 12.0:
+		if global_position.distance_to(_stuck_from) < 2.0 and dist > 12.0 and not _in_view_of(t):
 			queue_free()
 			return
 		_stuck_t = 0.0
@@ -86,7 +105,7 @@ func step(delta: float) -> void:
 ## they holster it.
 func think() -> void:
 	var level := GameState.heat_level()
-	var hot := level >= HOSTILE_LEVEL
+	var hot := level >= HOSTILE_LEVEL and not dismissed
 	hostile_to_player = hot
 	_arm(level)
 	if hot:
@@ -109,6 +128,7 @@ func _arm(level: int) -> void:
 ## Manhunt at once. Then the fighter's own reaction.
 func _on_hurt(amount: float, kind: int, source: Node) -> void:
 	if source != null and is_instance_valid(source) and source.is_in_group("player"):
+		dismissed = false
 		GameState.add_heat_event(&"assault_cop")
 	super._on_hurt(amount, kind, source)
 
@@ -121,7 +141,7 @@ func _downed_by_player(outcome: StringName) -> void:
 func _get_up() -> void:
 	super._get_up()
 	_catch = 0.0
-	if GameState.heat_level() >= HOSTILE_LEVEL:
+	if GameState.heat_level() >= HOSTILE_LEVEL and not dismissed:
 		_leaving = false
 		hostile_to_player = true
 		_enter(State.FIGHT)

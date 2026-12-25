@@ -143,6 +143,8 @@ static func run(t: SceneTree) -> void:
 		t._check(quiet.state == S.FLEE and quiet._leaving, "with the heat gone, it gets up and walks off (%s)" % quiet.state_name())
 		quiet.free()
 
+	await _too_many(t, gs)
+
 	# --- Killing a cop is the most heat there is; killing anyone else is a lot. ---
 	gs.heat = 60.0
 	var shot := _cop(t, Vector3(0, 0, 800), p)
@@ -198,3 +200,54 @@ static func run(t: SceneTree) -> void:
 	gs.weapons = saved[6]
 	gs.ammo = saved[7]
 	t._finished.append(GROUP)
+
+## The heat falls and there are cops too many: none vanishes where the player can see it. It walks
+## off, arrests nobody, and is gone once out of sight; hit it on the way and it is a Manhunt.
+static func _too_many(t: SceneTree, gs: Node) -> void:
+	var p := CharacterBody3D.new()
+	p.add_to_group("player")
+	t.root.add_child(p)
+	var S = Fighter.State
+	var director: Node = CopDirector.new()
+	t.root.add_child(director)
+	director.set_physics_process(false)
+	director.player = p
+	gs.heat = 60.0
+	p.global_position = Vector3(0, 0, 812)
+	var near := _cop(t, Vector3(0, 0, 810.6), p)
+	var hidden := _cop(t, Vector3(30, 0, 812), p)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1, 6, 20)
+	shape.shape = box
+	wall.add_child(shape)
+	t.root.add_child(wall)
+	wall.global_position = Vector3(15, 3, 812)
+	await t.physics_frame
+	await t.physics_frame
+	gs.heat = 0.0
+	director._process_cops()
+	t._check(not near.is_queued_for_deletion() and near.dismissed, "calm again: a cop beside you doesn't vanish")
+	t._check(hidden.is_queued_for_deletion(), "one behind a wall is gone at once")
+	var from: float = near.global_position.distance_to(p.global_position)
+	_run(near, 3.0)
+	var off: float = near.global_position.distance_to(p.global_position)
+	t._check(off > from + 2.0 and near.state == S.FLEE and not near.hostile_to_player, "it walks off (%.1f m, then %.1f m)" % [from, off])
+	gs.heat = 60.0
+	director._process_cops()
+	near.think()
+	t._check(not near.dismissed and near.state == S.FIGHT, "wanted again before it has gone, it comes back (%s)" % near.state_name())
+	var busts: int = gs.busts
+	near.dismiss()
+	near.global_position = p.global_position + Vector3(0, 0, -1.0)
+	for i in int(Cop.CATCH_TIME * 1.5 / DT):  # held at arm's length: it would have arrested you
+		near.global_position = p.global_position + Vector3(0, 0, -1.0)
+		near.step(DT)
+	t._check(gs.busts == busts and near.catch_progress() == 0.0, "one on its way off arrests nobody")
+	gs.heat = 0.0
+	Melee.strike(near, WeaponCatalog.by_id("bat"), 0, p)
+	near.think()
+	t._check(gs.heat_level() == 4 and near.state == S.FIGHT and near.hostile_to_player, "hit on its way off, it is a Manhunt and fights (%s)" % near.state_name())
+	for n in [near, director, wall, p]:
+		n.free()

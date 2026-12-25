@@ -1,8 +1,8 @@
 extends Node
 ## Keeps the number of cops on foot in line with the heat level: once a second it
-## sends extra cops away (farthest first) or brings one in near the player. It also
-## runs the one patrol car (patrol_car.gd): puts it on the streets once traffic is
-## driving, brings it back near the player if it wanders off, and while you're
+## sends extra cops away (farthest first; they walk off, and are gone once out of
+## sight) or brings one in near the player. It also runs the one patrol car
+## (patrol_car.gd): puts it on the streets once traffic is driving, brings it back near the player if it wanders off, and while you're
 ## Wanted or worse has it pull over and let the next cop out at the curb, instead
 ## of the cop walking in from the ring.
 ##
@@ -166,11 +166,17 @@ func _process_cops() -> void:
 	# A cop on the ground doesn't count: it gets up (and maybe comes again) or fades
 	# out on its own, and meanwhile a fresh one is sent.
 	var cops := get_tree().get_nodes_in_group("cops").filter(func(c): return not _is_down(c))
-	if cops.size() > want:
+	if cops.size() >= want:
 		cops.sort_custom(func(a, b): return a.global_position.distance_to(player.global_position) > b.global_position.distance_to(player.global_position))
-		for i in cops.size() - want:
-			cops[i].queue_free()
-	elif cops.size() < want and places != null and not places.street_samples.is_empty():
+		for i in cops.size():
+			if i < cops.size() - want:
+				cops[i].dismiss()
+			else:
+				cops[i].recall()
+		return
+	for c in cops:
+		c.recall()
+	if places != null and not places.street_samples.is_empty():
 		var pp := Vector2(player.global_position.x, player.global_position.z)
 		if _has_patrol() and patrol.dropping():
 			return  # the last cop is still getting out; the next one comes after

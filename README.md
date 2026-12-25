@@ -139,7 +139,7 @@ The Vesper Boys stand on the corners of their zones in twos, two to four to a zo
 
 **Pushes.** Every few minutes the Vesper Boys push on one of your zones that borders theirs: a toast says where ("The Vesper Boys are moving on Ridge Street (240 m)"), a PUSH ON YOUR TURF banner shows, and the arrow points to them with the time left, before anything else, even a job. Three to five of them gather on open ground in the middle of the zone for 90 seconds, and they've come to fight. Every second they stand there the zone loses a point of control, whether you're there or not. Put them all down (or run them off) and you hold it: TURF HELD, +30 rep. Let its control reach 0 and the zone is theirs again. Pushes come less often at night and for five minutes after you beat one, and never while none of your zones touches theirs. A push in progress is not saved.
 
-Below Wanted, cops leave you be. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few metres off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
+Below Wanted, cops leave you be, and those who came for you walk off. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few metres off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
 
 If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash), any goods in your hands and every weapon, and your heat resets.
 
