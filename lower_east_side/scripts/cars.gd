@@ -26,7 +26,12 @@ const PAINTS: Array[Color] = [Color(0.36, 0.07, 0.07), Color(0.16, 0.2, 0.27), C
 	Color(0.38, 0.4, 0.42), Color(0.14, 0.23, 0.2), Color(0.3, 0.22, 0.15), Color(0.62, 0.61, 0.57), Color(0.12, 0.17, 0.34), Color(0.33, 0.38, 0.44)]
 const OWN_PAINT := {"taxi80": Color(0.86, 0.55, 0.06), "van92": Color(0.66, 0.65, 0.61), "box95": Color(0.68, 0.67, 0.63)}
 
+## Number plates: three of these letters and four digits. No vowels, so they never spell a word.
+const LETTERS := "BCDFGHJKLMNPRSTVWXYZ"
+const PLATES := 8000 * 10000
+
 static var _mats := {}
+static var _plates := 0  # how many next_plate() has given out
 static var _under: PlaneMesh
 static var _roofs := {}  # model -> the middle of its roof
 
@@ -34,8 +39,33 @@ static var _roofs := {}  # model -> the middle of its roof
 static func pick(of: Array[String], roll := randi(), coat := randi()) -> Node3D:
 	return make(of[roll % of.size()], PAINTS[coat % PAINTS.size()])
 
-## A car of this model; one with a coat of its own takes no notice of `paint`.
-static func make(id: String, paint := PAINTS[0]) -> Node3D:
+## A number no other car got from here: a step through all of them so long that neighbours have
+## nothing in common. It draws no random number, so the run's seed places everything as before.
+static func next_plate() -> int:
+	_plates += 1
+	return posmod(_plates * 48271693, PLATES)  # the two have no divisor in common
+
+## The number of a car that always stands in the same place.
+static func plate_at(p: Vector2) -> int:
+	return posmod(hash(Vector2i((p * 4.0).round())), PLATES)
+
+## Gives a car this number: a value of its own to the one material (shaders/car_trim.gdshader).
+static func set_plate(car: Node3D, number: int) -> void:
+	car.set_meta("plate", number)
+	for mi in _meshes(car):
+		mi.set_instance_shader_parameter("plate", number)
+
+static func plate_of(car: Node) -> int:
+	return car.get_meta("plate", 0) if car else 0
+
+## What it says on it.
+static func plate_text(number: int) -> String:
+	var l := number / 10000
+	return "%s%s%s %04d" % [LETTERS[l / 400 % 20], LETTERS[l / 20 % 20], LETTERS[l % 20], number % 10000]
+
+## A car of this model; one with a coat of its own takes no notice of `paint`, and one without a
+## number gets the next.
+static func make(id: String, paint := PAINTS[0], plate := -1) -> Node3D:
 	var path := DIR + id + ".glb"
 	if not ResourceLoader.exists(path):
 		return null
@@ -46,6 +76,7 @@ static func make(id: String, paint := PAINTS[0]) -> Node3D:
 		for i in mi.mesh.get_surface_count():
 			var part := mi.mesh.surface_get_material(i).resource_name
 			mi.set_surface_override_material(i, _paint(OWN_PAINT.get(id, paint), id == "cop80") if part == "car_paint" else _part(part))
+	set_plate(holder, plate if plate >= 0 else next_plate())
 	var about: Dictionary = MODELS[COATS.get(id, id)]
 	var under := MeshInstance3D.new()
 	under.name = "Under"
@@ -127,9 +158,16 @@ static func _paint(c: Color, patrol: bool) -> ShaderMaterial:
 		_mats[key] = m
 	return _mats[key]
 
-static func _part(part: String) -> StandardMaterial3D:
+static func _part(part: String) -> Material:
 	if _mats.has(part):
 		return _mats[part]
+	if part == "car_trim":
+		var trim := ShaderMaterial.new()
+		trim.shader = load("res://shaders/car_trim.gdshader")
+		trim.set_shader_parameter("trim_tex", load(DIR + "car_trim.webp"))
+		trim.set_shader_parameter("letters_tex", load(DIR + "car_plates.webp"))
+		_mats[part] = trim
+		return trim
 	var m := StandardMaterial3D.new()
 	match part:
 		"car_glass":  # dark, with the seats and whoever drives just showing
@@ -139,9 +177,6 @@ static func _part(part: String) -> StandardMaterial3D:
 		"car_decal":  # the lettering
 			m.albedo_texture = load(DIR + "car_decals.webp")
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.roughness = 0.5
-		_:
-			m.albedo_texture = load(DIR + "car_trim.webp")
 			m.roughness = 0.5
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[part] = m

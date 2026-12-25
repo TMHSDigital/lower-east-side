@@ -322,7 +322,7 @@ func _park(node: Node3D, p: Vector2, dir: Vector2, model: int, coat: int, rng: R
 	var id: String = Cars.PARKED[model % Cars.PARKED.size()]
 	if rng.randf() < 0.13:
 		id = "van92" if rng.randf() < 0.6 else "box95"
-	var car := Cars.make(id, Cars.PAINTS[coat % Cars.PAINTS.size()])
+	var car := Cars.make(id, Cars.PAINTS[coat % Cars.PAINTS.size()], Cars.plate_at(p))
 	if car == null:
 		return
 	var cell := Vector2i((p / 8.0).floor())
