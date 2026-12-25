@@ -330,6 +330,8 @@ func _edge() -> void:
 		p.global_position = Vector3(out.x, 0.6, out.y)
 		for i in 4:
 			await _tree.physics_frame
+		for i in 2:  # the city comes up with a picture; a slow machine takes all those steps before one
+			await _tree.process_frame
 		var at := Vector2(p.global_position.x, p.global_position.z)
 		var river := Waterfront.is_wet(out)
 		dt._check(Outline.contains(at) and at.distance_to(Outline.nearest_inside(out)) < (8.0 if river else 3.0) and not (river and Waterfront.past_railing(at)) and p.global_position.y > -0.5,
