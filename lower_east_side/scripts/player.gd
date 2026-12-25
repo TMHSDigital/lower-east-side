@@ -72,7 +72,8 @@ static func add_gamepad_bindings() -> void:
 		"attack": JOY_BUTTON_RIGHT_SHOULDER, "block": JOY_BUTTON_LEFT_SHOULDER, "reload": JOY_BUTTON_B,
 		"weapon_next": JOY_BUTTON_DPAD_RIGHT, "weapon_prev": JOY_BUTTON_DPAD_LEFT,
 		"lock_cycle": JOY_BUTTON_RIGHT_STICK, "enter_vehicle": JOY_BUTTON_Y, "handbrake": JOY_BUTTON_A,
-		"stash": JOY_BUTTON_DPAD_DOWN, "map": JOY_BUTTON_BACK}
+		"stash": JOY_BUTTON_DPAD_DOWN, "map": JOY_BUTTON_BACK,
+		"ui_accept": JOY_BUTTON_A}  # the engine binds the D-pad for menus, but not A
 	axes["aim"] = [JOY_AXIS_TRIGGER_LEFT, 1.0]  # hold LT to aim, RT to fire
 	axes["fire"] = [JOY_AXIS_TRIGGER_RIGHT, 1.0]
 	for action in axes:

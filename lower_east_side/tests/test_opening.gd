@@ -29,6 +29,12 @@ static func run(t: SceneTree) -> void:
 		t._check(need in all, "the credits page has '%s'" % need)
 	t._check(not "GDQuest" in all, "and nobody whose work isn't in the game any more")
 
+	(load("res://scripts/player.gd") as GDScript).add_gamepad_bindings()
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	t._check(InputMap.event_is_action(a, "ui_accept"), "A on a controller presses a menu's button")
+
 	var none := [{"id": "bodega", "owned": false, "price": 600, "register": 0}]
 	var got := []
 	var last := ""
