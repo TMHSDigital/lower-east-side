@@ -18,6 +18,7 @@ static func run(t: SceneTree) -> void:
 	_far_off(t)
 	_dents(t)
 	await _crash(t)
+	await _at_the_curb(t)
 	t._finished.append(GROUP)
 
 static func _plates(t: SceneTree) -> void:
@@ -187,3 +188,44 @@ static func _crash(t: SceneTree) -> void:
 	c.free()
 	hit.free()
 	ground.free()
+
+## A parked car is the plain model until it is hit; then it rocks, stands still again and keeps the
+## dent, which goes with it when it is stolen.
+static func _at_the_curb(t: SceneTree) -> void:
+	var parked: Node3D = load("res://scripts/car_target.gd").new()
+	t.root.add_child(parked)
+	parked.global_position = Vector3(8200, 0, 0)
+	var solid: Node3D = parked._solid
+	t._check(solid.chassis == null and not solid.is_physics_processing(), "a parked car nobody hit is just its model")
+	var own: Node3D = DrivableCar.new()
+	t.root.add_child(own)
+	own.global_position = Vector3(8193, 0.0, 0)
+	own.rotation.y = PI * 0.5
+	own.velocity = Vector3(12, 0, 0)
+	own.speed = 12.0
+	own.scripted = func(): return [1.0, 0.0, false]
+	for i in 90:
+		await t.physics_frame
+		if solid.chassis != null:
+			break
+	t._check(solid.chassis != null and solid.chassis.dents() == 1, "driven into at speed it takes a dent")
+	own.free()
+	if solid.chassis == null:
+		parked.free()
+		return
+	solid.struck(Vector3(1, 0, 0), 9.0)
+	var most := 0.0
+	for i in 60:
+		solid._physics_process(DT)
+		most = maxf(most, solid.chassis.tilt().length())
+	t._check(most > 0.01, "it rocks (%.3f)" % most)
+	for i in 180:
+		solid._physics_process(DT)
+	t._check(solid.chassis.tilt() == Vector2.ZERO and not solid.is_physics_processing() and not solid.chassis.is_processing(), "and stands still again, at no cost")
+	var copy: Node3D = parked.model_copy()
+	t._check(copy != null and copy.has_meta("dents") and copy.get_meta("dents")[1] == solid.chassis.dents(), "stolen, it takes its dents along")
+	copy.free()
+	parked.take()
+	parked.release()
+	t._check(solid.chassis.dents() == 0, "and the next one at that curb is whole")
+	parked.free()

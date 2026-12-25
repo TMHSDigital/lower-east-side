@@ -8,6 +8,7 @@ const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const Cars := preload("res://scripts/cars.gd")
+const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
 const LOOT := ["car stereo", "camcorder", "cassette player", "sunglasses case", "pager"]
 const RESPAWN := 75.0
 const HEAT := 14.0
@@ -25,7 +26,7 @@ var alarm := false:
 
 var looted := false
 var taken := false  # driven off: hidden, and back when the drivable car is recycled
-var _solid: StaticBody3D  # solid to driven cars only (their PARKED_LAYER), not to people or placement rays
+var _solid: ParkedBody  # solid to driven cars only (their PARKED_LAYER), not to people or placement rays
 var _timer := 0.0
 var _model: Node3D
 var _paint := Color.WHITE  # marker colour before a break-in
@@ -47,7 +48,7 @@ func _ready() -> void:
 	setup("", colors[randi() % colors.size()], Vector3(1.8, 1.4, 4.4))
 	label.visible = false
 	add_to_group("parked_cars")
-	_solid = StaticBody3D.new()
+	_solid = ParkedBody.new()
 	_solid.collision_layer = PARKED_LAYER
 	_solid.collision_mask = 0
 	var cs := CollisionShape3D.new()
@@ -63,6 +64,7 @@ func _ready() -> void:
 		holder.position.y = -Ground.CURB  # at the curb is on the roadway
 		marker.visible = false
 		_model = holder
+		_solid.car = holder
 	_light = MeshInstance3D.new()
 	var bulb := BoxMesh.new()
 	bulb.size = Vector3(0.2, 0.1, 0.2)
@@ -112,7 +114,7 @@ func use(player) -> void:
 ## A copy of the car's fitted model, for the drivable car that replaces it; null if
 ## the car is the plain marker box (no car models installed).
 func model_copy() -> Node3D:
-	return _model.duplicate() as Node3D if _model else null
+	return _solid.copy_model()
 
 ## A one-off look for the car a job wants (jobs/job_spawns.gd): the body painted
 ## `body`, with two `stripe` stripes over the roof, so it stands out on a street of
@@ -148,6 +150,7 @@ func take() -> void:
 ## The drivable car it became was recycled: the car is back at the curb.
 func release() -> void:
 	taken = false
+	_solid.mend()
 	visible = true
 	set_deferred("monitoring", true)
 	_solid.collision_layer = PARKED_LAYER

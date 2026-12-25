@@ -11,6 +11,7 @@ extends Node3D
 
 const Art := preload("res://scripts/art.gd")
 const Cars := preload("res://scripts/cars.gd")
+const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
@@ -329,7 +330,8 @@ func _park(node: Node3D, p: Vector2, dir: Vector2, model: int, coat: int, rng: R
 	if not _parked.has(cell):
 		_parked[cell] = []
 	_parked[cell].append(p)
-	var body := StaticBody3D.new()
+	var body := ParkedBody.new()
+	body.car = car
 	body.collision_layer = LAYER
 	body.collision_mask = 0
 	var box := Art._aabb(car, Transform3D.IDENTITY)
