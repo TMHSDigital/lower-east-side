@@ -1,0 +1,148 @@
+extends RefCounted
+## Every car on the streets: which models there are (assets/cars), their paint, and where their
+## lamps, their roof and their driver's seat are. The models are to scale, in meters, standing on
+## y 0 with the front toward +Z. make() gives one as a Node3D that remembers its model in the
+## meta "car"; without the files it gives null, and the callers show a plain box.
+
+const DIR := "res://assets/cars/"
+## `head` and `tail`: [how far from the middle, height, how far along, width, height of the lamp].
+## `floor` and `room`: the height of the floor under the driver's feet, and from there to the roof.
+const MODELS := {
+	"sedan80": {"head": [0.56, 0.66, 2.24, 0.33, 0.15], "tail": [0.62, 0.66, -2.27, 0.23, 0.22], "floor": 0.12, "room": 1.16},
+	"wagon84": {"head": [0.59, 0.71, 2.08, 0.29, 0.1], "tail": [0.66, 0.71, -2.29, 0.12, 0.27], "floor": 0.12, "room": 1.2},
+	"sedan88": {"head": [0.55, 0.67, 2.21, 0.44, 0.12], "tail": [0.48, 0.72, -2.27, 0.59, 0.12], "floor": 0.12, "room": 1.16},
+	"sedan86": {"head": [0.59, 0.68, 2.03, 0.21, 0.12], "tail": [0.56, 0.79, -2.11, 0.42, 0.11], "floor": 0.12, "room": 1.18},
+	"van92": {"head": [0.66, 1.03, 2.41, 0.31, 0.1], "tail": [0.75, 0.97, -2.42, 0.16, 0.21], "floor": 0.5, "room": 1.4},
+	"box95": {"head": [0.79, 0.9, 3.0, 0.61, 0.25], "tail": [0.83, 0.65, -3.06, 0.39, 0.11], "floor": 0.8, "room": 1.4},
+	"pickup89": {"head": [0.56, 0.79, 2.25, 0.32, 0.17], "tail": [0.67, 0.78, -2.25, 0.08, 0.24], "floor": 0.4, "room": 1.2},
+}
+## The same car in another coat: the model it takes its lamps and its seat from.
+const COATS := {"taxi80": "sedan80", "cop80": "sedan80"}
+## What drives by and what is left at the curb. One that is there more often is listed more often.
+const TRAFFIC: Array[String] = ["taxi80", "taxi80", "taxi80", "sedan80", "sedan88", "sedan88", "wagon84", "sedan86", "van92", "pickup89"]
+const PARKED: Array[String] = ["sedan80", "sedan80", "sedan88", "sedan88", "wagon84", "sedan86", "sedan86", "pickup89"]
+## Dull paint, as cars of the time wore it.
+const PAINTS: Array[Color] = [Color(0.36, 0.07, 0.07), Color(0.16, 0.2, 0.27), Color(0.46, 0.44, 0.38), Color(0.09, 0.09, 0.1),
+	Color(0.38, 0.4, 0.42), Color(0.14, 0.23, 0.2), Color(0.3, 0.22, 0.15), Color(0.62, 0.61, 0.57), Color(0.12, 0.17, 0.34), Color(0.33, 0.38, 0.44)]
+const OWN_PAINT := {"taxi80": Color(0.86, 0.55, 0.06), "van92": Color(0.66, 0.65, 0.61), "box95": Color(0.68, 0.67, 0.63)}
+
+static var _mats := {}
+static var _under: PlaneMesh
+static var _roofs := {}  # model -> the middle of its roof
+
+## A car of a model from `of`, picked by `roll` and `coat` (whole numbers, random unless given).
+static func pick(of: Array[String], roll := randi(), coat := randi()) -> Node3D:
+	return make(of[roll % of.size()], PAINTS[coat % PAINTS.size()])
+
+## A car of this model; one with a coat of its own takes no notice of `paint`.
+static func make(id: String, paint := PAINTS[0]) -> Node3D:
+	var path := DIR + id + ".glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var holder := Node3D.new()
+	holder.set_meta("car", id)
+	holder.add_child((load(path) as PackedScene).instantiate())
+	for mi in _meshes(holder):
+		for i in mi.mesh.get_surface_count():
+			var part := mi.mesh.surface_get_material(i).resource_name
+			mi.set_surface_override_material(i, _paint(OWN_PAINT.get(id, paint), id == "cop80") if part == "car_paint" else _part(part))
+	var about: Dictionary = MODELS[COATS.get(id, id)]
+	var under := MeshInstance3D.new()
+	under.name = "Under"
+	under.mesh = _under_mesh()
+	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.visibility_range_end = 90.0
+	under.scale = Vector3(2.45, 1.0, about.head[2] - about.tail[2] + 0.75)
+	under.position = Vector3(0, 0.03, (about.head[2] + about.tail[2]) * 0.5)
+	holder.add_child(under)
+	return holder
+
+## The dark under a car, where no light of the sky gets: without it, it floats on a gray day.
+static func _under_mesh() -> Mesh:
+	if _under == null:
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = """shader_type spatial;
+render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+void fragment() {
+	vec2 q = max(abs(UV - 0.5) * 2.0 - vec2(0.62, 0.80), 0.0) / vec2(0.38, 0.20);
+	ALBEDO = vec3(mix(0.16, 1.0, smoothstep(0.0, 1.0, length(q))));
+}
+"""
+		_under = PlaneMesh.new()
+		_under.size = Vector2.ONE
+		_under.material = m
+	return _under
+
+## Paints a car over.
+static func repaint(car: Node3D, paint: Color) -> void:
+	for mi in _meshes(car):
+		for i in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(i).resource_name == "car_paint":
+				mi.set_surface_override_material(i, _paint(paint, false))
+
+## What MODELS says of a car made here (or of the first one, for a plain box).
+static func about(car: Node) -> Dictionary:
+	var id: String = car.get_meta("car", "sedan80") if car else "sedan80"
+	return MODELS[COATS.get(id, id)]
+
+## The middle of its roof, in its own space.
+static func roof(car: Node3D) -> Vector3:
+	var id: String = car.get_meta("car", "")
+	if not _roofs.has(id):
+		var top := Vector3.ZERO
+		for mi in _meshes(car):
+			for i in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_material(i).resource_name == "car_paint":
+					top = _top(mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+		_roofs[id] = top
+	return _roofs[id]
+
+static func _top(verts: PackedVector3Array) -> Vector3:
+	var high := 0.0
+	for v in verts:
+		high = maxf(high, v.y)
+	var from := INF
+	var to := -INF
+	for v in verts:
+		if v.y > high - 0.05:
+			from = minf(from, v.z)
+			to = maxf(to, v.z)
+	return Vector3(0, high, (from + to) * 0.5)
+
+static func _meshes(car: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	out.assign(car.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh is ArrayMesh and m.mesh.surface_get_material(0) != null))
+	return out
+
+static func _paint(c: Color, patrol: bool) -> ShaderMaterial:
+	var key := "patrol" if patrol else c.to_html()
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/car_paint.gdshader")
+		m.set_shader_parameter("color", c)
+		m.set_shader_parameter("patrol", patrol)
+		if patrol:
+			m.set_shader_parameter("dirt", 0.35)
+		_mats[key] = m
+	return _mats[key]
+
+static func _part(part: String) -> StandardMaterial3D:
+	if _mats.has(part):
+		return _mats[part]
+	var m := StandardMaterial3D.new()
+	match part:
+		"car_glass":  # dark, with the seats and whoever drives just showing
+			m.albedo_color = Color(0.02, 0.026, 0.028, 0.74)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.08
+		"car_decal":  # the lettering
+			m.albedo_texture = load(DIR + "car_decals.webp")
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.5
+		_:
+			m.albedo_texture = load(DIR + "car_trim.webp")
+			m.roughness = 0.5
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mats[part] = m
+	return m
