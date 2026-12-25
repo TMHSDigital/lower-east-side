@@ -169,7 +169,7 @@ An hour of play: take a job or two from contacts, collect from your businesses, 
 ### Art and audio direction
 
 - Keep the current look: OSM brick tenements, the facade shader with traced shop interiors, the street shader, day and night, rain.
-- Characters stay on the shared mannequin rig, differentiated by outfit tints and simple accessories (hats, jackets, bags), with a CC0 or CC-BY animation set added for melee swings, punches, pistol aim and fire, hit reactions, falls, car entry and exit. The builder picks the source; candidates include Quaternius' CC0 animation library, retargeted to the rig.
+- (Replaced since: people are Microsoft Rocketbox avatars and the player is made in the character creator; the mannequin is gone.) Characters stay on the shared mannequin rig, differentiated by outfit tints and simple accessories (hats, jackets, bags), with a CC0 or CC-BY animation set added for melee swings, punches, pistol aim and fire, hit reactions, falls, car entry and exit. The builder picks the source; candidates include Quaternius' CC0 animation library, retargeted to the rig.
 - Weapons: simple CC0 or hand-built low-poly models (bat, pipe, knuckles, handgun).
 - Audio: CC0 effects for punches, swings, gunshots (with distance falloff), car engine, skids, doors and impacts. Music remains out of scope.
 
