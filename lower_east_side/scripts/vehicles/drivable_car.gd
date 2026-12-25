@@ -69,6 +69,7 @@ const HIT_SPEED := 5.0  # m/s: slower than this, a person is only bumped and run
 const DODGE_SPEED := 10.0  # m/s: up to this, a walker in the way jumps aside in time
 const RAM_DAMAGE := 2.5  # melee damage to a fighter per m/s
 const RECYCLE_DIST := 200.0
+const CURB_SEEN := 80.0  # and this far from the curb it was taken from, where it is parked again
 const EXIT_SIDE := 1.75  # metres from the middle to where you stand after getting out
 const EXIT_SEARCH := 4.0  # how far around the car a free spot is looked for
 const NO_SPOT := Vector3(INF, INF, INF)
@@ -85,6 +86,7 @@ static var rescues := 0
 var model: Node3D  # set before adding to the tree: the fitted model to show (a copy of the parked or traffic car's)
 var health := MAX_HEALTH
 var occupant: Node3D = null  # the driver, or null
+var _left_by: Node3D = null  # who got out of it last, of their own will
 var scripted := Callable()  # (car, delta) -> [throttle, steer, handbrake]: drives instead of the occupant (autotest, bench)
 var origin: Node = null  # the parked car this was taken from; it comes back when this is recycled
 var odometer := 0.0  # metres driven
@@ -303,6 +305,7 @@ func _update_smoke() -> void:
 ## The player gets in: from now on the car takes their controls each physics step.
 func occupy(driver: Node3D) -> void:
 	occupant = driver
+	_left_by = null
 	_far_t = 0.0
 	if _engine and not is_wrecked() and not _engine.playing:
 		_engine.play()
@@ -316,6 +319,7 @@ func vacate(force := false) -> Vector3:
 		spot = _fallback_spot()
 	if spot == NO_SPOT:
 		return NO_SPOT
+	_left_by = null if force else occupant  # what it still rolls into is their doing
 	occupant = null
 	scripted = Callable()
 	braking = false
@@ -798,7 +802,7 @@ func run_down(n: Node, spd: float) -> void:
 		dmg = n.health.max_hp
 	else:
 		dmg = clampf(spd * RAM_DAMAGE, 10.0, 45.0)
-	n.health.take(dmg, Damage.MELEE, occupant)
+	n.health.take(dmg, Damage.MELEE, occupant if occupant != null else _left_by if is_instance_valid(_left_by) else null)
 	if not n.health.is_down() and n.has_method("stagger"):
 		n.stagger(1.0)
 	velocity.x *= 0.85
@@ -819,9 +823,19 @@ func _recycle_check(delta: float) -> void:
 		return
 	_far_t = 0.0
 	var p := get_tree().get_first_node_in_group("player") as Node3D
-	if p == null or p.global_position.distance_to(global_position) <= RECYCLE_DIST:
+	if p == null or p.global_position.distance_to(global_position) <= RECYCLE_DIST or not _curb_free(p):
 		return
 	recycle()
+
+## Whether the parked car can be back at its curb: nobody there to see it come, and no other car
+## left on the spot.
+func _curb_free(p: Node3D) -> bool:
+	if origin == null or not is_instance_valid(origin) or not origin is Node3D:
+		return true
+	var at: Vector3 = origin.global_position
+	if p.global_position.distance_to(at) < CURB_SEEN:
+		return false
+	return not get_tree().get_nodes_in_group("drivable").any(func(c): return c != self and c.global_position.distance_to(at) < LENGTH)
 
 func recycle() -> void:
 	if origin != null and is_instance_valid(origin) and origin.has_method("release"):
