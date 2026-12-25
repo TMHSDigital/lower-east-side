@@ -16,6 +16,8 @@ const SHOP_SIGN_RANGE := 90.0
 const STREET_SIGN_RANGE := 160.0
 const FADE := 20.0
 const NIGHT_PLATE := 0.3  # the plates are unshaded, so day_night.gd dims them by hand
+const PLATE_TALL := 0.75  # metres
+const STACK := 0.85  # from one plate to the next above it on the same pole
 ## One material for every street name plate, so night can dim them all at once.
 static var plate_mat: StandardMaterial3D
 static var _dim := 1.0  # how bright the plates' lettering is now
@@ -78,7 +80,7 @@ static func corner_signs(places, sign_spots: Array) -> Array:
 		for other in out:
 			if other.xz.distance_to(spot) < 6.0:
 				spot = other.xz
-				lift += 0.85
+				lift += STACK
 		out.append({"xz": spot, "text": plate_text, "w": plate_w, "lift": lift})
 		done[key] = done.get(key, []) + [sp.p]
 	print("SIGNS placed=%d" % out.size())
@@ -132,22 +134,26 @@ static func put_up(parent: Node3D, d: Dictionary) -> void:
 static func _corner_sign(d: Dictionary) -> Node3D:
 	var pole := MeshInstance3D.new()
 	var tall: float = 3.6 + d.lift
+	# The pole ends under the plate, and one for a second plate goes on above the first: the
+	# plates turn to the camera, so a pole behind one would stand in front of its letters.
+	var from: float = 0.0 if d.lift < 0.01 else tall - STACK + 0.15 + PLATE_TALL * 0.5
+	var to: float = tall + 0.15 - PLATE_TALL * 0.5
 	if not _poles.has(tall):
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.05
 		cyl.bottom_radius = 0.05
-		cyl.height = tall
+		cyl.height = to - from
 		var pm := StandardMaterial3D.new()
 		pm.albedo_color = Color(0.25, 0.3, 0.28)
 		cyl.material = pm
 		_poles[tall] = cyl
 	pole.mesh = _poles[tall]
-	pole.position = Vector3(d.xz.x, tall * 0.5, d.xz.y)
+	pole.position = Vector3(d.xz.x, (from + to) * 0.5, d.xz.y)
 	fade_beyond(pole, STREET_SIGN_RANGE)
-	var top := Vector3(0, tall * 0.5 + 0.15, 0)
+	var top := Vector3(0, tall + 0.15 - pole.position.y, 0)
 	var bg := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(d.w, 0.75)
+	q.size = Vector2(d.w, PLATE_TALL)
 	q.material = plate_material()
 	bg.mesh = q
 	bg.position = top
