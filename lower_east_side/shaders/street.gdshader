@@ -79,7 +79,7 @@ void fragment() {
 	float aa = fw * 0.5;
 	float puddle = smoothstep(0.57 - aa, 0.72 + aa, low + gutter * 0.12) * smoothstep(0.3, 0.9, wetness);
 	puddle = max(puddle, smoothstep(0.72 - aa, 0.79 + aa, low) * smoothstep(0.42, 0.62, big));
-	c *= mix(1.0, 0.68, wet) * (1.0 - 0.25 * puddle);
+	c *= mix(1.0, mix(0.40, 0.68, glow_on), wet) * (1.0 - 0.25 * puddle);
 	rough = mix(mix(rough, 0.32, wet), 0.05, puddle);
 
 	if (raining > 0.01 && puddle > 0.01) {
@@ -102,6 +102,6 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.4, 0.9, wet);
+	SPECULAR = mix(0.4, mix(0.6, 0.9, glow_on), wet);
 	EMISSION = c * street_glow(p) * mix(1.0, 1.5, wet);
 }

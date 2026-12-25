@@ -117,7 +117,7 @@ func apply(d: float) -> void:
 		var day: float = _base.sun * lerpf(GRAY_SUN, 1.0, open)
 		# The sun is gone early in the dusk; what is left at night is a little light from above.
 		sun.light_energy = lerpf(day, _base.sun * NIGHT_SUN, pow(d, 0.35))
-		sun.light_specular = 1.0 - d  # or the wet street would mirror a moon that isn't there
+		sun.light_specular = (1.0 - d) * lerpf(0.2, 1.0, open)  # or the wet street would mirror a moon that isn't there
 		sun.light_color = GRAY.lerp(_base.sun_color, open).lerp(MOON, d)
 	if env:
 		env.ambient_light_energy = lerpf(_base.ambient * lerpf(1.0, OPEN_AMBIENT, open), _base.ambient * NIGHT_AMBIENT, d)

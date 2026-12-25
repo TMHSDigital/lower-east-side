@@ -96,12 +96,13 @@ static func look(r: float, d: float, wet: float, cloud := -1.0) -> Dictionary:
 	var c := r if cloud < 0.0 else clampf(maxf(cloud, r), 0.0, 1.0)
 	return {
 		"sun": 1.0 - 0.6 * c,  # clouds over the sun (or the moon)
+		"glint": 1.0 - c,  # and no mirror image of the sun in the wet street
 		"sun_grey": 0.5 * c,  # share of grey in the sunlight
 		"ambient": 1.0 - 0.15 * c,
 		"sky": 1.0 - 0.35 * c,
 		"fog_color": RAIN_GREY.lerp(RAIN_GREY_NIGHT, d),
 		"fog_mix": 0.7 * c,
-		"fog_density": 1.0 + 1.8 * r,  # times the scene's own: the rain itself, not the clouds
+		"fog_density": 1.0 + 1.2 * r,  # times the scene's own: the rain itself, not the clouds
 		"fog_sky": 0.55 * c,  # added to how much fog greys the sky
 		"saturation": 1.0 - 0.25 * c,
 		"wetness": clampf(wet, 0.0, 1.0),
@@ -209,6 +210,7 @@ func _process(delta: float) -> void:
 func apply(l: Dictionary) -> void:
 	if sun:
 		sun.light_energy *= l.sun
+		sun.light_specular *= l.glint
 		sun.light_color = sun.light_color.lerp(Color(0.8, 0.82, 0.86), l.sun_grey)
 	if env:
 		env.ambient_light_energy *= l.ambient

@@ -103,7 +103,7 @@ void fragment() {
 		// Wet concrete darkens a little less than asphalt and stays duller.
 		float damp = smoothstep(0.6, 0.75, vnoise(p * 0.23 + 21.0)) * 0.35;
 		float wet = max(wetness, damp);
-		c *= mix(1.0, 0.58, wet);
+		c *= mix(1.0, mix(0.44, 0.60, glow_on), wet);
 		ALBEDO = c;
 		ROUGHNESS = mix(rough, 0.38, wet);
 		SPECULAR = mix(0.35, 0.6, wet);
