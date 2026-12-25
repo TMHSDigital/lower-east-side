@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnjjb8c1vx07s"
-path="res://.godot/imported/Female_Party_02_head_n.webp-190ed87feb2de52991efc27cfcfa85e0.ctex"
+path.s3tc="res://.godot/imported/Female_Party_02_head_n.webp-190ed87feb2de52991efc27cfcfa85e0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Female_Party_02_head_n.webp"
-dest_files=["res://.godot/imported/Female_Party_02_head_n.webp-190ed87feb2de52991efc27cfcfa85e0.ctex"]
+dest_files=["res://.godot/imported/Female_Party_02_head_n.webp-190ed87feb2de52991efc27cfcfa85e0.s3tc.ctex"]
 
 [params]
 

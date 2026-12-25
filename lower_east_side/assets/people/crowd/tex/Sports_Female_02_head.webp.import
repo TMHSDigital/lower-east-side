@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://opighp8bm1sr"
-path="res://.godot/imported/Sports_Female_02_head.webp-8c6b8d11ec8c260ee1ab1216d0c7ad02.ctex"
+path.s3tc="res://.godot/imported/Sports_Female_02_head.webp-8c6b8d11ec8c260ee1ab1216d0c7ad02.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Sports_Female_02_head.webp"
-dest_files=["res://.godot/imported/Sports_Female_02_head.webp-8c6b8d11ec8c260ee1ab1216d0c7ad02.ctex"]
+dest_files=["res://.godot/imported/Sports_Female_02_head.webp-8c6b8d11ec8c260ee1ab1216d0c7ad02.s3tc.ctex"]
 
 [params]
 

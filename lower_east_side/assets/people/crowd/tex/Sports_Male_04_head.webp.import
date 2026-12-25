@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dylnwcuxu5xgk"
-path="res://.godot/imported/Sports_Male_04_head.webp-a1917f1820be863dbeab12661f316edf.ctex"
+path.s3tc="res://.godot/imported/Sports_Male_04_head.webp-a1917f1820be863dbeab12661f316edf.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Sports_Male_04_head.webp"
-dest_files=["res://.godot/imported/Sports_Male_04_head.webp-a1917f1820be863dbeab12661f316edf.ctex"]
+dest_files=["res://.godot/imported/Sports_Male_04_head.webp-a1917f1820be863dbeab12661f316edf.s3tc.ctex"]
 
 [params]
 

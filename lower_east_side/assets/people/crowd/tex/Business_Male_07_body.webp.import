@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvf2ampj05ebf"
-path="res://.godot/imported/Business_Male_07_body.webp-6e87317e7c4fbc2a3380fb38ee7c0bba.ctex"
+path.s3tc="res://.godot/imported/Business_Male_07_body.webp-6e87317e7c4fbc2a3380fb38ee7c0bba.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Business_Male_07_body.webp"
-dest_files=["res://.godot/imported/Business_Male_07_body.webp-6e87317e7c4fbc2a3380fb38ee7c0bba.ctex"]
+dest_files=["res://.godot/imported/Business_Male_07_body.webp-6e87317e7c4fbc2a3380fb38ee7c0bba.s3tc.ctex"]
 
 [params]
 

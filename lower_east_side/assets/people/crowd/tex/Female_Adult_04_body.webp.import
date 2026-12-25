@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dieq7xqwstdms"
-path="res://.godot/imported/Female_Adult_04_body.webp-8eb16f94d29fa612cbe086893a4a110a.ctex"
+path.s3tc="res://.godot/imported/Female_Adult_04_body.webp-8eb16f94d29fa612cbe086893a4a110a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Female_Adult_04_body.webp"
-dest_files=["res://.godot/imported/Female_Adult_04_body.webp-8eb16f94d29fa612cbe086893a4a110a.ctex"]
+dest_files=["res://.godot/imported/Female_Adult_04_body.webp-8eb16f94d29fa612cbe086893a4a110a.s3tc.ctex"]
 
 [params]
 

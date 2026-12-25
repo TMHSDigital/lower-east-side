@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bu8yt3gj6nqqe"
-path="res://.godot/imported/Gardener_Male_01_body.webp-fadd281ffbaaedca343ff22ae1c39e8e.ctex"
+path.s3tc="res://.godot/imported/Gardener_Male_01_body.webp-fadd281ffbaaedca343ff22ae1c39e8e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Gardener_Male_01_body.webp"
-dest_files=["res://.godot/imported/Gardener_Male_01_body.webp-fadd281ffbaaedca343ff22ae1c39e8e.ctex"]
+dest_files=["res://.godot/imported/Gardener_Male_01_body.webp-fadd281ffbaaedca343ff22ae1c39e8e.s3tc.ctex"]
 
 [params]
 

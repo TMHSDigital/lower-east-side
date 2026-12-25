@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://djutg0hlnfqmh"
-path="res://.godot/imported/Medical_Female_01_head.webp-71b7b835eddf1a8201a8f2ef84b2e819.ctex"
+path.s3tc="res://.godot/imported/Medical_Female_01_head.webp-71b7b835eddf1a8201a8f2ef84b2e819.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/people/crowd/tex/Medical_Female_01_head.webp"
-dest_files=["res://.godot/imported/Medical_Female_01_head.webp-71b7b835eddf1a8201a8f2ef84b2e819.ctex"]
+dest_files=["res://.godot/imported/Medical_Female_01_head.webp-71b7b835eddf1a8201a8f2ef84b2e819.s3tc.ctex"]
 
 [params]
 
