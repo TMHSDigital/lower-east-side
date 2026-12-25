@@ -114,7 +114,20 @@ static func run(t: SceneTree) -> void:
 	var glow := StreetGlow.new(Rect2(0, 0, 100, 100))
 	glow.add(Vector2(50, 50), 12.0, Color(1, 0.6, 0.2))
 	t._check(glow.at(Vector2(50, 50)).r > glow.at(Vector2(56, 50)).r and glow.at(Vector2(80, 50)).r == 0.0, "a lamp's light falls off and ends")
+	_edge(t)
 	t._finished.append(GROUP)
+
+## The sidewalk's edge is smoothed by the engine's alpha edge, which gives half of every pixel away
+## near the camera if the share comes out of anything but the way to the curb: at the curb itself
+## the ALPHA has to be the threshold and the edge together, and go on rising from there.
+static func _edge(t: SceneTree) -> void:
+	var code := FileAccess.get_file_as_string("res://shaders/sidewalk.gdshader")
+	var at := func(what: String) -> float:
+		var m := RegEx.create_from_string(what + " = ([0-9.]+)").search(code)
+		return m.get_string(1).to_float() if m else -1.0
+	t._check(is_equal_approx(at.call("ALPHA"), at.call("ALPHA_SCISSOR_THRESHOLD") + at.call("ALPHA_ANTIALIASING_EDGE")),
+		"the sidewalk covers half of a pixel on the curb's line and all of one inside it")
+	t._check(code.contains("ALPHA = 0.5 + o * "), "its ALPHA goes on rising with the way to the curb")
 
 ## Which of `spots` have a car or a fence across the way to them, when `ways` are kept free.
 static func _in_the_way(t: SceneTree, b, spots: Array, ways: Array) -> Array:
