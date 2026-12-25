@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.jpg" alt="Lower East Side: a player on a sidewalk, with storefronts and green street signs" width="100%" />
+<img src=".github/assets/banner.jpg" alt="Lower East Side at night: the player on a sidewalk under neon signs, lit shop windows, an orange street lamp and parked cars" width="100%" />
 
 <br />
 <br />
@@ -34,7 +34,7 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/default.jpg" alt="The player on a sidewalk; across the street, a row of shops and the bodega with its FOR SALE sign" width="100%" />
+      <img src=".github/assets/default.jpg" alt="The player at a crosswalk on a gray day; across the street, brick buildings and the bodega with its FOR SALE sign" width="100%" />
       <sub><b>Down the block from Rivington and Ludlow.</b> The bodega across the street is for sale. $600 and it's yours.</sub>
     </td>
     <td width="50%" valign="top">
@@ -44,11 +44,11 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/traffic.jpg" alt="A yellow pickup truck crossing an intersection at Delancey Street" width="100%" />
-      <sub><b>Delancey Street.</b> Traffic follows the real street network and turns at the corners.</sub>
+      <img src=".github/assets/traffic.jpg" alt="Driving a stolen sedan up Essex Street, past parked cars and steam from a manhole" width="100%" />
+      <sub><b>Essex Street.</b> Take any car at the curb or in traffic. The others follow the real street network and turn at the corners.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/signs.jpg" alt="Storefronts with painted sign bands reading FISH MARKET and NAIL SALON" width="100%" />
+      <img src=".github/assets/signs.jpg" alt="Storefronts on Delancey Street with painted sign bands, lit windows and hanging PIZZA and HOTEL signs" width="100%" />
       <sub><b>Storefronts.</b> Over 1,500 shop signs, placed only on walls that face a street.</sub>
     </td>
   </tr>
