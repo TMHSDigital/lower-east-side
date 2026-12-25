@@ -283,6 +283,12 @@ func hold_heat() -> void:
 	if was_cooling:
 		heat_changed.emit(heat)  # the HUD drops its "(cooling)"
 
+## The police lose interest: whoever they were after is lying on the ground (combat/outcomes.gd).
+func forget_heat() -> void:
+	if heat > 0.0:
+		heat = 0.0
+		heat_changed.emit(heat)
+
 ## Takes heat off straight away (laying low), never below zero.
 func cool(amount: float) -> void:
 	if heat <= 0.0:

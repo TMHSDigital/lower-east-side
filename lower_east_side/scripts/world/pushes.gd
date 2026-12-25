@@ -5,8 +5,8 @@ extends Node
 ## A push: every so often (next_push_in) the crew next door moves on one of your zones
 ## that borders theirs. 3 to 5 of its members gather on open ground at the zone's
 ## middle for PUSH_SECS; each second they stand there the zone loses a point of control.
-## Down them all (or run them off) and the push is beaten: push_defended rep, and the
-## next push waits longer. Let control reach 0 and the zone goes back to the crew. The
+## Down them all (or run them off) and the push is beaten: push_defended rep, the zone's
+## control is back in full, and the next push waits longer. Let control reach 0 and the zone goes back to the crew. The
 ## members are only there while the player is within SPAWN_DIST of the zone; further
 ## off the push runs on without bodies (control still drops). A push isn't saved: one
 ## in progress is gone on a continued run.
@@ -255,6 +255,8 @@ func _end(result: StringName) -> void:
 	if marker != null and is_instance_valid(marker):
 		marker.queue_free()
 	marker = null
+	if result == &"defended":
+		turf.add_control(zone, turf.FLIP_AT, &"held", false)
 	print("PUSH end %s %s control=%.0f" % [zone, result, turf.control(zone)])
 	match result:
 		&"defended":

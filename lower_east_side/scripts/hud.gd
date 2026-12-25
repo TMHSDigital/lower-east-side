@@ -313,11 +313,15 @@ func _on_heat(h: float) -> void:
 	var lvl := GameState.heat_level()
 	if lvl > _last_level:
 		Art.sfx(get_tree(), "alert")
-	elif lvl <= 1 and _last_level >= 2 and not GameState.just_busted():
+	elif lvl <= 1 and _last_level >= 2 and not GameState.just_busted() and not _player_down():
 		show_toast("You lost them. Keep your head down and the heat fades.")  # #69
 	_last_level = lvl
 	_heat_fill.bg_color = HEAT_COLORS[lvl]
 	heat_label.text = heat_text(lvl, GameState.heat_cooling())
+
+func _player_down() -> bool:
+	var who := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	return who != null and who.get("health") != null and who.health.is_down()
 
 ## The heat label: the level, and "cooling" once heat is fading on its own (#69).
 static func heat_text(level: int, cooling: bool) -> String:

@@ -1,7 +1,7 @@
 extends RefCounted
 ## What being knocked out, killed or busted costs the player. One place for the rules
 ## so the cops' bust, a rival's knockout and a gunshot all agree. The stash is never
-## touched. No class_name: users preload this file.
+## touched, and the police lose interest: the heat is gone. No class_name: users preload this file.
 
 const KO_CASH_SHARE := 0.25  # of the cash on you, lost when a rival knocks you out
 const RESPAWN_DELAY := 4.0  # seconds on the ground before a knockout or death resolves
@@ -39,6 +39,7 @@ static func apply(kind: StringName, by: StringName) -> Dictionary:
 		_:
 			push_error("Unknown outcome %s" % kind)
 			return out
+	GameState.forget_heat()
 	GameState.cash_changed.emit(GameState.cash)
 	if out.weapons_lost:
 		GameState.strip_weapons()

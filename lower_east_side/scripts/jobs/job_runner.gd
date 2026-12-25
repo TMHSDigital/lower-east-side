@@ -432,6 +432,7 @@ func _finish() -> void:
 		return
 	var pay: int = GameState.job.pay
 	var zone := str(GameState.job.get("zone", def.zone))
+	var last: Array = GameState.job.places.back() if def.type == &"delivery" and not GameState.job.get("places", []).is_empty() else []
 	var killed: bool = GameState.job.get("killed", false) and def.has("kill_pay")
 	GameState.job = {}
 	_clear_spawns()
@@ -455,7 +456,17 @@ func _finish() -> void:
 		turf.credit(zone, &"job")
 	_show_marker()
 	GameState.add_cash(pay, def.get("paid", def.title.to_lower()))
+	if not last.is_empty() and turf != null and is_instance_valid(turf):
+		_package_counts(zone_of.call(Vector2(last[0], last[1])))
 	done.emit(def.id)
+
+## A package delivered on blocks nobody holds counts toward taking them (turf.gd).
+func _package_counts(zone: String) -> void:
+	if zone == "" or turf.owner_of(zone) != "":
+		return
+	turf.credit(zone, &"package")
+	if turf.owner_of(zone) == "":
+		GameState.toast.emit("These blocks are getting to know you (%d of 100)." % roundi(turf.control(zone)))
 
 ## Ends the job on with no pay: why is "timeout", "busted", "downed" or "wrecked" (or
 ## "stopped"). Everything it spawned goes.

@@ -134,6 +134,7 @@ static func run(t: SceneTree) -> void:
 	pushes.advance(0.25)
 	t._check(pushes.active.is_empty() and ended.back() == [zone, &"defended"], "all down: the push is beaten (%s)" % [ended])
 	t._check(gs.rep == rep0 + int(gs.RepCatalog.GAINS[&"push_defended"]), "push_defended rep (%d -> %d)" % [rep0, gs.rep])
+	t._check(turf.control(zone) == 100.0, "and the zone is yours in full again (%.0f)" % turf.control(zone))
 	t._check(gs.since_defense == 0.0, "the clock since the last defense restarts")
 	pushes.advance(1.0)
 	t._check(pushes._due == Pushes.next_push_in(1, false, 1.0), "the next push is scheduled after the calm (%.0f)" % pushes._due)

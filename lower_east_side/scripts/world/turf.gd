@@ -27,8 +27,9 @@ const FLIP_AT := 100.0
 const GAINS := {&"corner_down": 15.0, &"job": 25.0, &"business": 40.0}
 ## A zone nobody holds has no corner guys: it is taken by owning a business there and
 ## doing work there (a business and a job), or by two jobs. Businesses alone, however
-## many, are half (_credit_business caps them).
-const NEUTRAL_GAINS := {&"job": 50.0, &"business": 50.0}
+## many, are half (_credit_business caps them). A package run delivered there counts too, but
+## less than a job: the blocks get to know you one package at a time.
+const NEUTRAL_GAINS := {&"job": 50.0, &"business": 50.0, &"package": 25.0}
 const SPAWN_DIST := 120.0
 const DESPAWN_DIST := 160.0
 const MIN_GUYS := 2
