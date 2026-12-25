@@ -5,6 +5,7 @@ extends Node3D
 ## rounds, capped at what you can carry. It lies there LIFETIME seconds, then is gone;
 ## one you can't take anything from (rounds full) stays until then.
 
+const Held := preload("res://scripts/held.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
 
 const REACH := 1.5  # metres, on the ground
@@ -16,15 +17,9 @@ var age := 0.0
 func _ready() -> void:
 	add_to_group("gun_pickups")
 	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.22, 0.06, 0.14)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.08, 0.09)
-	mat.metallic = 0.6
-	box.material = mat
-	mi.mesh = box
-	mi.position.y = 0.04
-	mi.rotation.y = 0.6
+	mi.mesh = Held.mesh(gun)
+	mi.position.y = 0.02
+	mi.rotation = Vector3(0, 0.6, PI * 0.5)  # lying on its side
 	add_child(mi)
 	var l := Label3D.new()
 	l.text = String(WeaponCatalog.by_id(gun).get("name", "GUN"))

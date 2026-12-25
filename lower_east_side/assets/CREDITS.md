@@ -33,10 +33,11 @@ Every file bundled in `assets/`:
 | sfx/cash.ogg, sfx/walking.ogg | Kenney, Platformer starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/break_in.ogg, sfx/engine.ogg | Kenney, Racing starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/alert.ogg, sfx/bust.ogg | Kenney, FPS starter kit on GitHub (github.com/KenneyNL) | CC0 |
-| anims/actions_player_m.res, anims/actions_player_f.res | Quaternius, Universal Animation Library (Standard, free) (quaternius.com, quaternius.itch.io/universal-animation-library), put on the MakeHuman skeletons of people/player. The calm standing move (`idle`) is from the Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox) | CC0; `idle` MIT (people/LICENSE-Rocketbox.txt) |
+| anims/actions_player_m.res, anims/actions_player_f.res | Quaternius, Universal Animation Library (Standard, free) (quaternius.com, quaternius.itch.io/universal-animation-library), put on the MakeHuman skeletons of people/player. The calm standing move (`idle`) is from the Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox); the jog lies between the library's walk and run | CC0; `idle` MIT (people/LICENSE-Rocketbox.txt) |
 | people/player/ (body, clothes, hair, eyes and their pictures) | MakeHuman: the data files of MPFB 2.0.18 (github.com/makehumancommunity/mpfb2) and the MakeHuman system assets (static.makehumancommunity.org), exported as parts. The label on the jeans and a printed logo are painted over. The data is CC0; none of MPFB's program code (GPLv3) is used | CC0 |
 | people/crowd/ (everybody but the player) | Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft (github.com/microsoft/Microsoft-Rocketbox, commit 0943055). Pictures scaled down to 512 px or less. Changed: prints and a maker's name on clothes painted over, the crew's clothes painted teal, stripes on a jacket painted over, the security guards' uniforms repainted as police | MIT (people/LICENSE-Rocketbox.txt) |
 | anims/actions_crowd_m.res, anims/actions_crowd_f.res | The Quaternius library again, put on the Rocketbox skeletons; the standing move (`idle`) is Rocketbox's own | CC0; `idle` MIT (people/LICENSE-Rocketbox.txt) |
+| arms/handgun.glb, arms/bat.glb, arms/baton.glb | Made for this game, after no real make | Apache-2.0 |
 
 The other sounds (punches and swings, gunshots, the car horn, tyre skids, the spray can, rain, pigeon wings) are generated in code and use no files.
 
