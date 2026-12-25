@@ -43,6 +43,26 @@ static func run(t: SceneTree) -> void:
 	var spot: Vector3 = cars[1].global_position
 	d.free()
 
+	# Someone who wakes up across town must not find a bare street: what is near is dressed in the
+	# same frame, the nearest first, and the rest soon after.
+	var who := Node3D.new()
+	t.root.add_child(who)
+	who.position = Vector3(300, 0, 500)
+	d = Dressing.new()
+	d.setup(b, [], [])
+	t.root.add_child(d)
+	d.set_process(false)
+	d.player = who
+	d.finish(Vector2(300, 500))
+	d._process(0.016)
+	who.position = Vector3(START.x, 0, START.y)
+	d._process(0.016)
+	var bare: Array = d._jobs.filter(func(j): return Dressing.Tiles.gap(j[0], START) < Dressing.AT_ONCE)
+	var parked := d.find_children("*", "StaticBody3D", true, false).filter(func(n): return Vector2(n.global_position.x, n.global_position.z).distance_to(START) < 80.0)
+	t._check(bare.is_empty() and parked.size() > 5, "after a jump the street is dressed at once (%d parked near, %d jobs left near)" % [parked.size(), bare.size()])
+	d.free()
+	who.free()
+
 	var stealable := Node3D.new()  # one the player can take, where a car was parked before
 	stealable.position = spot
 	stealable.add_to_group("parked_cars")

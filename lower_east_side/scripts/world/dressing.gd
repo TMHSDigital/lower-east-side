@@ -25,7 +25,8 @@ const FROM_CURB := 1.12  # meters from the curb to the middle of a parked car
 const SEEN := 150.0  # meters to where a parked car is drawn
 const SMALL := 70.0  # and to where a trash bag is
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
-const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it
+const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
+const AT_ONCE := 50.0  # after a jump, the tiles this near are dressed before the next picture
 const AWNINGS: Array[Color] = [Color(0.05, 0.13, 0.08), Color(0.2, 0.035, 0.03), Color(0.04, 0.06, 0.15), Color(0.24, 0.15, 0.03), Color(0.06, 0.06, 0.065), Color(0.05, 0.12, 0.13)]
 const NEON: Array[Color] = [Color(1, 0.2, 0.15), Color(1, 0.7, 0.3), Color(0.3, 0.65, 1), Color(0.35, 1, 0.5), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(1, 0.65, 0.2), Color(1, 0.3, 0.22)]
 
@@ -40,6 +41,8 @@ var _escapes := {}  # tile -> [fire escape]
 var _tiles := {}  # tile -> its Node3D
 var _jobs: Array = []  # what is still to be dressed: [tile, what to do]
 var _at := Vector2i(99999, 99999)
+var _was := Vector2.INF  # where the player was last frame
+var _hurry := false  # after a jump, until all is dressed again
 var _parked := {}  # 8 m cell -> [where the middle of a parked car is]
 static var _kept := {}  # meshes and materials
 
@@ -122,12 +125,20 @@ func finish(xz: Vector2) -> void:
 func _process(_delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
-	var tile := Tiles.tile_of(Vector2(player.global_position.x, player.global_position.z))
+	var xz := Vector2(player.global_position.x, player.global_position.z)
+	var tile := Tiles.tile_of(xz)
 	if tile != _at:
 		_round(tile)
+	if Tiles.jumped(_was, xz):  # woke up somewhere else: not on a bare street
+		_hurry = true
+		while not _jobs.is_empty() and Tiles.gap(_jobs[0][0], xz) < AT_ONCE:
+			(_jobs.pop_front()[1] as Callable).call()
+	_was = xz
 	var t0 := Time.get_ticks_usec()
-	while not _jobs.is_empty() and Time.get_ticks_usec() - t0 < (PER_FRAME_TITLE if GameState.on_title else PER_FRAME):
+	while not _jobs.is_empty() and Time.get_ticks_usec() - t0 < (PER_FRAME_TITLE if GameState.on_title or _hurry else PER_FRAME):
 		(_jobs.pop_front()[1] as Callable).call()
+	if _jobs.is_empty():
+		_hurry = false
 
 func _round(c: Vector2i) -> void:
 	_at = c
@@ -147,6 +158,18 @@ func _round(c: Vector2i) -> void:
 	for tile in near:
 		if not _tiles.has(tile):
 			_dress(tile)
+	# The nearest first, each tile's work in its own order.
+	var by := {}
+	for j in _jobs:
+		if not by.has(j[0]):
+			by[j[0]] = []
+		by[j[0]].append(j)
+	var order := by.keys()
+	var from := Vector2(player.global_position.x, player.global_position.z) if player else (Vector2(c) + Vector2(0.5, 0.5)) * Tiles.SIZE
+	order.sort_custom(func(a, b): return Tiles.gap(a, from) < Tiles.gap(b, from))
+	_jobs.clear()
+	for tile in order:
+		_jobs.append_array(by[tile])
 
 func _dress(tile: Vector2i) -> void:
 	var node := Node3D.new()
