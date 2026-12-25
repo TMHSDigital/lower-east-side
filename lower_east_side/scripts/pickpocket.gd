@@ -82,7 +82,7 @@ static func expected_heat(cop_near := false) -> float:
 func can_lift(player) -> bool:
 	if victim == null or not is_instance_valid(victim) or cooldown > 0.0 or victim.fleeing() or not victim.visible:
 		return false
-	if victim.path.size() < 2:
+	if victim.path.size() < 2 or victim.is_down():
 		return false
 	return reachable(victim.global_position, victim.heading3(), player.global_position)
 
@@ -95,7 +95,7 @@ func prompt(player) -> String:
 ## Empty when there is nothing to say (out of reach, running), or when something
 ## else close by has a prompt, so it never talks over that.
 func hint(player) -> String:
-	if victim == null or not is_instance_valid(victim) or victim.fleeing() or not victim.visible or victim.path.size() < 2 or can_lift(player):
+	if victim == null or not is_instance_valid(victim) or victim.fleeing() or not victim.visible or victim.path.size() < 2 or victim.is_down() or can_lift(player):
 		return ""
 	var d: Vector3 = player.global_position - victim.global_position
 	if Vector2(d.x, d.z).length() > REACH or _other_prompt(player):

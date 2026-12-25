@@ -118,7 +118,7 @@ func umbrella_up() -> bool:
 static func react_to_crime(tree: SceneTree, at: Vector3, scare_dist := SCARE_DIST, skip: Node = null) -> int:
 	var seen := 0
 	for w in tree.get_nodes_in_group("pedestrians"):
-		if w == skip:
+		if w == skip or w.is_down():  # out cold, they see nothing
 			continue
 		var d := Vector2(w.position.x - at.x, w.position.z - at.z).length()
 		if d <= scare_dist:
