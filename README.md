@@ -34,6 +34,26 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
 <table>
   <tr>
     <td width="50%" valign="top">
+      <img src=".github/assets/jog.gif" alt="Moving picture: the player jogs along a Delancey Street sidewalk, past shops, a PIZZA sign and parked cars" width="100%" />
+      <sub><b>On foot.</b> Walk, jog, sprint and jump through some 2,000 buildings, all where the real ones stand.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/drive.gif" alt="Moving picture: a stolen sedan brakes for a corner and leans hard as it turns off Delancey Street onto Essex" width="100%" />
+      <sub><b>Mind the corner.</b> The body leans, the tyres hold only so much, and a crash leaves its dents.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/fight.gif" alt="Moving picture: the player and a rival trade punches outside a candy store until the rival goes down" width="100%" />
+      <sub><b>Fists first.</b> A punch counts when it lands. Three quick ones stagger, and one more puts them down.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/rain.gif" alt="Moving picture: the player walks down the middle of Delancey Street on a rainy night; lamps and signs glow and the wet road shines" width="100%" />
+      <sub><b>After dark, in the rain.</b> Lamps, neon and lit windows shine on the wet street, and fewer people see what you do.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src=".github/assets/default.jpg" alt="The player at a crosswalk on a gray day; across the street, brick buildings and the bodega with its FOR SALE sign" width="100%" />
       <sub><b>Down the block from Rivington and Ludlow.</b> The bodega across the street is for sale. $600 and it's yours.</sub>
     </td>
