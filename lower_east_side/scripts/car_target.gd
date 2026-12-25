@@ -8,13 +8,13 @@ const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const Cars := preload("res://scripts/cars.gd")
-const LOOT := ["car stereo", "laptop bag", "GPS unit", "sunglasses case", "phone"]
+const LOOT := ["car stereo", "camcorder", "cassette player", "sunglasses case", "pager"]
 const RESPAWN := 75.0
 const HEAT := 14.0
 # About one parked car in four has an alarm: pricier goods, but it screams.
 const ALARM_CHANCE := 0.25
 const ALARM_HEAT := 30.0
-const ALARM_LOOT := ["laptop bag", "phone"]
+const ALARM_LOOT := ["camcorder", "pager"]
 const PARKED_LAYER := 4  # drivable_car.gd's PARKED_LAYER
 
 var alarm := false:

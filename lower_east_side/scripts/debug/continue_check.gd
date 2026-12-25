@@ -70,7 +70,7 @@ func _first_pass(dt: Node, biz) -> void:
 		GameState.add_business(pz.id)
 		pz.register = 480
 	GameState.bills["pizzeria"] = {"owed": 33, "day": 0}  # upkeep left over from a bad day
-	player.carry("phone")
+	player.carry("phone")  # what older saves call the pager
 	GameState.rep = 340  # level 2, 340/700: both survive the restart
 	GameState.rep_changed.emit(GameState.rep)
 	GameState.stash = 340  # banked money survives the restart too
@@ -200,7 +200,7 @@ func _second_pass(dt: Node, biz) -> void:
 	dt._check(dt.get_parent()._tiles.live_at(Vector2(player.global_position.x, player.global_position.z)), "with the city there up in full")
 	dt._check(not player.in_vehicle() and dt.get_tree().get_nodes_in_group("drivable").is_empty()
 		and dt.get_viewport().get_camera_3d() == player._cam, "saved at the wheel, the run comes back on foot with no car")
-	dt._check(player.carrying == "phone", "the carried goods are restored (%s)" % player.carrying)
+	dt._check(player.carrying == "pager", "the carried goods are restored (%s)" % player.carrying)
 	dt._check(GameState.heat > 0.0 and GameState.heat <= want.heat, "the heat is restored (%.1f, saved %.1f)" % [GameState.heat, want.heat])
 	# A job on when the run was saved is not resumed: it is dropped, with a notice, and
 	# its contact offers it again (Review Focus 1).

@@ -18,7 +18,7 @@ static func run(t: SceneTree) -> void:
 		{"id": "pizzeria", "owned": false, "price": 2500, "register": 0}]
 	t._check(W.choose("", 1600, biz, false, false) == "laundromat", "next business once the previous is owned")
 	t._check(W.choose("", 3000, [biz[0], {"id": "laundromat", "owned": false, "price": 1500, "register": 0}, biz[2]], false, false) == "laundromat", "never skips ahead")
-	t._check(W.choose("phone", 0, biz, true, true) == "fence", "goods first")
+	t._check(W.choose("pager", 0, biz, true, true) == "fence", "goods first")
 	# ownership by id survives a save round trip
 	gs.owned = {"bodega": true}
 	var d: Dictionary = gs.to_save()

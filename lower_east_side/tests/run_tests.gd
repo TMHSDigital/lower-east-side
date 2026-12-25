@@ -542,7 +542,14 @@ func _test_save() -> void:
 	_check(cooled.heat == 0.0, "a bad heat value loads as calm")
 	cooled.free()
 	var MainScript = load("res://scripts/main.gd")
-	_check(MainScript.saved_item({"carrying": "laptop bag"}) == "laptop bag", "the carried item comes back")
+	_check(MainScript.saved_item({"carrying": "camcorder"}) == "camcorder", "the carried item comes back")
+	# Saves from before the 90s goods hold the old names: they come back as what the fence buys
+	# now, and sell for what they always did.
+	var FenceGoods = load("res://scripts/fence.gd")
+	var once := {"laptop bag": 220, "GPS unit": 90, "phone": 160, "car stereo": 140, "sunglasses case": 60}
+	for old: String in once:
+		var now: String = MainScript.saved_item({"carrying": old})
+		_check(FenceGoods.PRICES.get(now, 0) == once[old] and not now in ["laptop bag", "GPS unit", "phone"], "an old save's %s comes back as a %s, for the same $%d" % [old, now, once[old]])
 	_check(MainScript.saved_item({}) == "" and MainScript.saved_item({"carrying": 7}) == "", "a save with no item loads empty-handed")
 	_check(MainScript.saved_item({"carrying": "gold bar"}) == "", "an item the fence doesn't buy is dropped")
 	# #36: every business's state is saved; an old save with only the bodega still loads.
@@ -593,8 +600,8 @@ func _test_waypoint() -> void:
 	# #7: the arrow points to the fence with goods, to the bodega when it is worth a trip.
 	var Waypoint = load("res://scripts/waypoint.gd")  # refers to GameState, so load after the autoloads
 	var bod := func(owned: bool, register: int) -> Array: return [{"id": "bodega", "owned": owned, "price": 600, "register": register}]
-	_check(Waypoint.choose("phone", 0, bod.call(false, 0)) == "fence", "carrying goods points to the fence")
-	_check(Waypoint.choose("phone", 5000, bod.call(true, 400)) == "fence", "goods come first, even with a full register")
+	_check(Waypoint.choose("pager", 0, bod.call(false, 0)) == "fence", "carrying goods points to the fence")
+	_check(Waypoint.choose("pager", 5000, bod.call(true, 400)) == "fence", "goods come first, even with a full register")
 	_check(Waypoint.choose("", 100, bod.call(false, 0)) == "", "no goods and no money: no waypoint")
 	_check(Waypoint.choose("", 600, bod.call(false, 0)) == "bodega", "enough cash points to the bodega for sale")
 	_check(Waypoint.choose("", 5000, bod.call(true, 50)) == "", "a nearly empty register is not worth a trip")
@@ -602,7 +609,7 @@ func _test_waypoint() -> void:
 	# #38: with nothing else to do, the arrow points to a car to break into.
 	_check(Waypoint.choose("", 0, bod.call(false, 0), true) == "car", "a fresh run points to a car")
 	_check(Waypoint.choose("", 0, bod.call(false, 0), false) == "", "no car to break into: no waypoint")
-	_check(Waypoint.choose("phone", 0, bod.call(false, 0), true) == "fence", "goods still point to the fence")
+	_check(Waypoint.choose("pager", 0, bod.call(false, 0), true) == "fence", "goods still point to the fence")
 	_check(Waypoint.choose("", 600, bod.call(false, 0), true) == "bodega", "a bodega you can buy still comes first")
 	_check(Waypoint.choose("", 5000, bod.call(true, 0), true) == "", "with the bodega's price in hand, cars aren't worth pointing to")
 	# #36: the laundromat is next once the bodega is yours.
@@ -1274,9 +1281,9 @@ func _test_car_fence() -> void:
 	await process_frame
 	state.heat = 0.0
 	state.cars_hit = 0
-	player.carrying = "phone"
+	player.carrying = "pager"
 	car.use(player)
-	_check(player.carrying == "phone" and state.cars_hit == 0 and state.heat == 0.0 and car.prompt(player).begins_with("Hands full"),
+	_check(player.carrying == "pager" and state.cars_hit == 0 and state.heat == 0.0 and car.prompt(player).begins_with("Hands full"),
 		"with full hands a car gives nothing and keeps what you carry")
 	player.carrying = ""
 	var paint: Color = car.marker.mesh.material.albedo_color
@@ -1387,7 +1394,7 @@ func _test_pizzeria() -> void:
 	_check(Waypoint.choose("", 2400, three_biz.call(true, pizza_for_sale)) == "", "without the cash, the pizzeria is not suggested")
 	_check(Waypoint.choose("", 5000, three_biz.call(false, pizza_for_sale)) == "laundromat", "the laundromat comes before the pizzeria")
 	_check(Waypoint.choose("", 0, three_biz.call(true, {"owned": true, "price": 2500, "register": 150})) == "pizzeria", "an owned pizzeria with takings is worth collecting")
-	_check(Waypoint.choose("phone", 9000, three_biz.call(true, pizza_for_sale)) == "fence", "goods still go to the fence first")
+	_check(Waypoint.choose("pager", 9000, three_biz.call(true, pizza_for_sale)) == "fence", "goods still go to the fence first")
 	var state: Node = root.get_node("GameState")
 	var saved_owned: Dictionary = state.owned.duplicate()
 	state.owned = {"bodega": true, "pizzeria": true}

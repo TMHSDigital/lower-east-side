@@ -400,8 +400,7 @@ static func saved_owned(st: Dictionary) -> bool:
 
 ## The goods the player carried in a save, or "" if none or not something the fence buys.
 static func saved_item(d: Dictionary) -> String:
-	var item = d.get("carrying")
-	return item if typeof(item) == TYPE_STRING and Fence.PRICES.has(item) else ""
+	return Fence.known(d.get("carrying"))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:

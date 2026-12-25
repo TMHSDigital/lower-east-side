@@ -17,7 +17,7 @@ static func run(t: SceneTree) -> void:
 	var saved := [gs.cash, gs.heat, gs.busts, gs._bust_grace]
 	var player: CharacterBody3D = P.new()
 	t.root.add_child(player)
-	player.carry("laptop bag")
+	player.carry("camcorder")
 	gs._bust_grace = 0.0
 	gs.bust()
 	t._check(player.carrying == "", "a bust takes the goods in your hands")

@@ -82,7 +82,7 @@ static func _closed(t: SceneTree) -> void:
 	cop.position = Vector3(10, 0, 0)
 	t._check(ShopDoor.refusal("", Vector3.ZERO, []) == "", "the door is open")
 	t._check(ShopDoor.refusal("", Vector3.ZERO, [cop]) != "" and ShopDoor.refusal("", Vector3(-20, 0, 0), [cop]) == "", "not with a cop close by")
-	t._check(ShopDoor.refusal("phone", Vector3.ZERO, []) != "", "not while carrying goods")
+	t._check(ShopDoor.refusal("pager", Vector3.ZERO, []) != "", "not while carrying goods")
 	GameState.job = {"id": "x", "left": 30.0}
 	t._check(ShopDoor.refusal("", Vector3.ZERO, []) != "", "not during a job with a timer")
 	GameState.job = {"id": "x", "left": -1.0, "package": true}

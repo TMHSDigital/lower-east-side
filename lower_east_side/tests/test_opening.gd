@@ -46,7 +46,7 @@ static func run(t: SceneTree) -> void:
 		twice = twice or got[i] == got[i - 1]
 	t._check(got[0] == "car" and not twice, "short of money the arrow starts with a car and never sends you to the same thing twice running (%s)" % [got])
 	t._check(Waypoint.choose("", 100, none, true, false, false, "car") == "car", "unless there is nothing else")
-	t._check(Waypoint.choose("GPS unit", 100, none, true, true, true, "car") == "fence" and Waypoint.choose("", 700, none, true, true, true, "car") == "bodega", "goods in hand and money enough still come first")
+	t._check(Waypoint.choose("cassette player", 100, none, true, true, true, "car") == "fence" and Waypoint.choose("", 700, none, true, true, true, "car") == "bodega", "goods in hand and money enough still come first")
 
 	Settings.picture(true)
 	t._check(t.root.scaling_3d_scale < 0.9 and t.root.msaa_3d == Viewport.MSAA_2X, "low graphics draws a coarser picture")

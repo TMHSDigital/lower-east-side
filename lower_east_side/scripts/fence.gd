@@ -3,11 +3,20 @@ extends Interactable
 
 const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
-const PRICES := {"car stereo": 140, "laptop bag": 220, "GPS unit": 90, "sunglasses case": 60, "phone": 160}
+const PRICES := {"car stereo": 140, "camcorder": 220, "cassette player": 90, "sunglasses case": 60, "pager": 160}
+# What three of them were called in older saves; each kept its price.
+const ONCE := {"laptop bag": "camcorder", "GPS unit": "cassette player", "phone": "pager"}
 # Every few minutes of play the fence asks for one item and pays double for it.
 const WANTED_EVERY := 180.0  # seconds of play per wanted item
 
 var _slot := -1  # the time slot whose wanted item was last announced
+
+## What the fence buys an item from a save as: older saves have older names. "" if he doesn't.
+static func known(item) -> String:
+	if typeof(item) != TYPE_STRING:
+		return ""
+	var now: String = ONCE.get(item, item)
+	return now if PRICES.has(now) else ""
 
 ## The item wanted in a time slot, from the run seed alone. Play time and the seed
 ## are both saved, so a continued run asks for the same thing. Each slot steps one
