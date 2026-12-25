@@ -1,0 +1,559 @@
+extends Node3D
+## What makes a street look lived in, laid by rule along every street of the map: cars parked
+## at the curb, trash bags, cans, hydrants, chain-link round empty lots, awnings and lit signs
+## over the shops, fire escapes, water tanks on the roofs and steam from the manholes. RICH is
+## where it is laid on thickest; the same rules lay less of it everywhere else.
+##
+## It is all looks, but for the parked cars and the fences, which are solid (LAYER) to the
+## player and to cars. Everything comes from the street's own numbers, so a street looks the
+## same each time, and nothing the game places is moved by it: what it must keep off is handed
+## to it. The ground round the player is dressed tile by tile as they go, a little each frame.
+
+const Art := preload("res://scripts/art.gd")
+const Cars := preload("res://scripts/cars.gd")
+const Ground := preload("res://scripts/world/ground.gd")
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
+const StreetTrim := preload("res://scripts/world/street_trim.gd")
+const Tiles := preload("res://scripts/world/tiles.gd")
+
+const RICH: Array[Rect2] = [Rect2(-330, -270, 260, 230), Rect2(-260, -60, 330, 190)]
+const LAYER := 32  # solid to the player and to driven cars, unseen by everyone else
+const DIR := "res://assets/props/"
+const SLOT := 6.3  # meters of curb a parked car takes
+const FROM_CURB := 1.12  # meters from the curb to the middle of a parked car
+const SEEN := 150.0  # meters to where a parked car is drawn
+const SMALL := 70.0  # and to where a trash bag is
+const PER_FRAME := 900  # microseconds a frame may spend on dressing
+const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it
+const AWNINGS: Array[Color] = [Color(0.05, 0.13, 0.08), Color(0.2, 0.035, 0.03), Color(0.04, 0.06, 0.15), Color(0.24, 0.15, 0.03), Color(0.06, 0.06, 0.065), Color(0.05, 0.12, 0.13)]
+const NEON: Array[Color] = [Color(1, 0.2, 0.15), Color(1, 0.7, 0.3), Color(0.3, 0.65, 1), Color(0.35, 1, 0.5), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(1, 0.65, 0.2), Color(1, 0.3, 0.22)]
+
+static var now: Node3D
+
+var player: Node3D
+var _b  # city_builder.gd
+var _avoid := {}  # 8 m cell -> [Vector3(x, y, meters to keep off)]
+var _samples := {}  # tile -> [street sample]
+var _fronts := {}  # tile -> [shop front]
+var _escapes := {}  # tile -> [fire escape]
+var _tiles := {}  # tile -> its Node3D
+var _jobs: Array = []  # what is still to be dressed: [tile, what to do]
+var _at := Vector2i(99999, 99999)
+var _parked := {}  # 8 m cell -> [where the middle of a parked car is]
+static var _kept := {}  # meshes and materials
+
+func _ready() -> void:
+	add_to_group("dressing")
+
+## `keep_off`: [Vector3(x, y, meters)] nothing solid may stand in.
+func setup(builder, shop_fronts: Array, keep_off: Array) -> void:
+	name = "Dressing"
+	now = self
+	_b = builder
+	for k in keep_off:
+		var c := Vector2i(floori(k.x / 8.0), floori(k.y / 8.0))
+		if not _avoid.has(c):
+			_avoid[c] = []
+		_avoid[c].append(k)
+	for s in builder.street_samples:
+		_sort_in(_samples, s.p, s)
+	for f in shop_fronts:
+		_sort_in(_fronts, f.xz, f)
+	for e in builder.escapes:
+		_sort_in(_escapes, e.p, e)
+	_water_tanks(builder.tanks)
+	_steam()
+
+static func _sort_in(by: Dictionary, p: Vector2, what) -> void:
+	var tile := Tiles.tile_of(p)
+	if not by.has(tile):
+		by[tile] = []
+	by[tile].append(what)
+
+## How thick it is laid on at p.
+static func share(p: Vector2) -> float:
+	for r in RICH:
+		if r.has_point(p):
+			return 1.0
+	return 0.45
+
+## The sign that hangs at a shop front: its number in the picture, or -1 for none.
+static func neon_at(front: Dictionary) -> int:
+	var h := absi(hash(Vector3i(roundi(front.xz.x * 4.0), roundi(front.xz.y * 4.0), 77)))
+	return (h / 1000) % 8 if h % 1000 < 330.0 * share(front.xz) else -1
+
+## Adds the light of the signs to the city's.
+static func light(glow: StreetGlow, shop_fronts: Array) -> void:
+	for f in shop_fronts:
+		var k := neon_at(f)
+		if k >= 0:
+			glow.add(f.xz + f.n * 1.6, 6.5, NEON[k], 0.55)
+		elif absi(hash(f.xz)) % 3 == 0:  # the light of the shop itself
+			glow.add(f.xz + f.n * 1.2, 5.0, Color(1.0, 0.85, 0.6), 0.32)
+
+## Whether nothing here has to be kept free within `more` meters of what is kept off.
+func _clear(p: Vector2, more := 0.0) -> bool:
+	var c := Vector2i((p / 8.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for k: Vector3 in _avoid.get(Vector2i(x, y), []):
+				if Vector2(k.x, k.y).distance_to(p) < k.z + more:
+					return false
+	return true
+
+## Takes away what is solid within `r` meters of p: the game is about to put something there.
+func clear_around(p: Vector2, r := 6.0) -> void:
+	var c := Vector2i((p / 8.0).floor())
+	if not _avoid.has(c):
+		_avoid[c] = []
+	_avoid[c].append(Vector3(p.x, p.y, minf(r, 8.0)))
+	for tile in _tiles:
+		for n in _tiles[tile].get_children():
+			if n is StaticBody3D and Vector2(n.position.x, n.position.z).distance_to(p) < r:
+				n.queue_free()
+
+## Dresses the ground round a point now, all of it (a screenshot, a test).
+func finish(xz: Vector2) -> void:
+	_round(Tiles.tile_of(xz))
+	while not _jobs.is_empty():
+		(_jobs.pop_front()[1] as Callable).call()
+
+func _process(_delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var tile := Tiles.tile_of(Vector2(player.global_position.x, player.global_position.z))
+	if tile != _at:
+		_round(tile)
+	var t0 := Time.get_ticks_usec()
+	while not _jobs.is_empty() and Time.get_ticks_usec() - t0 < (PER_FRAME_TITLE if GameState.on_title else PER_FRAME):
+		(_jobs.pop_front()[1] as Callable).call()
+
+func _round(c: Vector2i) -> void:
+	_at = c
+	for tile in _tiles.keys():
+		if absi(tile.x - c.x) > 2 or absi(tile.y - c.y) > 2:
+			_jobs = _jobs.filter(func(j): return j[0] != tile)
+			_tiles[tile].queue_free()
+			for cell in _parked.keys():
+				if Tiles.tile_of(Vector2(cell) * 8.0 + Vector2(4, 4)) == tile:
+					_parked.erase(cell)
+			_tiles.erase(tile)
+	var near := []
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			near.append(Vector2i(x, y))
+	near.sort_custom(func(a, b): return (a - c).length_squared() < (b - c).length_squared())
+	for tile in near:
+		if not _tiles.has(tile):
+			_dress(tile)
+
+func _dress(tile: Vector2i) -> void:
+	var node := Node3D.new()
+	node.name = "Dressed_%d_%d" % [tile.x, tile.y]
+	add_child(node)
+	_tiles[tile] = node
+	var small := {}  # prop -> [Transform3D]
+	for s in _samples.get(tile, []):
+		for side in [-1.0, 1.0]:
+			_jobs.append([tile, _curb.bind(node, s, side, small)])
+	_jobs.append([tile, func():
+		for kind in small:
+			_many(node, _prop(kind), small[kind], [], SMALL if kind != "hydrant" else 110.0)])
+	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
+	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
+
+# ---------------------------------------------------------------- along the curb
+
+## One side of a street, half way to the samples on either side.
+func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([s.i, side, "curb"])
+	var out: Vector2 = Vector2(-s.dir.y, s.dir.x) * side
+	var hw: float = s.w * 0.5
+	var span: float = s.get("span", 15.0)
+	var thick := share(s.p)
+	var hydrant := INF
+	if rng.randf() < 0.16:
+		var along := rng.randf_range(-0.35, 0.35) * span
+		var p: Vector2 = s.p + s.dir * along + out * (hw + 0.62)
+		if _on_walk(p) and _clear(p, -1.5):
+			hydrant = along
+			_put(small, "hydrant", p, rng.randf() * TAU, 1.0)
+	var slots := maxi(1, int(span / SLOT))
+	for i in slots:
+		var along := (i + 0.5) * span / slots - span * 0.5 + rng.randf_range(-0.25, 0.25)
+		var roll := rng.randf()
+		var model := rng.randi()
+		var coat := rng.randi()
+		if roll > 0.66 * thick + 0.05 or absf(along - hydrant) < 4.2:
+			continue
+		var p: Vector2 = s.p + s.dir * along + out * (hw - FROM_CURB + rng.randf_range(-0.05, 0.08))
+		if _may_park(p, s.dir, out):
+			_park(node, p, s.dir * (-side), model, coat, rng)
+	# Trash goes out in heaps, between the cars and the walkers.
+	if rng.randf() < 0.42 * thick:
+		var mid := rng.randf_range(-0.4, 0.4) * span
+		for i in rng.randi_range(3, 9):
+			var p: Vector2 = s.p + s.dir * (mid + rng.randfn(0.0, 0.75)) + out * (hw + 0.42 + rng.randf() * 0.55)
+			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5):
+				var kind: String = "bag" if rng.randf() < 0.78 else "box"
+				_put(small, kind, p, rng.randf() * TAU, rng.randf_range(0.8, 1.15), 0.42 if i > 5 and kind == "bag" else 0.0)
+		if rng.randf() < 0.3:
+			var p: Vector2 = s.p + s.dir * (mid + 1.7) + out * (hw + 0.55)
+			if _on_walk(p) and _clear(p, -2.5):
+				_put(small, "tire", p, rng.randf() * TAU, 1.0)
+	var wall := _wall_at(s.p, out, hw)
+	if wall > 0.0 and rng.randf() < 0.4 * thick:  # cans by the door
+		for i in rng.randi_range(1, 3):
+			var p: Vector2 = s.p + s.dir * (rng.randf_range(-0.3, 0.3) * span * 0.2 + i * 0.75) + out * (wall - 0.5)
+			if _on_walk(p) and not _b.in_building(p) and _clear(p, -1.0):
+				_put(small, "can", p, rng.randf() * TAU, 1.0)
+	elif wall < 0.0 and rng.randf() < 0.9 * thick:
+		_fence(node, s, out, hw, span)
+
+func _on_walk(p: Vector2) -> bool:
+	var o: float = -_b.ground.to_curb(p)
+	return o > 0.25 and o < 7.0 and _car_near(p) > 1.45
+
+## Meters to the nearest car parked here, up to 8.
+func _car_near(p: Vector2) -> float:
+	var best := 8.0
+	var c := Vector2i((p / 8.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for q: Vector2 in _parked.get(Vector2i(x, y), []):
+				best = minf(best, q.distance_to(p))
+	return best
+
+func _put(small: Dictionary, kind: String, p: Vector2, turn: float, size: float, up := 0.0) -> void:
+	if not small.has(kind):
+		small[kind] = []
+	small[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(p.x, up, p.y)))
+
+## Meters from the middle of the street to the building there, -1 if there is none near.
+func _wall_at(p: Vector2, out: Vector2, hw: float) -> float:
+	var d := hw + 1.5
+	while d < hw + 11.0:
+		if _b.in_building(p + out * d):
+			return d
+		d += 0.4
+	return -1.0
+
+## Whether a car can stand here: along a straight piece of curb that goes on far enough for no
+## crossing, crosswalk or door to be blocked, and off everything the game has put there.
+func _may_park(p: Vector2, dir: Vector2, out: Vector2) -> bool:
+	for along in [-9.0, -5.5, -2.4, 0.0, 2.4, 5.5, 9.0]:
+		var c: float = _b.ground.to_curb(p + dir * along + out * 0.95)
+		if c < -0.35 or c > 0.75:
+			return false
+	for n in get_tree().get_nodes_in_group("drivable") if is_inside_tree() else []:
+		if Vector2(n.global_position.x, n.global_position.z).distance_to(p) < 8.5:  # room to pull out
+			return false  # one the player left here
+	return _car_near(p) > 5.4 and _clear(p, 2.2) and _clear(p + dir * 2.3, 1.0) and _clear(p - dir * 2.3, 1.0) and not _b.in_building(p)
+
+func _park(node: Node3D, p: Vector2, dir: Vector2, model: int, coat: int, rng: RandomNumberGenerator) -> void:
+	var id: String = Cars.PARKED[model % Cars.PARKED.size()]
+	if rng.randf() < 0.13:
+		id = "van92" if rng.randf() < 0.6 else "box95"
+	var car := Cars.make(id, Cars.PAINTS[coat % Cars.PAINTS.size()])
+	if car == null:
+		return
+	var cell := Vector2i((p / 8.0).floor())
+	if not _parked.has(cell):
+		_parked[cell] = []
+	_parked[cell].append(p)
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	var box := Art._aabb(car, Transform3D.IDENTITY)
+	var shape := CollisionShape3D.new()
+	shape.shape = _shape(id, box)
+	shape.position = Vector3(0, box.size.y * 0.5, box.get_center().z)
+	body.add_child(shape)
+	body.add_child(car)
+	car.position.y = -Ground.CURB
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = SEEN
+	# A plain box throws its shadow: the car itself is too much to draw four times over.
+	var shade := MeshInstance3D.new()
+	shade.mesh = _shade(id, box)
+	shade.position = Vector3(0, box.size.y * 0.46 - Ground.CURB, box.get_center().z)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shade.visibility_range_end = 80.0
+	body.add_child(shade)
+	body.position = Vector3(p.x, 0, p.y)
+	body.rotation.y = atan2(dir.x, dir.y) + rng.randf_range(-0.025, 0.025)
+	node.add_child(body)
+
+static func _shape(id: String, box: AABB) -> BoxShape3D:
+	if not _kept.has("shape " + id):
+		var b := BoxShape3D.new()
+		b.size = Vector3(minf(box.size.x, 1.9), box.size.y, box.size.z)
+		_kept["shape " + id] = b
+	return _kept["shape " + id]
+
+static func _shade(id: String, box: AABB) -> BoxMesh:
+	if not _kept.has("shade " + id):
+		var b := BoxMesh.new()
+		b.size = Vector3(minf(box.size.x, 1.9) * 0.88, box.size.y * 0.72, box.size.z * 0.93)
+		_kept["shade " + id] = b
+	return _kept["shade " + id]
+
+# ---------------------------------------------------------------- fences
+
+func _fence(node: Node3D, s: Dictionary, out: Vector2, hw: float, span: float) -> void:
+	var l := minf(span - 2.2, 14.0)
+	if l < 5.0:
+		return
+	var mid: Vector2 = s.p + out * (hw + 4.6)
+	for along in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+		var p: Vector2 = mid + s.dir * along * l
+		var o: float = -_b.ground.to_curb(p)
+		if o < 4.0 or o > 5.4 or _b.in_building(p) or _b.in_building(p + out * 2.0) or not _clear(p, 3.0) or _b.on_grass(p + out):
+			return
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(l, 2.3, 0.12)
+	shape.shape = b
+	shape.position.y = 1.15
+	body.add_child(shape)
+	var mi := MeshInstance3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_piece(st, Vector3(-l * 0.5, 0, 0), Vector3.RIGHT * l, Vector3.UP * 2.3, 0.6)
+	mi.mesh = st.commit()
+	mi.material_override = _iron()
+	mi.visibility_range_end = SEEN
+	body.add_child(mi)
+	body.position = Vector3(mid.x, 0, mid.y)
+	body.rotation.y = -atan2(s.dir.y, s.dir.x)
+	node.add_child(body)
+
+## A flat piece of ironwork from a corner along x and y (shaders/iron.gdshader).
+static func _piece(st: SurfaceTool, at: Vector3, x: Vector3, y: Vector3, kind: float) -> void:
+	var size := Vector2(x.length(), y.length())
+	st.set_normal(x.cross(y).normalized())
+	st.set_color(Color(kind, 0, 0))
+	st.set_uv2(size)
+	for c in [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]:
+		st.set_uv(c * size)
+		st.add_vertex(at + x * c.x + y * c.y)
+
+static func _iron() -> ShaderMaterial:
+	if not _kept.has("iron"):
+		_kept.iron = _material("iron")
+	return _kept.iron
+
+static func _material(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % shader)
+	return m
+
+## The materials that show the street's light or get wet.
+static func materials() -> Array:
+	return [_iron(), _look(0), _look(1), _look(2), _look(3), _steam_mat()]
+
+static func _look(what: int) -> ShaderMaterial:
+	var key := "look %d" % what
+	if not _kept.has(key):
+		var m := _material("dressing")
+		m.set_shader_parameter("what", what)
+		var pic: Resource = Art.first([DIR + "props.webp"]) if what == 0 else Art.first([DIR + "neon.webp"]) if what == 2 else null
+		if pic:
+			m.set_shader_parameter("picture", pic)
+		_kept[key] = m
+	return _kept[key]
+
+static func _steam_mat() -> ShaderMaterial:
+	if not _kept.has("steam"):
+		_kept.steam = _material("steam")
+	return _kept.steam
+
+# ---------------------------------------------------------------- pieces drawn many at once
+
+static func _prop(kind: String) -> Mesh:
+	if not _kept.has(kind):
+		var path := DIR + kind + ".glb"
+		var scene: Node = (load(path) as PackedScene).instantiate() if ResourceLoader.exists(path) else null
+		var found := scene.find_children("*", "MeshInstance3D", true, false) if scene else []
+		var mesh: Mesh = found[0].mesh.duplicate() if not found.is_empty() else BoxMesh.new()
+		if mesh is ArrayMesh:
+			mesh.surface_set_material(0, _look(0))
+		if scene:
+			scene.free()
+		_kept[kind] = mesh
+	return _kept[kind]
+
+static func _many(node: Node3D, mesh: Mesh, at: Array, colors: Array, seen: float) -> MultiMeshInstance3D:
+	if at.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+		mm.set_instance_color(i, colors[i] if i < colors.size() else Color(fposmod(i * 0.37, 1.0), 0, 0))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if seen > 0.0:
+		mi.visibility_range_end = seen + Tiles.SIZE * 0.5  # measured from the middle of them all
+	node.add_child(mi)
+	return mi
+
+## Awnings and lit signs.
+func _over_shops(node: Node3D, fronts: Array) -> void:
+	var cloth := []
+	var colors := []
+	var signs := []
+	var which := []
+	for f in fronts:
+		var h := absi(hash(Vector3i(roundi(f.xz.x * 4.0), roundi(f.xz.y * 4.0), 5)))
+		var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
+		if h % 100 < 34.0 * share(f.xz):
+			var c: Color = AWNINGS[(h / 100) % AWNINGS.size()]
+			c.a = 1.0 if (h / 1000) % 5 < 2 else 0.0
+			cloth.append(Transform3D(b, Vector3(f.xz.x, 2.36, f.xz.y)))
+			colors.append(c)
+		var k := neon_at(f)
+		if k >= 0:
+			signs.append(Transform3D(b, Vector3(f.xz.x, 3.35, f.xz.y) + b.x * 2.55))
+			which.append(Color((k + 0.5) / 8.0, 0, 0))
+	_many(node, _awning(), cloth, colors, 170.0)
+	_many(node, _blade(), signs, which, 260.0)
+
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	st.set_normal((c - a).cross(b - a).normalized())
+	for k in [[a, 0, 1], [c, 1, 0], [b, 1, 1], [a, 0, 1], [d, 0, 0], [c, 1, 0]]:
+		st.set_uv(Vector2(k[1], k[2]))
+		st.add_vertex(k[0])
+
+static func _awning() -> Mesh:
+	if not _kept.has("awning"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var w := 2.6
+		var out := 1.15
+		_quad(st, Vector3(-w, -0.42, out), Vector3(w, -0.42, out), Vector3(w, 0.0, 0.03), Vector3(-w, 0.0, 0.03))
+		_quad(st, Vector3(-w, -0.64, out), Vector3(w, -0.64, out), Vector3(w, -0.42, out), Vector3(-w, -0.42, out))
+		for x in [-w, w]:
+			_quad(st, Vector3(x, -0.42, 0.03), Vector3(x, -0.42, out), Vector3(x, -0.40, out), Vector3(x, 0.0, 0.03))
+		var m := st.commit()
+		m.surface_set_material(0, _look(1))
+		_kept.awning = m
+	return _kept.awning
+
+## A sign that stands out from the wall, to be read from both ends of the street.
+static func _blade() -> Mesh:
+	if not _kept.has("blade"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var a := 0.25
+		var b := 1.2
+		var t := 0.08
+		_quad(st, Vector3(t, 0, b), Vector3(t, 0, a), Vector3(t, 1.9, a), Vector3(t, 1.9, b))
+		_quad(st, Vector3(-t, 0, a), Vector3(-t, 0, b), Vector3(-t, 1.9, b), Vector3(-t, 1.9, a))
+		var m := st.commit()
+		m.surface_set_material(0, _look(2))
+		_kept.blade = m
+	return _kept.blade
+
+## A platform with its railing at every upper floor, and the steps between them. `p` is on the
+## wall, between two rows of windows; `w` is how wide both together are.
+func _fire_escapes(node: Node3D, all: Array) -> void:
+	var at := []
+	var top := []
+	for e in all:
+		var street := false
+		for d in [4.0, 7.0, 10.0]:
+			street = street or _b.roads.on_road(e.p + e.n * d, 0.5)
+		if not street:
+			continue
+		var turn := Basis(Vector3.UP, atan2(e.n.x, e.n.y))
+		for fl in range(1, e.floors):
+			# The steps go the other way on every other floor.
+			var flip := 1.0 if fl % 2 == 0 else -1.0
+			var b := turn * Basis(Vector3(e.w / 4.4 * flip, 0, 0), Vector3.UP, Vector3(0, 0, 1))
+			(top if fl == e.floors - 1 else at).append(Transform3D(b, Vector3(e.p.x, fl * 3.3 + 0.6, e.p.y)))
+	_many(node, _landing(true), at, [], 200.0)
+	_many(node, _landing(false), top, [], 200.0)
+
+static func _landing(steps: bool) -> Mesh:
+	var key := "landing %s" % steps
+	if not _kept.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var w := 2.2
+		var out := 1.0
+		_piece(st, Vector3(-w, 0, 0.04), Vector3(w * 2, 0, 0), Vector3(0, 0, out), 0.2)
+		_piece(st, Vector3(-w, -0.1, out), Vector3(w * 2, 0, 0), Vector3(0, 0.12, 0), 0.8)
+		_piece(st, Vector3(-w, 0, out + 0.03), Vector3(w * 2, 0, 0), Vector3(0, 0.92, 0), 0.0)
+		for x in [-w, w]:
+			_piece(st, Vector3(x, 0, 0.04), Vector3(0, 0, out), Vector3(0, 0.92, 0), 0.0)
+			_piece(st, Vector3(x * 0.92 - 0.03, -0.75, 0.03), Vector3(0.06, 0, 0), Vector3(0, 0.75, out - 0.1), 0.8)
+		if steps:
+			_piece(st, Vector3(-1.5, 0, 0.42), Vector3(0, 0, 0.52), Vector3(2.7, 3.3, 0), 0.4)
+			_piece(st, Vector3(-1.5, 0.75, 0.96), Vector3(0.05, -0.04, 0), Vector3(2.7, 3.3, 0), 0.8)
+		var m := st.commit()
+		m.surface_set_material(0, _iron())
+		_kept[key] = m
+	return _kept[key]
+
+# ---------------------------------------------------------------- once for the whole city
+
+func _water_tanks(tanks: Array) -> void:
+	var at := []
+	for t in tanks:
+		at.append(Transform3D(Basis(Vector3.UP, t.turn).scaled(Vector3.ONE * t.size), t.p))
+	var mi := _many(self, _tank(), at, [], 0.0)
+	if mi:
+		mi.name = "WaterTanks"
+
+static func _tank() -> Mesh:
+	if not _kept.has("tank"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 12
+		for i in n:
+			var a := Vector3(cos(TAU * i / n), 0, sin(TAU * i / n)) * 1.75
+			var b := Vector3(cos(TAU * (i + 1) / n), 0, sin(TAU * (i + 1) / n)) * 1.75
+			var up := Vector3.UP
+			for t in [[a + up * 2.2, b + up * 5.6, b + up * 2.2], [a + up * 2.2, a + up * 5.6, b + up * 5.6], [a * 1.06 + up * 5.6, up * 6.7, b * 1.06 + up * 5.6]]:
+				st.set_normal((a + b).normalized())
+				for v: Vector3 in t:
+					st.set_uv(Vector2((i + (0.0 if v.distance_to(a + up * v.y) < 0.2 else 1.0)) / n, (v.y - 2.2) / 3.4))
+					st.add_vertex(v)
+		for x in [-1.1, 1.1]:
+			for z in [-1.1, 1.1]:
+				for turn in 2:
+					var d := Vector3(0.12, 0, 0) if turn == 0 else Vector3(0, 0, 0.12)
+					_quad(st, Vector3(x, 0, z) - d, Vector3(x, 0, z) + d, Vector3(x, 2.3, z) + d, Vector3(x, 2.3, z) - d)
+		var m := st.commit()
+		m.surface_set_material(0, _look(3))
+		_kept.tank = m
+	return _kept.tank
+
+func _steam() -> void:
+	var at := []
+	for p: Vector2 in _b.ground.manholes():
+		if absi(hash(Vector2i(p.round()))) % 100 < 26.0 * share(p) - 6.0:
+			at.append(Transform3D(Basis(), Vector3(p.x, -Ground.CURB, p.y)))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.2, 4.2)
+	quad.center_offset = Vector3(0, 2.1, 0)
+	quad.flip_faces = false
+	var mesh := ArrayMesh.new()
+	var a := quad.get_mesh_arrays()
+	for i in a[Mesh.ARRAY_TEX_UV].size():
+		a[Mesh.ARRAY_TEX_UV][i].y = 1.0 - a[Mesh.ARRAY_TEX_UV][i].y
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	mesh.surface_set_material(0, _steam_mat())
+	var mi := _many(self, mesh, at, [], 0.0)
+	if mi:
+		mi.name = "Steam"
