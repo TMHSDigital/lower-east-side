@@ -1,7 +1,8 @@
 extends RefCounted
 ## Things done at an odd moment or in an odd order: knocked out over a card game or a tag, a job
 ## with nowhere left to go, a mark who runs for good, robbing somebody out cold, one pull of a
-## controller's trigger, jumping out of a car at speed, a banner behind a pause.
+## controller's trigger, jumping out of a car at speed, down with the police about, a package for
+## blocks nobody holds, a banner behind a pause.
 
 const GROUP := "odd_moments"
 const Ped := preload("res://scripts/pedestrian.gd")
@@ -33,6 +34,9 @@ static func run(t: SceneTree) -> void:
 	_out_cold(t, gs)
 	await _trigger(t, gs)
 	await _bail_out(t, gs)
+	await _tumble(t, gs)
+	_let_go(t, gs)
+	_packages(t, gs)
 	await _back_at_the_curb(t)
 	_rounds(t, gs)
 	await _banners(t, gs)
@@ -202,6 +206,103 @@ static func _bail_out(t: SceneTree, gs: Node) -> void:
 	car.free()
 	p.free()
 	await t.process_frame
+
+## Out of a car that is still going: a roll along the street, hurt by the speed, and never out cold
+## from the jump alone.
+static func _tumble(t: SceneTree, gs: Node) -> void:
+	var Player: GDScript = load("res://scripts/player.gd")
+	t._check(Player.tumble_hurt(5.0) == 0.0 and Player.tumble_hurt(12.0) > 10.0 and Player.tumble_hurt(25.0) > 60.0 and Player.tumble_hurt(28.0) < 95.0,
+		"hopping out at a crawl is free, at 56 mph it hurts badly (%.0f, %.0f)" % [Player.tumble_hurt(12.0), Player.tumble_hurt(25.0)])
+	for run in [[3.0, 100.0], [14.0, 100.0], [25.0, 20.0], [25.0, 100.0]]:
+		var p := _player(t)
+		var car: Node3D = DrivableCar.new()
+		t.root.add_child(car)
+		car.set_physics_process(false)
+		car.global_position = Vector3(X, 0, 40)
+		p.global_position = Vector3(X + 1.5, 0, 40)
+		await t.physics_frame
+		gs.heat = 0.0
+		t._check(p.enter_car(car), "at the wheel")
+		p.health.hp = run[1]
+		car.speed = run[0]
+		var fast: bool = run[0] > Player.TUMBLE_FROM
+		t._check(p.exit_car() and p.frozen == fast, "out at %.0f m/s: %s" % [run[0], "over the shoulder" if fast else "on your feet"])
+		var want: float = maxf(run[1] - Player.tumble_hurt(run[0]), minf(Player.TUMBLE_LEAVES, run[1]))
+		t._check(is_equal_approx(p.health.hp, want), "with %.0f health left (%.0f)" % [want, p.health.hp])
+		if fast:
+			t._check(Art.anim_player(p._model).current_animation == "roll" and p.attack() == &"", "in a roll, with no hands free")
+			var from: Vector3 = p.global_position
+			for i in 90:
+				p._physics_process(1.0 / 60.0)
+			t._check(not p.frozen and (p.global_position - from).z > 3.0, "that ends up the street, and the player gets up (%.1f m)" % (p.global_position - from).z)
+		car.free()
+		p.free()
+	# Thrown out by a bust or a knockout: no roll on top.
+	var q := _player(t)
+	var last: Node3D = DrivableCar.new()
+	t.root.add_child(last)
+	last.set_physics_process(false)
+	last.global_position = Vector3(X, 0, 40)
+	q.enter_car(last)
+	last.speed = 25.0
+	q.force_exit()
+	t._check(not q.frozen and q.health.hp == 100.0, "pulled out by the police: no roll")
+	last.free()
+	q.free()
+	await t.process_frame
+
+## Whoever is lying on the ground is no use to the police.
+static func _let_go(t: SceneTree, gs: Node) -> void:
+	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
+	t.root.add_child(hud)
+	var said := []
+	var hear := func(s): said.append(s)
+	gs.toast.connect(hear)
+	for kind in [Damage.GUN, Damage.MELEE]:
+		for other in t.get_nodes_in_group("player"):
+			other.remove_from_group("player")
+		var p := _player(t)
+		p.add_to_group("player")
+		gs._bust_grace = 0.0
+		gs.cash = 100
+		gs.heat = 0.0
+		gs.add_heat_event(&"assault_cop")
+		t._check(gs.heat_level() == 4, "a Manhunt")
+		p.health.take(500.0, kind, null)
+		t._check(p.health.is_down() and gs.heat == 0.0 and gs.heat_level() == 0, "down (%s): they lose interest" % ["fists", "a gun"][kind])
+		p.free()
+	t._check(not said.any(func(s): return "lost them" in s), "and nobody says you got away")
+	gs.toast.disconnect(hear)
+	hud.free()
+
+## Package runs count toward blocks nobody holds, less than a job; a crew's blocks take more.
+static func _packages(t: SceneTree, gs: Node) -> void:
+	var Turf: GDScript = load("res://scripts/world/turf.gd")
+	var had: Dictionary = gs.turf.duplicate(true)
+	var turf: Node = Turf.new()
+	t.root.add_child(turf)
+	var r := JobRunner.new()
+	r.turf = turf
+	var zone := ["empty"]
+	r.zone_of = func(_xz): return zone[0]
+	r.resolve = func(_place, _job, _from): return Vector2(X, 0)
+	t.root.add_child(r)
+	gs.turf = {"empty": {"owner": "", "control": 0.0, "biz": []}, "theirs": {"owner": "vesper", "control": 0.0, "biz": []}}
+	for i in 4:
+		t._check(turf.owner_of("empty") == "" and turf.control("empty") == 25.0 * i, "%d packages: %.0f of 100" % [i, turf.control("empty")])
+		gs.job_wait = {}
+		r.start("delivery")
+		r.tick(0.1, Vector3(X, 0, 0), false)
+	t._check(turf.owner_of("empty") == "player", "the fourth package takes the empty blocks")
+	zone[0] = "theirs"
+	gs.job_wait = {}
+	r.start("delivery")
+	r.tick(0.1, Vector3(X, 0, 0), false)
+	t._check(not r.active() and turf.control("theirs") == 0.0, "a package doesn't move a crew's blocks")
+	gs.job_wait = {}
+	r.free()
+	turf.free()
+	gs.turf = had
 
 ## The stolen parked car isn't back while somebody could see it come, or on top of another car.
 static func _back_at_the_curb(t: SceneTree) -> void:

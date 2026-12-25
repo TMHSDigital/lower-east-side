@@ -70,6 +70,13 @@ const LUNGE := 6.0  # ...at this many m/s at most
 const SWING_SLOW := 0.35  # share of the speed you keep while a swing is on its way back
 const SWING_BACK := 0.28  # seconds after a swing began that this lasts
 const SWING_EARLY := 0.25  # a press this long before the next swing can start is kept for it
+## Jumping out of a car that goes faster than this, in m/s, you roll, and each m/s above it hurts.
+const TUMBLE_FROM := 6.0
+const TUMBLE_HURT := 3.6
+const TUMBLE_LEAVES := 5.0  # health: a jump alone never knocks you out
+const TUMBLE_TIME := 1.25
+const TUMBLE_FAST := 9.0  # m/s along the street at the start of the roll, at most
+const TUMBLE_ASIDE := 0.35  # share of that away from the car
 const LEAN := 0.0036  # radians the body leans for each m/s² it speeds up, slows or turns
 const LEAN_MOST := 0.15
 const JUMP_EARLY := 0.12  # a jump pressed this long before landing still counts...
@@ -81,6 +88,8 @@ const GUN_KICK := 0.022  # radians the view jumps up with a shot
 ## What the last swing did, when its blow lands: &"takedown", &"hit", &"car" or &"miss".
 signal blow_landed(result: StringName)
 
+var _tumble := 0.0  # seconds of the roll left
+var _tumble_way := Vector3.ZERO
 var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
 var _lunge := Vector3.ZERO
 var _swing_asked := 0.0
@@ -1045,6 +1054,7 @@ func exit_car(force := false) -> bool:
 	if spot == car.NO_SPOT:
 		GameState.toast.emit("No room to get out here.")
 		return false
+	var going: Vector3 = car.global_basis.z * float(car.speed) if not force and "speed" in car else Vector3.ZERO
 	vehicle = null
 	if car is PhysicsBody3D:
 		(car as PhysicsBody3D).remove_collision_exception_with(self)
@@ -1071,7 +1081,38 @@ func exit_car(force := false) -> bool:
 		_out = 1.0
 		_out_from = _car_cam.global_transform
 	_place_camera(0.0, global_position)
+	if going.length() > TUMBLE_FROM:
+		_roll(going, (spot - car.global_position) * Vector3(1, 0, 1))
 	return true
+
+## What jumping out at `speed` m/s costs, in health.
+static func tumble_hurt(speed: float) -> float:
+	return maxf(absf(speed) - TUMBLE_FROM, 0.0) * TUMBLE_HURT
+
+## Out of a car that was still going: over the shoulder along the street, away from the car, and
+## hurt by how fast it went.
+func _roll(going: Vector3, off: Vector3) -> void:
+	var fast := going.length()
+	_tumble = TUMBLE_TIME
+	_tumble_way = (going.normalized() + off.normalized() * TUMBLE_ASIDE).normalized() * minf(fast, TUMBLE_FAST)
+	frozen = true
+	health.take(minf(tumble_hurt(fast), health.hp - TUMBLE_LEAVES), Health.DamageKinds.MELEE, null)
+	jolt(clampf(fast / 20.0, 0.4, 1.0))
+	Melee.play_sound(self, "hit", -4.0, 0.7)
+	_face(_tumble_way)
+	if _model:
+		Art.play(_model, &"roll", 1.46 / TUMBLE_TIME, 0.05)
+
+## One step of the roll. The feet are theirs again once it is over, unless they went down in it.
+func _tumble_step(delta: float) -> void:
+	_tumble -= delta
+	if health.is_down():
+		_tumble = 0.0
+	var left := clampf(_tumble / TUMBLE_TIME, 0.0, 1.0)
+	velocity.x = _tumble_way.x * left
+	velocity.z = _tumble_way.z * left
+	if _tumble <= 0.0 and not health.is_down():
+		frozen = false
 
 ## Forgets what the player last stood on. They don't move by themselves while driving, so that
 ## is still whatever they got in from; if it was another car's roof, their first step on foot
@@ -1281,6 +1322,8 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		velocity.x = 0
 		velocity.z = 0
+		if _tumble > 0.0:
+			_tumble_step(delta)
 		move_and_slide()
 		_stay_in()
 		_footsteps(0.0)
