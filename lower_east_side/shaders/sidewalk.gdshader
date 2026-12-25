@@ -108,10 +108,14 @@ void fragment() {
 		ROUGHNESS = mix(rough, 0.38, wet);
 		SPECULAR = mix(0.35, 0.6, wet);
 		if (!pieces) {
-			ALPHA = clamp(o / max(fwidth(o), 0.0005) + 0.5, 0.0, 1.0);
-			ALPHA_SCISSOR_THRESHOLD = 0.5;
-			ALPHA_ANTIALIASING_EDGE = 0.5;
-			ALPHA_TEXTURE_COORDINATE = p * 64.0;
+			// How much of the pixel it covers, as that share of its samples. The engine makes the
+			// share out of (ALPHA - 0.5) / fwidth(ALPHA) + 0.5, 0.5 being the threshold and the edge
+			// together, so ALPHA is the way to the curb and not a share itself: one that is 1 all
+			// over the sidewalk came out as a half near the camera, and the road showed through.
+			ALPHA = 0.5 + o * 0.25;
+			ALPHA_SCISSOR_THRESHOLD = 0.1;
+			ALPHA_ANTIALIASING_EDGE = 0.4;
+			ALPHA_TEXTURE_COORDINATE = p * 0.01;  // the engine thickens what is far off in this; nothing here
 		}
 	}
 	EMISSION = ALBEDO * street_glow(p) * mix(1.0, 1.4, wetness);

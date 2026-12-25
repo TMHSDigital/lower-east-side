@@ -30,9 +30,19 @@ float line_at(float x, float half_w, float fw) {
 	return clamp((half_w - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.0 * half_w / fw);
 }
 
-// Meters to the curb: more than 0 on the roadway.
+// Meters to the curb: more than 0 on the roadway. Blended here between the four nearest spots: the
+// sampler's own blending goes in steps of a few millimeters, which show as teeth on a curb near by.
 float to_curb(vec2 p) {
-	return texture(curb_map, (p - map_origin) / map_size).r;
+	vec2 q = clamp(p - map_origin - 0.5, vec2(0.0), map_size - 1.001);
+	ivec2 c = ivec2(q);
+	vec2 t = q - vec2(c);
+	return mix(mix(texelFetch(curb_map, c, 0).r, texelFetch(curb_map, c + ivec2(1, 0), 0).r, t.x),
+		mix(texelFetch(curb_map, c + ivec2(0, 1), 0).r, texelFetch(curb_map, c + ivec2(1, 1), 0).r, t.x), t.y);
+}
+
+// How much of a pixel lies past the line where `x` is 0, on the side where it is more.
+float past(float x) {
+	return clamp(x / max(length(vec2(dFdx(x), dFdy(x))), 0.0005) + 0.5, 0.0, 1.0);
 }
 
 // The spot in meters along and across the street it is on or beside.

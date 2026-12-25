@@ -67,8 +67,8 @@ void fragment() {
 	vec2 at = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (fract(p / 0.16) - 0.5);
 	at.x += (vnoise(p * 60.0) - 0.5) * 0.12;  // torn, not cut
 	vec2 half_size = vec2(mix(0.10, 0.30, hash(bit + 5.0)), mix(0.05, 0.16, hash(bit + 6.0)));
-	vec2 past = (abs(at) - half_size) * 0.16;
-	float scrap = step(0.955, hash(bit)) * clamp(0.5 - max(past.x, past.y) / fw, 0.0, 1.0);
+	vec2 beyond = (abs(at) - half_size) * 0.16;
+	float scrap = step(0.955, hash(bit)) * clamp(0.5 - max(beyond.x, beyond.y) / fw, 0.0, 1.0);
 	c = mix(c, vec3(mix(0.05, 0.24, hash(bit + 4.0))) * vec3(1.0, 0.92, 0.78), scrap * gutter * (1.0 - smoothstep(0.012, 0.04, fw)) * 0.75);
 
 	// It never quite dries out: low spots stay damp, and the gutter with them.
@@ -94,11 +94,12 @@ void fragment() {
 		vec2 g = e / max(r, 0.001) * ring * 0.35 * raining * puddle;
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(g.x, 1.0, g.y)), 0.0)).xyz);
 	}
-	if (d < 0.0) {
-		c = vec3(0.155, 0.148, 0.135) * (0.6 + 0.6 * vnoise(q * vec2(1.7, 0.0) + 3.0)) * mix(1.0, 0.7, wetness);
-		rough = 0.9;
-	} else {
-		c *= mix(0.55, 1.0, smoothstep(0.0, 0.16 + fw, d));  // no light gets into the corner
+	c *= mix(0.55, 1.0, smoothstep(0.0, 0.16 + fw, d));  // no light gets into the corner
+	float road = past(d);  // a pixel on the line gets some of both, or the line has steps
+	if (road < 1.0) {
+		vec3 face = vec3(0.155, 0.148, 0.135) * (0.6 + 0.6 * vnoise(q * vec2(1.7, 0.0) + 3.0)) * mix(1.0, 0.7, wetness);
+		c = mix(face, c, road);
+		rough = mix(0.9, rough, road);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
