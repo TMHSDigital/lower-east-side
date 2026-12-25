@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn8do1fvghk8g"
-path="res://.godot/imported/neon.webp-577a9d3e2ec7c456c1a72020ee881b0e.ctex"
+path.s3tc="res://.godot/imported/neon.webp-577a9d3e2ec7c456c1a72020ee881b0e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/props/neon.webp"
-dest_files=["res://.godot/imported/neon.webp-577a9d3e2ec7c456c1a72020ee881b0e.ctex"]
+dest_files=["res://.godot/imported/neon.webp-577a9d3e2ec7c456c1a72020ee881b0e.s3tc.ctex"]
 
 [params]
 
