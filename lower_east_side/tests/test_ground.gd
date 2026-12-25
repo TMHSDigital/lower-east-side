@@ -77,7 +77,58 @@ static func run(t: SceneTree) -> void:
 	d.free()
 	stealable.free()
 
+	# What the player walks up to from the street has a way in: the tables, doors and gates of the
+	# baked places, and a job's place that comes up later.
+	var spots := []
+	var baked: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/places.json"))
+	for id in baked.places:
+		if baked.places[id].has("to_street") and id != "start":
+			spots.append(Vector2(baked.places[id].xz[0], baked.places[id].xz[1]))
+	for g8 in baked.tag_gates:
+		spots.append(Vector2(g8.stand[0], g8.stand[1]))
+	var before := _in_the_way(t, b, spots, [])
+	t._check(before.size() > 0, "without it, cars are parked in front of some (%s)" % [before])
+	var after := _in_the_way(t, b, spots, spots)
+	t._check(spots.size() > 15 and after.is_empty(), "no car is parked in front of a door, a table or a tag gate (%d looked at, %s)" % [spots.size(), after])
+	d = Dressing.new()
+	d.setup(b, [], [])
+	t.root.add_child(d)
+	d.set_process(false)
+	var on: Vector2 = Vector2.INF  # a car, and the sidewalk beside it
+	d.finish(START)
+	for c in d.find_children("*", "StaticBody3D", true, false):
+		var at := Vector2(c.position.x, c.position.z)
+		if g.to_curb(at) > 0.0:
+			on = at + (at - Dressing.way_out(b.street_samples, at)).normalized() * 3.5
+			break
+	who = Node3D.new()
+	t.root.add_child(who)
+	who.position = Vector3(on.x + 400.0, 0, on.y)
+	d.player = who
+	d.keep_way(on)
+	t._check(d.find_children("*", "StaticBody3D", true, false).filter(func(n): return not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), on, d._ways[on])).is_empty(),
+		"a job's place gets its way in when the job comes up")
+	d.free()
+	who.free()
+
 	var glow := StreetGlow.new(Rect2(0, 0, 100, 100))
 	glow.add(Vector2(50, 50), 12.0, Color(1, 0.6, 0.2))
 	t._check(glow.at(Vector2(50, 50)).r > glow.at(Vector2(56, 50)).r and glow.at(Vector2(80, 50)).r == 0.0, "a lamp's light falls off and ends")
 	t._finished.append(GROUP)
+
+## Which of `spots` have a car or a fence across the way to them, when `ways` are kept free.
+static func _in_the_way(t: SceneTree, b, spots: Array, ways: Array) -> Array:
+	var d: Node3D = Dressing.new()
+	d.setup(b, [], spots.map(func(p): return Vector3(p.x, p.y, 4.0)), ways)
+	t.root.add_child(d)
+	d.set_process(false)
+	var out := []
+	for p: Vector2 in spots:
+		d.finish(p)
+		var to: Vector2 = Dressing.way_out(b.street_samples, p)
+		for n in d.find_children("*", "StaticBody3D", true, false):
+			if not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), p, to):
+				out.append(p.round())
+				break
+	d.free()
+	return out

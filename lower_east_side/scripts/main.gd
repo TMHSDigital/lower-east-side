@@ -701,7 +701,11 @@ func _spawn_gameplay() -> void:
 	jobs.name = "Jobs"
 	jobs.player = _player
 	jobs.turf = turf
-	jobs.resolve = _resolve_job_place
+	jobs.resolve = func(place: String, job: Dictionary, from: Vector2):
+		var at = _resolve_job_place(place, job, from)
+		if at != null and dressing != null:
+			dressing.keep_way(at)
+		return at
 	jobs.walk = func(a: Vector2, b: Vector2) -> float: return Courier.walk_length(a, b, Courier.streets)
 	jobs.zone_of = func(at: Vector2) -> String: return turf.zone_at(at) if turf != null else ""
 	_job_spawns = JobSpawns.new()
@@ -1307,7 +1311,7 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	for s in lamps.spots:
 		keep_off.append(Vector3(s.p.x, s.p.y, 0.3))
 	dressing = Dressing.new()
-	dressing.setup(_builder, _shop_fronts, keep_off)
+	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in())
 	dressing.player = _player if title == null else title.camera
 	_city.add_child(dressing)
 	var area := Outline.bounds().grow(60.0)
@@ -1322,6 +1326,19 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	var rain := get_tree().get_first_node_in_group("weather")
 	if rain:
 		rain.street_materials.append_array(Dressing.materials())
+
+## What the player walks up to from the street: doors, tables, contacts, tag gates and the places
+## of the jobs. A car is parked in front of none of them.
+func _ways_in() -> Array:
+	var out := _interactable_spots()
+	for id in layout:
+		if layout[id].get("to_street", Vector2.ZERO) != Vector2.ZERO:
+			out.append(layout[id].xz)
+	for place in ["@crew_shop", "@crew_mark"]:
+		var at = _resolve_job_place(place, {}, Vector2.ZERO)
+		if at != null:
+			out.append(at)
+	return out
 
 ## Flocks of pigeons on the sidewalks and corners near the player. Their own random
 ## numbers and no colliders, so they move nothing else.

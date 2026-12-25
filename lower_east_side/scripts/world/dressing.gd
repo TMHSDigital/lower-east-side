@@ -18,6 +18,7 @@ const Tiles := preload("res://scripts/world/tiles.gd")
 
 const RICH: Array[Rect2] = [Rect2(-330, -270, 260, 230), Rect2(-260, -60, 330, 190)]
 const PULL_OUT := 14.0  # meters from a car that can be stolen to the next one parked, so it can be driven off
+const WAY := 1.6  # meters: a car parked at the curb leaves this much free either side of a way in, and more
 const LAYER := 32  # solid to the player and to driven cars, unseen by everyone else
 const DIR := "res://assets/props/"
 const SLOT := 6.3  # meters of curb a parked car takes
@@ -35,6 +36,7 @@ static var now: Node3D
 var player: Node3D
 var _b  # city_builder.gd
 var _avoid := {}  # 8 m cell -> [Vector3(x, y, meters to keep off)]
+var _ways := {}  # what has a way in -> where that starts, on the street
 var _samples := {}  # tile -> [street sample]
 var _fronts := {}  # tile -> [shop front]
 var _escapes := {}  # tile -> [fire escape]
@@ -49,16 +51,16 @@ static var _kept := {}  # meshes and materials
 func _ready() -> void:
 	add_to_group("dressing")
 
-## `keep_off`: [Vector3(x, y, meters)] nothing solid may stand in.
-func setup(builder, shop_fronts: Array, keep_off: Array) -> void:
+## `keep_off`: [Vector3(x, y, meters)] nothing solid may stand in. `ways_in`: [Vector2] doors, job
+## places and the like, to be walked up to straight from the street.
+func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = []) -> void:
 	name = "Dressing"
 	now = self
 	_b = builder
 	for k in keep_off:
-		var c := Vector2i(floori(k.x / 8.0), floori(k.y / 8.0))
-		if not _avoid.has(c):
-			_avoid[c] = []
-		_avoid[c].append(k)
+		_keep_off(k)
+	for p in ways_in:
+		keep_way(p)
 	for s in builder.street_samples:
 		_sort_in(_samples, s.p, s)
 	for f in shop_fronts:
@@ -67,6 +69,44 @@ func setup(builder, shop_fronts: Array, keep_off: Array) -> void:
 		_sort_in(_escapes, e.p, e)
 	_water_tanks(builder.tanks)
 	_steam()
+
+func _keep_off(k: Vector3) -> void:
+	var c := Vector2i(floori(k.x / 8.0), floori(k.y / 8.0))
+	if not _avoid.has(c):
+		_avoid[c] = []
+	_avoid[c].append(k)
+
+## Keeps the way from p to the nearest street free: no car across it, no fence. One that stands
+## there already goes too, unless the player is near enough to see it.
+func keep_way(p: Vector2) -> void:
+	if _ways.has(p):
+		return
+	var to := way_out(_b.street_samples, p)
+	_ways[p] = to
+	for tile in _tiles:
+		for n in _tiles[tile].get_children():
+			var at := Vector2(n.position.x, n.position.z)
+			if n is StaticBody3D and in_way(at, p, to) and player != null and at.distance_to(Vector2(player.global_position.x, player.global_position.z)) > SEEN:
+				n.queue_free()
+	for i in int(p.distance_to(to) / 1.0) + 1:
+		var q := p.move_toward(to, i)
+		_keep_off(Vector3(q.x, q.y, WAY))
+
+## Whether something as long as a car, with its middle at `at`, stands in the way from p to the street.
+static func in_way(at: Vector2, p: Vector2, to: Vector2) -> bool:
+	return Geometry2D.get_closest_point_to_segment(at, p, to).distance_to(at) < 2.6 + 0.9
+
+## Where the street nearest to p has its middle.
+static func way_out(samples: Array, p: Vector2) -> Vector2:
+	var best := p
+	var near := INF
+	for s in samples:
+		var half: float = s.get("span", 15.0) * 0.5
+		var q: Vector2 = s.p + s.dir * clampf((p - s.p).dot(s.dir), -half, half)
+		if q.distance_squared_to(p) < near:
+			near = q.distance_squared_to(p)
+			best = q
+	return best
 
 static func _sort_in(by: Dictionary, p: Vector2, what) -> void:
 	var tile := Tiles.tile_of(p)
