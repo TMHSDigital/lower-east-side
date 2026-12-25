@@ -201,6 +201,9 @@ func _ready() -> void:
 	_brake_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_mesh.visible = false
 	body.sprung.add_child(_brake_mesh)
+	if model:  # a model from the street hangs a little lower than its lamps would (traffic_car.gd's SINK)
+		_light_mesh.position.y = model.position.y
+		_brake_mesh.position.y = model.position.y
 	_smoke = _make_smoke(box_of)
 	body.sprung.add_child(_smoke)
 	var s: AudioStream = Art.res(Art.SFX + "engine.ogg")
@@ -222,8 +225,9 @@ func _make_smoke(box: AABB) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "Smoke"
 	p.emitting = false
-	p.amount = 24
+	p.amount = 30
 	p.lifetime = 1.6
+	p.preprocess = 1.6  # a puff that has yet to rise would show as a black ball
 	p.position = Vector3(box.get_center().x, box.end.y - 0.15, box.end.z - 0.7)
 	p.direction = Vector3(0, 1, 0)
 	p.spread = 18.0
@@ -296,9 +300,8 @@ func _update_smoke() -> void:
 		return
 	_smoke.emitting = smoking()
 	var worse := 1.0 - clampf(health / SMOKE_AT, 0.0, 1.0)  # 0 at the smoke line, 1 wrecked
-	_smoke.amount = 16 + int(24 * worse)
 	var mat := (_smoke.mesh as QuadMesh).material as StandardMaterial3D
-	mat.albedo_color = Color(1, 1, 1).lerp(Color(0.25, 0.25, 0.25), worse)
+	mat.albedo_color = Color(1, 1, 1, 0.6).lerp(Color(0.25, 0.25, 0.25, 1.0), worse)
 
 ## The player gets in: from now on the car takes their controls each physics step.
 func occupy(driver: Node3D) -> void:
