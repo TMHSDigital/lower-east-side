@@ -45,7 +45,7 @@ static func visible_targets(from: Vector3, view_dir: Vector3, candidates: Array,
 ## `targets` without the walkers (group "pedestrians"), unless nothing but walkers is left:
 ## a lock never prefers a bystander to a fighter in the same cone.
 static func prefer_fighters(targets: Array) -> Array:
-	var others := targets.filter(func(n): return not n.is_in_group("pedestrians"))
+	var others := targets.filter(func(n): return not n.is_in_group("pedestrians") and not n.is_in_group("regulars"))
 	return others if not others.is_empty() else targets
 
 ## The target holding aim snaps to: of the visible_targets, the nearest, with a target

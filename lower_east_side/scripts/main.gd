@@ -21,6 +21,7 @@ extends Node3D
 ##                    on your zones and the protection points they pay into
 ##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger,
 ##                    and the title screen the game opens on (title_screen.gd)
+##   world/regulars.gd  the people on the stoops (regular.gd), their lines in catalog/street_talk.gd
 ##   creator/         the character creator a new run starts in (creator.gd)
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
@@ -52,6 +53,7 @@ const DOWNLOAD_TIMEOUT := 90.0  # seconds; above the 60 s the query gives the se
 
 var hud
 var _builder  # city_builder.gd, once the map is built
+var regulars: Node3D  # world/regulars.gd: the people on the stoops
 var dressing: Node3D  # world/dressing.gd: parked cars, trash, awnings
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
@@ -110,6 +112,7 @@ const MapData := preload("res://scripts/map_data.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Regulars := preload("res://scripts/world/regulars.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
 const DayNight := preload("res://scripts/day_night.gd")
@@ -823,6 +826,10 @@ func _spawn_gameplay() -> void:
 	PatrolCar.warm_up(_city)
 	_spawn_pedestrians(PEDESTRIANS)
 	var lamps := _spawn_street_lights(corners)
+	regulars = Regulars.new()
+	regulars.name = "Regulars"
+	_city.add_child(regulars)
+	regulars.setup(_builder, _places, _player, _cops, turf, placed)
 	_dress_streets(corners, lamps)
 	_spawn_pigeons()
 	_start_ambience()
@@ -1306,6 +1313,7 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 			keep_off.append(Vector3(n.global_position.x, n.global_position.z, 4.0))
 	for spot in [_spawn_xz] + layout.values().map(func(l): return l.xz):
 		keep_off.append(Vector3(spot.x, spot.y, 4.0))
+	keep_off.append_array(regulars.keep_off())
 	for d in corners:
 		keep_off.append(Vector3(d.xz.x, d.xz.y, 2.0))
 	for s in lamps.spots:

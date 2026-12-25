@@ -891,7 +891,7 @@ func _update_aim(delta: float) -> void:
 		# A lock that drops (the target went down) moves on to another fighter only: it
 		# never swings onto a walker nearby, which a fresh aim may (when no fighter is in view).
 		var next := _acquire()
-		lock_on(null if next != null and next.is_in_group("pedestrians") else next)
+		lock_on(null if next != null and (next.is_in_group("pedestrians") or next.is_in_group("regulars")) else next)
 	if locked != null:
 		var to := Targeting.aim_point(locked) - global_position
 		if Vector2(to.x, to.z).length() > 0.3:

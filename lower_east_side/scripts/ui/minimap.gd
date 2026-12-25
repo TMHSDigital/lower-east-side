@@ -124,6 +124,8 @@ func _draw() -> void:
 	for k in 2:
 		for w in th[k]:
 			var p := half + world_to_map(w, center, px_per_m, rot)
+			if k == 0 and GameState.elapsed < GameState.tip_until and not Rect2(Vector2.ZERO, size).grow(-DOT).has_point(p):
+				p = half + clamp_to_rim(p - half, rim)  # somebody on the block said where it is
 			if Rect2(Vector2.ZERO, size).grow(-2.0).has_point(p):
 				dots.append_array([p - Vector2(DOT * 0.5, 0), p + Vector2(DOT * 0.5, 0)])
 				cols.append(COP_DOT if k == 0 else FIGHTER_DOT)

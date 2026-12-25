@@ -56,6 +56,7 @@ const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
 const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
 
+var height := 0.0  # meters tall; 0 = as it comes
 var path: PackedVector2Array  # street centreline
 var half_width := 5.0
 var side := 1.0  # 1 = right of the centreline going forwards, -1 = left
@@ -158,6 +159,8 @@ func _ready() -> void:
 	if who == "":
 		who = Crowd.PEDESTRIANS[rng.randi() % Crowd.PEDESTRIANS.size()]
 	_height = rng.randf_range(1.58, 1.74) if who.contains("Female") else rng.randf_range(1.7, 1.88)
+	if height > 0.0:
+		_height = height
 	_model = Crowd.person(who, _height)
 	has_umbrella = rng.randf() < UMBRELLA_SHARE
 	_rain_t = rng.randf() * RAIN_CHECK  # spread the weather checks over the frames
@@ -330,10 +333,31 @@ func blocked_by(pos: Vector3) -> bool:
 	return ahead > 0.0 and ahead < 1.2 and across < 0.6
 
 func _place() -> void:
-	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side) + _dodge
+	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side)
+	p += round_groups(p) + _dodge
 	position = Vector3(p.x, 0.0, p.y)
 	var f := heading3()
 	rotation.y = atan2(f.x, f.z)
+
+## Where people sit out on the sidewalk (world/regulars.gd), and how far out a walker goes round them:
+## [{"at": Vector2 on the walkers' line, "along": Vector2 the wall's way, "half": meters, "by": Vector2}].
+static var groups: Array = []
+
+## How far off their line a walker at p is, to go round whoever sits there.
+static func round_groups(p: Vector2) -> Vector2:
+	var out := Vector2.ZERO
+	for g in groups:
+		var d: Vector2 = p - g.at
+		if absf(d.x) > 9.0 or absf(d.y) > 9.0:
+			continue
+		var along: Vector2 = g.along
+		if absf(d.dot(along.orthogonal())) < 1.2:
+			out += g.by * (1.0 - smoothstep(g.half, g.half + 2.6, absf(d.dot(along))))
+	return out
+
+## Anybody who isn't in the fight: a walker, or one of the regulars.
+static func is_civilian(n: Node) -> bool:
+	return n.is_in_group("pedestrians") or n.is_in_group("regulars")
 
 ## Moves to a sidewalk spot NEAR_MIN..NEAR_MAX from pp (a ground-plane point), if there is an
 ## open one, clear of shop fronts. False if not.

@@ -592,6 +592,8 @@ func _knocks(before: Vector3) -> void:
 	if dmg > 0.0:
 		take_damage(dmg)
 		knocked(-lost / into, into)
+		if is_inside_tree():
+			get_tree().call_group("regulars_street", "crash", global_position, into, occupant)
 		var told := []
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i)
@@ -798,7 +800,7 @@ func _people(_delta: float) -> void:
 ## heat, rep and a cop's anger follow the usual rules. The car loses a little speed.
 func run_down(n: Node, spd: float) -> void:
 	var dmg: float
-	if n.is_in_group("pedestrians"):
+	if n.is_in_group("pedestrians") or n.is_in_group("regulars"):
 		dmg = n.health.max_hp
 	else:
 		dmg = clampf(spd * RAM_DAMAGE, 10.0, 45.0)

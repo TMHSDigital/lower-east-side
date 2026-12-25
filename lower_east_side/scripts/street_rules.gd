@@ -29,6 +29,7 @@ const HEAT_EVENTS := {
 }
 const GUNFIRE_HEAR_DIST := 60.0  # fighters (rival crews, cops) this close hear a shot
 const GUNFIRE_SCARE_DIST := 40.0  # walkers this close run, pigeons this close take off
+const FIGHT_NEXT_TO := 5.0  # the regulars have seen fights: only one this close gets them off the steps
 const FIGHT_SCARE_DIST := 15.0  # walkers this close to a blow landing run
 
 ## True if any cop is within dist metres of pos on the ground plane. Cops not yet in
@@ -89,6 +90,7 @@ static func crime(tree: SceneTree, pos: Vector3, heat: float, witness_heat := Pe
 static func gunfire(tree: SceneTree, pos: Vector3) -> void:
 	GameState.add_heat_event(&"gunfire")
 	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("regulars_street", "trouble", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)
 
@@ -97,6 +99,7 @@ static func gunfire(tree: SceneTree, pos: Vector3) -> void:
 ## crime, so it adds no heat.
 static func npc_gunfire(tree: SceneTree, pos: Vector3) -> void:
 	Pedestrian.react_to_crime(tree, pos, GUNFIRE_SCARE_DIST)
+	tree.call_group("regulars_street", "trouble", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("pigeons", "hear_gunshot", pos, GUNFIRE_SCARE_DIST)
 	tree.call_group("hears_gunfire", "on_gunfire", pos, GUNFIRE_HEAR_DIST)
 
@@ -104,3 +107,4 @@ static func npc_gunfire(tree: SceneTree, pos: Vector3) -> void:
 ## FIGHT_SCARE_DIST run. No heat: the player's own assault is charged by what it hurts.
 static func fight(tree: SceneTree, pos: Vector3) -> void:
 	Pedestrian.react_to_crime(tree, pos, FIGHT_SCARE_DIST)
+	tree.call_group("regulars_street", "trouble", pos, FIGHT_NEXT_TO)
