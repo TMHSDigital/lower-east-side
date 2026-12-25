@@ -30,6 +30,13 @@ that has none (cut as scripts/catalog/turf_areas.gd says); it never changes what
 there. Don't edit them by hand: saves depend on the zones and tag gates staying where
 they are.
 
+streets.bin is the streets of les.json drawn as a picture from above: how far each spot is
+from the curb, which way the street runs there, and where the paint and the manholes are
+(scripts/world/ground.gd). It is made from the map data and under the same license.
+tools/test.ps1 -BakeWorld writes it when the streets have changed; delete it first if only
+the way ground.gd draws them did. Without it the game draws it at every start, which takes
+a few seconds.
+
 If les.json is missing, the game downloads the box round the outline on first run and
 caches it in the user data folder, as les_cache_<area>.json: the name goes by the box
 asked for, so a cache of another area (such as the first map's les_cache.json) is
