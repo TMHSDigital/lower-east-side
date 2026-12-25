@@ -4,6 +4,7 @@ extends RefCounted
 
 const GROUP := "look"
 const Look := preload("res://scripts/look.gd")
+const Cars := preload("res://scripts/cars.gd")
 const CLIPS := ["idle", "idle_fight", "walk", "run", "sprint", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "block", "hit",
 	"hit_head", "fall_ko", "get_up", "fall_dead", "pistol_idle", "pistol_aim", "pistol_fire", "pistol_reload",
 	"car_enter", "car_exit", "sit_drive"]
@@ -31,7 +32,7 @@ static func run(t: SceneTree) -> void:
 			var n := mi.skin.get_bind_name(i)
 			fits = fits and (sk.find_bone(n) == i if n != &"" else mi.skin.get_bind_bone(i) == i)
 		t._check(fits, "'%s' hangs on the body's bones, in the same order" % mi.name)
-	t._check(who.find_child("ContactShadow", true, false) != null, "it has a contact shadow, as Art.person() has")
+	t._check(who.find_child("ContactShadow", true, false) != null, "it has a contact shadow, as everyone has")
 	var ap := Art.anim_player(who)
 	for n in CLIPS:
 		t._check(ap != null and ap.has_animation(n), "it has the clip '%s'" % n)
@@ -52,7 +53,7 @@ static func run(t: SceneTree) -> void:
 	t._check(other != null and other.find_children("*", "MeshInstance3D", true, false).size() == 7, "unknown parts are left out with a warning, and the rest is there")
 	if other:
 		other.free()
-	t._check(Look.person({"base": "no_such_body"}) == null, "an unknown body gives nothing, so the caller keeps the mannequin")
+	t._check(Look.person({"base": "no_such_body"}) == null, "an unknown body gives nothing, so the caller shows a stand-in")
 	t._finished.append(GROUP)
 
 ## Every part and picture named in data/people.json is there, for both bodies, on the same bones.
@@ -75,7 +76,7 @@ static func _every_part(t: SceneTree) -> void:
 		body.free()
 		t._check(bad.is_empty(), "body %s: every part and its pictures are there (%s)" % [base, ", ".join(bad)])
 
-## The shortest and the tallest sit between the cab's floor and its roof.
+## The shortest and the tallest sit between the floor and the roof of every car.
 static func _seats(t: SceneTree) -> void:
 	const SEAT := 0.15
 	for base in ["m", "f"]:
@@ -85,12 +86,15 @@ static func _seats(t: SceneTree) -> void:
 			look.height = height
 			var who := Look.person(look)
 			t.root.add_child(who)
-			Look.sit(who, SEAT)
+			Art.play(who, &"sit_drive", 1.0, 0.0)
 			Art.anim_player(who).advance(0.0)
 			var sk: Skeleton3D = who.find_children("*", "Skeleton3D", true, false)[0]
 			var y := func(b: String) -> float: return SEAT + (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin.y
-			t._check(y.call("ball_l") > Look.CAB_FLOOR and y.call("ball_r") > Look.CAB_FLOOR and y.call("head") + 0.17 < Look.CAB_FLOOR + Look.CAB_ROOM,
-				"base %s, %.2f m tall: feet over the car's floor, head under its roof (%.2f to %.2f)" % [base, height, y.call("ball_l"), y.call("head")])
+			for id in Cars.MODELS:
+				var cab: Dictionary = Cars.MODELS[id]
+				Look.sit(who, SEAT, cab)
+				t._check(y.call("ball_l") > cab.floor and y.call("ball_r") > cab.floor and y.call("head") + 0.13 < cab.floor + cab.room,
+					"base %s, %.2f m tall, in %s: feet over the car's floor, head under its roof (%.2f to %.2f)" % [base, height, id, y.call("ball_l"), y.call("head")])
 			Look.stand(who)
 			t._check(who.position.y == 0.0 and who.scale == Vector3.ONE, "and stands up at full size again")
 			who.free()

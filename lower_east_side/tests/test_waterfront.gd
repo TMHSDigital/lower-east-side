@@ -292,6 +292,11 @@ static func _chased(t: SceneTree, b) -> void:
 	cop.snap_to_road()
 	cop.pursuing = true
 	cop.chase_target = target
+	# Wanted, as in any chase: without that it turns at random at a fork, and the check hangs on luck.
+	cop.player = target
+	var state: Node = t.root.get_node("GameState")
+	var heat: float = state.heat
+	state.heat = 60.0
 	var at := 0.0
 	for i in 6:
 		at += way[i].distance_to(way[i + 1])
@@ -307,6 +312,7 @@ static func _chased(t: SceneTree, b) -> void:
 		at += 20.0 / 60.0
 		steps += 1
 		furthest = maxf(furthest, cop.global_position.distance_to(target.global_position))
+	state.heat = heat
 	var gap := cop.global_position.distance_to(target.global_position)
 	t._check(steps > 25 * 60 and gap < 60.0, "a patrol car keeps up with a car down the FDR (%.0f m behind after %d s, %.0f at most)" % [gap, steps / 60, furthest])
 	target.global_position = Vector3(850, 0.1, 640)
@@ -500,6 +506,11 @@ static func _shoreline(t: SceneTree, b, city: Node3D) -> void:
 					over[p.round()] = true
 				elif d < Waterfront.WALK_IN + Waterfront.WALK_WIDE * 0.5 - 0.1 and c[i].r < 0.45 and c[i].b > 0.3:
 					on_boards[p.round()] = true
+	for s in _along_shore(4.0):  # the roadway is one sheet for the whole city (world/ground.gd)
+		if Waterfront.is_wet(s[0] + s[1] * 2.5) and _asphalt(b, s[0] + s[1] * 2.5):
+			over[(s[0] + s[1] * 2.5).round()] = true
+		if _asphalt(b, s[0] - s[1] * (Waterfront.WALK_IN + 0.5)):
+			on_boards[s[0].round()] = true
 	t._check(over.is_empty(), "no road or path is drawn over the river (%d points, %s)" % [over.size(), over.keys().slice(0, 4)])
 	t._check(on_boards.is_empty(), "nor any asphalt over the promenade (%d points, %s)" % [on_boards.size(), on_boards.keys().slice(0, 4)])
 	var out := []
@@ -565,13 +576,7 @@ static func _joins(t: SceneTree, b) -> void:
 
 ## Whether asphalt is drawn at p.
 static func _asphalt(b, p: Vector2) -> bool:
-	var a: Array = b.tiles[Tiles.tile_of(p)].get_node("Roads").mesh.surface_get_arrays(0)
-	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	for i in range(0, v.size(), 3):
-		if a[Mesh.ARRAY_COLOR][i].r < 0.45 and a[Mesh.ARRAY_COLOR][i].b > 0.3 \
-				and Geometry2D.point_is_inside_triangle(p, Vector2(v[i].x, v[i].z), Vector2(v[i + 1].x, v[i + 1].z), Vector2(v[i + 2].x, v[i + 2].z)):
-			return true
-	return false
+	return b.ground.to_curb(p) > 0.0
 
 ## Whatever is in the way, a swimmer or a car stands again close to where they went in, on
 ## ground that is free.

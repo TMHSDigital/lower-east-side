@@ -17,11 +17,11 @@ static func run(t: SceneTree) -> void:
 
 	t._check(CrewCatalog.ALL.size() == 1, "Milestone 1 has one crew")
 	var c: Dictionary = CrewCatalog.ALL[0]
-	for key in ["id", "name", "color", "hostile_rep", "home_zone", "loadout", "tint"]:
+	for key in ["id", "name", "color", "hostile_rep", "home_zone", "loadout"]:
 		t._check(c.has(key), "the crew has a %s" % key)
 	t._check(CrewCatalog.TURF_REV == CrewCatalog.ALL.map(func(q): return int(q.get("rev", -1))).max() and CrewCatalog.ALL.all(func(q): return q.has("rev")),
 		"every crew has a rev, and TURF_REV is the highest: older saves would never give a newer crew its turf")
-	t._check(c.hostile_rep == 2 and c.color is Color and c.tint.has("Azul"), "it turns hostile at rep 2 and has a colour and outfit")
+	t._check(c.hostile_rep == 2 and c.color is Color, "it turns hostile at rep 2 and has a colour")
 	t._check(is_equal_approx(c.loadout.melee, 0.7) and is_equal_approx(c.loadout.handgun, 0.3), "its mix is 70% melee, 30% handgun")
 	t._check(c.melee.all(func(id): return not WeaponCatalog.by_id(id).is_empty()), "its melee weapons are in the weapon catalog")
 	t._check(CrewCatalog.by_id(c.id) == c and CrewCatalog.by_id("nobody").is_empty(), "crews are found by id")
@@ -65,7 +65,7 @@ static func run(t: SceneTree) -> void:
 	t.root.add_child(g)
 	g.set_physics_process(false)
 	g.target = player
-	t._check(g.crew == id and g.zone_id == "z01" and g.tints == c.tint and g.is_in_group("crew_members"), "a corner guy wears his crew's colours")
+	t._check(g.crew == id and g.zone_id == "z01" and g.figure in load("res://scripts/crowd.gd").CREW and g.is_in_group("crew_members"), "a corner guy is one of the crew's people, in its colours")
 	t._check(not g.hostile_to_player and g.holding(), "he starts on his corner, not hostile")
 	g.health.take(5.0, Damage.MELEE, player)
 	t._check(CrewCatalog.provoked(id) and g.hostile_to_player, "hurting him provokes him and the crew")

@@ -798,19 +798,20 @@ func _test_hud_fit() -> void:
 	_finished.append("hud_fit")
 
 func _test_info() -> void:
-	# #29: the goal, controls and credits fade from the HUD, and the pause menu keeps them.
+	# #29: the pause menu lists the goal and the controls, and opens the credits page. The game
+	# itself shows neither: only the first steps, a line at a time (test_opening.gd).
 	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
 	root.add_child(hud)
-	hud.info_secs = 0.1
-	hud.set_info("Goal line\n{controls}\nMap data (c) OpenStreetMap contributors.")
-	_check(hud.info_label.modulate.a == 1.0 and "OpenStreetMap" in hud.info_label.text, "the info block shows at the start")
-	await create_timer(2.0).timeout
-	_check(hud.info_label.modulate.a == 0.0, "the info block fades after its time")
+	hud.set_info("Goal line\n{controls}")
 	var menu: CanvasLayer = load("res://scripts/pause_menu.gd").new()
 	root.add_child(menu)
 	await process_frame
 	menu.open()
-	_check(menu.about.visible and "OpenStreetMap" in menu.about.text and "Goal line" in menu.about.text, "the pause menu shows the goal, controls and credits")
+	_check(menu.about.visible and "Goal line" in menu.about.text, "the pause menu shows the goal and the controls")
+	menu.show_credits()
+	var page = get_first_node_in_group("credits")
+	_check(page != null, "and has a credits page")
+	page.close()
 	menu.close()
 	# #31: pausing with Start, or switching device while paused, shows that device's controls.
 	var Controls = load("res://scripts/controls.gd")
@@ -823,7 +824,6 @@ func _test_info() -> void:
 	start.pressed = true
 	menu._input(start)
 	_check(menu.visible and "Start pause" in menu.about.text and not ("WASD" in menu.about.text), "pausing with Start lists the controller controls")
-	_check("Start pause" in hud.info_label.text, "the HUD hints follow too, though the HUD is paused")
 	menu._input(key)
 	_check("WASD" in menu.about.text, "touching the keyboard while paused switches the menu back to keyboard controls")
 	menu.close()
@@ -878,7 +878,8 @@ func _test_city_builder() -> void:
 	_check(cb.street_samples.size() == 6, "a 100 m street gets a sample every 15 m (got %d)" % cb.street_samples.size())
 	_check(cb.sign_spots.size() == 2 and cb.sign_spots[0].name == "Test Street", "a named street gets a sign spot at each end")
 	var home: Node = cb.tiles.get(Vector2i(0, 0))
-	_check(home != null and home.get_node_or_null("Buildings") != null and home.get_node_or_null("Roads") != null, "building and street meshes are added")
+	_check(home != null and home.get_node_or_null("Buildings") != null and home.get_node_or_null("Roads") != null, "building and path meshes are added")
+	_check(city.find_child("Roadway", true, false) != null and cb.ground.to_curb(Vector2(0, 20)) > 2.0 and cb.ground.to_curb(Vector2(0, 40)) < 0.0, "and the street is laid as roadway")
 	city.free()
 	_finished.append("city_builder")
 
@@ -1647,12 +1648,12 @@ func _test_day_night() -> void:
 	_check(state.heat_scale == 1.0 and facade.get_shader_parameter("night") == 0.0, "by day: full heat and dark upper windows")
 	state.elapsed = c * 0.7
 	dn._process(0.0)
-	_check(sun.light_energy < day_sun * 0.5 and env.ambient_light_energy < day_amb and sun.light_energy > 0.0, "at night the sun dims but the street stays lit")
+	_check(sun.light_energy < day_sun * 0.5 and env.ambient_light_energy * DayNight.NIGHT_SKY_MAT < day_amb and sun.light_energy > 0.0, "at night the sun dims but the street stays lit")
 	_check(facade.get_shader_parameter("night") == 1.0 and state.heat_scale == DayNight.NIGHT_HEAT, "at night windows light up and crimes draw less heat")
-	_check(told.size() == 1 and "night" in told[0].to_lower(), "nightfall is announced once")
+	_check(told.size() == 1 and "evening" in told[0].to_lower(), "nightfall is announced once")
 	dn._process(0.0)
 	_check(told.size() == 1, "and not again while it stays night")
-	state.elapsed = c * 1.1
+	state.elapsed = c + 10.0  # the same moment of the day, with the sun as open
 	dn._process(0.0)
 	_check(is_equal_approx(sun.light_energy, day_sun) and state.heat_scale == 1.0 and told.size() == 2, "morning puts the light and heat back and is announced")
 	state.toast.disconnect(listen)
@@ -2014,20 +2015,20 @@ func _test_street_lights() -> void:
 	var near: Array = lamps.nearest(who.global_position, SL.REAL_LIGHTS)
 	_check(shown.size() == mini(SL.REAL_LIGHTS, spots.size()) and SL.REAL_LIGHTS <= 6, "only the few lamps nearest the player get a real light")
 	_check(shown.all(func(l): return near.has(l.global_position)), "and they hang at the nearest lamps")
-	_check(SL._head_mat.emission_energy_multiplier > 1.0 and lamps._pools.visible, "at night the lamp heads glow and light the ground")
+	_check(SL._head_mat.emission_energy_multiplier > 1.0 and lamps.burning(), "at night the lamp heads glow")
 	SL.glow(0.5)
 	var half: float = SL._head_mat.emission_energy_multiplier
 	SL.glow(0.0)
 	lamps._update(true)
 	_check(half > 0.0 and half < SL.HEAD_GLOW and SL._head_mat.emission_energy_multiplier == 0.0, "the lamps fade in at dusk and are off by day")
-	_check(lamps._lights.all(func(l): return not l.visible) and not lamps._pools.visible, "by day no lamp light or glow is drawn")
+	_check(lamps._lights.all(func(l): return not l.visible) and not lamps.burning(), "by day no lamp light is drawn")
 	SL.glow(1.0)
 	lamps._update(false)  # back on before the retarget timer would have run out
 	_check(lamps._lights.any(func(l): return l.visible), "real lights come straight back at nightfall")
 	SL.glow(0.0)
 	lamps._update(false)
 	# Car lights: headlights at the front, tail lights at the back, shown only after dark.
-	var m: ArrayMesh = TC.car_lights(AABB(Vector3(-1, 0, -2.2), Vector3(2, 1.5, 4.4)))
+	var m: ArrayMesh = TC.car_lights(AABB(Vector3(-1, 0, -2.4), Vector3(2, 1.5, 4.8)), TC.Cars.MODELS.sedan80)
 	var head_z: float = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX][0].z
 	var tail_z: float = m.surface_get_arrays(1)[Mesh.ARRAY_VERTEX][0].z
 	_check(m.get_surface_count() == 3 and head_z > 2.0 and tail_z < -2.0, "headlights on the front, tail lights on the back, and a beam")

@@ -3,6 +3,7 @@ extends RefCounted
 ## whole, streets are cut at the tile edges and nothing is lost or drawn twice, and only looks
 ## follow the player: the ground, the walls and the money are the same everywhere.
 
+const WIDE := 2.5  # meters: a footpath
 const GROUP := "tiles"
 const Tiles := preload("res://scripts/world/tiles.gd")
 const CityBuilder := preload("res://scripts/city_builder.gd")
@@ -57,7 +58,7 @@ static func _borders(t: SceneTree) -> void:
 	var cb := CityBuilder.new()
 	var city := Node3D.new()
 	var way := func(pts: Array, id: int) -> Dictionary:
-		return {"type": "way", "id": id, "tags": {"highway": "residential"}, "geometry": pts.map(func(p):
+		return {"type": "way", "id": id, "tags": {"highway": "footway"}, "geometry": pts.map(func(p):
 			# Not to_lat_lon(): a Vector2 holds degrees to about half a metre.
 			return {"lat": cb.ORIGIN.lat - p.y / cb.M_PER_LAT, "lon": cb.ORIGIN.lon + p.x / cb._m_per_lon})}
 	cb.build({"elements": [way.call([Vector2(100, 90), Vector2(220, 230)], 1), way.call([Vector2(20, 160), Vector2(140, 160)], 2)]}, city)
@@ -76,12 +77,12 @@ static func _borders(t: SceneTree) -> void:
 			if not box.has_point(p):
 				out.append(p)
 			var want: float = (p - Vector2(100, 90)).dot(along)
-			if absf(p.y - 160.0) > 5.01 and absf(a[Mesh.ARRAY_TEX_UV][i].x - want) > 0.02:
+			if absf(p.y - 160.0) > WIDE * 0.5 + 0.01 and absf(a[Mesh.ARRAY_TEX_UV][i].x - want) > 0.02:
 				dashes.append(p)
 		area += _road_area(a)
-	t._check(cb.tiles.size() >= 4 and out.is_empty(), "each tile's street surface ends at its edges (%s)" % [out.slice(0, 3)])
-	t._check(dashes.is_empty(), "the lane dashes run on across them (%s)" % [dashes.slice(0, 3)])
-	var full := (Vector2(100, 90).distance_to(Vector2(220, 230)) + 120.0) * 10.0
+	t._check(cb.tiles.size() >= 4 and out.is_empty(), "each tile's paths end at its edges (%s)" % [out.slice(0, 3)])
+	t._check(dashes.is_empty(), "the pattern on them runs on across them (%s)" % [dashes.slice(0, 3)])
+	var full := (Vector2(100, 90).distance_to(Vector2(220, 230)) + 120.0) * WIDE
 	t._check(absf(area - full) < 0.5, "with no gap and no overlap (%.1f of %.1f m2)" % [area, full])
 	city.free()
 
@@ -140,8 +141,8 @@ static func _streets(t: SceneTree, cb) -> void:
 			var w: float = a[Mesh.ARRAY_TEX_UV2][i].x * 2.0
 			if w > 0.0:
 				length += (v[i + 1] - v[i]).cross(v[i + 2] - v[i]).length() * 0.5 / w
-	t._check(absf(length - cb.stats.road_length) < cb.stats.road_length * 0.0001 and length > 50000.0,
-		"streets are split, not lost or doubled (%.1f m in the tiles, %.1f m in all)" % [length, cb.stats.road_length])
+	t._check(absf(length - cb.stats.path_length) < cb.stats.path_length * 0.0001 and length > 5000.0,
+		"paths are split, not lost or doubled (%.1f m in the tiles, %.1f m in all)" % [length, cb.stats.path_length])
 	t._check(out == 0, "and none sticks out of its tile (%d triangles)" % out)
 
 ## Everything that isn't followed step by step: a jump of any kind is noticed by itself.
@@ -253,8 +254,8 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	StreetLights.glow(1.0)
 	lamps._update(true)
 	var all: int = lamps.heads.size()
-	t._check(_drawn(lamps._heads) == all and _drawn(lamps._pools) == all and lamps.pools_visible(), "at night every lamp in the city glows (%d of %d)" % [_drawn(lamps._heads), all])
-	t._check(lamps._heads.get_child_count() == 1 and lamps._pools.get_child_count() == 1, "in one draw each for the heads and the pools")
+	t._check(_drawn(lamps._heads) == all and lamps.burning(), "at night every lamp in the city glows (%d of %d)" % [_drawn(lamps._heads), all])
+	t._check(lamps._heads.get_child_count() == 1, "in one draw for all the heads")
 	StreetLights.glow(0.0)
 	lamps._update(true)
 	var bare: Array = lamps.by_tile.keys().filter(func(k): return tiles.detail_at(k) != D.FAR and not lamps.by_tile[k].visible)

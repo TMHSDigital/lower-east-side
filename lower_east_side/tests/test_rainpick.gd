@@ -67,7 +67,7 @@ static func _walkers(t: SceneTree) -> void:
 	b.set_rain(1.0)
 	t._check(a.umbrella_up() and not b.umbrella_up(), "one who carries an umbrella puts it up; the others don't")
 	var u: Node3D = a.get_node_or_null("Umbrella")
-	t._check(u != null and u.position.y > 1.0, "the umbrella is held up over the head")
+	t._check(u != null and u.position.y > 0.9 and u.position.y + 0.8 > a._height, "the umbrella is held up over the head")
 	a.set_rain(0.0)
 	t._check(not a.umbrella_up(), "and folds it when the rain stops")
 	var c := _walker(t, 40.0)

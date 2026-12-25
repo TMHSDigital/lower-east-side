@@ -108,7 +108,7 @@ static func _noise(t: SceneTree) -> void:
 
 static func _shader(t: SceneTree) -> void:
 	var src := FileAccess.get_file_as_string("res://shaders/street.gdshader")
-	t._check("uniform float wetness" in src, "street.gdshader has a wetness uniform")
+	t._check("ground.gdshaderinc" in src and "uniform float wetness" in FileAccess.get_file_as_string("res://shaders/ground.gdshaderinc"), "the street shader has a wetness uniform, shared with the sidewalk")
 	t._check(ResourceLoader.exists("res://shaders/rain.gdshader"), "the rain streak shader exists")
 	var rain_src := FileAccess.get_file_as_string("res://shaders/rain.gdshader")
 	t._check("near_fade" in rain_src and "NEAR_CLEAR = 1.5" in rain_src,

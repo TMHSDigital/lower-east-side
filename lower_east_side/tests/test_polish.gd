@@ -13,28 +13,17 @@ static func run(t: SceneTree) -> void:
 	t._finished.append(GROUP)
 
 static func _small_window_hud(t: SceneTree) -> void:
-	# In a small window the goal, controls and credits wrap clear of the cash and heat,
-	# and the waypoint arrow sits below them while they show.
+	# The first steps' line sits under the waypoint arrow, and gives way to a milestone's banner.
 	var Hud = load("res://scripts/hud.gd")
 	var Waypoint = load("res://scripts/waypoint.gd")
-	t._check(Hud.info_width(1600.0) == 900.0, "in the base 1600 px layout the info block keeps its 900 px")
-	var w: float = Hud.info_width(1024.0)
-	t._check(16.0 + w <= 1024.0 - Hud.RIGHT_COLUMN - 16.0, "in a 1024 px window it ends left of the cash and heat column (%.0f px wide)" % w)
+	t._check(Hud.STEP_TOP >= Waypoint.TOP + 50.0, "the first steps' line sits below the waypoint arrow and its words")
 	var hud: CanvasLayer = Hud.new()
 	t.root.add_child(hud)
-	hud.set_info("Lower East Side, NYC. Goal: own a business and bank $2000.\n{controls}\nMap data (c) OpenStreetMap contributors. Character: GDQuest Open 3D Mannequin (CC-BY 4.0)")
-	hud.info_label.size = Vector2(w, 0)
-	var font: Font = hud.info_label.get_theme_font("font")
-	var widest := 0.0
-	for line in hud.info_label.text.split("\n"):
-		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
-	var bottom: float = hud.info_bottom()
-	t._check(widest > w and bottom > 12.0 + 3 * 20.0, "the credits line wraps instead of running under the heat bar (%.0f px of text, block ends at %.0f)" % [widest, bottom])
-	t._check(Waypoint.top_for(bottom) >= bottom + 4.0, "the waypoint arrow sits below the info block (%.0f)" % Waypoint.top_for(bottom))
-	t._check(Waypoint.top_for(0.0) == Waypoint.TOP, "once the info fades the arrow goes back to its place")
-	t._check(Waypoint.top_for(88.0) == Waypoint.TOP, "in the base layout the arrow doesn't move")
-	hud.info_label.modulate.a = 0.0
-	t._check(hud.info_bottom() == 0.0, "a faded info block takes no room")
+	hud.show_step("WASD to walk")
+	t._check(hud.step_label.visible and hud.step_label.text == "WASD to walk", "a step shows as one line")
+	hud.show_milestone("first_business")
+	hud.show_step("WASD to walk")
+	t._check(not hud.step_label.visible, "but not over a milestone's banner")
 	hud.free()
 
 static func _lamp_lights_fade(t: SceneTree) -> void:
