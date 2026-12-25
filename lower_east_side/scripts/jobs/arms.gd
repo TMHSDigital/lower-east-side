@@ -10,7 +10,7 @@ extends RefCounted
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
 const Inventory := preload("res://scripts/combat/inventory.gd")
 
-const AMMO_PRICE := 60  # dollars for a magazine's worth of rounds
+const AMMO_PRICE := 60  # dollars for a magazine's worth of rounds; fewer cost their share
 
 ## What the contact would sell you next, as {kind: "weapon" or "ammo", id, name, price,
 ## rounds}, or {} for nothing. The first of `sells` (in order) you may buy, then rounds.
@@ -29,7 +29,8 @@ static func ware(contact: Dictionary, inv, rep_level: int) -> Dictionary:
 	if gun != "" and inv.gun == gun and int(inv.ammo.get(gun, 0)) < Inventory.max_rounds(gun):
 		var w := WeaponCatalog.by_id(gun)
 		if rep_level >= int(w.rep):
-			return {"kind": "ammo", "id": gun, "name": w.name, "price": AMMO_PRICE, "rounds": int(w.mag)}
+			var n := mini(int(w.mag), Inventory.max_rounds(gun) - int(inv.ammo.get(gun, 0)))  # what still fits
+			return {"kind": "ammo", "id": gun, "name": w.name, "price": ceili(AMMO_PRICE * float(n) / int(w.mag)), "rounds": n}
 	return {}
 
 ## What a ware is called in its prompt and toast: "KNUCKLES", "12 handgun rounds".
@@ -37,7 +38,7 @@ static func label(item: Dictionary) -> String:
 	if item.is_empty():
 		return ""
 	if item.kind == "ammo":
-		return "%d %s rounds" % [item.rounds, String(WeaponCatalog.by_id(item.id).name).to_lower()]
+		return "%d %s round%s" % [item.rounds, String(WeaponCatalog.by_id(item.id).name).to_lower(), "" if item.rounds == 1 else "s"]
 	return item.name
 
 ## Buys the ware into `inv` with the cash on you. Returns "" when bought, else why not.
