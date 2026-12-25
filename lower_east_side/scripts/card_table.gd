@@ -37,7 +37,9 @@ func use(player) -> void:
 	player.frozen = true
 	hud.start_timing(func(hit: bool, perfect: bool):
 		player.frozen = false
-		settle_hand(hit, perfect))
+		var health = player.get("health")
+		if health == null or not health.is_down():  # knocked out over the cards: nobody pays
+			settle_hand(hit, perfect))
 
 ## Pays out a hand or counts it lost, with its heat (a hustle's: cut in a zone you hold).
 func settle_hand(hit: bool, perfect: bool) -> void:

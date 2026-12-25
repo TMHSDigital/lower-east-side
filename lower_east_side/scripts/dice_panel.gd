@@ -1,7 +1,7 @@
 extends PanelContainer
 ## The street dice panel on the HUD: pick a stake, roll, and watch the game play
 ## out one roll at a time. street_dice.gd opens it and gets the result back:
-## {"stake": n, "win": bool}, or {} if the player walked away or was busted.
+## {"stake": n, "win": bool}, or {} if the player walked away, was busted or went down.
 
 const Controls := preload("res://scripts/controls.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
@@ -34,7 +34,7 @@ func start(stake_options: Array, cb: Callable) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	GameState.busted.connect(_on_busted)
+	GameState.player_downed.connect(_on_downed)  # a bust too
 
 func _build() -> void:
 	var sb := StyleBoxFlat.new()
@@ -166,8 +166,8 @@ func advance(delta: float) -> void:
 	elif state == "done" and _t >= DONE_SECS:
 		_finish({"stake": stake(), "win": game.win})
 
-func _on_busted(_lost: int) -> void:
-	_finish({})  # the bust ends the game; no stake changes hands
+func _on_downed(_outcome: StringName) -> void:
+	_finish({})  # that ends the game; no stake changes hands
 
 func _finish(result: Dictionary) -> void:
 	if state == "closed":

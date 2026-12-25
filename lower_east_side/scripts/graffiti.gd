@@ -258,7 +258,7 @@ func _ready() -> void:
 	add_child(can)
 	_cylinder(can, 0.065, 0.22, 0.11, st.bottom)
 	_cylinder(can, 0.05, 0.05, 0.245, Color(0.92, 0.92, 0.9))
-	GameState.busted.connect(_on_busted)
+	GameState.player_downed.connect(_on_downed)
 	_paint()
 	_show()
 
@@ -393,9 +393,9 @@ func finish() -> void:
 	if left == 0:
 		GameState.add_cash(BONUS, "The %s name is up on every spot. Crew bonus!" % CREW)
 
-func _on_busted(_lost: int) -> void:
+func _on_downed(outcome: StringName) -> void:
 	if spraying():
-		_stop("Busted. The tag isn't finished.")
+		_stop("Busted. The tag isn't finished." if outcome == &"busted" else "You went down. The tag isn't finished.")
 
 func _stop(why: String) -> void:
 	progress = -1.0
