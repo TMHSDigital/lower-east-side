@@ -1,6 +1,7 @@
 extends Interactable
 ## The hydrant the player stands by (world/hydrants.gd moves this to it): opened and shut with a
-## wrench, and made legal with a spray cap.
+## wrench, and made legal with a spray cap. Shutting takes a held key, so that a press too many
+## while talking to Curtis Boone never does it.
 
 const Controls := preload("res://scripts/controls.gd")
 
@@ -29,7 +30,7 @@ func prompt(_player) -> String:
 		"cap":
 			return "%s: Fit the spray cap" % Controls.use_key()
 		"shut":
-			return "%s: Shut the hydrant" % Controls.use_key()
+			return "Hold %s: Shut the hydrant" % Controls.use_key()
 	if spot.is_empty() or house.is_at(spot.p) or not house.hot:
 		return ""
 	if not GameState.wrench:
@@ -42,5 +43,14 @@ func use(_player) -> void:
 			house.open(spot, true)
 		"cap":
 			house.fit_cap()
-		"shut":
-			house.shut("You shut the hydrant. The whole block says aw.")
+
+func can_hold_use() -> bool:
+	return does() == "shut"
+
+func hold_use(_player) -> void:
+	if does() == "shut":
+		house.shut("You shut the hydrant. The whole block says aw.")
+
+## A cap in hand goes on, whoever stands nearer.
+func comes_first() -> bool:
+	return does() == "cap"

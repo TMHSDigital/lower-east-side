@@ -436,16 +436,23 @@ func use_tick(delta: float) -> void:
 		if t != null and is_instance_valid(t) and _nearby.has(t):
 			t.hold_use(self)
 
+## What E is for here: the nearest thing with something to say, but whatever comes_first()
+## goes before anything nearer (Curtis Boone with a wrench to hand over, beside his hydrant).
 func nearest_interactable():
 	var best = null
 	var best_d := INF
+	var best_first := false
 	for t in _nearby:
 		if not is_instance_valid(t) or t.prompt(self) == "":
 			continue
+		var first: bool = t.has_method("comes_first") and t.comes_first()
+		if best_first and not first:
+			continue
 		var d := global_position.distance_to(t.global_position)
-		if d < best_d:
+		if d < best_d or (first and not best_first):
 			best_d = d
 			best = t
+			best_first = first
 	return best
 
 ## Moves the horizontal velocity toward the target: by accel while moving, by decel

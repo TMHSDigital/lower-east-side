@@ -22,6 +22,7 @@ const OPENS := 11.0  # o'clock on a hot day
 const CLOSES := 21.0
 const CITY := 130.0  # seconds of play until the city shuts one without a cap
 const HEAT := 6.0  # for opening one, and that only without a cap
+const HEAT_AGAIN := 240.0  # seconds of play until opening the same one costs that again
 const HOT := 0.5
 const TICK := 0.2
 const FIND := 5.0  # meters to a hydrant that can be used
@@ -41,6 +42,7 @@ var hot := false
 var _left := 0.0
 var _tick := 0.0
 var _done := -1  # the day he has opened one already
+var _heated := {}  # hydrant -> when the player last paid heat for it
 var _paid := {}  # what was thanked for today
 var _pays_day := -1
 var _overlay: StandardMaterial3D
@@ -94,7 +96,9 @@ func open(s: Dictionary, mine: bool, cap := false) -> void:
 	water.open(_stand(s), cap)
 	_gather(s)
 	if mine:
-		GameState.add_heat(HEAT)
+		if GameState.elapsed - float(_heated.get(s.p, -INF)) >= HEAT_AGAIN:
+			_heated[s.p] = GameState.elapsed
+			GameState.add_heat(HEAT)
 		_thank(&"hydrant")
 		GameState.toast.emit("The hydrant's open. The city shuts it in a while, unless it gets a spray cap.")
 
@@ -292,14 +296,21 @@ func _wash() -> void:
 
 # ---------------------------------------------------------------- Curtis Boone
 
+## What he has for the player now: "wrench", "cap" or "".
+func gift() -> String:
+	if not GameState.wrench:
+		return "wrench"
+	return "cap" if not GameState.spray_cap and not capped() else ""
+
 ## Talking to him gets you a wrench the first time, and a spray cap when you have none.
 func greet(r: Node3D) -> void:
 	var lines: Array = Talk.OWN[r.who]
-	if not GameState.wrench:
+	var gives := gift()
+	if gives == "wrench":
 		GameState.wrench = true
 		lines = Talk.WATER.wrench
 		GameState.toast.emit("You have a wrench. On a hot day it opens any hydrant.")
-	elif not GameState.spray_cap and not capped():
+	elif gives == "cap":
 		GameState.spray_cap = true
 		lines = Talk.WATER.cap
 		GameState.toast.emit("You have a spray cap. Fit it on an open hydrant and it's legal.")

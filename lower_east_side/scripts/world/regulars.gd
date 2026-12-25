@@ -24,6 +24,7 @@ const DayNight := preload("res://scripts/day_night.gd")
 const COME := 75.0  # meters: this near, a group is put on the street
 const GO := 105.0  # and this far, taken off it
 const SEES := 60.0  # as far as they move
+const COMPANY := 6.0  # as near as the player is with them
 const HEARS := 13.0  # as far as they can be heard
 const LOOK := 0.25  # seconds between two looks at who is where
 const PAUSE := [14.0, 25.0]  # seconds between one remark and the next
@@ -300,7 +301,7 @@ func _put_out(g: Dictionary, p: Dictionary) -> Node3D:
 		ear.street = self
 		ear.who = r
 		g.node.add_child(ear)
-		ear.position = Vector3(0.2, 0, g.front + 0.45) if p.who == Catalog.ADELE else Vector3(p.x + 0.7, 0, p.z - 0.5)
+		ear.position = Vector3(0.2, 0, g.front + 0.45) if p.who == Catalog.ADELE else Vector3(p.x, 0, p.z)
 		r.tree_exiting.connect(ear.queue_free)
 	return r
 
@@ -331,6 +332,10 @@ func someone(who: String) -> Node3D:
 		if r != null and is_instance_valid(r):
 			return r
 	return null
+
+## Whether somebody at `at` is with any of them: at a stoop or round a hydrant.
+static func company(tree: SceneTree, at: Vector3) -> bool:
+	return tree.get_nodes_in_group("regulars").any(func(r): return r.in_place() and r.global_position.distance_to(at) < COMPANY)
 
 # ---------------------------------------------------------------- trouble
 
