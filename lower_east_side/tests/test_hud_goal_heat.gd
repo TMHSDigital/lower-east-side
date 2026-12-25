@@ -46,7 +46,7 @@ static func run(t: SceneTree) -> void:
 	t._check(hud.heat_label.text == "Noticed  (cooling)", "and the label says the heat is cooling (%s)" % hud.heat_label.text)
 	gs.milestones = ["first_business", "established", "first_block"]
 	hud._process(0.0)
-	t._check(hud.goal_label.visible and hud.goal_label.text == "Slice milestones done: 3/3",
+	t._check(hud.goal_label.visible and hud.goal_label.text == "You run this neighborhood. Keep it that way",
 		"once every slice milestone is done the goal line says so (%s)" % hud.goal_label.text)
 	hud.free()
 	gs.heat = saved[0]

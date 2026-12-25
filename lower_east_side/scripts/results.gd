@@ -92,7 +92,7 @@ func summary() -> String:
 	var best_text := "%s  (new best!)" % clock(secs) if new_best else clock(best)
 	var owned: Array = GameState.owned.keys().map(func(n: String): return BusinessCatalog.by_id(n).get("name", n).capitalize())
 	return "Time  %s\nBest  %s\nCash  $%d\nBusts  %d\nRep  level %d\nOwned  %s\n\nCars hit  %d\nGoods sold  %d\nCard hands  %d won, %d lost\nDeliveries  %d\nWallets lifted  %d\nTags sprayed  %s" % [
-		clock(secs), best_text, GameState.cash, GameState.busts, GameState.rep_level(), ", ".join(owned) if not owned.is_empty() else "none",
+		clock(secs), best_text, GameState.cash_total(), GameState.busts, GameState.rep_level(), ", ".join(owned) if not owned.is_empty() else "none",
 		GameState.cars_hit, GameState.goods_sold, GameState.hands_won, GameState.hands_lost, GameState.deliveries, GameState.wallets,
 		tags_text()]
 

@@ -71,7 +71,7 @@ static func _hud_line(t: SceneTree) -> void:
 		"then the block")
 	t._check(M.hud_line(["first_block"], {"owned": 0, "cash_total": 0}).begins_with("NEXT  First business"),
 		"milestones reached out of order: the first one not reached is next")
-	t._check(M.hud_line(["first_business", "established", "first_block"], {}) == "Slice milestones done: 3/3", "all three done")
+	t._check(M.hud_line(["first_business", "established", "first_block"], {}) == "You run this neighborhood. Keep it that way", "all three done")
 
 ## A fresh GameState: each milestone fires once, in order, and never again.
 static func _fires_once(t: SceneTree) -> void:

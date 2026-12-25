@@ -16,6 +16,7 @@ var _cam: Camera3D
 var _front: Node3D
 var _before: Camera3D
 var _t := 0.0
+var _away := false  # the window lost the focus meanwhile
 var _hud: CanvasLayer
 var _shown := true
 var _labels: Array[Label3D] = []
@@ -86,6 +87,12 @@ func _process(delta: float) -> void:
 	if _t >= SECS:
 		finish()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_away = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away = false
+
 func finish() -> void:
 	if is_queued_for_deletion():
 		return
@@ -97,6 +104,8 @@ func finish() -> void:
 	if is_instance_valid(_before):
 		_before.current = true
 	queue_free()
+	if _away:  # nobody is there to play on: the pause menu couldn't open while this was up
+		get_tree().call_group("pause_menu", "left_alone")
 
 func _input(event: InputEvent) -> void:
 	if (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton) and event.pressed:

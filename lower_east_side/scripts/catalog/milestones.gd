@@ -117,13 +117,12 @@ static func progress_text(m: Dictionary, s: Dictionary) -> String:
 			return "%s: take a zone" % m.title
 	return String(m.get("title", ""))
 
-## The HUD's goal line: the next active milestone and its progress, or how many are done
-## once all of them are.
+## The HUD's goal line: the next active milestone and its progress, or that all
+## of them are done.
 static func hud_line(reached: Array, s: Dictionary) -> String:
 	var m := next_active(reached)
 	if m.is_empty():
-		var n := active().size()
-		return "Slice milestones done: %d/%d" % [n, n]
+		return "You run this neighborhood. Keep it that way"
 	return "NEXT  " + progress_text(m, s)
 
 ## A whole number with thousands separators: 12,500.

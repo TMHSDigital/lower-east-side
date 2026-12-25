@@ -224,13 +224,14 @@ func _ready() -> void:
 	GameState.heat_changed.connect(_on_heat)
 	GameState.toast.connect(show_toast)
 	GameState.busted.connect(func(lost):
-		if _timing:
-			_timing = false
-			timing_panel.visible = false
-			_timing_cb.call(false, false)
 		Art.sfx(get_tree(), "bust")
 		_screen_flash(Color(1.0, 0.15, 0.1, 0.55), 0.9)
 		_flash(bust_text(lost), 3.0))
+	GameState.player_downed.connect(func(_outcome):  # a bust too: the card game is over
+		if _timing:
+			_timing = false
+			timing_panel.visible = false
+			_timing_cb.call(false, false))
 	GameState.milestone_reached.connect(show_milestone)  # "established" then opens results.gd's panel
 	cash_label.text = "$%d" % GameState.cash  # a continued run starts with its cash
 	_shown_cash = GameState.cash
@@ -312,7 +313,7 @@ func _on_heat(h: float) -> void:
 	var lvl := GameState.heat_level()
 	if lvl > _last_level:
 		Art.sfx(get_tree(), "alert")
-	elif lvl <= 1 and _last_level >= 2:
+	elif lvl <= 1 and _last_level >= 2 and not GameState.just_busted():
 		show_toast("You lost them. Keep your head down and the heat fades.")  # #69
 	_last_level = lvl
 	_heat_fill.bg_color = HEAT_COLORS[lvl]
@@ -392,7 +393,7 @@ func show_milestone(id: String, secs := MILESTONE_SECS) -> void:
 	step_label.visible = false
 	_milestone_id += 1
 	if is_inside_tree():
-		get_tree().create_timer(secs).timeout.connect(_end_milestone.bind(_milestone_id))
+		get_tree().create_timer(secs, false).timeout.connect(_end_milestone.bind(_milestone_id))
 
 func _end_milestone(id: int) -> void:
 	if id == _milestone_id:
@@ -510,7 +511,7 @@ func _flash(text: String, secs: float) -> void:
 	center_label.visible = true
 	# A connection, not an await: a New run frees the HUD while the timer still runs,
 	# and a connection to a freed node simply goes away.
-	get_tree().create_timer(secs).timeout.connect(_end_flash.bind(id))
+	get_tree().create_timer(secs, false).timeout.connect(_end_flash.bind(id))  # not while paused, unseen
 
 func _end_flash(id: int) -> void:
 	if id == _flash_id:
