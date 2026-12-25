@@ -4,6 +4,7 @@ extends RefCounted
 ## takedowns. Pure functions plus two short sounds made in code.
 
 const Damage := preload("res://scripts/combat/damage.gd")
+const Sway := preload("res://scripts/sway.gd")
 
 const COMBO_WINDOW := 0.8  # seconds: a swing later than this after the last starts the combo over
 const COMBO_STEPS := 3  # punch 1, 2, 3; the third staggers
@@ -12,6 +13,16 @@ const BLOCK_FACTOR := 0.5  # a held guard takes this share of a melee blow
 const CAR_SHARE := 0.5  # of a blow's damage a car takes when it lands on the car
 const WORLD_MASK := 1  # buildings, walls, parked cars: what blocks a swing's line of sight
 const SOUND_RATE := 22050
+## For each blow's clip: [where it starts (the slow wind-up before is left out), where the fist or
+## the bat arrives], in seconds of the clip. Measured on the skeleton.
+const BLOWS := {&"punch_1": [0.06, 0.2], &"punch_2": [0.08, 0.27], &"punch_3": [0.09, 0.31],
+	&"swing_1": [0.2, 0.43], &"swing_2": [0.2, 0.47]}
+const QUICK := 1.45  # the player's blows run this much faster than the clips
+const HOLD := 0.055  # seconds both stand still when a blow lands...
+const HOLD_HARD := 0.085  # ...and when it staggers or fells
+const PUSH := 2.2  # m/s a blow shoves its target back, dying away in a few steps...
+const PUSH_HARD := 4.6  # ...and one that staggers
+const PUSH_FADE := 9.0  # per second
 
 static var _sounds := {}  # "whoosh" / "hit" -> AudioStreamWAV, made once
 
@@ -117,6 +128,36 @@ static func swing_anim(weapon_id: String, step: int) -> StringName:
 		return &"swing_1" if step % 2 == 0 else &"swing_2"
 	return StringName("punch_%d" % (step + 1))
 
+## Seconds from the start of a swing to the moment it lands, with the clip at `speed`.
+static func contact_after(anim: StringName, speed := QUICK) -> float:
+	return (BLOWS[anim][1] - BLOWS[anim][0]) / speed
+
+## Plays a blow on a figure from the start of its movement, so that it lands `after` seconds from now.
+static func swing(figure: Node3D, anim: StringName, after: float) -> void:
+	var ap := Art.anim_player(figure)
+	if ap == null or not ap.has_animation(anim):
+		return
+	Art.play(figure, anim, (BLOWS[anim][1] - BLOWS[anim][0]) / after, 0.05)
+	ap.seek(BLOWS[anim][0], true)
+
+## What a landed blow looks like: both hold still for a blink, the one who is hit rocks away
+## from it and is shoved back. `hard` for one that staggers or fells.
+static func impact(from: Node3D, target: Node3D, anim: StringName, hard: bool) -> void:
+	var ap: AnimationPlayer = Art.anim_player(from.get("_model")) if from.get("_model") else null
+	if ap != null and ap.current_animation == String(anim):
+		ap.seek(BLOWS[anim][1], true)  # the fist is there in the very frame that counts
+	var way := target.global_position - from.global_position
+	way.y = 0.0
+	way = way.normalized() if way.length() > 0.05 else from.global_basis.z
+	for who in [from, target]:
+		var sway: Node = Sway.of(who.get("_model"))
+		if sway:
+			sway.hold(HOLD_HARD if hard else HOLD)
+			if who == target:
+				sway.hit(way, 1.5 if hard else 1.0)
+	if target.has_method("shove"):
+		target.shove(way * (PUSH_HARD if hard else PUSH))
+
 ## A short sound made in code (there is no CC0 punch set in assets/sfx):
 ## "whoosh", air past a swung arm or bat, or "hit", a dull body blow.
 static func sound(name: String) -> AudioStreamWAV:
@@ -154,13 +195,13 @@ static func sound(name: String) -> AudioStreamWAV:
 	return w
 
 ## Plays a melee sound at `at` (a Node3D in the world). Headless runs hear nothing.
-static func play_sound(at: Node3D, name: String, volume_db := -6.0) -> void:
+static func play_sound(at: Node3D, name: String, volume_db := -6.0, pitch := 1.0) -> void:
 	if DisplayServer.get_name() == "headless" or not at.is_inside_tree():
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = sound(name)
 	p.volume_db = volume_db
-	p.pitch_scale = randf_range(0.92, 1.08)
+	p.pitch_scale = randf_range(0.92, 1.08) * pitch
 	p.unit_size = 4.0
 	p.max_distance = 30.0
 	at.add_child(p)

@@ -23,6 +23,8 @@ const Crowd := preload("res://scripts/crowd.gd")
 const Look := preload("res://scripts/look.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
+const Sway := preload("res://scripts/sway.gd")
+const Held := preload("res://scripts/held.gd")
 const Gun := preload("res://scripts/combat/gun.gd")
 const Targeting := preload("res://scripts/combat/targeting.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
@@ -30,6 +32,8 @@ const Perception := preload("res://scripts/npc/perception.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 
+## What stops them: walls, decks, and the cars and fences along the curb.
+const PARKED := 32 | 4  # world/dressing.gd's and car_target.gd's
 enum State { IDLE, ALERT, THREATEN, FIGHT, FLEE, DOWN }
 
 const MAX_HP := 60.0
@@ -52,7 +56,8 @@ const KILLED_FADE := 20.0  # seconds a killed fighter lies there before fading
 const FADE_TIME := 1.0
 const GET_UP_TIME := 1.2  # seconds the get-up animation holds them still
 const CALL_FRIENDS_RADIUS := 20.0
-const SWING_WIND_UP := 0.25  # seconds from the start of a swing to the blow, so it can be blocked
+const SWING_WIND_UP := 0.25  # seconds from the start of a swing to the fist arriving, so it can be blocked
+const STEP_UP := 2.0  # m/s a swing steps up to its target at most
 const SWING_REST := 0.6  # added to the weapon's rate: fighters swing slower than you
 const AIM_WIND_UP := 0.4  # seconds a gun is raised before each shot, so you can react
 const GUN_NEAR := 6.0  # a gunman backs off inside this
@@ -104,6 +109,8 @@ var _stagger_left := 0.0
 var _hold_t := 0.0  # stands still (getting up)
 var _down_t := 0.0
 var _fading := false
+static var _feeler: SphereShape3D
+var _shove := Vector3.ZERO  # pushed back by a blow, dying away
 var _leaving := false  # got up from a knockout: walking off, not fighting
 
 func _ready() -> void:
@@ -111,7 +118,7 @@ func _ready() -> void:
 	add_to_group("fightable")
 	add_to_group("hears_gunfire")
 	collision_layer = 2  # people, like cops: not the world layer that blocks sight and swings
-	collision_mask = 1 | Waterfront.OVERHEAD
+	collision_mask = 1 | Waterfront.OVERHEAD | PARKED
 	_rng.randomize()
 	_think_t = _rng.randf() * THINK_EVERY  # so a group of fighters don't all think in one frame
 	if home == Vector3.ZERO:
@@ -236,7 +243,7 @@ func _heading(t: Node3D, dist: float) -> Vector3:
 			var goal := Waterfront.way_to(global_position, t.global_position)
 			if goal != t.global_position:  # up on a footbridge, or down from one
 				return _steer(_flat(goal - global_position)) if goal.y < 1.0 and global_position.y < 1.0 else _flat(goal - global_position)
-			return want if _sees else _steer(want)
+			return _steer(want, clampf(dist - 0.5, 0.3, 2.5))
 	return Vector3.ZERO
 
 func _toward(at: Vector3, close: float, clear_known: bool) -> Vector3:
@@ -258,6 +265,20 @@ func _act(delta: float) -> void:
 		speed = run_speed if state in [State.FIGHT, State.FLEE] and not _leaving else WALK_SPEED
 	velocity.x = _move.x * speed
 	velocity.z = _move.z * speed
+	if _swing_t >= 0.0 and t != null and not staggered:
+		var gap := _flat_dist(t) - float(_melee_weapon().range) * 0.55
+		var up := _flat(t.global_position - global_position) * clampf(gap / maxf(_swing_t, delta), 0.0, STEP_UP)
+		velocity.x = up.x
+		velocity.z = up.z
+	var sway := Sway.of(_model)
+	if sway and sway.holding():
+		velocity.x = 0.0
+		velocity.z = 0.0
+	_shove *= exp(-Melee.PUSH_FADE * delta)
+	var going := Vector2(velocity.x, velocity.z).length()  # on their own feet
+	if _shove.length() > 0.1:
+		velocity.x += _shove.x
+		velocity.z += _shove.z
 	move_and_slide()
 	if _model:
 		Ground.follow(_model, global_position, delta)
@@ -274,8 +295,20 @@ func _act(delta: float) -> void:
 		else:
 			_melee_fight(delta, t)
 	if _model and _swing_t < 0.0 and _aim_t < 0.0 and not staggered and _hold_t <= 0.0:
-		var hs := Vector2(velocity.x, velocity.z).length()
-		Look.move(_model, hs, state in [State.FIGHT, State.THREATEN])
+		var hs := minf(Vector2(velocity.x, velocity.z).length(), going)
+		Look.move(_model, hs, state in [State.FIGHT, State.THREATEN], &"pistol_idle" if _has_gun() else &"idle_fight")
+	_show_weapon()
+
+## Whoever squares up or fights has their weapon out; the rest of the time it is put away.
+func _show_weapon() -> void:
+	if _model == null:
+		return
+	var out: bool = state in [State.FIGHT, State.THREATEN] or (state == State.FLEE and _has_gun())
+	Held.show(_model, String(loadout.get("gun")) if out and _has_gun() else (String(loadout.get("melee", "")) if out else ""))
+
+## A blow pushes them back, `way` in m/s; it dies away in a step or two.
+func shove(way: Vector3) -> void:
+	_shove = Vector3(way.x, 0.0, way.z)
 
 ## Closes to reach and swings on a timer; the blow lands SWING_WIND_UP after the swing
 ## starts, if the target is still in reach and in front.
@@ -283,7 +316,8 @@ func _melee_fight(delta: float, t: Node3D) -> void:
 	var w := _melee_weapon()
 	if _swing_t >= 0.0:
 		_swing_t -= delta
-		if _swing_t < 0.0:
+		if _swing_t <= 0.001:
+			_swing_t = -1.0
 			_land_swing(t, w)
 		return
 	if _cool > 0.0 or _is_down(t) or _flat_dist(t) > float(w.range) * 0.95:
@@ -293,7 +327,7 @@ func _melee_fight(delta: float, t: Node3D) -> void:
 	_swing_t = SWING_WIND_UP
 	_cool = float(w.rate) + SWING_REST + _rng.randf() * 0.3
 	if _model:
-		Art.play(_model, Melee.swing_anim(String(w.id), _combo), 1.1, 0.05)
+		Melee.swing(_model, Melee.swing_anim(String(w.id), _combo), SWING_WIND_UP)
 	Melee.play_sound(self, "whoosh", -12.0)
 
 func _land_swing(t: Node3D, w: Dictionary) -> void:
@@ -302,8 +336,11 @@ func _land_swing(t: Node3D, w: Dictionary) -> void:
 	if hits.is_empty():
 		return
 	var r := Melee.strike(t, w, _combo, self)
-	if r != &"":
-		Melee.play_sound(self, "hit", -6.0)
+	if r == &"":
+		return
+	if r != &"car":
+		Melee.impact(self, t, Melee.swing_anim(String(w.id), _combo), r == &"takedown" or _combo == Melee.COMBO_STEPS - 1 or w.get("knockdown", false))
+	Melee.play_sound(self, "hit", -5.0)
 
 ## Keeps GUN_NEAR..GUN_FAR off; raises the gun for AIM_WIND_UP, then fires from the
 ## chest with spread that grows with distance. Reloads after a magazine.
@@ -347,9 +384,9 @@ func _fire(t: Node3D, w: Dictionary, dist: float) -> void:
 	var res := Gun.fire(from, dir, get_world_3d().direct_space_state, [get_rid()], w, self)
 	shots_fired += 1
 	if _model:
-		Art.play(_model, &"pistol_fire", 1.4, 0.05)
+		Art.play(_model, &"pistol_fire", 1.4, 0.0)
 	if get_parent() != null:
-		Gun.effects(get_parent(), from, res.point)
+		Gun.effects(get_parent(), Held.muzzle(_model, from), res.point)
 	Gun.play_shot(self)
 	StreetRules.npc_gunfire(get_tree(), global_position)
 
@@ -410,16 +447,22 @@ func stagger(seconds: float) -> void:
 	_swing_t = -1.0
 	_aim_t = -1.0
 	if _model:
-		Art.play(_model, &"hit", 1.0, 0.05)
+		Art.play(_model, &"hit_head", 0.8, 0.05)
 
-func _on_hurt(_amount: float, _kind: int, source: Node) -> void:
+func _on_hurt(_amount: float, kind: int, source: Node) -> void:
+	if kind == Health.DamageKinds.GUN and source is Node3D:
+		var sway := Sway.of(_model)
+		var way := _flat(global_position - (source as Node3D).global_position)
+		if sway:
+			sway.hit(way, 1.2)
+		shove(way * 1.2)
 	if health.is_down():
 		return
 	if source != null and source.is_in_group("player") and (not hostile_to_player or _leaving
 			or state in [State.IDLE, State.ALERT, State.THREATEN]):
 		provoke()
 	if _model and not staggered and _swing_t < 0.0 and _aim_t < 0.0:
-		Art.play(_model, &"hit", 1.2, 0.05)
+		Art.play(_model, &"hit" if _rng.randf() < 0.6 else &"hit_head", 1.2, 0.05)
 	if state == State.FIGHT and _low_hp() and not _cornered(_target()):
 		_enter(State.FLEE)
 
@@ -438,6 +481,8 @@ func _on_downed(_kind: int, source: Node) -> void:
 	remove_from_group("hears_gunfire")
 	if _model:
 		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
+		if _has_gun():
+			Held.show(_model, "")
 	if drops_gun():
 		_drop_gun()
 	downed.emit(outcome)
@@ -574,22 +619,31 @@ func _flat_dist(t: Node3D) -> float:
 		return d.length()  # up on a footbridge, or under it: out of reach
 	return Vector2(d.x, d.z).length()
 
+## True if a body fits along `d` for `reach` metres. A ball rather than a ray: a ray slips past
+## the corner of a parked car that a shoulder catches on.
 func _clear(d: Vector3, reach: float) -> bool:
-	var from := global_position + Vector3(0, 1.0, 0)
+	if _feeler == null:
+		_feeler = SphereShape3D.new()
+		_feeler.radius = 0.3
 	var ex: Array[RID] = [get_rid()]
 	var t := _target()
 	if t is CollisionObject3D:
 		ex.append((t as CollisionObject3D).get_rid())
-	var q := PhysicsRayQueryParameters3D.create(from, from + d * reach, 1, ex)
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _feeler
+	q.transform.origin = global_position + Vector3(0, 1.0, 0)
+	q.motion = d * reach
+	q.collision_mask = 1 | PARKED
+	q.exclude = ex
+	return get_world_3d().direct_space_state.cast_motion(q)[1] >= 1.0
 
 ## Feeler steering, as the cops do it: the clear heading closest to `want`, keeping to
 ## the side already chosen so a fighter works round a building instead of dithering.
-## One ray when the way is clear; zero when every heading is blocked.
-func _steer(want: Vector3) -> Vector3:
+## One look when the way is clear; zero when every heading is blocked.
+func _steer(want: Vector3, reach := 2.5) -> Vector3:
 	if want == Vector3.ZERO:
 		return want
-	if _clear(want, 2.5):
+	if _clear(want, reach):
 		return want
 	for deg in [30, 60, 90, 120, 150]:
 		for sgn in [_side, -_side]:

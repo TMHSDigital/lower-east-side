@@ -790,6 +790,10 @@ func _outcomes() -> void:
 	p.respawn_delay = 4.0
 	rival.queue_free()
 
+## One swing of the player's: &"" if none could start, else what it did when it landed.
+func _swing(p: Node) -> StringName:
+	return &"" if p.attack() == &"" else await p.blow_landed
+
 ## Task 13: fists knock out a 40 hp training dummy in 3 to 6 swings (a three-hit combo
 ## staggers it, and a takedown finishes it), pressed through the player's own attack().
 func _melee() -> void:
@@ -803,7 +807,7 @@ func _melee() -> void:
 	var swings := 0
 	var results := []
 	while not dummy.health.is_down() and swings < 10:
-		var r: StringName = p.attack()
+		var r: StringName = await _swing(p)
 		if r == &"":
 			await _tree.process_frame
 			continue
@@ -895,7 +899,7 @@ func _fighter() -> void:
 	var tries := 0
 	while not f.health.is_down() and swings < 8 and tries < 600:
 		tries += 1
-		var r: StringName = p.attack()
+		var r: StringName = await _swing(p)
 		if r == &"":
 			await _tree.process_frame
 			continue
@@ -955,7 +959,7 @@ func _bystanders() -> void:
 	var tries := 0
 	while not walker.is_down() and swings < 6 and tries < 600:
 		tries += 1
-		var r: StringName = p.attack()
+		var r: StringName = await _swing(p)
 		if r == &"":
 			await _tree.process_frame
 			continue
@@ -1000,9 +1004,9 @@ func _cops_fight() -> void:
 	p.face_yaw(atan2(-to_cop.x, -to_cop.z))  # the swing goes the way the camera looks
 	var busts0 := GameState.busts
 	dt._check(not cop.hostile_to_player and cop.loadout.gun == "", "a cop beside you while Calm leaves you be, baton only")
-	var r: StringName = p.attack()
+	var r: StringName = await _swing(p)
 	dt._check(r in [&"hit", &"takedown"] and GameState.heat_level() == 4,
-		"one bat hit on a cop is a Manhunt within the frame (%s, heat %.1f)" % [r, GameState.heat])
+		"one bat hit on a cop is a Manhunt the moment it lands (%s, heat %.1f)" % [r, GameState.heat])
 	var waited := 0.0
 	var sent := []
 	while sent.is_empty() and waited < 2.5:

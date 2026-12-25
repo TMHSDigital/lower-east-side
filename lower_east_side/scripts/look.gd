@@ -25,7 +25,8 @@ const DEFAULT := {"base": "m", "height": 1.8, "skin": 2, "tone": "ffffff", "eyes
 
 ## How fast each gait goes over the ground without sliding, in m/s, for a figure of the size
 ## it was made in (1.73 m), and the speed from which the next one takes over.
-const GAITS := [[&"walk", 1.2, 2.2], [&"run", 5.9, 6.6], [&"sprint", 8.2, INF]]
+const GAITS := [[&"walk", 1.2, 2.2], [&"jog", 3.7, 5.2], [&"run", 5.9, 6.6], [&"sprint", 8.2, INF]]
+const LEAPS := ["jump", "jump_land"]  # moves that end as soon as the feet run on
 const STILL := 0.5  # m/s below which somebody stands
 ## How low and how high the sitting clip reaches, for a size of 1.
 const SIT_LOW := -0.05
@@ -314,23 +315,26 @@ static func join(mesh: ArrayMesh, hidden := {}) -> ArrayMesh:
 ## Stands, walks, runs or sprints by how fast the person goes (m/s), the feet keeping up with
 ## the ground. `ready_to_fight` picks the stance for standing still. Leaves a punch or a fall
 ## that is still playing alone, as Art.animate() does.
-static func move(holder: Node, speed: float, ready_to_fight := false) -> void:
+static func move(holder: Node, speed: float, ready_to_fight := false, stance: StringName = &"idle_fight") -> void:
 	var ap := Art.anim_player(holder)
 	if ap == null:
 		return
 	var now := ap.current_animation
-	if ap.is_playing() and now != "" and ap.get_animation(now).loop_mode == Animation.LOOP_NONE:
+	if ap.is_playing() and now != "" and ap.get_animation(now).loop_mode == Animation.LOOP_NONE \
+			and not (now in LEAPS and speed > STILL):
 		return
-	var want: StringName = &"idle_fight" if ready_to_fight else &"idle"
+	var want: StringName = stance if ready_to_fight else &"idle"
 	var rate := 1.0
 	if speed > STILL:
 		for gait in GAITS:
+			if not ap.has_animation(gait[0]):
+				continue  # only the player jogs
 			want = gait[0]
 			rate = clampf(speed / (gait[1] * size_of(holder)), 0.5, 2.0)
 			if speed < gait[2]:
 				break
 	if now != want:
-		var in_step := now in ["walk", "run", "sprint"] and speed > STILL
+		var in_step := now in ["walk", "jog", "run", "sprint"] and speed > STILL
 		var phase := ap.current_animation_position / ap.current_animation_length if in_step else 0.0
 		ap.play(want, 0.2)
 		if in_step:

@@ -11,9 +11,11 @@ extends CharacterBody3D
 
 @export var walk_speed := 4.5
 @export var sprint_speed := 8.0
-@export var jump_velocity := 5.0
+@export var jump_velocity := 6.0  # with PULL: up 1.3 m, back down after 0.85 s
 @export var stick_sensitivity := 2.6  # radians per second at full right-stick deflection
 @export var ground_accel := 40.0  # m/s per second: full walking speed in about 0.1 s, a sprint in 0.2 s
+const PULL := 1.45  # times the world's gravity: a jump is quick up and quick down
+const TURN := 14.0  # how fast the body turns to where you go, per second
 @export var ground_decel := 30.0  # a sprint stops in about a quarter of a second
 @export var air_accel := 8.0  # a jump can be steered a little, but not turned around
 
@@ -58,7 +60,39 @@ const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Controls := preload("res://scripts/controls.gd")
-const FIGHT_STANCE := 4.0  # seconds after a swing the player still stands ready to fight
+const FIGHT_STANCE := 4.0  # seconds after a swing or a shot the player still stands ready to fight
+const Sway := preload("res://scripts/sway.gd")
+const Held := preload("res://scripts/held.gd")
+const CLOSE := 0.55  # of a weapon's reach: how near a swing steps up to its target...
+const LUNGE := 6.0  # ...at this many m/s at most
+const SWING_SLOW := 0.35  # share of the speed you keep while a swing is on its way back
+const SWING_BACK := 0.28  # seconds after a swing began that this lasts
+const SWING_EARLY := 0.25  # a press this long before the next swing can start is kept for it
+const LEAN := 0.0036  # radians the body leans for each m/s² it speeds up, slows or turns
+const LEAN_MOST := 0.15
+const JUMP_EARLY := 0.12  # a jump pressed this long before landing still counts...
+const JUMP_LATE := 0.1  # ...and this long after running off an edge
+const SHAKE := Vector3(0.016, 0.013, 0.01)  # radians of tilt, turn and roll at the worst shake
+const SHAKE_FADE := 3.2  # per second
+const GUN_KICK := 0.022  # radians the view jumps up with a shot
+
+## What the last swing did, when its blow lands: &"takedown", &"hit", &"car" or &"miss".
+signal blow_landed(result: StringName)
+
+var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
+var _lunge := Vector3.ZERO
+var _swing_asked := 0.0
+var _shove := Vector3.ZERO
+var _shoved := Vector3.ZERO  # the part of the velocity that is the shove
+var _shake := 0.0
+var _kick := 0.0
+var _steady := Transform3D()  # where the camera is but for the shaking: what aiming goes by
+var _since_shot := 99.0
+var _in_hand := ""
+var _air_t := 0.0
+var _leapt := false
+var _jump_asked := 0.0
+var _fall := 0.0
 
 ## Adds controller bindings to the keyboard actions in the input map: left stick to move,
 ## A to jump, X to use, left stick click to sprint. Safe to call more than once.
@@ -143,6 +177,7 @@ func _ready() -> void:
 	health.name = "Health"
 	add_child(health)
 	health.downed.connect(_on_downed)
+	health.hurt.connect(_on_hurt)
 	inventory.load_save(GameState.weapons, GameState.ammo)
 	inventory.changed.connect(_sync_inventory)
 	# Main reads the save after this _ready (a child is ready before its parent), so the
@@ -248,6 +283,7 @@ func dress(look: Dictionary) -> void:
 	_look = look.duplicate(true)
 	_visual.add_child(_model)
 	_body.visible = false
+	_in_hand = ""
 	if vehicle != null:
 		Look.sit(_model, vehicle.SEAT.y, Cars.about(vehicle.model))
 
@@ -443,6 +479,14 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
 	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
 	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
+	_steady = _cam.global_transform
+	_shake = move_toward(_shake, 0.0, SHAKE_FADE * delta)
+	_kick *= exp(-13.0 * delta)
+	if _shake > 0.0 or _kick > 0.0005:
+		var at := Time.get_ticks_msec() * 0.001
+		var much := _shake * _shake
+		_cam.global_transform = _steady * Transform3D(Basis.from_euler(Vector3(sin(at * 83.0) * SHAKE.x * much + _kick,
+			sin(at * 71.0 + 1.0) * SHAKE.y * much, sin(at * 59.0 + 2.0) * SHAKE.z * much)), Vector3.ZERO)
 	# With a wall right behind, the camera ends up in the head: better to see past it.
 	_visual.visible = dist > HEAD_ROOM
 	# A slight widening of the view at a sprint, for a sense of speed (#67); narrower to aim.
@@ -544,13 +588,12 @@ func _sync_inventory() -> void:
 	GameState.ammo = d.ammo
 
 ## Swings the weapon in hand (fists if the gun is out or the slot is empty) at whoever
-## is in front: turns to face the nearest fightable in reach, plays the combo's punch
-## or swing, and lands it on the nearest target in the arc with a clear line of sight.
-## A staggered target is taken down at once. Returns what happened: &"takedown",
-## &"hit", &"miss" (a swing at nothing), or &"" if no swing could start (down, blocking,
-## aiming, or the last swing isn't over).
+## is in front: turns to face the nearest fightable in reach, steps up to them, and plays the
+## combo's punch or swing. The blow itself lands when the fist arrives (_land_blow), a tenth
+## of a second later; blow_landed then says what it did. Returns &"swing", or &"" if no swing
+## could start (down, blocking, aiming, or the last swing isn't over).
 func attack() -> StringName:
-	if frozen or blocking or aiming or vehicle != null or _swing_cool > 0.0:
+	if frozen or blocking or aiming or vehicle != null or _swing_cool > 0.0 or not _blow.is_empty():
 		return &""
 	var w := WeaponCatalog.by_id(inventory.current)
 	if w.is_empty() or w.kind != "melee":
@@ -559,28 +602,80 @@ func attack() -> StringName:
 	_combo = step
 	_since_swing = 0.0
 	_swing_cool = float(w.rate)
+	_swing_asked = 0.0
 	var facing := _swing_facing()
-	var fightables := get_tree().get_nodes_in_group("fightable").filter(func(n): return n != self)
 	# Turn to the nearest target just out of reach in front, so a swing near someone lands.
-	var near := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, fightables))
+	var near := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, _fightables()))
+	var anim := Melee.swing_anim(w.id, step)
+	var after := Melee.contact_after(anim)
+	_lunge = Vector3.ZERO
 	if not near.is_empty():
 		var to: Vector3 = near[0].global_position - global_position
-		if Vector2(to.x, to.z).length() > 0.05:
-			facing = Vector3(to.x, 0, to.z).normalized()
+		to.y = 0.0
+		if to.length() > 0.05:
+			facing = to.normalized()
+			_lunge = facing * clampf((to.length() - float(w.range) * CLOSE) / after, 0.0, LUNGE)
 	_body.rotation.y = atan2(facing.x, facing.z)
 	if _model:
 		_model.rotation.y = _body.rotation.y
-		Art.play(_model, Melee.swing_anim(w.id, step), 1.3, 0.05)
+		Melee.swing(_model, anim, after)
 	Melee.play_sound(self, "whoosh", -10.0)
-	# A walker in the way never takes a blow meant for a fighter.
-	var hits := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range), SWING_ARC, fightables,
-		get_world_3d().direct_space_state, [get_rid()]))
-	if hits.is_empty():
-		return &"miss"
-	var result := Melee.strike(hits[0], w, step, self)
-	if result != &"":
-		Melee.play_sound(self, "hit", -2.0 if result == &"takedown" else -6.0)
-	return result if result != &"" else &"miss"
+	_blow = {"weapon": w, "step": step, "facing": facing, "anim": anim, "left": after}
+	return &"swing"
+
+## Counts down to the moment a swing lands, and swings again if that was asked for during the last one.
+func _swing_tick(delta: float) -> void:
+	if not _blow.is_empty():
+		_blow.left -= delta
+		if _blow.left <= 0.001:
+			_land_blow()
+	_swing_asked = maxf(0.0, _swing_asked - delta)
+	if _swing_asked > 0.0 and _swing_cool <= 0.0:
+		attack()
+
+## The fist or the bat arrives: the nearest target in the arc with a clear line of sight takes
+## it, feels it and is heard, all in this moment. A staggered one is taken down at once.
+func _land_blow() -> void:
+	var blow := _blow
+	_blow = {}
+	_lunge = Vector3.ZERO
+	var result: StringName = &"miss"
+	if not frozen and vehicle == null:
+		# A walker in the way never takes a blow meant for a fighter.
+		var hits := Targeting.prefer_fighters(Melee.hit_targets(global_position, blow.facing, float(blow.weapon.range), SWING_ARC,
+			_fightables(), get_world_3d().direct_space_state, [get_rid()]))
+		if not hits.is_empty():
+			result = Melee.strike(hits[0], blow.weapon, blow.step, self)
+			var hard: bool = result == &"takedown" or blow.step == Melee.COMBO_STEPS - 1 or blow.weapon.get("knockdown", false)
+			if result == &"":
+				result = &"miss"
+			else:
+				if result != &"car":
+					Melee.impact(self, hits[0], blow.anim, hard)
+				Melee.play_sound(self, "hit", -1.0 if hard else -5.0, 0.8 if hard else 1.0)
+				jolt(0.5 if hard else 0.32)
+	blow_landed.emit(result)
+
+## Shakes the view a little: 0.3 for a punch, 1 for the worst.
+func jolt(amount: float) -> void:
+	_shake = clampf(maxf(_shake, amount), 0.0, 1.0)
+
+## A blow pushes the player back, `way` in m/s; it dies away in a step or two.
+func shove(way: Vector3) -> void:
+	if not frozen and vehicle == null:
+		_shove = Vector3(way.x, 0.0, way.z)
+
+## Hurt: the body and the view show it. What it costs is the Health's business.
+func _on_hurt(_amount: float, kind: int, source: Node) -> void:
+	if vehicle != null or health.is_down():
+		return
+	jolt(0.45)
+	if kind != Health.DamageKinds.MELEE and source is Node3D:
+		var sway := Sway.of(_model)
+		if sway:
+			sway.hit((global_position - (source as Node3D).global_position) * Vector3(1, 0, 1), 1.0)
+	if _model and _blow.is_empty() and not blocking and not aiming:
+		Art.play(_model, &"hit_head" if kind == Health.DamageKinds.MELEE and randf() < 0.5 else &"hit", 1.2, 0.05)
 
 ## Where a swing goes before turning to a target: the way you're pushing the stick or
 ## keys, else the way the camera looks.
@@ -672,7 +767,7 @@ func _gun_range() -> float:
 
 ## Where the camera looks, flat or not.
 func _view_dir() -> Vector3:
-	return -_cam.global_transform.basis.z
+	return -_steady.basis.z
 
 ## Which way a shot goes: at a locked target's chest; else at whatever is in the middle
 ## of the screen (the crosshair), found by a ray from the camera, so the over-the-shoulder
@@ -682,7 +777,7 @@ func aim_direction() -> Vector3:
 	if locked != null and is_instance_valid(locked):
 		return (Targeting.aim_point(locked) - muzzle).normalized()
 	var fwd := _view_dir()
-	var cam := _cam.global_position
+	var cam := _steady.origin
 	var far := cam + fwd * (_gun_range() + ARM_LENGTH)
 	var hit := get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(cam, far, Gun.SHOT_MASK, [get_rid()]))
@@ -707,13 +802,16 @@ func shoot() -> Dictionary:
 	var w := WeaponCatalog.by_id(inventory.gun)
 	inventory.fire_round()
 	_fire_cool = float(w.rate)
+	_since_shot = 0.0
 	var dir := aim_direction() if aiming else _hip_dir()
 	var muzzle := global_position + MUZZLE
 	var res := Gun.fire(muzzle, dir, get_world_3d().direct_space_state, [get_rid()], w, self)
 	_face(dir)
 	if _model:
-		Art.play(_model, &"pistol_fire", 1.4, 0.05)
-	Gun.effects(get_parent(), muzzle + Vector3(dir.x, 0, dir.z).normalized() * 0.45, res.point)
+		Art.play(_model, &"pistol_fire", 1.4, 0.0)
+	Gun.effects(get_parent(), Held.muzzle(_model, muzzle + Vector3(dir.x, 0, dir.z).normalized() * 0.45), res.point)
+	_kick = GUN_KICK
+	jolt(0.3)
 	Gun.play_shot(self)
 	StreetRules.gunfire(get_tree(), global_position)
 	# Shooting at a locked-on cop is assaulting an officer even when it misses; a hit
@@ -791,6 +889,9 @@ func _process(delta: float) -> void:
 	_swing_cool = maxf(0.0, _swing_cool - delta)
 	_fire_cool = maxf(0.0, _fire_cool - delta)
 	_since_swing += delta
+	_since_shot += delta
+	_swing_tick(delta)
+	_show_weapon()
 	_update_aim(delta)
 	var hud = get_tree().get_first_node_in_group("hud")
 	if vehicle != null:
@@ -807,6 +908,13 @@ func _process(delta: float) -> void:
 			hud.bind_player(inventory, health)
 		hud.set_vehicle(null)
 		hud.set_prompt(_foot_prompt())
+
+## The weapon in hand is there to see, but for at the wheel.
+func _show_weapon() -> void:
+	var want: String = "" if vehicle != null else inventory.current
+	if want != _in_hand and _model:
+		_in_hand = want
+		Held.show(_model, want)
 
 ## The prompt on foot: the nearest thing to use, and a car in reach to get into.
 func _foot_prompt() -> String:
@@ -1020,7 +1128,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		shoot()
 		return
 	if event.is_action_pressed("attack") and not frozen:
-		attack()
+		if attack() == &"" and _swing_cool <= SWING_EARLY:
+			_swing_asked = SWING_EARLY + 0.05
 		return
 	if event.is_action_pressed("reload") and not frozen:
 		reload()
@@ -1068,6 +1177,42 @@ func _tilt(amount: float) -> void:
 		amount = -amount
 	_arm.rotation.x = clamp(_arm.rotation.x - amount, -1.2, 0.4)
 
+## Gravity and jumping. A jump pressed a moment before landing or just after an edge still counts.
+func _leap(delta: float) -> void:
+	_jump_asked = JUMP_EARLY if Input.is_action_just_pressed("jump") else maxf(0.0, _jump_asked - delta)
+	if is_on_floor():
+		_air_t = 0.0
+		_leapt = false
+	else:
+		_air_t += delta
+		velocity.y -= _gravity * PULL * delta
+	if _jump_asked > 0.0 and not frozen and not _leapt and _air_t <= JUMP_LATE:
+		_jump_asked = 0.0
+		_leapt = true
+		velocity.y = jump_velocity
+		if _model and not blocking and not aiming and _blow.is_empty():
+			Art.play(_model, &"jump", 1.0, 0.06)
+
+## The moves of a jump or a fall, after this step's movement. True while they are the ones to show.
+func _in_air(hs: float) -> bool:
+	var ap := Art.anim_player(_model)
+	if ap == null or not ap.has_animation(&"jump_air"):
+		return false
+	if not is_on_floor():
+		_fall = velocity.y
+		if (_leapt or _air_t > 0.25) and (not ap.is_playing() or not ap.current_animation in ["jump", "jump_air", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "hit", "hit_head"]):
+			ap.play(&"jump_air", 0.25)
+			ap.speed_scale = 1.0
+		return _leapt or _air_t > 0.25
+	if _fall < -2.5:
+		var sway := Sway.of(_model)
+		if sway:
+			sway.land(-_fall)
+		if hs <= Look.STILL and ap.current_animation in ["jump", "jump_air", ""]:
+			Art.play(_model, &"jump_land", 1.0, 0.05)
+	_fall = 0.0
+	return false
+
 func _physics_process(delta: float) -> void:
 	if vehicle != null:
 		# The car carries the player along (drivable_car.gd places them in the seat).
@@ -1083,10 +1228,7 @@ func _physics_process(delta: float) -> void:
 			_footsteps(0.0)
 			_end_tick()
 			return
-	if not is_on_floor():
-		velocity.y -= _gravity * delta
-	elif Input.is_action_just_pressed("jump") and not frozen:
-		velocity.y = jump_velocity
+	_leap(delta)
 
 	_arm_ready = true
 	# Right stick looks around, like the mouse.
@@ -1117,24 +1259,39 @@ func _physics_process(delta: float) -> void:
 	elif aiming:
 		speed = walk_speed * AIM_SPEED
 	var target := Vector2(dir.x, dir.z) * speed
-	var flat := Vector2(velocity.x, velocity.z)
-	if is_on_floor():
+	if _since_swing < SWING_BACK:
+		target *= SWING_SLOW
+	var flat := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z)
+	var was := flat
+	if _lunge != Vector3.ZERO:
+		flat = Vector2(_lunge.x, _lunge.z)
+	elif is_on_floor():
 		flat = approach_velocity(flat, target, ground_accel, ground_decel, delta)
 	elif target != Vector2.ZERO:
 		flat = approach_velocity(flat, target, air_accel, 0.0, delta)  # no input in the air: keep the jump's speed
-	velocity.x = flat.x
-	velocity.z = flat.y
+	var sway := Sway.of(_model)
+	if sway:
+		if sway.holding():
+			flat = Vector2.ZERO
+		var over := (flat - was) / delta * LEAN if is_on_floor() and _lunge == Vector3.ZERO else Vector2.ZERO
+		var at := _model.global_basis.inverse() * Vector3(over.x, 0, over.y)
+		sway.lean(Vector2(at.x, at.z).limit_length(LEAN_MOST))
+	_shove *= exp(-Melee.PUSH_FADE * delta)
+	_shoved = _shove if _shove.length() > 0.1 else Vector3.ZERO
+	velocity.x = flat.x + _shoved.x
+	velocity.z = flat.y + _shoved.z
 	if aiming:
 		_face(aim_direction())  # face the shot, strafing while you move
-	elif dir != Vector3.ZERO:
-		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(dir.x, dir.z), 12.0 * delta)
+	elif dir != Vector3.ZERO and _since_swing >= SWING_BACK:
+		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-TURN * delta))
 		if _model:
 			_model.rotation.y = _body.rotation.y
 	move_and_slide()
 	_stay_in()
-	var hs := Vector2(velocity.x, velocity.z).length()
-	if _model and not blocking and not aiming:
-		Look.move(_model, hs, _since_swing < FIGHT_STANCE)
+	var hs := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z).length()
+	if _model and not blocking and not aiming and not _in_air(hs):
+		var gun := gun_in_hand()
+		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else &"idle_fight")
 	if _model:
 		Ground.follow(_model, global_position, delta)
 	_carry_mesh.transform = Transform3D(Basis(Vector3.UP, _body.rotation.y), Basis(Vector3.UP, _body.rotation.y) * CARRIED)

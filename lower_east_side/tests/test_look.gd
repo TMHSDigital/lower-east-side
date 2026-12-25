@@ -104,7 +104,7 @@ static func _gaits(t: SceneTree) -> void:
 	var who := Look.person(Look.DEFAULT)
 	t.root.add_child(who)
 	var ap := Art.anim_player(who)
-	for c in [[0.0, false, "idle"], [0.0, true, "idle_fight"], [1.2, false, "walk"], [4.5, false, "run"], [8.0, false, "sprint"]]:
+	for c in [[0.0, false, "idle"], [0.0, true, "idle_fight"], [1.2, false, "walk"], [4.5, false, "jog"], [6.0, false, "run"], [8.0, false, "sprint"]]:
 		Look.move(who, c[0], c[1])
 		t._check(ap.current_animation == c[2], "at %.1f m/s: '%s' (%s)" % [c[0], c[2], ap.current_animation])
 	t._check(absf(ap.speed_scale - 8.0 / (8.2 * Look.size_of(who))) < 0.01, "a sprint is played at the speed of the ground (%.2f)" % ap.speed_scale)

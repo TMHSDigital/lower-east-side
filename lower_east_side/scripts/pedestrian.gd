@@ -50,6 +50,7 @@ const STAGGER_TIME := 1.0  # seconds a walker stays open to a takedown after a b
 const KO_GET_UP := 6.0  # seconds a knocked-out walker lies there
 const KILLED_FADE := 4.0  # seconds before a body fades
 const FADE_TIME := 1.5
+const FLINCH := 0.3  # seconds a blow stops a walker, before running
 const GET_UP_TIME := 0.8  # standing up, before running off
 const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
@@ -84,7 +85,7 @@ var health: Health  # made on entering the tree
 var staggered := false  # just hit: the next blow takes it down
 var _stagger_left := 0.0
 var _down_t := -1.0  # seconds on the ground; -1 while up
-var _hold_t := 0.0  # standing still (getting up)
+var _hold_t := 0.0  # standing still (getting up, or flinching)
 var _assaulted := false  # the player has already paid for hurting this walker this time
 var _fading := false
 var _body: StaticBody3D
@@ -491,6 +492,9 @@ func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 		return
 	if kind == Damage.MELEE:
 		stagger(STAGGER_TIME)  # a flinch: one more blow drops them
+		if _model:
+			Art.play(_model, &"hit", 1.0, 0.05)
+			_hold_t = maxf(_hold_t, FLINCH)
 	if source is Node3D and source.is_inside_tree():
 		scare(source.global_position)
 
