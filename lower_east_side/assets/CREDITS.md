@@ -29,6 +29,7 @@ Every file bundled in `assets/`:
 | cars/box95.glb | "LCT 3000 '95 - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
 | cars/pickup89.glb | "Conquer '89 Pickup - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/conquer-89-pickup-low-poly-model-6c48c94be8974dc7a5932f697c0ba68f), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
 | cars/car_trim.webp, cars/car_decals.webp | The small pictures of those models put into one, and lettering made for this game | CC-BY 4.0 (Daniel Zhabotinsky), lettering Apache-2.0 |
+| cars/car_plates.webp | The letters and digits of the number plates, drawn for this game from League Gothic (above) | SIL OFL 1.1 (fonts/OFL-LeagueGothic.txt) |
 | sfx/click.ogg, sfx/goal.ogg, sfx/ambience.ogg | Kenney, City Builder starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/cash.ogg, sfx/walking.ogg | Kenney, Platformer starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/break_in.ogg, sfx/engine.ogg | Kenney, Racing starter kit on GitHub (github.com/KenneyNL) | CC0 |
