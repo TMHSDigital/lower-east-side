@@ -277,7 +277,12 @@ static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board 
 	var front := back + Vector3(0, -sin(slope), cos(slope)) * depth
 	var aw := _box(n, Vector3(3.2, 0.05, depth), (back + front) * 0.5, awning, 0.9)
 	aw.rotation.x = slope
-	_box(n, Vector3(3.2, 0.26, 0.03), front + Vector3(0, -0.13, 0), awning, 0.9)
+	var valance := _box(n, Vector3(3.2, 0.26, 0.03), front + Vector3(0, -0.13, 0), awning, 0.9)
+	for part: MeshInstance3D in [aw, valance]:  # dissolves in front of the camera, like the others (dressing.gdshader)
+		var cloth: StandardMaterial3D = part.mesh.material
+		cloth.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		cloth.distance_fade_min_distance = 1.8
+		cloth.distance_fade_max_distance = 3.6
 	_box(n, Vector3(3.0, 0.6, 0.08), Vector3(0, 3.3, 0.02), board, 0.5)
 	var l := Label3D.new()
 	l.text = title

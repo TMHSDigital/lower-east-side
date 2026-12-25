@@ -38,6 +38,11 @@ void fragment() {
 		c += bag ? vec3(0.012, 0.012, 0.014) : vec3(0.0);
 		rough = bag ? 0.3 : 0.75;
 	} else if (what == 1) {
+		// One right in front of the camera dissolves, so that standing under it hides nothing.
+		float near = smoothstep(1.8, 3.6, distance(wpos, CAMERA_POSITION_WORLD));
+		if (near < fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) + 0.001) {
+			discard;
+		}
 		c = own.rgb;
 		float stripe = step(0.5, fract(UV.x * 7.0)) * step(0.5, own.a);
 		c = mix(c, vec3(0.33, 0.31, 0.26), stripe);
