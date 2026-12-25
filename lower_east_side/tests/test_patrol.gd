@@ -69,7 +69,7 @@ static func run(t: SceneTree) -> void:
 	car.player = player
 	t.root.add_child(car)
 	t._check(car.is_in_group("traffic") and car.is_in_group("patrol"), "the patrol car drives with the traffic")
-	t._check(car.find_child("LightBar", false, false) != null, "the patrol car has a light bar")
+	t._check(car.find_child("LightBar", true, false) != null, "the patrol car has a light bar")
 	car.start(PackedVector2Array([Vector2(0, 0), Vector2(200, 0)]), 5.0, 0, 1)
 	car._t = 50.0
 	car._apply()

@@ -148,10 +148,7 @@ var _siren_player: AudioStreamPlayer3D
 func _ready() -> void:
 	super()
 	add_to_group("patrol")
-	var holder: Node3D = null
-	for c in get_children():
-		if c is Node3D and not (c is MeshInstance3D or c is CollisionShape3D or c is AudioStreamPlayer3D):
-			holder = c
+	var holder := model_holder
 	var body := AABB(Vector3(-0.95, 0.0, -LENGTH * 0.5), Vector3(1.9, 1.4, LENGTH))
 	var roof := Vector3(0, 1.4, 0)
 	if holder:
@@ -182,8 +179,8 @@ static func warm_up(parent: Node) -> void:
 func _build_light_bar(roof: Vector3, width: float) -> void:
 	var bar := Node3D.new()
 	bar.name = "LightBar"
-	bar.position = roof - Vector3(0, SINK, 0)
-	add_child(bar)
+	bar.position = roof
+	chassis.sprung.add_child(bar)
 	var w := clampf(width * 0.72, 0.9, 1.4)
 	var base := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -472,6 +469,7 @@ func ram(closing: float) -> void:
 		return
 	_ram_cool = RAM_COOL
 	rams += 1
+	struck((global_position - chase_target.global_position) * Vector3(1, 0, 1), closing)
 	chase_target.take_damage(minf((closing - RAM_MIN) * RAM_DAMAGE + 1.0, RAM_MAX))
 	if chase_target.has_method("knocked"):
 		chase_target.knocked((chase_target.global_position - global_position) * Vector3(1, 0, 1), closing)

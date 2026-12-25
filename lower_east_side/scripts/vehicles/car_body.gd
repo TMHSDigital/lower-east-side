@@ -1,11 +1,13 @@
 extends Node3D
-## The body of a car somebody drives, on its springs: it leans out of a turn, dips its nose under
-## the brakes and squats when it pulls away, rocks after a knock, and keeps its dents. The wheels
-## stay on the road, roll with it and steer. Looks only: drivable_car.gd moves the car and tells
-## this how; nothing here changes how it drives.
+## The body of a car on its springs: it leans out of a turn, dips its nose under the brakes and
+## squats when it pulls away, rocks after a knock, and keeps its dents. The wheels stay on the
+## road, roll with it and steer. Looks only: drivable_car.gd moves the player's car and tells this
+## how, and a car in traffic is watched as it goes; nothing here changes how either drives.
 ##
 ## The models (assets/cars) are one piece, so the first car of a kind is taken apart here: the
 ## triangles within its four wheels (Cars.MODELS says where they are) become wheels of their own.
+## All cars of a kind draw the same parts; one that takes a dent gets a body of its own. A car in
+## traffic further off than NEAR is drawn in one piece again and stands still on its springs.
 
 const Cars := preload("res://scripts/cars.gd")
 
@@ -16,11 +18,17 @@ const PITCH_MOST := 0.075
 const SPRING := 95.0  # how hard the springs push back...
 const DAMPER := 8.5  # ...and how soon the rocking dies: a big old car, so it takes two swings
 const HEIGHT := 0.32  # metres: the height it leans about
+const DENTS_FROM := 5.5  # m/s: a knock this hard dents it
 const DENT_REACH := 0.95  # metres around a knock that give way
 const DENT_DEEP := 0.3  # metres at most, for one knock
 const DENTS := 7  # knocks that leave a mark; after that it is dented enough
 
-static var _apart := {}  # model -> {"rest": [surface arrays], "wheels": [4 x surface arrays]}
+const NEAR := 48.0  # metres from the camera that a car in traffic is on its springs
+const EASE := 3.0  # it turns at a corner in a few steps; its body takes this share of that a second...
+const TURN_MOST := 1.4  # ...and never leans for more than this many radians a second
+const WHEELBASE := 2.7
+
+static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh]}
 
 var sprung: Node3D  # everything that leans; the lamps and the smoke hang here too
 var steer := 0.0  # radians of the front wheels, for show
@@ -35,15 +43,31 @@ var _load := Vector2.ZERO  # the accelerations it feels, along and toward +X, sm
 var _shell: MeshInstance3D  # the mesh that takes dents
 var _arrays := []  # its surfaces
 var _dents := 0
+var _model: Node3D
+var _whole: Mesh  # the model in one piece
+var _parts := {}  # its kind's, from _apart
+var _watched: Node3D  # the car in traffic it belongs to
+var _far := false
+var _look_in := 0  # physics steps until it looks how far off it is
+var _was := Vector3.INF
+var _was_yaw := 0.0
+var _was_speed := 0.0
+var _turning := 0.0  # radians it has turned that its body hasn't leaned for yet
 
 func _init() -> void:
+	set_physics_process(false)
 	sprung = Node3D.new()
 	sprung.name = "Sprung"
 	add_child(sprung)
 
-## Takes the car's model in.
-func setup(model: Node3D) -> void:
+## Takes the car's model in. With `watched`, a car that says its current_speed(), it rides as
+## that one goes; nobody has to call ride().
+func setup(model: Node3D, watched: Node3D = null) -> void:
+	_model = model
+	_watched = watched
+	set_physics_process(watched != null)
 	sprung.add_child(model)
+	Cars.set_plate(model, Cars.plate_of(model))  # a copy of a car's model keeps its number
 	var under := model.get_node_or_null("Under")
 	if under:  # the dark under a car lies on the road
 		model.remove_child(under)
@@ -57,17 +81,21 @@ func setup(model: Node3D) -> void:
 		return
 	if not _apart.has(id):
 		_apart[id] = _take_apart(mi.mesh, about.wheels)
-	var parts: Dictionary = _apart[id]
+	_parts = _apart[id]
 	var trim := -1
 	for i in mi.mesh.get_surface_count():
 		if mi.mesh.surface_get_material(i).resource_name == "car_trim":
 			trim = i
-	var coats := []
-	for i in mi.mesh.get_surface_count():
-		coats.append([mi.mesh.surface_get_material(i), mi.get_surface_override_material(i)])
-	_arrays = parts.rest.duplicate()
+	var tires := mi.get_surface_override_material(trim)
 	_shell = mi
-	_rebuild(coats)
+	_whole = _parts.whole
+	if model.has_meta("dents"):  # a copy of a dented one
+		_arrays = model.get_meta("dents")[0]
+		_dents = model.get_meta("dents")[1]
+		_wear(_mesh_from(_arrays, _whole))
+	else:
+		_arrays = _parts.rest
+		_wear(_parts.body)
 	var w: Array = about.wheels
 	_radius = w[1]
 	for k in 4:
@@ -75,10 +103,10 @@ func setup(model: Node3D) -> void:
 		hub.position = _hub(w, k)
 		add_child(hub)
 		var wheel := MeshInstance3D.new()
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts.wheels[k])
-		wheel.mesh = m
-		wheel.set_surface_override_material(0, coats[trim][1])
+		wheel.mesh = _parts.wheels[k]
+		wheel.set_surface_override_material(0, tires)
+		if watched:  # the dark under it is shadow enough
+			wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hub.add_child(wheel)
 		_wheels.append(hub)
 
@@ -125,10 +153,20 @@ static func _take_apart(mesh: Mesh, w: Array) -> Dictionary:
 			else:
 				keep.append_array(idx.slice(n, n + 3))
 		for k in 4:
-			wheels.append(_only(a, own[k], _hub(w, k)))
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(a, own[k], _hub(w, k)))
+			wheels.append(m)
 		a[Mesh.ARRAY_INDEX] = keep
 		rest.append(a)
-	return {"rest": rest, "wheels": wheels}
+	return {"rest": rest, "body": _mesh_from(rest, mesh), "wheels": wheels, "whole": mesh}
+
+## A mesh of these surfaces, with the materials of `like`.
+static func _mesh_from(arrays: Array, like: Mesh) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for i in arrays.size():
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays[i])
+		m.surface_set_material(i, like.surface_get_material(i))
+	return m
 
 ## The part of a surface these corners make, moved so that `mid` is its middle.
 static func _only(a: Array, idx: PackedInt32Array, mid: Vector3) -> Array:
@@ -152,14 +190,81 @@ static func _only(a: Array, idx: PackedInt32Array, mid: Vector3) -> Array:
 	out[Mesh.ARRAY_INDEX] = ix
 	return out
 
-func _rebuild(coats: Array) -> void:
-	var m := ArrayMesh.new()
-	for i in _arrays.size():
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays[i])
-		m.surface_set_material(i, coats[i][0])
-	_shell.mesh = m
-	for i in _arrays.size():
-		_shell.set_surface_override_material(i, coats[i][1])
+## Puts another mesh on, in the same paint.
+func _wear(mesh: Mesh) -> void:
+	var coats := []
+	for i in _shell.get_surface_override_material_count():
+		coats.append(_shell.get_surface_override_material(i))
+	_shell.mesh = mesh
+	for i in coats.size():
+		_shell.set_surface_override_material(i, coats[i])
+
+## The model once more, dents and all, for a car that takes this one's place.
+func copy_model() -> Node3D:
+	if _model == null:
+		return null
+	var out := _model.duplicate() as Node3D
+	var under := get_node_or_null("Under")
+	if under:
+		out.add_child(under.duplicate())
+	if _dents > 0:
+		out.set_meta("dents", [_arrays, _dents])
+	return out
+
+## As good as new.
+func mend() -> void:
+	if _dents > 0:
+		_dents = 0
+		_arrays = _parts.rest
+		_wear(_whole if _far else _parts.body)
+
+## Still on its springs, wherever it is now.
+func settle() -> void:
+	_tilt = Vector2.ZERO
+	_tilt_v = Vector2.ZERO
+	_heave = 0.0
+	_heave_v = 0.0
+	_load = Vector2.ZERO
+	_turning = 0.0
+	steer = 0.0
+	_was = Vector3.INF
+
+## Near the camera or not: in one piece from far off, which nobody sees and costs a fifth.
+func _set_far(on: bool) -> void:
+	if on == _far:
+		return
+	_far = on
+	settle()
+	_process(0.0)
+	set_process(not on)
+	if _shell and _dents == 0:
+		_wear(_whole if on else _parts.body)
+		for hub in _wheels:
+			hub.visible = not on
+
+## Watches its car: what it feels comes from how its speed and its heading change.
+func _physics_process(delta: float) -> void:
+	_look_in -= 1
+	if _look_in <= 0:
+		_look_in = 15
+		var cam := get_viewport().get_camera_3d()
+		_set_far(cam != null and cam.global_position.distance_to(global_position) > NEAR + (0.0 if _far else 6.0))
+	if _far:
+		return
+	var at := _watched.global_position
+	var yaw := _watched.global_rotation.y
+	var pace: float = _watched.current_speed()
+	if at.distance_squared_to(_was) > 9.0:  # put somewhere else
+		settle()
+	else:
+		_turning += angle_difference(_was_yaw, yaw)
+		var rate := clampf(_turning * EASE, -TURN_MOST, TURN_MOST)
+		_turning -= rate * delta
+		var rolls := pace if pace > 0.1 else (at - _was).dot(_watched.global_basis.z) / delta  # backing up
+		ride((pace - _was_speed) / delta, rate * pace, rolls, clampf(atan(rate * WHEELBASE / maxf(pace, 2.0)), -0.6, 0.6), delta)
+	_was = at
+	_was_yaw = yaw
+	_was_speed = pace
 
 ## One physics step: `along` and `aside` are what the car speeds up by toward its nose and toward
 ## +X (m/s²), `speed` its speed and `wheel` the angle of the front wheels.
@@ -204,10 +309,8 @@ func dent(at: Vector3, way: Vector3, hard: float) -> bool:
 	if _shell == null or _dents >= DENTS:
 		return false
 	_dents += 1
+	_arrays = _arrays.duplicate()  # its kind's until now
 	var deep := clampf(hard * 0.021, 0.06, DENT_DEEP)
-	var coats := []
-	for i in _shell.mesh.get_surface_count():
-		coats.append([_shell.mesh.surface_get_material(i), _shell.get_surface_override_material(i)])
 	for i in _arrays.size():
 		var a: Array = _arrays[i].duplicate()
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX].duplicate()
@@ -231,8 +334,20 @@ func dent(at: Vector3, way: Vector3, hard: float) -> bool:
 			a[Mesh.ARRAY_VERTEX] = v
 			a[Mesh.ARRAY_NORMAL] = nm
 			_arrays[i] = a
-	_rebuild(coats)
+	_wear(_mesh_from(_arrays, _whole))
+	for hub in _wheels:
+		hub.visible = true
 	return true
+
+## Where a car is hit that is thrown `way` (car space): as far out as it reaches against that, or
+## where the two `met`. A head-on knock takes the whole width, not the corner the physics names.
+static func struck_at(way: Vector3, half: Vector2, met := Vector3.INF) -> Vector3:
+	var at := Vector3(clampf(-way.x * 4.0, -1.0, 1.0) * half.x, 0.65, clampf(-way.z * 4.0, -1.0, 1.0) * half.y)
+	if met != Vector3.INF:
+		at = Vector3(clampf(met.x, -half.x, half.x), 0.65, clampf(met.z, -half.y, half.y))
+	if absf(way.z) > 0.8:
+		at.x *= 0.3
+	return at
 
 func dents() -> int:
 	return _dents

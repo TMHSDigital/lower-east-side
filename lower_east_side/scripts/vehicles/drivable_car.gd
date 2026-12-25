@@ -61,7 +61,7 @@ const SMOKE_AT := 40.0  # below this the engine smokes
 const WORST_HANDLING := 0.55  # a nearly wrecked car's share of speed, pull and grip
 const CRASH_SPEED := 4.0  # m/s straight into a wall before it does any damage
 const CRASH_DAMAGE := 2.5  # health per m/s above that
-const DENTS_FROM := 5.5  # m/s: a knock this hard dents it...
+const DENTS_FROM := CarBody.DENTS_FROM  # m/s: a knock this hard dents it...
 const GLASS_FROM := 9.0  # ...and one this hard breaks glass
 const FLIP_TIME := 3.0  # seconds on its side or roof before it is put back on its wheels
 const STUCK_TIME := 1.0  # seconds with its middle inside a building before it is moved out
@@ -201,9 +201,6 @@ func _ready() -> void:
 	_brake_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_mesh.visible = false
 	body.sprung.add_child(_brake_mesh)
-	if model:  # a model from the street hangs a little lower than its lamps would (traffic_car.gd's SINK)
-		_light_mesh.position.y = model.position.y
-		_brake_mesh.position.y = model.position.y
 	_smoke = _make_smoke(box_of)
 	body.sprung.add_child(_smoke)
 	var s: AudioStream = Art.res(Art.SFX + "engine.ogg")
@@ -591,6 +588,13 @@ func _knocks(before: Vector3) -> void:
 	if dmg > 0.0:
 		take_damage(dmg)
 		knocked(-lost / into, into)
+		var told := []
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i)
+			var other := c.get_collider()
+			if other != null and not other in told and other.has_method("struck"):
+				told.append(other)
+				other.struck(lost / into, into, c.get_position())
 	# Pushed a little off the wall, so the car never sits flush and grinding.
 	var away := -lost / into
 	var push := minf(into * 0.2, 2.5)
@@ -609,16 +613,12 @@ func knocked(way: Vector3, hard: float) -> void:
 	if hard < DENTS_FROM:
 		return
 	CrashFx.play(self, "crunch", clampf(-16.0 + hard, -10.0, 3.0), randf_range(0.85, 1.1))
-	# The side it was hit on: as far out as the car reaches against `way`, or where they touched.
-	var at := Vector3(clampf(-local.x * 4.0, -1.0, 1.0) * WIDTH * 0.5, 0.65, clampf(-local.z * 4.0, -1.0, 1.0) * LENGTH * 0.47)
+	var met := Vector3.INF
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		if c.get_normal().dot(way) > 0.5:
-			var met := to_local(c.get_position())
-			at = Vector3(met.x, 0.65, met.z)
-	# A head-on knock takes the whole width, not the corner the physics happens to name.
-	if absf(local.z) > 0.8:
-		at.x *= 0.3
+			met = to_local(c.get_position())
+	var at := CarBody.struck_at(local, Vector2(WIDTH * 0.5, LENGTH * 0.47), met)
 	body.dent(at, local, hard)
 	if hard >= GLASS_FROM and is_inside_tree():
 		CrashFx.play(self, "glass", clampf(-14.0 + hard * 0.6, -8.0, 0.0), randf_range(0.9, 1.1))

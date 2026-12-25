@@ -1,0 +1,189 @@
+extends RefCounted
+## The cars around the player's: every one has a number plate of its own, and those in traffic and
+## the police ride on their springs, dip under the brakes, lean in turns and keep their dents, as
+## the player's car does.
+
+const GROUP := "street_cars"
+const Cars := preload("res://scripts/cars.gd")
+const CarBody := preload("res://scripts/vehicles/car_body.gd")
+const TrafficCar := preload("res://scripts/traffic_car.gd")
+const PatrolCar := preload("res://scripts/patrol_car.gd")
+const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
+const DT := 1.0 / 60.0
+
+static func run(t: SceneTree) -> void:
+	_plates(t)
+	await _rides(t)
+	await _corner(t)
+	_far_off(t)
+	_dents(t)
+	await _crash(t)
+	t._finished.append(GROUP)
+
+static func _plates(t: SceneTree) -> void:
+	var seen := {}
+	var form := RegEx.create_from_string("^[%s]{3} [0-9]{4}$" % Cars.LETTERS)
+	var ok := true
+	var near := 0  # that share the letters or the digits with one of the last few
+	var last := []
+	for i in 3000:
+		var text := Cars.plate_text(Cars.next_plate())
+		ok = ok and form.search(text) != null
+		for l: String in last:
+			near += int(l.left(3) == text.left(3) or l.right(4) == text.right(4))
+		last = last.slice(-9) + [text]
+		seen[text] = true
+	t._check(ok and seen.size() == 3000, "3,000 cars in a row have 3,000 numbers, three letters and four digits (%d)" % seen.size())
+	t._check(near < 30, "and next to each other they don't look alike (%d of 30,000 pairs share half)" % near)
+	var there := {}
+	for x in 40:
+		for y in 40:
+			there[Cars.plate_at(Vector2(x * 5.5 - 300.0, y * 9.0 + 12.0))] = true
+	t._check(there.size() == 1600 and Cars.plate_at(Vector2(3, 4)) == Cars.plate_at(Vector2(3, 4)), "one at the curb goes by its place, so it has the same number when you come back")
+	seed(5)
+	var a := randi()
+	seed(5)
+	Cars.make("sedan80").free()
+	t._check(randi() == a, "a number takes nothing from the run's random numbers")
+	var one := Cars.make("sedan80")
+	var two := Cars.make("sedan80")
+	var trim := func(c: Node3D) -> Array:
+		for mi in Cars._meshes(c):
+			for i in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_material(i).resource_name == "car_trim":
+					return [mi.get_surface_override_material(i), mi.get_instance_shader_parameter("plate")]
+		return []
+	var p: Array = trim.call(one)
+	var q: Array = trim.call(two)
+	t._check(p[0] == q[0] and p[1] == Cars.plate_of(one) and p[1] != q[1], "two of a kind share the material and not the number")
+	one.free()
+	two.free()
+
+## A long street, and a car on it that nothing is in the way of.
+static func _on_a_street(t: SceneTree, car: Node3D, pts: PackedVector2Array) -> Node3D:
+	var player := Node3D.new()
+	car.add_child(player)
+	player.top_level = true
+	player.position = Vector3(5300, 0, 5300)
+	car.player = player
+	t.root.add_child(car)
+	car.network = [{"pts": pts, "w": 12.0}]
+	car.start(pts, 6.0, 0, 1)
+	return car
+
+static func _rides(t: SceneTree) -> void:
+	for kind in [["a car in traffic", TrafficCar], ["a patrol car", PatrolCar]]:
+		var car := _on_a_street(t, kind[1].new(), PackedVector2Array([Vector2(5000, 5000), Vector2(5000, 5600)]))
+		var worst := 0.0
+		var spun: float = car.chassis._spun
+		for i in 40:
+			await t.physics_frame
+		t._check(car.chassis._spun != spun and car.chassis.tilt().length() < 0.01, "%s rolls along level (%.2f degrees)" % [kind[0], rad_to_deg(car.chassis.tilt().length())])
+		if car is PatrolCar:
+			car.hold = true
+		else:
+			car.cruise = 0.0
+		for i in 45:
+			await t.physics_frame
+			worst = maxf(worst, car.chassis.tilt().x)
+		t._check(worst > deg_to_rad(1.0) and worst < CarBody.PITCH_MOST * 1.5, "%s dips its nose under the brakes (%.1f degrees)" % [kind[0], rad_to_deg(worst)])
+		t._check(car.light_mesh.get_parent() == car.chassis.sprung, "its lamps with it")
+		car.free()
+
+static func _corner(t: SceneTree) -> void:
+	for side in [1.0, -1.0]:  # to its left, to its right: +X is its left
+		var car := _on_a_street(t, TrafficCar.new(), PackedVector2Array([Vector2(5000, 5000), Vector2(5000, 5016), Vector2(5000 + side * 200, 5016)]))
+		var most := Vector2.ZERO
+		var wheel := 0.0
+		for i in 260:
+			await t.physics_frame
+			var over: Vector2 = car.chassis.tilt()
+			if absf(over.y) > absf(most.y):
+				most = over
+			if absf(car.chassis.steer) > absf(wheel):
+				wheel = car.chassis.steer
+		t._check(most.y * side < -deg_to_rad(1.5) and absf(most.y) < CarBody.ROLL_MOST * 1.4, "round a corner to its %s it leans out (%.1f degrees)" % ["left" if side > 0.0 else "right", rad_to_deg(most.y)])
+		t._check(wheel * side > 0.1, "with its front wheels turned in (%.1f degrees)" % rad_to_deg(wheel))
+		t._check(car.chassis.tilt().length() < 0.02, "and is level again after it")
+		car.free()
+
+## Far from the camera it is the model in one piece, with what the importer made to draw it cheaply.
+static func _far_off(t: SceneTree) -> void:
+	var car: Node3D = TrafficCar.new()
+	t.root.add_child(car)
+	var other: Node3D = TrafficCar.new()
+	t.root.add_child(other)
+	var b: Node3D = car.chassis
+	var coat: Material = b._shell.get_surface_override_material(0)
+	b._set_far(true)
+	t._check(b._shell.mesh == b._whole and not b._wheels[0].visible and not b.is_processing(), "far off it is one piece and takes no time")
+	t._check(b._shell.get_surface_override_material(0) == coat, "in the same paint")
+	b._set_far(false)
+	t._check(b._shell.mesh == b._parts.body and b._wheels[0].visible, "near by it has its wheels again")
+	car.free()
+	other.free()
+
+static func _dents(t: SceneTree) -> void:
+	var car: Node3D = TrafficCar.new()
+	t.root.add_child(car)
+	var b: Node3D = car.chassis
+	car.struck(Vector3(0, 0, 1), 4.0)
+	t._check(b.dents() == 0 and b._shell.mesh == b._parts.body, "a light knock leaves no dent, and it goes on sharing its mesh")
+	car.struck(Vector3(0, 0, 1), 14.0, car.global_position + Vector3(0.4, 0.5, -2.2))
+	t._check(b.dents() == 1 and b._shell.mesh != b._parts.body and b._tilt_v.length() > 0.1, "a hard one does, and it rocks")
+	b._set_far(true)
+	t._check(b._shell.mesh != b._whole and b._wheels[0].visible, "the dent is still there from far off")
+	var plate := Cars.plate_of(car.model_holder)
+	var d: Node3D = DrivableCar.new()
+	d.model = car.model_copy()
+	t.root.add_child(d)
+	t._check(d.body.dents() == 1 and d.body._shell.mesh.get_aabb().is_equal_approx(b._shell.mesh.get_aabb()), "whoever takes it has the dent")
+	t._check(Cars.plate_of(d.model) == plate and d.body._shell.get_instance_shader_parameter("plate") == plate, "and the number")
+	t._check(d.body.get_node_or_null("Under") != null and d.model.position == Vector3.ZERO, "it stands on its wheels, with the dark under it")
+	car.network = [{"pts": PackedVector2Array([Vector2(6000, 6000), Vector2(6000, 6400)]), "w": 12.0}]
+	car.respawn_away(Vector2(5700, 6000))
+	t._check(b.dents() == 0 and Cars.plate_of(car.model_holder) != plate, "the car that takes its place in traffic is another: whole, with a number of its own")
+	d.free()
+	car.free()
+	var cop: Node3D = PatrolCar.new()
+	t.root.add_child(cop)
+	var chased: Node3D = DrivableCar.new()
+	chased.model = Cars.make("sedan80")
+	chased.position = cop.position + Vector3(0, 0, 4.6)
+	t.root.add_child(chased)
+	cop.chase_target = chased
+	cop.ram(9.0)
+	t._check(cop.chassis.dents() == 1 and chased.body.dents() == 1, "a ram dents the patrol car and the one it hits")
+	cop.free()
+	chased.free()
+
+## The player's car runs into one standing in traffic.
+static func _crash(t: SceneTree) -> void:
+	var at := Vector3(5000, 0, 7000)
+	var ground := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(200, 1, 200)
+	ground.add_child(cs)
+	t.root.add_child(ground)
+	ground.global_position = at + Vector3(0, -0.5, 0)
+	var hit: Node3D = TrafficCar.new()
+	t.root.add_child(hit)
+	hit.global_position = at + Vector3(0, 0.08, 14)
+	var c: Node3D = DrivableCar.new()
+	c.model = Cars.make("sedan88")
+	c.position = at
+	t.root.add_child(c)
+	c.set_physics_process(false)
+	await t.physics_frame
+	await t.physics_frame
+	c.velocity = Vector3(0, 0, 14)
+	for i in 60:
+		c.drive_input(0.5, 0.0, false, DT)
+		if c.body.dents() > 0:
+			break
+		await t.physics_frame
+	t._check(c.body.dents() == 1 and hit.chassis.dents() == 1, "driving into a car in traffic dents both (%d and %d)" % [c.body.dents(), hit.chassis.dents()])
+	c.free()
+	hit.free()
+	ground.free()

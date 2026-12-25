@@ -18,6 +18,7 @@ const TrafficNet := preload("res://scripts/traffic_net.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Perception := preload("res://scripts/npc/perception.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+const CarBody := preload("res://scripts/vehicles/car_body.gd")
 const LENGTH := 4.8
 const SINK := 0.08 + Ground.CURB  # it rides at y 0.08, and is drawn on the roadway
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
@@ -278,6 +279,7 @@ var _plan := {}  # the street to take at the coming corner: {"opt": [...] or [],
 var _horn_state := {}
 var _horn: AudioStreamPlayer3D
 var model_holder: Node3D  # the fitted car model, copied for a carjacked car
+var chassis: Node3D  # vehicles/car_body.gd: the model on its springs, and the lamps with it
 var open_check := Callable()  # (Vector2) -> bool, placement.gd's is_open: for a carjacked driver's walk
 var _lane_shift := 0.0  # metres moved over towards the middle of the street, passing a standing car
 var _passing: Node3D = null  # the car left in its lane, just ahead or beside it, that it has to pass
@@ -316,12 +318,15 @@ func _ready() -> void:
 	col.shape = box
 	col.position.y = 0.7
 	add_child(col)
+	chassis = CarBody.new()
+	chassis.position.y = -SINK
+	add_child(chassis)
 	var holder := _new_model()
 	var body := AABB(Vector3(-0.95, 0.0, -LENGTH * 0.5), box.size)
 	if holder:
-		add_child(holder)
 		model_holder = holder
 		var fitted := Art._aabb(holder, Transform3D.IDENTITY)  # in car space
+		chassis.setup(holder, self)
 		if fitted.size != Vector3.ZERO:
 			body = fitted
 	else:
@@ -330,12 +335,12 @@ func _ready() -> void:
 		bm.size = box.size
 		mi.mesh = bm
 		mi.position.y = 0.7
-		add_child(mi)
+		chassis.sprung.add_child(mi)
 	light_mesh = MeshInstance3D.new()
 	light_mesh.mesh = car_lights(body, Cars.about(holder))
 	light_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	light_mesh.visible = lit > 0.01
-	add_child(light_mesh)
+	chassis.sprung.add_child(light_mesh)
 	# Brake lights and blinkers: small meshes over the lamps with shared materials,
 	# hidden until needed, so a car that isn't braking or turning draws nothing extra.
 	var signals := signal_meshes(body, Cars.about(holder))
@@ -344,7 +349,7 @@ func _ready() -> void:
 		mi.mesh = signals[k]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
-		add_child(mi)
+		chassis.sprung.add_child(mi)
 		if k == 0:
 			brake_mesh = mi
 		else:
@@ -360,9 +365,6 @@ func _ready() -> void:
 		_engine.volume_db = -12.0
 		add_child(_engine)
 		_engine.play(randf() * 6.0)
-	for part: Node3D in [holder, light_mesh] + signals_of():
-		if part:
-			part.position.y -= SINK
 	_speed = CRUISE
 
 func signals_of() -> Array:
@@ -489,7 +491,15 @@ func current_speed() -> float:
 
 ## A copy of the car's fitted model, for the drivable car that replaces it when carjacked.
 func model_copy() -> Node3D:
-	return model_holder.duplicate() as Node3D if model_holder else null
+	return chassis.copy_model()
+
+## Somebody drove into it at `hard` m/s, throwing it `way`, and met it `at`: it rocks, and a hard
+## knock leaves a dent. It drives on as before.
+func struck(way: Vector3, hard: float, at := Vector3.INF) -> void:
+	var local := global_basis.inverse() * Vector3(way.x, 0.0, way.z).normalized()
+	chassis.knock(local, hard)
+	if hard >= CarBody.DENTS_FROM:
+		chassis.dent(CarBody.struck_at(local, Vector2(0.95, LENGTH * 0.47), to_local(at) if at != Vector3.INF else at), local, hard)
 
 ## Carjacked: the car (now the player's drivable copy) is gone from here, so this one
 ## starts again on a street RESPAWN_AWAY to RESPAWN_REACH from `from`: out of sight, but
@@ -511,6 +521,9 @@ func respawn_away(from: Vector2) -> void:
 		return
 	var o: Array = opts[randi() % opts.size()]
 	_speed = 0.0
+	if model_holder:
+		Cars.set_plate(model_holder, Cars.next_plate())  # the number went with the car, and the dents
+		chassis.mend()
 	start(o[0].pts, o[0].w * 0.5, o[1], o[2])
 
 ## How far right of the middle a car drives on a street this wide. Parked cars sit 1.6 m in
@@ -536,6 +549,7 @@ func _come_back() -> void:
 	if spot.is_empty():
 		return
 	start(spot.street.pts, spot.street.w * 0.5, spot.seg, spot.dir)
+	chassis.mend()
 	_t = spot.along
 	_speed = speed_on(street)
 	rotation.y = atan2(spot.way.x, spot.way.y)
