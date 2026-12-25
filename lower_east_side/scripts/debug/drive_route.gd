@@ -214,6 +214,13 @@ func controls(car: Node3D, _delta: float) -> Array:
 	var throttle := clampf((want - spd) * 0.4, -1.0, 1.0)
 	return [throttle, clampf(angle * 2.2, -1.0, 1.0), false]
 
+## Metres of the route behind a car at p.
+func behind(p: Vector2) -> float:
+	var n := 0.0
+	for i in range(1, _i):
+		n += route[i - 1].distance_to(route[i])
+	return n + route[_i - 1].distance_to(Geometry2D.get_closest_point_to_segment(p, route[_i - 1], route[_i]))
+
 ## True once the car is past route point i (beyond the line across the route there).
 func _passed(p: Vector2, i: int) -> bool:
 	var along := (route[i] - route[i - 1]).normalized()

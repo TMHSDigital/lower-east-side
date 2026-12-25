@@ -21,6 +21,10 @@ const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const HELD_UP := 40  # seconds the drive to the bridge may stand still at a time (26 s at most in 48 drives)
+const GET_ON := 60  # seconds in which the drive has to get at least GET_ON_M further: no circling, no creeping
+const GET_ON_M := 40.0  # metres
+const DRIVE_MAX := 360  # seconds of the game, 180 of the clock: behind the slowest traffic all the way it takes about 300,
+# and the rest of the city part about 75, of the 300 the clock allows in .github/workflows/tests.yml
 const HELD_UP_LONG := 10  # and from here on it says so
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
@@ -207,9 +211,20 @@ func _down_the_drive() -> void:
 	var longest := 0
 	var stood := 0
 	var held_at := Vector2.ZERO
-	while not driver.done and steps < 240 * STEPS and _p.in_vehicle() and not car.is_wrecked():
+	var marks := []  # how far along it was, each second
+	var least := INF  # the least it got on in GET_ON seconds
+	var least_at := Vector2.ZERO
+	# Traffic decides how long it takes (145 s on empty streets, 160 to 250 behind other cars), so
+	# what counts is that it always gets on. It ends as soon as it doesn't.
+	while not driver.done and steps < DRIVE_MAX * STEPS and longest <= HELD_UP * STEPS and least >= GET_ON_M and _p.in_vehicle() and not car.is_wrecked():
 		var at := _xz(car)
 		var here := false
+		if steps % STEPS == 0:
+			marks.append(driver.behind(at))
+			var on: float = marks[-1] - marks[-1 - GET_ON] if marks.size() > GET_ON else INF
+			if on < least and _route_len(route) - marks[-1] > 30.0:
+				least = on
+				least_at = at
 		if steps % 10 == 0:
 			for tp in fast:
 				for i in tp.pts.size() - 1:
@@ -224,11 +239,12 @@ func _down_the_drive() -> void:
 			held_at = at
 		await _tree.physics_frame
 		steps += 1
-	_log("Houston St to the Brooklyn Bridge: %.0f m in %d s, %d s of it on the FDR, up to %.0f m/s, held up %d s at most (at %s) and standing %d s in all, health %.0f" % [car.odometer, steps / STEPS, on_drive / STEPS, top, longest / STEPS, held_at.round(), stood / STEPS, car.health])
+	_log("Houston St to the Brooklyn Bridge: %.0f m in %d s, %d s of it on the FDR, up to %.0f m/s, held up %d s at most (at %s) and standing %d s in all, at least %.0f m on in any %d s, health %.0f" % [car.odometer, steps / STEPS, on_drive / STEPS, top, longest / STEPS, held_at.round(), stood / STEPS, least, GET_ON, car.health])
 	if longest > HELD_UP_LONG * STEPS:
 		print("WARNING: the drive to the Brooklyn Bridge was held up for %d s at %s (no failure below %d s)" % [longest / STEPS, held_at.round(), HELD_UP])
 	dt._check(driver.done, "the player drives from Houston St to the Brooklyn Bridge (at %s after %d s)" % [_xz(car).round(), steps / STEPS])
 	dt._check(longest <= HELD_UP * STEPS, "and is nowhere held up for long (%d s at %s)" % [longest / STEPS, held_at.round()])
+	dt._check(least >= GET_ON_M, "and always gets on (%.0f m in %d s at %s)" % [least, GET_ON, least_at.round()])
 	dt._check(on_drive > 20 * STEPS and top > 18.0, "by the FDR (%d s on it, up to %.0f m/s)" % [on_drive / STEPS, top])
 	dt._check(not car.is_wrecked(), "with the car in one piece (health %.0f)" % car.health)
 	dt._check(_xz(car).distance_to(Vector2(-894, 1101)) < 25.0, "and stands under the bridge (%s)" % _xz(car).round())
@@ -1004,7 +1020,14 @@ func _cops_fight() -> void:
 	p.face_yaw(atan2(-to_cop.x, -to_cop.z))  # the swing goes the way the camera looks
 	var busts0 := GameState.busts
 	dt._check(not cop.hostile_to_player and cop.loadout.gun == "", "a cop beside you while Calm leaves you be, baton only")
-	var r: StringName = await _swing(p)
+	# The police look once a second whether there is a cop too many. It has to go well when that
+	# falls between the swing and the blow, so here it always does.
+	var police: Node = dt.get_parent().get("_cops")
+	var swung: StringName = p.attack()
+	if police:
+		police._process_cops()
+	dt._check(not cop.is_queued_for_deletion(), "a cop too many doesn't vanish in front of you")
+	var r: StringName = await p.blow_landed if swung != &"" else &""
 	dt._check(r in [&"hit", &"takedown"] and GameState.heat_level() == 4,
 		"one bat hit on a cop is a Manhunt the moment it lands (%s, heat %.1f)" % [r, GameState.heat])
 	var waited := 0.0
