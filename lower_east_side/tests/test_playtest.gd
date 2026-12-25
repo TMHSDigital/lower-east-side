@@ -126,6 +126,20 @@ static func _pickpocket_hints(t: SceneTree) -> void:
 	t._check(pick.hint(player) == "", "no hint over something else's prompt close by")
 	player._nearby.clear()
 	car.free()
+	var neighbor := (func() -> Node3D:
+		var g := GDScript.new()
+		g.source_code = "extends Node3D\nfunc in_place() -> bool:\n\treturn true\n"
+		g.reload()
+		return g.new()).call() as Node3D
+	t.root.add_child(neighbor)
+	neighbor.add_to_group("regulars")
+	neighbor.global_position = player.global_position + Vector3(0, 0, 3)
+	pick.cooldown = 0.0
+	t._check(pick.hint(player) == "", "no hint while the player is with the people on a stoop")
+	neighbor.free()
+	t._check(pick.hint(player) != "", "but there is one elsewhere")
+	Pick._hint_at = 100.0
+	t._check(not Pick.hint_due(400.0) and Pick.hint_due(701.0), "one hint in ten minutes at most")
 	# The hint comes as a toast once you linger, and not again straight away.
 	var toasts := []
 	var on_toast := func(s: String): toasts.append(s)

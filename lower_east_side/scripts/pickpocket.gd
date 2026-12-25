@@ -8,6 +8,7 @@ extends Interactable
 
 const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Regulars := preload("res://scripts/world/regulars.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 
 # The slow, safe money: about 3 lifts a minute at $20 is $60 a minute, under a package
@@ -28,9 +29,10 @@ var notice_chance := NOTICE_CHANCE  # tests set 0 or 1
 var rng := RandomNumberGenerator.new()
 var cooldown := 0.0  # seconds left before this walker has a wallet again
 # Hints: a player who stays within reach without a prompt for HINT_AFTER seconds is
-# told why (from the front, or already lifted), at most once every HINT_GAP seconds.
+# told why (from the front, or already lifted), at most once every HINT_GAP seconds,
+# and never while they are with the people on a stoop or by a hydrant.
 const HINT_AFTER := 0.8
-const HINT_GAP := 30.0
+const HINT_GAP := 600.0
 static var _hint_at := -1000.0
 var _player: Node3D  # the player, while within reach
 var _linger := 0.0
@@ -98,7 +100,7 @@ func hint(player) -> String:
 	if victim == null or not is_instance_valid(victim) or victim.fleeing() or not victim.visible or victim.path.size() < 2 or victim.is_down() or can_lift(player):
 		return ""
 	var d: Vector3 = player.global_position - victim.global_position
-	if Vector2(d.x, d.z).length() > REACH or _other_prompt(player):
+	if Vector2(d.x, d.z).length() > REACH or _other_prompt(player) or Regulars.company(get_tree(), player.global_position):
 		return ""
 	if cooldown > 0.0:
 		return "Already lifted. Try someone else."
