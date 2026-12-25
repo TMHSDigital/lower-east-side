@@ -14,22 +14,13 @@ const MILESTONE_SECS := 4.0  # how long a milestone banner stays up
 ## The milestone banner's top edge: under the waypoint arrow and its line (waypoint.gd,
 ## 100 px down), and ending above the rep level-up text, which starts 160 px over the centre.
 const MILESTONE_TOP := 158.0
+const STEP_TOP := 160.0  # the first steps' line, in the same place
 const ZONE_WIDTH := 80.0
 const PERFECT_WIDTH := 16.0
 const ASSIST_SPEED := 0.65  # card game assist: needle at 65% speed...
 const ASSIST_ZONE := 1.4  # ...and a zone 40% wider
 const TIMING_TEXT := "Press %s with the card in the zone. Between the ticks pays more."  # fits the 500 px bar
-const INFO_MAX := 900.0  # the goal, controls and credits block, at most this wide...
-const INFO_MIN := 320.0
-const RIGHT_COLUMN := 260.0  # ...and clear of the cash and heat column, this wide on the right
-const INFO_GAP := 24.0
 const TOAST_BOTTOM := 242.0  # the toasts' bottom edge, from the bottom of the screen: clear of the minimap
-
-## How wide the info block can be in a window this many UI pixels wide: its full
-## width in the base layout, narrower (wrapping its lines) in a small window, so
-## it never runs under the cash and heat.
-static func info_width(view_width: float) -> float:
-	return clampf(view_width - RIGHT_COLUMN - INFO_GAP - 16.0, INFO_MIN, INFO_MAX)
 
 var cash_label: Label
 var heat_bar: ProgressBar
@@ -53,7 +44,7 @@ var _milestone_desc: Label
 var milestone_log: Array[String] = []  # every milestone banner shown, by id, for checks that each fires once
 var _milestone_id := 0
 var prompt_label: Label
-var info_label: Label
+var step_label: Label  # show_step()
 var toast_box: VBoxContainer
 var center_label: Label
 var timing_panel: Panel
@@ -67,8 +58,6 @@ var _timing := false
 
 var _last_cash := 0
 var _info_text := ""  # set_info() text; "{controls}" stands for the current device's controls
-var info_secs := 20.0  # the goal, controls and credits fade after this; the pause menu keeps them
-var _info_fading := false
 var _timing_label: Label
 var _last_level := 0
 var _heat_fill: StyleBoxFlat
@@ -203,11 +192,10 @@ func _ready() -> void:
 	prompt_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	info_label = _label(16, Color(0.9, 0.9, 0.85))
-	info_label.position = Vector2(16, 12)
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_fit_info()
-	get_viewport().size_changed.connect(_fit_info)
+	step_label = _label(26, Color(0.97, 0.95, 0.88))
+	_anchor(step_label, Control.PRESET_CENTER_TOP, Vector2(-450, STEP_TOP), Vector2(900, 34))
+	step_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	step_label.visible = false
 
 	toast_box = VBoxContainer.new()
 	# Above the minimap (ui/minimap.gd), which has the bottom-left corner.
@@ -401,8 +389,7 @@ func show_milestone(id: String, secs := MILESTONE_SECS) -> void:
 	_milestone_desc.text = m.desc
 	milestone_panel.visible = true
 	show_toast(Strings.t("milestone_toast") % m.title)
-	if info_label.modulate.a > 0.0:
-		info_label.modulate.a = 0.0  # the info block would run under the band
+	step_label.visible = false
 	_milestone_id += 1
 	if is_inside_tree():
 		get_tree().create_timer(secs).timeout.connect(_end_milestone.bind(_milestone_id))
@@ -675,27 +662,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		resolve_timing()
 
-func _fit_info() -> void:
-	info_label.size = Vector2(info_width(get_viewport().get_visible_rect().size.x), 0)  # height grows with the lines
-
-## Where the info block ends, in UI pixels from the top, or 0 once it has faded.
-func info_bottom() -> float:
-	if info_label.modulate.a <= 0.01 or info_label.text == "":
-		return 0.0
-	return info_label.position.y + info_label.get_combined_minimum_size().y
-
+## The goal and the controls, for the pause menu to show.
 func set_info(text: String) -> void:
 	_info_text = text
-	info_label.text = info_text()
-	if not _info_fading:
-		_info_fading = true
-		var tw := create_tween()
-		tw.tween_interval(info_secs)
-		tw.tween_property(info_label, "modulate:a", 0.0, 1.5)
 
-## The goal, controls and credits, for the current input device.
+## The same, for the current input device.
 func info_text() -> String:
 	return _info_text.replace("{controls}", Controls.hint())
+
+## The one line that says what to do next in the first minutes (ui/first_steps.gd), "" for none.
+## A milestone's banner takes its place while it is up.
+func show_step(text: String) -> void:
+	step_label.text = text
+	step_label.visible = text != "" and not milestone_panel.visible
 
 func _set_timing_text() -> void:
 	_timing_label.text = TIMING_TEXT % Controls.use_key()
@@ -707,5 +686,4 @@ func _input(event: InputEvent) -> void:
 
 ## Rewords the hints for the device now in use (the pause menu calls this while paused).
 func device_changed() -> void:
-	set_info(_info_text)
 	_set_timing_text()

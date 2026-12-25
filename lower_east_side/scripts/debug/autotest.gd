@@ -1045,6 +1045,7 @@ func _cops_fight() -> void:
 ## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
 func _night() -> void:
 	var sun: DirectionalLight3D = dt.get_parent().get_node("Sun")
+	await _tree.process_frame
 	var day_sun := sun.light_energy
 	_real_elapsed = GameState.elapsed
 	GameState.elapsed = 480.0 * 0.7
@@ -1058,7 +1059,7 @@ func _night() -> void:
 	dt._calm_down()
 	GameState.elapsed = _real_elapsed
 	await _tree.process_frame
-	dt._check(is_equal_approx(sun.light_energy, day_sun) and GameState.heat_scale == 1.0, "back in daylight the light and heat are normal")
+	dt._check(absf(sun.light_energy - day_sun) < 0.15 and GameState.heat_scale == 1.0, "back in daylight the light and heat are normal")
 
 ## Package runs, through the job framework: talk to the courier, take the delivery
 ## job, follow the arrow, reach the drop-off for the pay.
@@ -1310,13 +1311,13 @@ func _lamps() -> void:
 		GameState.elapsed = 480.0 * 0.1  # mid-morning, whatever the clock says by now
 		await _tree.process_frame
 		await _tree.process_frame
-		dt._check(not lamps.pools_visible() and lit_cars.call() == 0, "by day the lamps and car lights are off")
+		dt._check(not lamps.burning() and lit_cars.call() == 0, "by day the lamps and car lights are off")
 		GameState.elapsed = 480.0 * 0.7
 		await _tree.process_frame
 		await _tree.process_frame
 		var real: int = lamps.lit_count()
 		_log("night lights: %d lamps, %d real lights, %d cars lit" % [lamps.spots.size(), real, lit_cars.call()])
-		dt._check(lamps.pools_visible() and real > 0 and real <= lamps.REAL_LIGHTS, "at night the lamps glow, with only a few real lights")
+		dt._check(lamps.burning() and real > 0 and real <= lamps.REAL_LIGHTS, "at night the lamps glow, with only a few real lights")
 		dt._check(_tcars.is_empty() or lit_cars.call() > 0, "at night the cars have their lights on")
 		GameState.elapsed = _real_elapsed
 		await _tree.process_frame

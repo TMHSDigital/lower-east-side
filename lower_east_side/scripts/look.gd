@@ -27,10 +27,7 @@ const DEFAULT := {"base": "m", "height": 1.8, "skin": 2, "tone": "ffffff", "eyes
 ## it was made in (1.73 m), and the speed from which the next one takes over.
 const GAITS := [[&"walk", 1.2, 2.2], [&"run", 5.9, 6.6], [&"sprint", 8.2, INF]]
 const STILL := 0.5  # m/s below which somebody stands
-## A seated person: the cab's floor above the road and its height inside (every car is the same
-## make, 4.4 m long), and how low and how high the sitting clip reaches, for a size of 1.
-const CAB_FLOOR := 0.62
-const CAB_ROOM := 1.32
+## How low and how high the sitting clip reaches, for a size of 1.
 const SIT_LOW := -0.05
 const SIT_HIGH := 1.4
 
@@ -135,7 +132,7 @@ static func _color(v: Variant) -> bool:
 # ---------------------------------------------------------------- building
 
 ## The person, facing +z with the soles on the floor, in the same kind of holder as
-## Art.person(): the model, a "ContactShadow" and an AnimationPlayer with the same clip names.
+## Crowd.person(): the model, a "ContactShadow" and an AnimationPlayer with the same clip names.
 ## Null if the body isn't there. A part that isn't there is left out, with a warning.
 ## With `live` the sliders can still be moved (the creator); otherwise they are baked in.
 static func person(look: Dictionary, live := false) -> Node3D:
@@ -316,13 +313,10 @@ static func join(mesh: ArrayMesh, hidden := {}) -> ArrayMesh:
 
 ## Stands, walks, runs or sprints by how fast the person goes (m/s), the feet keeping up with
 ## the ground. `ready_to_fight` picks the stance for standing still. Leaves a punch or a fall
-## that is still playing alone, as Art.animate() does, which takes over for a mannequin.
+## that is still playing alone, as Art.animate() does.
 static func move(holder: Node, speed: float, ready_to_fight := false) -> void:
 	var ap := Art.anim_player(holder)
 	if ap == null:
-		return
-	if not ap.has_animation(&"sprint"):
-		Art.animate(holder, speed > STILL, clampf(speed / 6.0, 0.7, 1.4) if speed > STILL else 1.0)
 		return
 	var now := ap.current_animation
 	if ap.is_playing() and now != "" and ap.get_animation(now).loop_mode == Animation.LOOP_NONE:
@@ -348,12 +342,13 @@ static func size_of(holder: Node) -> float:
 	return (holder.get_child(0) as Node3D).scale.y
 
 ## Puts the person behind the wheel: feet on the cab's floor, head under its roof, whoever they
-## are. `seat` is the height of the car's seat point, where the holder is.
-static func sit(holder: Node3D, seat: float) -> void:
+## are. `seat` is the height of the car's seat point, where the holder is, and `cab` says how high
+## its floor is and how much room there is above it (cars.gd).
+static func sit(holder: Node3D, seat: float, cab: Dictionary) -> void:
 	var size := size_of(holder)
-	var k := minf(1.0, CAB_ROOM / ((SIT_HIGH - SIT_LOW) * size))
+	var k := minf(1.0, cab.room / ((SIT_HIGH - SIT_LOW) * size))
 	holder.scale = Vector3.ONE * k
-	holder.position.y = CAB_FLOOR - seat - SIT_LOW * size * k
+	holder.position.y = cab.floor - seat - SIT_LOW * size * k
 	Art.play(holder, &"sit_drive", 1.0, 0.0)
 
 static func stand(holder: Node3D) -> void:

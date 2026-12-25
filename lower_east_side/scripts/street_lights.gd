@@ -1,9 +1,8 @@
 extends Node3D
 ## Street lamps along the sidewalks of the main streets. Their heads glow at night
-## and are off by day, fading with day_night.gd's darkness. Each lamp also throws
-## a soft pool of light on the ground, drawn as a flat glow rather than a real light.
-## The lamps are drawn in batches: all the heads in one, all the pools in another, since they
-## show across the city, and the posts in blocks of 3 by 3 tiles (world/tiles.gd), which go
+## and are off by day, fading with day_night.gd's darkness. The light
+## each throws on the street and the houses is in the map of world/street_glow.gd.
+## The lamps are drawn in batches: all the heads in one, since they show across the city, and the posts in blocks of 3 by 3 tiles (world/tiles.gd), which go
 ## when the whole block is far. Only the few lamps nearest the player get a real OmniLight3D,
 ## so a street of them stays cheap.
 ## A real light stays on its lamp while that lamp is still among the nearest; when
@@ -16,18 +15,16 @@ const HEIGHT := 5.6  # top of the post
 const ARM := 1.4  # how far the head reaches out over the street
 const MIN_GAP := 12.0  # no two lamps closer than this
 const AVOID := 3.5  # and none this close to a sign post, a business or a parked car
-const POOL := 9.0  # width of the glow on the ground
-const REAL_LIGHTS := 4  # lamps nearest the player that light the scene for real
+const REAL_LIGHTS := 5  # lamps nearest the player that light the scene for real
 const LIGHT_RANGE := 14.0
 const LIGHT_ENERGY := 2.2
 const HEAD_GLOW := 5.0  # emission strength of a lit head at full night
-const WARM := Color(1.0, 0.8, 0.52)
+const WARM := Color(1.0, 0.58, 0.2)  # sodium
 const FADE := 0.4  # seconds for a real light to fade out, or in at a new lamp
 
 ## How lit the lamps are, 0 by day to 1 at night. day_night.gd sets it through glow().
 static var lit := 0.0
 static var _head_mat: StandardMaterial3D
-static var _pool_mat: StandardMaterial3D
 
 var player: Node3D
 var heads: Array[Vector3] = []  # where each lamp's light hangs
@@ -41,8 +38,7 @@ var _wanted: Array[Vector3] = []  # the lamps that should have a real light now
 var by_tile := {}  # tile -> the MultiMeshInstance3D its lamps' posts are in, with the rest of the block's
 var _near := {}  # that batch -> {tile of the block that isn't far: true}
 var _posts: Node3D  # holds the blocks of posts
-var _heads: Node3D  # and these two one batch each
-var _pools: Node3D
+var _heads: Node3D  # and this one batch
 var _retarget := 0.0
 
 ## Sets how lit every lamp is, from 0 (day, off) to 1 (night).
@@ -50,8 +46,6 @@ static func glow(d: float) -> void:
 	lit = d
 	_materials()
 	_head_mat.emission_energy_multiplier = HEAD_GLOW * d
-	# Additive, so the colour alone sets the brightness (keep alpha at 1).
-	_pool_mat.albedo_color = Color(WARM.r * 0.55 * d, WARM.g * 0.55 * d, WARM.b * 0.55 * d)
 
 static func _materials() -> void:
 	if _head_mat:
@@ -61,12 +55,6 @@ static func _materials() -> void:
 	_head_mat.emission_enabled = true
 	_head_mat.emission = WARM
 	_head_mat.emission_energy_multiplier = 0.0
-	_pool_mat = StandardMaterial3D.new()
-	_pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_pool_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_pool_mat.albedo_texture = radial_glow(Vector2(0.5, 0.5), Vector2(0.5, 0.0))
-	_pool_mat.albedo_color = Color.BLACK
 
 ## A soft white-to-black round glow, for additive pools of light.
 static func radial_glow(centre: Vector2, edge: Vector2) -> GradientTexture2D:
@@ -159,9 +147,6 @@ func build(at: Array) -> void:
 	var head := BoxMesh.new()
 	head.size = Vector3(0.4, 0.14, 0.7)
 	head.material = _head_mat
-	var pool := PlaneMesh.new()
-	pool.size = Vector2(POOL, POOL)
-	pool.material = _pool_mat
 	var all: Array[Transform3D] = []
 	var blocks := {}  # block -> its lamps' transforms
 	var tiles := {}  # tile -> its block
@@ -185,10 +170,7 @@ func build(at: Array) -> void:
 		_heads_by_tile[over].append(hang)
 	_posts = _holder("Posts")
 	_heads = _holder("Heads")
-	_pools = _holder("Pools")
 	_batch(_heads, head, all, Vector3(0, HEIGHT - 0.12, ARM), false)
-	# Just above the street surface (0.08), centred under the head.
-	_batch(_pools, pool, all, Vector3(0, 0.12, ARM * 0.7), false)
 	for block in blocks:
 		blocks[block] = _batch(_posts, post, blocks[block], Vector3.ZERO, true)
 		_near[blocks[block]] = {}
@@ -267,9 +249,9 @@ func nearest(to: Vector3, count: int) -> Array[Vector3]:
 	out.assign(by.slice(0, count))
 	return out
 
-## Whether the pools of light on the ground are showing (they are only at night).
-func pools_visible() -> bool:
-	return _pools.visible
+## Whether the lamps are burning (they are only at night).
+func burning() -> bool:
+	return lit > 0.01
 
 ## How many of the few real lights are on right now.
 func lit_count() -> int:
@@ -304,11 +286,10 @@ static func reassign(at: Array, fades: Array, wanted: Array) -> Array:
 				break
 	return out
 
-## Shows or hides the glow, picks the lamps nearest the player at most 4 times a
+## Picks the lamps nearest the player at most 4 times a
 ## second unless forced, and moves and fades the real lights toward them.
 func _update(force: bool, delta := 0.0) -> void:
-	var on := lit > 0.01
-	_pools.visible = on
+	var on := burning()
 	if not on:
 		_retarget = 0.0  # so the lights find their lamps on the first frame they come back on
 		for i in _lights.size():

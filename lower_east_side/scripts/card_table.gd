@@ -10,6 +10,8 @@ const HEAT_LOSE := 12.0
 
 var _cooldown := 0.0
 
+var hands := 0  # played so far (waypoint.gd)
+
 func _ready() -> void:
 	setup("FIND THE QUEEN\n(card game)", Color(0.15, 0.5, 0.25), Vector3(1.4, 0.9, 0.9))
 	marker.visible = false
@@ -39,6 +41,7 @@ func use(player) -> void:
 
 ## Pays out a hand or counts it lost, with its heat (a hustle's: cut in a zone you hold).
 func settle_hand(hit: bool, perfect: bool) -> void:
+	hands += 1
 	_cooldown = COOLDOWN
 	if hit:
 		GameState.hands_won += 1

@@ -12,7 +12,6 @@ const CATCH_TIME := 1.2
 const HOSTILE_LEVEL := 2  # Wanted: the level from which cops come for you
 const ARMED_LEVEL := 4  # Manhunt: the level at which cops draw handguns
 const POLICE := "police"
-const UNIFORM := {"Azul": Color(0.07, 0.1, 0.24), "Blanco": Color(0.85, 0.72, 0.3), "Negro": Color(0.04, 0.04, 0.06)}
 
 var _catch := 0.0
 var _stuck_t := 0.0
@@ -39,7 +38,6 @@ func set_catch_fraction(f: float) -> void:
 
 func _ready() -> void:
 	crew = POLICE
-	tints = UNIFORM
 	run_speed = SPEED
 	var level := GameState.heat_level()
 	loadout = loadout_for(level)

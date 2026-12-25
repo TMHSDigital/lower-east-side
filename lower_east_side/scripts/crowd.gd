@@ -1,7 +1,7 @@
 extends Node
 ## Everybody but the player: ready-made people from the Microsoft Rocketbox avatar library
 ## (assets/people/crowd, MIT License in assets/people/LICENSE-Rocketbox.txt). person() makes
-## the same kind of holder as Art.person(), with the same clip names.
+## the same kind of holder as Look.person(), with the same clip names.
 ##
 ## main.gd adds one of these before it builds the city. It reads the files on other threads
 ## meanwhile, and keeps them for as long as the game runs, so a cop who turns up in the middle
@@ -62,13 +62,13 @@ func still_coming() -> int:
 	return _coming.size()
 
 ## A person of the crowd, `height` meters tall (0: as tall as they were made). If the file
-## isn't there, a mannequin in `tints` stands in.
-static func person(id: String, height := 0.0, tints := {}) -> Node3D:
+## isn't there, Art.stand_in() takes their place.
+static func person(id: String, height := 0.0) -> Node3D:
 	var path := DIR + id + ".glb"
 	var s := load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if s == null:
-		push_warning("Crowd: nobody called '%s'; showing the mannequin" % id)
-		return Art.person(tints, height if height > 0.0 else 1.8)
+		push_warning("Crowd: nobody called '%s'; showing a stand-in" % id)
+		return Art.stand_in(height if height > 0.0 else 1.8)
 	var model := s.instantiate() as Node3D
 	_dress(id, model)
 	if height > 0.0:

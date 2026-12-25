@@ -20,18 +20,21 @@ extends CharacterBody3D
 signal wrecked
 signal recycled
 
+const Ground := preload("res://scripts/world/ground.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
+const Cars := preload("res://scripts/cars.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Placement := preload("res://scripts/placement.gd")
 
-const LENGTH := 4.4
+const LENGTH := 4.8
 const WIDTH := 1.9
 const HEIGHT := 1.4
 const PARKED_LAYER := 4  # parked cars (car_target.gd): solid to driven cars only
+const DRESSED := 32  # the parked cars and fences of world/dressing.gd (LAYER)
 const PEOPLE_LAYER := 2
-const SOLID := 1 | PARKED_LAYER | Waterfront.LOW_WALL  # what stops a car
+const SOLID := 1 | PARKED_LAYER | DRESSED | Waterfront.LOW_WALL  # what stops a car
 const MAX_SPEED := 28.0  # m/s, about 63 mph
 const REVERSE_MAX := 8.0
 const ACCEL := 9.5  # m/s² from a standstill, tapering to nothing at top speed
@@ -85,6 +88,7 @@ var _stuck_check := 0
 var _far_t := 0.0
 var _hit := {}  # instance id -> seconds before that person can be hit again
 var _visual: Node3D
+var _drop := 0.0  # how far below the physics' ground it is drawn, on the roadway
 var _tick_from := Transform3D()
 var _tick_to := Transform3D()
 var _smoke: CPUParticles3D
@@ -147,11 +151,7 @@ func _ready() -> void:
 	_visual.name = "Body"
 	add_child(_visual)
 	if model == null:
-		var m := Art.car_model()
-		if m:
-			model = Node3D.new()
-			model.add_child(m)
-			Art.fit(model, LENGTH)
+		model = Cars.pick(Cars.PARKED)
 	if model:
 		if model.get_parent():
 			model.get_parent().remove_child(model)
@@ -167,12 +167,12 @@ func _ready() -> void:
 	if body.size == Vector3.ZERO:
 		body = AABB(Vector3(-WIDTH * 0.5, 0, -LENGTH * 0.5), Vector3(WIDTH, HEIGHT, LENGTH))
 	_light_mesh = MeshInstance3D.new()
-	_light_mesh.mesh = TrafficCar.car_lights(body)
+	_light_mesh.mesh = TrafficCar.car_lights(body, Cars.about(model))
 	_light_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_light_mesh.visible = false
 	_visual.add_child(_light_mesh)
 	_brake_mesh = MeshInstance3D.new()
-	_brake_mesh.mesh = TrafficCar.signal_meshes(body)[0]
+	_brake_mesh.mesh = TrafficCar.signal_meshes(body, Cars.about(model))[0]
 	_brake_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_mesh.visible = false
 	_visual.add_child(_brake_mesh)
@@ -427,9 +427,10 @@ func _end_tick() -> void:
 	_tick_from = _tick_to if now.origin.distance_to(_tick_to.origin) < 3.0 else now
 	_tick_to = now
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _visual:
-		_visual.transform = global_transform.affine_inverse() * drawn_transform()
+		_drop = move_toward(_drop, Ground.height_at(Vector2(global_position.x, global_position.z)) if is_on_floor() else _drop, delta * 0.9)
+		_visual.transform = global_transform.affine_inverse() * drawn_transform().translated(Vector3(0, _drop, 0))
 	var night := TrafficCar.lit > 0.01
 	if _light_mesh:
 		_light_mesh.visible = night and occupant != null and not is_wrecked()

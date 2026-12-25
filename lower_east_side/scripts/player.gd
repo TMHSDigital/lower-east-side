@@ -17,6 +17,9 @@ extends CharacterBody3D
 @export var ground_decel := 30.0  # a sprint stops in about a quarter of a second
 @export var air_accel := 8.0  # a jump can be steered a little, but not turned around
 
+const Ground := preload("res://scripts/world/ground.gd")
+const HEAD_ROOM := 0.75  # a camera closer than this is inside the figure
+const CARRIED := Vector3(-0.33, 0.78, -0.06)  # where the bag hangs
 const STICK_DEADZONE := 0.15
 const LOOK_CURVE := 2.0  # right-stick push is raised to this power: fine aim near the middle
 const ARM_LENGTH := 4.5
@@ -27,6 +30,7 @@ const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
 const Look := preload("res://scripts/look.gd")
+const Cars := preload("res://scripts/cars.gd")
 const Inventory := preload("res://scripts/combat/inventory.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Outcomes := preload("res://scripts/combat/outcomes.gd")
@@ -183,7 +187,7 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
 	add_child(_pivot)
-	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL
+	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL | EnterExit.DrivableCar.DRESSED
 	_arm = SpringArm3D.new()
 	_arm.collision_mask = 1 | Waterfront.OVERHEAD
 	_arm.spring_length = ARM_LENGTH
@@ -206,13 +210,16 @@ func _ready() -> void:
 	_place_camera(0.0, global_position)
 
 	_carry_mesh = MeshInstance3D.new()
-	var cb := BoxMesh.new()
-	cb.size = Vector3(0.5, 0.35, 0.4)
+	# A canvas bag at the hip, for whatever is carried.
+	var cb := CapsuleMesh.new()
+	cb.radius = 0.13
+	cb.height = 0.52
 	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.9, 0.85, 0.3)
+	cm.albedo_color = Color(0.16, 0.14, 0.10)
+	cm.roughness = 0.95
 	cb.material = cm
-	_carry_mesh.mesh = cb
-	_carry_mesh.position.y = 2.1
+	_carry_mesh.mesh = Art.laid(cb)
+	_carry_mesh.position = CARRIED
 	_carry_mesh.visible = false
 	_visual.add_child(_carry_mesh)
 	add_to_group("player")
@@ -233,8 +240,6 @@ func _dress_now() -> void:
 ## Puts the player in a look (look.gd), in place of the figure they had.
 func dress(look: Dictionary) -> void:
 	var figure := Art.player(look)
-	if figure == null:
-		return  # not even the mannequin is there: the capsule stays
 	if _model:
 		figure.rotation = _model.rotation
 		_model.free()
@@ -243,7 +248,7 @@ func dress(look: Dictionary) -> void:
 	_visual.add_child(_model)
 	_body.visible = false
 	if vehicle != null:
-		Look.sit(_model, vehicle.SEAT.y)
+		Look.sit(_model, vehicle.SEAT.y, Cars.about(vehicle.model))
 
 func _footsteps(hs: float) -> void:
 	if _steps == null:
@@ -437,6 +442,8 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
 	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
 	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
+	# With a wall right behind, the camera ends up in the head: better to see past it.
+	_visual.visible = dist > HEAD_ROOM
 	# A slight widening of the view at a sprint, for a sense of speed (#67); narrower to aim.
 	var hs := Vector2(velocity.x, velocity.z).length()
 	var want := lerpf(sprint_fov(hs, walk_speed, sprint_speed), AIM_FOV, _aim_blend)
@@ -897,7 +904,7 @@ func enter_car(car: Node3D) -> bool:
 	_body.rotation.y = 0.0
 	if _model:
 		_model.rotation.y = 0.0
-		Look.sit(_model, d.SEAT.y)  # at once: the car's windows are opaque
+		Look.sit(_model, d.SEAT.y, Cars.about(d.model))  # at once: the windows are dark
 	_seat_visual()
 	return true
 
@@ -970,10 +977,15 @@ func drive_controls() -> Array:
 
 ## Draws the body in the driving seat, at the car's drawn position this frame.
 func _seat_visual() -> void:
+	_visual.visible = true
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	var seat: Transform3D = vehicle.drawn_transform() * Transform3D(Basis(), vehicle.SEAT)
 	_visual.transform = global_transform.affine_inverse() * seat
+
+## Where the camera looks, in radians.
+func look_yaw() -> float:
+	return _pivot.rotation.y
 
 func face_yaw(yaw: float) -> void:
 	# Turn the camera (and so the walking direction) to this yaw, in radians.
@@ -1122,6 +1134,9 @@ func _physics_process(delta: float) -> void:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if _model and not blocking and not aiming:
 		Look.move(_model, hs, _since_swing < FIGHT_STANCE)
+	if _model:
+		Ground.follow(_model, global_position, delta)
+	_carry_mesh.transform = Transform3D(Basis(Vector3.UP, _body.rotation.y), Basis(Vector3.UP, _body.rotation.y) * CARRIED)
 	_footsteps(hs)
 
 	if is_on_floor():

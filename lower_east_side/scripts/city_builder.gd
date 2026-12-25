@@ -42,9 +42,10 @@ const Outline := preload("res://scripts/world/outline.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
+const Ground := preload("res://scripts/world/ground.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 
-var stats := {"buildings": 0, "roads": 0, "skipped": 0, "road_length": 0.0}  # road_length: metres of street and path drawn
+var stats := {"buildings": 0, "roads": 0, "skipped": 0, "road_length": 0.0, "path_length": 0.0}  # road_length: metres of street and path drawn
 ## Tile -> its Node3D, which holds its Buildings and Roads meshes and one static collider for
 ## the buildings. A building is in the tile its middle is in, whole; streets are cut at the edges.
 var tiles := {}
@@ -56,6 +57,10 @@ var roads := RoadGrid.new()  # every street surface
 ## untrimmed: what alternates along a street goes by it, so a trimmed street elsewhere
 ## doesn't move the lamps on the rest.
 var street_samples: Array = []
+var streets: Array = []  # what is laid as roadway: [{pts, w, fast, oneway}], for world/ground.gd
+var ground  # world/ground.gd, once built
+var escapes: Array = []  # where fire escapes could hang: [{p on the wall, n, w, floors}], for world/dressing.gd
+var tanks: Array = []  # and water tanks stand: [{p: Vector3, turn, size}]
 ## The drivable streets: [{pts: PackedVector2Array, w: float, oneway: bool, fast: bool, foot: bool}].
 ## A oneway one is driven in the order of its points, traffic does TrafficCar.FAST on a fast
 ## one (the FDR Drive), and nobody walks beside one that isn't `foot`.
@@ -75,17 +80,19 @@ var _city: Node3D
 var _draw_area := PackedVector2Array()  # the outline and DRAW_PAST
 var _river := []  # the river and the walk along it: for paths, and for what is as wide as a street
 var _walls := {}  # the footprints, for looking up (street_trim.gd)
+var _greens := []  # the parks along the river
 var _building_faces := {}  # tile -> Faces, while building
 var _road_faces := {}
 var _building_count := {}
-var _paint := 0.0  # how the street being drawn is painted: 1 for the FDR's edge lines
+var _walk_mat: ShaderMaterial
+var _road_mat: ShaderMaterial
 
 ## The triangles of one mesh being put together.
 class Faces extends RefCounted:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	var uvs := PackedVector2Array()  # the streets' only
+	var uvs := PackedVector2Array()
 	var uvs2 := PackedVector2Array()
 
 	func mesh(mat: Material) -> ArrayMesh:
@@ -125,7 +132,7 @@ func build(data: Dictionary, city: Node3D) -> void:
 	_draw_area = Outline.grown(DRAW_PAST)
 	_river = [Waterfront.river_side(0.0), Waterfront.river_side(ROAD_WIDTHS.pedestrian * 0.5)]
 	var footprints := []
-	var streets := []
+	var ways := []
 	var parks := []  # the riverside ones, for the grass
 	for el in data.elements:
 		if typeof(el) != TYPE_DICTIONARY or el.get("type") != "way" or not el.has("geometry"):
@@ -153,18 +160,19 @@ func build(data: Dictionary, city: Node3D) -> void:
 			else:
 				stats.skipped += 1
 		elif StreetTrim.length_of(pts) > 0.1:
-			streets.append({"pts": pts, "w": ROAD_WIDTHS[tags.highway], "tags": tags})
+			ways.append({"pts": pts, "w": ROAD_WIDTHS[tags.highway], "tags": tags})
 	_walls = StreetTrim.index_of(footprints)
-	var stubs := StreetTrim.bridge_stubs(streets.filter(func(way): return way.w >= 8.0))
+	var stubs := StreetTrim.bridge_stubs(ways.filter(func(way): return way.w >= 8.0))
 	var count := 0
-	for way in streets:
+	for way in ways:
 		count = _add_street(way, count, stubs.has(way))
 	if not no_foot.segs.is_empty():
-		_taper_ramps(streets)
+		_taper_ramps(ways)
 		var turn := PackedVector2Array(Waterfront.Data.TURNAROUND)
-		_add_road(turn, 7.0, 0.08, true)
+		_lay(turn, 7.0, false, true)
 		_add_segs(turn, 7.0, false)
 		traffic_paths.append({"pts": turn, "w": 7.0, "oneway": true, "fast": false, "foot": false})
+		_greens = parks
 		Waterfront.lay_ground(self, parks)
 	traffic_paths = StreetTrim.drop_dead_ends(StreetTrim.drop_scraps(traffic_paths, SCRAP))
 	foot_paths = traffic_paths.filter(func(tp): return tp.foot)
@@ -196,15 +204,14 @@ func _add_street(way: Dictionary, count: int, stub := false) -> int:
 	if foot:
 		pieces = _off_the_boards(pieces, w)
 	var drawn := false
-	_paint = 1.0 if fast else 0.0
 	for piece in pieces:
 		for bit in StreetTrim.clip(piece, _draw_area) if near_line else [piece]:
 			drawn = true
-			# Ground is y 0. Footways and streets sit well apart so they never z-fight.
-			_add_road(bit.pts, w, 0.08 if w >= 5.0 else 0.04, w >= 5.0, bit.get("from", 0.0))
 			if w >= 5.0:
+				_lay(bit.pts, w, fast, drive)
 				_add_segs(bit.pts, w, foot)
-	_paint = 0.0
+			else:
+				_add_path(bit.pts, w)
 	stats.roads += 1 if drawn else 0
 	if w < 9.0 and not drive:
 		return count
@@ -218,7 +225,7 @@ func _add_street(way: Dictionary, count: int, stub := false) -> int:
 		return count
 	for s in _samples_on(way):
 		if not stub and kept.any(func(k): return s.at >= k.from and s.at <= k.to) and not StreetTrim.inside(s.p, _walls):
-			street_samples.append({"p": s.p, "dir": s.dir, "w": w, "i": count})
+			street_samples.append({"p": s.p, "dir": s.dir, "w": w, "i": count, "span": s.span})
 		count += 1
 	if stub:
 		return count
@@ -268,7 +275,7 @@ func _samples_on(way: Dictionary) -> Array:
 		var n := int(seg_len / 15.0)
 		for k in n:
 			var t := (k + 0.5) / n
-			out.append({"p": pts[i].lerp(pts[i + 1], t), "dir": (pts[i + 1] - pts[i]).normalized(), "at": at + seg_len * t})
+			out.append({"p": pts[i].lerp(pts[i + 1], t), "dir": (pts[i + 1] - pts[i]).normalized(), "at": at + seg_len * t, "span": seg_len / n})
 		at += seg_len
 	return out
 
@@ -325,6 +332,8 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 	var col: Color = FACADE_COLORS[rng.randi() % FACADE_COLORS.size()]
 	col = col.lightened(rng.randf_range(-0.06, 0.06))
 
+	var own := Vector2(h, rng.randf())
+	_note_roof(pts, h, rng)
 	# Walls. Orientation decides which way is "outside".
 	var ccw := _signed_area(pts) > 0.0
 	var f := _faces_in(_building_faces, _tile_for(pts))
@@ -350,6 +359,15 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		f.verts.append_array([a0, b0, b1, a0, b1, a1])
 		f.normals.append_array([n, n, n, n, n, n])
 		f.colors.append_array([col, col, col, col, col, col])
+		# For shaders/facade.gdshader: meters along the wall and its length, the building's height
+		# and a number of its own.
+		var l := edge.length()
+		if base < 0.5 and l >= 7.0 and h > 13.0 and h < 30.0 and rng.randf() < 0.42:
+			# As the shader lays out the windows: between the two in the middle.
+			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
+			escapes.append({"p": a + edge / bays * floorf(bays * 0.5), "n": n2, "w": minf(l / bays * 2.0 - 0.25, 5.2), "floors": int((h - 1.0) / LEVEL_HEIGHT)})
+		f.uvs.append_array([Vector2(0, l), Vector2(l, l), Vector2(l, l), Vector2(0, l), Vector2(l, l), Vector2(0, l)])
+		f.uvs2.append_array([own, own, own, own, own, own])
 
 	# Roof.
 	var tris := Geometry2D.triangulate_polygon(pts)
@@ -360,7 +378,21 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		f.verts.append(Vector3(pts[i].x, h, pts[i].y))
 		f.normals.append(Vector3.UP)
 		f.colors.append(col)
+		f.uvs.append(Vector2.ZERO)
+		f.uvs2.append(own)
 	return true
+
+## A water tank on about a third of the bigger roofs, where one has room.
+func _note_roof(pts: PackedVector2Array, h: float, rng: RandomNumberGenerator) -> void:
+	if h < 15.0 or absf(_signed_area(pts)) < 190.0 or rng.randf() > 0.38:
+		return
+	var mid := Vector2.ZERO
+	for p in pts:
+		mid += p / pts.size()
+	for k in 5:
+		if not Geometry2D.is_point_in_polygon(mid + (Vector2.ZERO if k == 0 else Vector2(2.4, 0).rotated(k * PI / 2)), pts):
+			return
+	tanks.append({"p": Vector3(mid.x, h, mid.y), "turn": rng.randf() * TAU, "size": rng.randf_range(0.85, 1.25)})
 
 ## Three rows of anonymous blocks just past the outline's land edges, so the city doesn't
 ## end in an empty plain; the river side stays open. A block is left out where it would
@@ -434,12 +466,18 @@ static func _signed_area(pts: PackedVector2Array) -> float:
 		s += a.x * b.y - b.x * a.y
 	return s * 0.5
 
-func _add_road(pts: PackedVector2Array, width: float, y: float, is_street: bool, along := 0.0) -> void:
-	var col := Color(0.38, 0.38, 0.39) if is_street else Color(0.5, 0.48, 0.46)
+## Has a stretch of street drawn as roadway (world/ground.gd).
+func _lay(pts: PackedVector2Array, width: float, fast: bool, oneway: bool) -> void:
+	streets.append({"pts": pts, "w": width, "fast": fast, "oneway": oneway})
+	stats.road_length += StreetTrim.length_of(pts)
+
+## Draws a footpath, a little above the ground. Beside a street the shader leaves it out.
+func _add_path(pts: PackedVector2Array, width: float) -> void:
+	var y := 0.04
+	var along := 0.0
+	var col := Color(0.5, 0.48, 0.46)
 	var hw := width * 0.5
-	# UV = (metres along, metres across from centre); UV2.x = half width, or -1 on joint caps
-	# so the street shader draws lane markings only on the straight runs. `along` starts at how
-	# far along its street this piece begins, so trimming doesn't shift the dashes.
+	# UV = (metres along, metres across from centre); UV2.x = half width, or -1 on joint caps.
 	for i in pts.size() - 1:
 		var a := pts[i]
 		var b := pts[i + 1]
@@ -452,6 +490,7 @@ func _add_road(pts: PackedVector2Array, width: float, y: float, is_street: bool,
 			PackedVector2Array([Vector2(along, hw), Vector2(along + seg, hw), Vector2(along + seg, -hw), Vector2(along, -hw)]), hw, y, col)
 		along += seg
 		stats.road_length += seg
+		stats.path_length += seg
 		if i < pts.size() - 2:
 			var corner := bend(a, b, pts[i + 2], hw)
 			if not corner.is_empty():
@@ -523,7 +562,13 @@ func _taper_ramps(streets: Array) -> void:
 			var line := StreetTrim._slice(pts, from, minf(from + (wide.w - ramp.w) * 1.5, StreetTrim.length_of(pts)))
 			var n0: Vector2 = wide.dir.orthogonal() * wide.w * 0.5
 			var n1: Vector2 = (line[-1] - line[-2]).normalized().orthogonal() * ramp.w * 0.5
-			add_flat(_as_strips(PackedVector2Array([start + n0, line[-1] + n1, line[-1] - n1, start - n0])), 0.078, Color(0.38, 0.38, 0.39))
+			# In short steps, each a little narrower than the last.
+			var steps := maxi(1, ceili(StreetTrim.length_of(line)))
+			for i in steps:
+				var t := (i + 0.5) / steps
+				var mid := start.lerp(line[-1], t)
+				var on_way := (line[-1] - start).normalized() * 0.5
+				_lay(PackedVector2Array([mid - on_way, mid + on_way]), n0.lerp(n1, t).length() * 2.0, false, true)
 
 ## A road in `ways` wider than `ramp` that goes on from p the same way as it does, `on`: where it stops
 ## at the viaduct's foot, as {w, at: metres from p, p, dir}, with `at` -1 if it doesn't. Empty if
@@ -571,7 +616,7 @@ func _add_flat(pts: PackedVector2Array, uvs: PackedVector2Array, uv2: float, y: 
 				column = halves[1]
 			_add_piece(Vector2i(x, z), piece[0], piece[1], uv2, y, col)
 
-## Adds a flat piece of ground in a colour of its own (shaders/street.gdshader), convex.
+## Adds a flat piece of ground in a colour of its own (shaders/sidewalk.gdshader), convex.
 func add_flat(pts: PackedVector2Array, y: float, col: Color) -> void:
 	var uvs := PackedVector2Array()
 	uvs.resize(pts.size())
@@ -587,7 +632,7 @@ func _add_piece(tile: Vector2i, pts: PackedVector2Array, uvs: PackedVector2Array
 			f.normals.append(Vector3.UP)
 			f.colors.append(col)
 			f.uvs.append(uvs[k])
-			f.uvs2.append(Vector2(uv2, _paint))
+			f.uvs2.append(Vector2(uv2, 0.0))
 
 ## A convex shape cut in two along x = at (axis 0) or y = at (axis 1): [[pts, uvs] below,
 ## [pts, uvs] above]. Both halves get the very same points on the line, so no crack shows.
@@ -620,16 +665,27 @@ func _add_ground() -> void:
 	var mid := Vector3(area.get_center().x, 0, area.get_center().y)
 	# Sidewalk concrete everywhere off-street, as far as the river. The collider runs on under
 	# the water: whoever gets out there is put back (player.gd, drivable_car.gd), not dropped.
-	var mat := Art.street_material(false)
-	street_materials.append(mat)
+	ground = Ground.make(streets)
+	Ground.now = ground
+	_walk_mat = Art.ground_material("sidewalk")
+	_road_mat = Art.ground_material("street")
+	street_materials.append_array([_walk_mat, _road_mat])
+	for mat in street_materials:
+		ground.dress(mat)
 	var f := Faces.new()
+	var road := Faces.new()
 	var rect := PackedVector2Array([area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)])
 	for land in Geometry2D.clip_polygons(rect, Waterfront.water_area()):
 		for i in Geometry2D.triangulate_polygon(land):
 			f.verts.append(Vector3(land[i].x, 0, land[i].y))
 			f.normals.append(Vector3.UP)
 			f.colors.append(Color.WHITE)
-	_add_mesh(_city, f.mesh(mat), "Ground")
+	road.verts = Transform3D(Basis(), Vector3(0, -Ground.CURB, 0)) * f.verts
+	road.normals = f.normals
+	road.colors = f.colors
+	# Flat on the ground, they have no shadow to cast.
+	_add_mesh(_city, f.mesh(_walk_mat), "Ground").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add_mesh(_city, road.mesh(_road_mat), "Roadway").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -643,9 +699,14 @@ func _add_ground() -> void:
 func _add_tiles() -> void:
 	if not _building_faces.is_empty():
 		facade_material = Art.facade_material()
-	var street_mat := Art.street_material(true)
-	street_materials.append(street_mat)
-	for tile in _building_faces.keys() + _road_faces.keys():
+	var path_mat := Art.ground_material("sidewalk")
+	path_mat.set_shader_parameter("pieces", true)
+	var paint_mat := Art.ground_material("road_paint")
+	for mat in [path_mat, paint_mat]:
+		ground.dress(mat)
+		street_materials.append(mat)
+	var paint: Dictionary = ground.mark_meshes(paint_mat, Tiles.tile_of)
+	for tile in _building_faces.keys() + _road_faces.keys() + paint.keys():
 		if tiles.has(tile):
 			continue
 		var node := tile_node(tile)
@@ -664,7 +725,9 @@ func _add_tiles() -> void:
 			node.add_child(body)
 		if _road_faces.has(tile):
 			# Flat on the ground, they have no shadow to cast.
-			_add_mesh(node, _road_faces[tile].mesh(street_mat), "Roads").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_add_mesh(node, _road_faces[tile].mesh(path_mat), "Roads").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if paint.has(tile):
+			_add_mesh(node, paint[tile], "Paint").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_building_faces.clear()
 	_road_faces.clear()
 
@@ -676,6 +739,10 @@ func tile_node(tile: Vector2i) -> Node3D:
 		_city.add_child(node)
 		tiles[tile] = node
 	return tiles[tile]
+
+## True if p is on the grass along the river.
+func on_grass(p: Vector2) -> bool:
+	return _greens.any(func(g): return Geometry2D.is_point_in_polygon(p, g))
 
 ## True if p is inside a building.
 func in_building(p: Vector2) -> bool:

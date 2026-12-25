@@ -155,12 +155,14 @@ func _ready() -> void:
 	var body := AABB(Vector3(-0.95, 0.0, -LENGTH * 0.5), Vector3(1.9, 1.4, LENGTH))
 	var roof := Vector3(0, 1.4, 0)
 	if holder:
-		_paint(holder)
 		var fitted := Art._aabb(holder, Transform3D.IDENTITY)
 		if fitted.size != Vector3.ZERO:
 			body = fitted
-		roof = Art.roof_point(holder, self) if is_inside_tree() else Vector3(0, body.end.y, body.get_center().z)
+		roof = Cars.roof(holder)
 	_build_light_bar(roof, body.size.x)
+
+func _new_model() -> Node3D:
+	return Cars.make("cop80")
 
 ## Builds a patrol car out of sight while the game loads, and drops it again. The first one ever
 ## drawn makes the renderer compile how to draw it, which held the game up for a tenth of a
@@ -174,64 +176,13 @@ static func warm_up(parent: Node) -> void:
 		car.remove_from_group(g)
 	parent.get_tree().create_timer(0.3).timeout.connect(car.queue_free)
 
-static var _paint_shader: Shader  # one for every patrol car
-const PAINT := """
-shader_type spatial;
-uniform sampler2D colormap : source_color, filter_linear_mipmap;
-uniform bool has_map = false;
-uniform float door_half = 0.5;
-uniform float roof_y = 0.6;
-uniform float belt_y = 0.2;
-varying vec3 local;
-void vertex() { local = VERTEX; }
-void fragment() {
-	vec3 c = has_map ? texture(colormap, UV).rgb : vec3(0.8, 0.1, 0.1);
-	float hi = max(c.r, max(c.g, c.b));
-	float lo = min(c.r, min(c.g, c.b));
-	float sat = hi > 0.001 ? (hi - lo) / hi : 0.0;
-	ROUGHNESS = 0.8;
-	if (sat > 0.4) {
-		bool white = (abs(local.z) < door_half && local.y > belt_y) || local.y > roof_y;
-		c = white ? vec3(0.85) : vec3(0.03);
-		ROUGHNESS = white ? 0.45 : 0.3;
-	}
-	ALBEDO = c;
-}
-"""
-
-## Black and white: every painted (strongly coloured) texel of the body goes black
-## on the hood, the tail and below the belt line, white on the doors and the roof. Glass, trim and tyres
-## keep their own colours.
-func _paint(holder: Node3D) -> void:
-	var meshes := holder.find_children("*", "MeshInstance3D", true, false)
-	var bodies := meshes.filter(func(m): return m.name.to_lower().contains("body"))
-	if bodies.is_empty():
-		bodies = meshes
-	if _paint_shader == null:
-		_paint_shader = Shader.new()
-		_paint_shader.code = PAINT
-	for mi: MeshInstance3D in bodies:
-		if mi.mesh == null:
-			continue
-		var m := ShaderMaterial.new()
-		m.shader = _paint_shader
-		var src := mi.mesh.surface_get_material(0)
-		if src is BaseMaterial3D and (src as BaseMaterial3D).albedo_texture:
-			m.set_shader_parameter("colormap", (src as BaseMaterial3D).albedo_texture)
-			m.set_shader_parameter("has_map", true)
-		var box := mi.mesh.get_aabb()
-		m.set_shader_parameter("door_half", box.size.z * 0.22)
-		m.set_shader_parameter("belt_y", box.position.y + box.size.y * 0.35)
-		m.set_shader_parameter("roof_y", box.position.y + box.size.y * 0.72)
-		mi.material_override = m
-
 ## The light bar across the roof: a dark base with a red lens on the driver's side
 ## and a blue one on the other, plus one small light that throws their colour around
 ## while they flash (hidden otherwise, so a quiet patrol car costs nothing extra).
 func _build_light_bar(roof: Vector3, width: float) -> void:
 	var bar := Node3D.new()
 	bar.name = "LightBar"
-	bar.position = roof
+	bar.position = roof - Vector3(0, SINK, 0)
 	add_child(bar)
 	var w := clampf(width * 0.72, 0.9, 1.4)
 	var base := MeshInstance3D.new()

@@ -101,7 +101,7 @@ static func look(r: float, d: float, wet: float, cloud := -1.0) -> Dictionary:
 		"sky": 1.0 - 0.35 * c,
 		"fog_color": RAIN_GREY.lerp(RAIN_GREY_NIGHT, d),
 		"fog_mix": 0.7 * c,
-		"fog_density": 1.0 + 4.0 * r,  # times the scene's own: the rain itself, not the clouds
+		"fog_density": 1.0 + 1.8 * r,  # times the scene's own: the rain itself, not the clouds
 		"fog_sky": 0.55 * c,  # added to how much fog greys the sky
 		"saturation": 1.0 - 0.25 * c,
 		"wetness": clampf(wet, 0.0, 1.0),

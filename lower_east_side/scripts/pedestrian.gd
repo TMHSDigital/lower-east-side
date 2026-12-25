@@ -18,6 +18,7 @@ extends Node3D
 ## A car coming at them slowly enough is dodged: they jump aside and run
 ## (vehicles/drivable_car.gd); faster than DODGE_SPEED, there's no time.
 
+const Ground := preload("res://scripts/world/ground.gd")
 const Look := preload("res://scripts/look.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const Health := preload("res://scripts/combat/health.gd")
@@ -404,6 +405,8 @@ func _physics_process(delta: float) -> void:
 		_moves = Art.anim_player(_model)
 		Look.move(_model, speed)
 	_anim = pace
+	if _model:
+		Ground.follow(_model, position, delta)
 
 ## Takes in the rain strength r: the walking pace follows it in _physics_process,
 ## and one who carries an umbrella puts it up or folds it.

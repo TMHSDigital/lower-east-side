@@ -26,6 +26,10 @@ const PATROL_FAR := 170.0  # metres: further than this the patrol car is brought
 const PATROL_NEAR := 50.0  # it comes back on a street between these two distances,
 const PATROL_RING := 130.0  # out of sight if it can
 
+const CLOSE := 12.0  # metres: this near, the first cop has reached the player
+const COMING_SECS := 30.0  # the longest heat waits for them
+var _coming := 0.0  # seconds Wanted
+var _came := false  # one has been close since
 var player: CharacterBody3D
 var city: Node3D  # cops are added here
 var places  # placement.gd, set once the city is built
@@ -97,12 +101,27 @@ func _pursue(delta: float) -> void:
 				player.force_exit()  # pulled out of the car first: the arrest is on the street
 			GameState.bust()
 			pursuit.reset()
-	if pursuit.chasing:
+	if pursuit.chasing or _still_coming(delta, level):
 		GameState.hold_heat()
 	for c in cars:
 		c.pursuing = pursuit.chasing and car != null
 		c.chase_target = car
 		c.gave_up = pursuit.lost
+
+## Whether the first cop sent after a Wanted player is still on the way: heat waits for them, so
+## that being Wanted means something. They count as there within CLOSE of the player, and get
+## COMING_SECS to make it; after that heat fades as it always did.
+func _still_coming(delta: float, level: int) -> bool:
+	if level < 2 or pursuit.lost:
+		_coming = 0.0
+		_came = false
+		return false
+	_coming += delta
+	if not _came:
+		for c in get_tree().get_nodes_in_group("cops"):
+			if not _is_down(c) and c.global_position.distance_to(player.global_position) < CLOSE:
+				_came = true
+	return not _came and _coming < COMING_SECS
 
 ## Whether any patrol car or cop on its feet has a clear line (walls only) to `target`
 ## within Pursuit.SIGHT_RANGE, and within SPOT_RANGE. Nothing is looked for below Wanted.

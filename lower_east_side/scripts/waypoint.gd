@@ -3,6 +3,7 @@ extends Control
 ## the next step of the job on (jobs/job_runner.gd), the fence while you carry goods, the bodega when you can buy it or its
 ## register is worth collecting, then the laundromat the same way once the bodega
 ## is yours, then the pizzeria once the laundromat is, otherwise the nearest car to break into while money is short,
+## or the card table or a gate to tag, in turn, so it is never the same twice running,
 ## and failing all that the nearest gate left to tag. A rival push on your turf comes
 ## before everything, even a job; a protection point worth collecting comes after
 ## the businesses, before a car or a tag. A waypoint the player sets on the map screen
@@ -19,18 +20,18 @@ const COLLECT_AT := 100  # register cash worth walking back for
 const COLLECT_PROTECTION_AT := 40  # the same for a protection point, which holds less
 const NEAR := 40.0  # metres; floating titles show up to 45 m
 const TOP := 100.0  # pixels from the top of the screen
-const BELOW_INFO := 6.0  # gap under the HUD's goal and controls while they show
-
-## How far from the top to put the arrow: TOP, or lower while the HUD's info block
-## (ending at info_bottom, 0 once faded) would otherwise sit under it.
-static func top_for(info_bottom: float) -> float:
-	return maxf(TOP, info_bottom + BELOW_INFO)
 
 var player: Node3D  # player.gd
 var places := {}  # main.gd's placed objects: "fence", "bodega", "laundromat", "pizzeria", "cars"
 
 var _arrow: Polygon2D
 var _label: Label
+const ODD_JOBS := ["car", "cards", "tag"]  # what to do while money is short, in turn
+var last_job := ""  # the one done last (choose)
+var target_was := ""  # the frame before's target
+var _had := ""
+var _tags_left := 0
+var _hands := 0
 var target := ""  # "map", "job", "push", "fence", "bodega", "laundromat", "pizzeria", "protect", "car", "tag" or ""
 ## The waypoint set on the map screen (a world xz Vector2), or null.
 var map_target = null
@@ -58,7 +59,10 @@ static func map_reached(player_xz: Vector2, at) -> bool:
 ## unplaced one is never pointed to but still counts for the order: the one after
 ## it is next only once it is owned, exactly as if it were on the map.
 ## tag_ready says there is a spot left to tag (graffiti.gd); it comes last of all.
-static func choose(carrying: String, cash: int, businesses: Array, car_ready := false, tag_ready := false) -> String:
+## cards_ready says the card table will take a hand. `last` is the odd job done last: the next one
+## offered is another kind if there is one, in the order of ODD_JOBS, so the arrow never sends the
+## player from car to car to car.
+static func choose(carrying: String, cash: int, businesses: Array, car_ready := false, tag_ready := false, cards_ready := false, last := "") -> String:
 	if carrying != "":
 		return "fence"
 	var prev_owned := true
@@ -71,11 +75,27 @@ static func choose(carrying: String, cash: int, businesses: Array, car_ready := 
 		if b.owned and b.register >= COLLECT_AT:
 			return b.id
 		prev_owned = b.owned
-	if car_ready and not businesses.is_empty() and cash < businesses[0].price:
-		return "car"
-	if tag_ready:
-		return "tag"
+	var short: bool = not businesses.is_empty() and cash < businesses[0].price
+	var ready := {"car": car_ready and short, "cards": cards_ready and short and last != "", "tag": tag_ready}
+	var from := ODD_JOBS.find(last) + 1
+	for i in ODD_JOBS.size():
+		var job: String = ODD_JOBS[(from + i) % ODD_JOBS.size()]
+		if ready[job]:
+			return job
 	return ""
+
+## Notes the odd job just done, from what changed since the last frame: goods in hand (a car), one
+## gate fewer to tag, or a hand of cards played.
+func _note_done(tags_left: int, hands: int) -> void:
+	if player.carrying != "" and _had == "" and target_was == "car":
+		last_job = "car"
+	elif tags_left < _tags_left:
+		last_job = "tag"
+	elif hands > _hands:
+		last_job = "cards"
+	_had = player.carrying
+	_tags_left = tags_left
+	_hands = hands
 
 ## The target over choose()'s: a map waypoint (map_on) above all, then an active push,
 ## then the job on, then a protection point worth collecting (protect_ready) when
@@ -87,7 +107,7 @@ static func overlay(base: String, protect_ready: bool, job_on: bool, push_on: bo
 		return "push"
 	if job_on:
 		return "job"
-	if protect_ready and base in ["", "car", "tag"]:
+	if protect_ready and base in ["", "car", "cards", "tag"]:
 		return "protect"
 	return base
 
@@ -128,8 +148,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -200
 	offset_right = 200
-	offset_top = 100
-	offset_bottom = 150
+	offset_top = TOP
+	offset_bottom = TOP + 50
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_arrow = Polygon2D.new()
 	_arrow.polygon = PackedVector2Array([Vector2(0, -18), Vector2(13, 14), Vector2(0, 7), Vector2(-13, 14)])
@@ -153,12 +173,8 @@ func _ready() -> void:
 	add_child(_label)
 	visible = false
 
-func _process(delta: float) -> void:
-	var hud := get_parent()
-	if hud and hud.has_method("info_bottom"):
-		# Ease rather than jump back up when the info block fades.
-		offset_top = move_toward(offset_top, top_for(hud.info_bottom()), 120.0 * delta)
-		offset_bottom = offset_top + 50
+func _process(_delta: float) -> void:
+	target_was = target
 	target = ""
 	target_xz = null
 	if player == null or not is_instance_valid(player):
@@ -183,7 +199,9 @@ func _process(delta: float) -> void:
 			else:
 				biz_list.append({"id": e.id, "owned": GameState.owned.has(e.id), "price": e.price, "register": 0, "placed": false})
 		var tag := nearest_tag(places.get("tags", []), player.global_position)
-		target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null)
+		var cards = places.get("cards")
+		_note_done(places.get("tags", []).filter(func(s): return is_instance_valid(s) and not s.tagged).size(), cards.hands if cards != null else 0)
+		target = choose(player.carrying, GameState.cash, biz_list, car != null, tag != null, cards != null, last_job)
 		node = car if target == "car" else (tag if target == "tag" else places.get(target))
 		pp = pushes.fullest_point(COLLECT_PROTECTION_AT) if pushes != null else null
 	var push_on: bool = pushes != null and not pushes.active.is_empty() and pushes.marker != null
@@ -226,6 +244,8 @@ func _process(delta: float) -> void:
 		what = "HOLD YOUR TURF %d:%02d" % [floori(secs / 60.0), secs % 60]
 	elif target == "protect":
 		what = "COLLECT PROTECTION $%d" % node.register
+	elif target == "cards":
+		what = "PLAY A HAND OF CARDS"
 	elif target == "tag":
 		var spots: Array = places.get("tags", [])
 		what = "TAG A GATE (%d LEFT)" % spots.filter(func(s): return is_instance_valid(s) and not s.tagged).size()

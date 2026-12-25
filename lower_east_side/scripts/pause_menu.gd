@@ -7,6 +7,7 @@ extends CanvasLayer
 ## own and what it makes. The title screen's Settings opens this panel too, without
 ## the tabs, the run's buttons or a pause (open_settings).
 
+const Credits := preload("res://scripts/ui/credits.gd")
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const Controls := preload("res://scripts/controls.gd")
@@ -31,7 +32,8 @@ var _ledger_tab: Button
 var _scroll: ScrollContainer
 var _resume: Button
 var _fullscreen: CheckBox
-var about: Label  # goal, controls and credits, from the HUD
+var about: Label  # the goal and the controls, from the HUD
+var _credits: Button
 var _new_run: Button
 var _quit_title: Button  # save and quit to the title screen
 var _quit: Button
@@ -116,7 +118,9 @@ func _build() -> void:
 	_fullscreen = _add_check("Fullscreen (F11)", "fullscreen")
 	_add_check(Strings.t("setting_top_arrow"), "top_arrow")
 	_add_check(Strings.t("setting_minimap"), "minimap")
+	_add_check(Strings.t("setting_low"), "low_graphics")
 	_add_keys()
+	_credits = add_button(Strings.t("title_credits"), show_credits)
 	_new_run = add_button(Strings.t("pause_new_run"), _on_new_run)
 	_quit_title = add_button(Strings.t("pause_quit_to_title"), quit_to_title)
 	_quit = add_button(Strings.t("pause_quit"), _quit_game)
@@ -327,7 +331,10 @@ func open() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_resume.grab_focus.call_deferred()
 
-## The goal, controls and credits, worded for the device in use.
+func show_credits() -> void:
+	Credits.open(self, func(): _credits.grab_focus())
+
+## The goal and the controls, worded for the device in use.
 func _show_about() -> void:
 	var hud = get_tree().get_first_node_in_group("hud")
 	about.text = hud.info_text() if hud else ""

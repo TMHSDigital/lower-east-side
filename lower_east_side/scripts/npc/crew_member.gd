@@ -15,14 +15,12 @@ var turf: Node
 
 var _credited := false  # his downing has counted toward the zone: once per guy, however often he gets up
 
-## Sets the crew, its colours and the guy's weapons before he enters the tree.
+## Sets the crew and the guy's weapons before he enters the tree.
 func setup(crew_id: String, zone: String, weapons: Dictionary) -> void:
 	crew = crew_id
 	zone_id = zone
 	loadout = weapons
-	var c := CrewCatalog.by_id(crew_id)
-	if not c.is_empty():
-		tints = c.tint
+	figure = ""
 
 func _ready() -> void:
 	add_to_group("crew_members")

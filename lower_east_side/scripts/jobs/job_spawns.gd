@@ -44,6 +44,7 @@ func _car(entry: Dictionary, at: Vector2) -> Node3D:
 	var car := CarTarget.new()
 	holder.add_child(car)
 	car.global_position = Vector3(at.x, 0.0, at.y)
+	holder.get_tree().call_group("dressing", "clear_around", at)  # no other car is parked in its place
 	var spot = placed.get(entry.place)
 	if spot is Node3D:
 		car.rotation.y = spot.rotation.y

@@ -33,6 +33,9 @@ const FRONT_WALL := -0.5  # the building line (places.gd's gap)
 const STAND_REACH := 0.35  # the fruit stand's street side
 const BOARD_REACH := 1.15  # the A-frame board's
 
+## The player just paid for it.
+signal bought
+
 var owned := false
 var register := 0
 var level := 1  # upgrade level, 1 to BusinessCatalog.MAX_LEVEL; GameState.business_levels saves it
@@ -243,6 +246,7 @@ func use(_player) -> void:
 			marker.mesh.material.albedo_color = Color(0.25, 0.75, 0.4)
 			for b in get_tree().get_nodes_in_group("businesses"):
 				b._refresh()  # the next one for sale becomes the landmark
+			bought.emit()
 		return
 	if register > 0:
 		var amt := register

@@ -29,21 +29,31 @@ static func facade_material() -> ShaderMaterial:
 	if n:
 		m.set_shader_parameter("brick_nrm", n)
 		m.set_shader_parameter("has_brick_nrm", true)
+	var g := first([TEX + "graffiti.webp"])
+	if g:
+		m.set_shader_parameter("graffiti_tex", g)
+		m.set_shader_parameter("has_graffiti", true)
 	return m
 
-static func street_material(vertex_color: bool) -> ShaderMaterial:
+## The material of the roadway ("street"), the sidewalk or the paint on the road ("road_paint"),
+## from the shader of that name.
+static func ground_material(of: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/street.gdshader")
-	m.set_shader_parameter("use_vertex_color", vertex_color)
-	var a := first([TEX + "asphalt_color.jpg", TEX + "asphalt_color.png"])
-	if a:
-		m.set_shader_parameter("asphalt_tex", a)
-		m.set_shader_parameter("has_asphalt", true)
-	var c := first([TEX + "concrete_color.jpg", TEX + "concrete_color.png"])
-	if c:
-		m.set_shader_parameter("concrete_tex", c)
-		m.set_shader_parameter("has_concrete", true)
+	m.shader = load("res://shaders/%s.gdshader" % of)
+	for kind in ["asphalt", "concrete"]:
+		var t := first([TEX + kind + "_color.jpg", TEX + kind + "_color.png"])
+		if t:
+			m.set_shader_parameter(kind + "_tex", t)
+			m.set_shader_parameter("has_" + kind, true)
 	return m
+
+## A mesh laid on its side, along z.
+static func laid(mesh: Mesh) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.append_from(mesh, 0, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO))
+	var out := st.commit()
+	out.surface_set_material(0, mesh.surface_get_material(0))
+	return out
 
 static func apply_sky(env: Environment) -> bool:
 	var t := first(["res://assets/sky/sky.hdr", "res://assets/sky/sky.exr", "res://assets/sky/sky.jpg"])
@@ -51,42 +61,14 @@ static func apply_sky(env: Environment) -> bool:
 		return false
 	var pm := PanoramaSkyMaterial.new()
 	pm.panorama = t
-	pm.energy_multiplier = 0.85
+	pm.energy_multiplier = 1.0
 	# Keep the clouds: fog should haze buildings, not wash out the sky.
-	env.fog_sky_affect = 0.25
+	env.fog_sky_affect = 0.4
 	env.sky.sky_material = pm
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.6
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.9
 	return true
-
-static func car_model() -> Node3D:
-	# Any .glb dropped in assets/cars is used, picked at random.
-	var dir := DirAccess.open("res://assets/cars")
-	if dir == null:
-		return null
-	var files: Array = []
-	for f in dir.get_files():
-		var f2 := f.trim_suffix(".import").trim_suffix(".remap")
-		if f2.ends_with(".glb") or f2.ends_with(".gltf"):
-			if not files.has(f2):
-				files.append(f2)
-	if files.is_empty():
-		return null
-	var scene: PackedScene = res("res://assets/cars/" + files[randi() % files.size()])
-	return scene.instantiate() if scene else null
-
-static func fit(node: Node3D, length: float) -> void:
-	# Scale a model so its longest horizontal side is `length` metres and it sits on y 0.
-	var box := _aabb(node, Transform3D.IDENTITY)
-	if box.size == Vector3.ZERO:
-		return
-	var long: float = max(box.size.x, box.size.z)
-	var s: float = length / long
-	node.scale = Vector3.ONE * s
-	if box.size.x > box.size.z:
-		node.rotation.y = PI / 2  # put the long side on local Z
-	node.position.y = -box.position.y * s
 
 static func _aabb(n: Node, xf: Transform3D) -> AABB:
 	var out := AABB()
@@ -99,6 +81,8 @@ static func _aabb(n: Node, xf: Transform3D) -> AABB:
 		out = b
 		first_box = false
 	for c in n.get_children():
+		if c.name == &"Under":  # the dark under a car (cars.gd) isn't part of it
+			continue
 		var cb := _aabb(c, here)
 		if cb.size != Vector3.ZERO:
 			out = cb if first_box else out.merge(cb)
@@ -125,48 +109,30 @@ static func display_font() -> Font:
 
 # ---------------------------------------------------------------- characters
 
-static func person(tints: Dictionary, height := 1.8) -> Node3D:
-	## Rigged humanoid from assets/chars/mannequiny.glb (GDQuest Open 3D Mannequin, CC-BY 4.0),
-	## recoloured per role. tints maps the model's material names (Blanco, Azul, Negro) to colours.
-	var scene: PackedScene = res("res://assets/chars/mannequiny.glb")
-	if scene == null:
-		return null
-	var model := scene.instantiate() as Node3D
+## Somebody whose file is missing: a plain capsule the size of a person, with no moves. Whoever
+## asks for one of the moves of a holder without an AnimationPlayer gets nothing, not an error.
+static func stand_in(height := 1.8) -> Node3D:
 	var holder := Node3D.new()
-	holder.add_child(model)
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for i in m.mesh.get_surface_count():
-			var src := m.mesh.surface_get_material(i)
-			var key := src.resource_name if src else ""
-			if tints.has(key):
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = tints[key]
-				mat.roughness = 0.8
-				m.set_surface_override_material(i, mat)
-	var box := _aabb(holder, Transform3D.IDENTITY)
-	if box.size.y > 0.01:
-		var s := height / box.size.y
-		model.scale = Vector3.ONE * s
-		model.position.y = -box.position.y * s
+	var mi := MeshInstance3D.new()
+	var m := CapsuleMesh.new()
+	m.radius = 0.3
+	m.height = height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.25, 0.25, 0.27)
+	m.material = mat
+	mi.mesh = m
+	mi.position.y = height * 0.5
+	holder.add_child(mi)
 	holder.add_child(contact_shadow())
-	var ap := anim_player(holder)
-	if ap:
-		_add_actions(ap)
-		for n in ap.get_animation_list():
-			if n.ends_with("idle") or n.ends_with("run"):
-				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return holder
 
-## The player in the look they chose (look.gd): the same kind of holder as person(), with the
-## same clip names. If the figure can't be built, the mannequin stands in for it.
+## The player in the look they chose (look.gd), or stand_in() if the figure can't be built.
 static func player(look: Dictionary) -> Node3D:
 	var Look := load("res://scripts/look.gd")
 	var figure: Node3D = Look.person(look)
 	if figure == null:
-		push_warning("Art.player: no figure for this look; showing the mannequin")
-		figure = person({"Azul": Color(0.42, 0.38, 0.3), "Blanco": Color(0.85, 0.45, 0.12), "Negro": Color(0.1, 0.1, 0.11)})
+		push_warning("Art.player: no figure for this look; showing a stand-in")
+		figure = stand_in()
 	return figure
 
 ## A soft contact shadow to go under a person's feet, so characters stay grounded even where
@@ -199,23 +165,6 @@ static func contact_shadow() -> MeshInstance3D:
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blob.name = "ContactShadow"
 	return blob
-
-## The fighting, gun, fall and car animations (assets/anims/actions.res, retargeted from
-## Quaternius' Universal Animation Library by assets/anims/retarget_anims.gd), added to
-## the mannequin's own library. Every person shares that library, so this runs once.
-## punch_3 is the mannequin's own fight_punch, so a three-hit combo ends on a different swing.
-static func _add_actions(ap: AnimationPlayer) -> void:
-	if not ap.has_animation_library(""):
-		return
-	var lib := ap.get_animation_library("")
-	if lib.has_animation("punch_1"):
-		return
-	var actions := res("res://assets/anims/actions.res") as AnimationLibrary
-	if actions:
-		for n in actions.get_animation_list():
-			lib.add_animation(n, actions.get_animation(n))
-	if lib.has_animation("fight_punch") and not lib.has_animation("punch_3"):
-		lib.add_animation("punch_3", lib.get_animation("fight_punch"))
 
 static func anim_player(n: Node) -> AnimationPlayer:
 	var found := n.find_children("*", "AnimationPlayer", true, false)
@@ -297,31 +246,6 @@ static func stoop_dice() -> Node3D:
 		die.rotation.y = d[1]
 	_box(n, Vector3(0.4, 0.3, 0.4), Vector3(-0.75, 0.15, 0.35), Color(0.2, 0.45, 0.25), 0.6)
 	return n
-
-## The middle of a model's roof, in relative_to's space: the average of its highest
-## vertices (within 5 cm of the top).
-static func roof_point(model: Node3D, relative_to: Node3D) -> Vector3:
-	var pts: Array[Vector3] = []
-	var to_local := relative_to.global_transform.affine_inverse()
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null:
-			continue
-		var xf: Transform3D = to_local * mi.global_transform
-		for s in mi.mesh.get_surface_count():
-			for v in mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
-				pts.append(xf * v)
-	if pts.is_empty():
-		return Vector3.ZERO
-	var top := -INF
-	for p in pts:
-		top = maxf(top, p.y)
-	var sum := Vector3.ZERO
-	var n := 0
-	for p in pts:
-		if p.y > top - 0.05:
-			sum += p
-			n += 1
-	return sum / n
 
 ## A folding A-frame board for the sidewalk, chalk lettering on both faces.
 static func sidewalk_board(text: String) -> Node3D:

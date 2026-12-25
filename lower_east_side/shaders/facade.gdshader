@@ -1,20 +1,26 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Tenement facades: optional brick texture plus procedural windows, storefronts and lintels.
-// The extruded OSM buildings have no UVs, so everything is in world space. Each building's
-// vertex colour is unique, so it also seeds per-building variation (bay width, window shape).
+// Tenement facades: brick in many colors with a century of soot on it, whole windows fitted to
+// each wall, cornices, storefronts with rooms behind the glass, roll-down gates and graffiti.
+// city_builder.gd gives every wall its measures: UV = (meters along the wall, its length),
+// UV2 = (the building's height, a number of its own from 0 to 1). The storefronts go by a grid of
+// 6 m along the world's axes instead, which signs.gd and graffiti.gd share.
 
 uniform sampler2D brick_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D brick_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D graffiti_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool has_brick = false;
 uniform bool has_brick_nrm = false;
+uniform bool has_graffiti = false;
 uniform float brick_tile = 1.6;      // metres per texture repeat
 uniform float floor_h = 3.3;
 uniform float night = 0.0;  // 0 by day, 1 at night (day_night.gd): lights some upper windows
 
+#include "res://shaders/glow.gdshaderinc"
+
 varying vec3 wpos;
 varying vec3 wnrm;
-varying vec3 vcol;
+varying flat vec4 wall_of;  // wall length, height, seed
 
 // Hash without sin(): the sin() version loses precision on GPUs and turns tiny
 // interpolation wobble into per-pixel noise (the "TV static" on facades).
@@ -23,13 +29,36 @@ float hash(vec2 p) {
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
 }
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// 1 between a and b, 0 outside, with an edge as wide as a pixel (`fw`).
+float span(float x, float a, float b, float fw) {
+	return clamp((x - a) / fw + 0.5, 0.0, 1.0) * clamp((b - x) / fw + 0.5, 0.0, 1.0);
+}
 uniform vec2 open_shops[5];  // where main.gd put doors to shops (catalog/shops.gd)
 vec3 to_lin(vec3 c) { return pow(c, vec3(2.2)); }
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vcol = COLOR.rgb;
+	wall_of = vec4(UV.y, UV2.x, UV2.y, 0.0);
+}
+
+// The picture in cell `n` (0 to 7 big pieces, 8 to 15 tags) at `at`, 0 to 1 over the cell.
+vec4 spray(float n, vec2 at) {
+	if (at.x < 0.01 || at.y < 0.01 || at.x > 0.99 || at.y > 0.99) {
+		return vec4(0.0);
+	}
+	at.x = 1.0 - at.x;  // a wall's meters run from right to left, seen from the street
+	vec2 cell = vec2(mod(n, 4.0), floor(n / 4.0));
+	return texture(graffiti_tex, (cell + at) / 4.0);
 }
 
 // Shop interiors (#65): each lit shopfront is a box room behind the glass, traced per
@@ -51,7 +80,7 @@ vec3 shop_shelves(float a, float y, float cell, float shop, float seed, vec3 roo
 	float gw = fract(a / w);
 	float top = 0.08 + mix(0.35, 0.82, hash(id + seed * 11.0));
 	vec3 goods = 0.5 + 0.5 * cos(6.2831 * (shop + 0.4 * gh + vec3(0.0, 0.33, 0.67)));
-	goods = to_lin(mix(vec3(0.45), goods, 0.5) * 0.48);  // colours picked in sRGB
+	goods = to_lin(mix(vec3(0.45), goods, 0.28) * 0.46);  // colours picked in sRGB
 	goods *= 0.75 + 0.25 * smoothstep(top - 0.1, top, ry);  // lit tops
 	float item = step(0.16, gh) * step(0.07, gw) * step(gw, 0.93) * step(0.07, ry) * step(ry, top);
 	c = mix(c, goods, item);
@@ -102,21 +131,38 @@ vec3 shop_interior(float u, float v, vec3 dw, vec2 t, vec2 n2, float seed, float
 	return c;
 }
 
+// How much of a strip light a shop has over its sign.
+float shut_light(float id, float seed, float shut) {
+	return step(0.35, hash(vec2(id, seed + 41.0))) * mix(1.0, 0.35, shut);
+}
+
+// What the walls are made of. Linear colors.
+vec3 brick_color(float n) {
+	if (n < 0.24) { return vec3(0.185, 0.066, 0.044); }  // red
+	if (n < 0.40) { return vec3(0.110, 0.043, 0.032); }  // oxblood
+	if (n < 0.54) { return vec3(0.095, 0.060, 0.042); }  // brown
+	if (n < 0.66) { return vec3(0.245, 0.175, 0.105); }  // buff
+	if (n < 0.76) { return vec3(0.150, 0.140, 0.125); }  // gray
+	if (n < 0.86) { return vec3(0.300, 0.265, 0.205); }  // painted cream
+	if (n < 0.93) { return vec3(0.115, 0.145, 0.130); }  // painted green-gray
+	return vec3(0.225, 0.095, 0.062);  // salmon
+}
+
 void fragment() {
-	vec3 base = to_lin(vcol);
+	float len = wall_of.x;
+	float tall = wall_of.y;
+	float seed = wall_of.z;
+	float fw = max(length(fwidth(wpos)) * 0.6, 0.0005);
 	if (abs(wnrm.y) > 0.6) {
-		// Flat tar roofs.
-		ALBEDO = base * 0.3 + vec3(0.03);
+		// Flat tar roofs, patched and ponding.
+		float n = vnoise(wpos.xz * 0.35) * 0.6 + vnoise(wpos.xz * 1.7) * 0.4;
+		ALBEDO = mix(vec3(0.035), vec3(0.09, 0.088, 0.085), n) * mix(0.8, 1.6, step(0.7, hash(floor(wpos.xz / 4.0) + seed)));
 		ROUGHNESS = 0.95;
 	} else {
-		// Quantise the per-building colour so interpolation noise can't change the seed.
-		vec3 q = floor(vcol * 255.0 + 0.5);
-		float seed = hash(vec2(q.r + q.b * 3.7, q.g + q.b * 1.3));
-		float seed2 = hash(vec2(seed, 4.2));
-		float bay_w = mix(2.2, 3.2, seed);
-		float win_w = mix(0.38, 0.5, seed2);      // window width as a fraction of the bay
-		float win_top = mix(0.78, 0.86, seed);
-		vec3 trim = mix(vec3(0.62, 0.59, 0.54), vec3(0.32, 0.3, 0.28), step(0.6, seed2));
+		float seed2 = hash(vec2(seed * 91.0, 4.2));
+		float seed3 = hash(vec2(seed * 57.0, 8.8));
+		vec3 trim = mix(vec3(0.30, 0.275, 0.235), vec3(0.085, 0.078, 0.072), step(0.55, seed2));
+		trim = mix(trim, vec3(0.12, 0.05, 0.038), step(0.85, seed2));
 
 		vec2 n2 = normalize(wnrm.xz);
 		vec2 t = vec2(-n2.y, n2.x);
@@ -124,160 +170,215 @@ void fragment() {
 		float v = wpos.y;
 		vec2 buv = vec2(u, -v) / brick_tile;
 
+		// Brick: the picture gives joints and grain, the building its color.
+		vec3 base = brick_color(hash(vec2(seed * 33.0, 1.7))) * mix(0.8, 1.15, seed3);
 		vec3 wall = base;
+		float lum = 0.18;
 		if (has_brick) {
 			vec3 b = texture(brick_tex, buv).rgb;
-			float lum = dot(b, vec3(0.299, 0.587, 0.114));
-			// Mostly the real brick colour, tinted toward this building's paint.
-			vec3 tint = mix(vec3(1.0), base / max(max(base.r, max(base.g, base.b)), 0.01), 0.25);
-			// Keep the texture's own contrast: deepen mortar/shadow, lift the brick faces.
-			vec3 bc = pow(b, vec3(1.15)) * 1.15;
-			wall = mix(bc * tint, base * (0.5 + 1.2 * lum), 0.12);
+			lum = dot(b, vec3(0.35, 0.5, 0.15));
+			wall = base * (0.22 + 4.1 * lum);
+			wall = mix(wall, b * base * 9.0, 0.35);
 		}
+		// Whole courses a little off, and patches that were pointed again.
+		wall *= mix(0.86, 1.12, vnoise(vec2(u * 0.6, v * 2.2) + seed * 40.0));
+		float mended = smoothstep(0.70, 0.74, vnoise(vec2(u, v) * 0.21 + seed * 70.0));
+		wall = mix(wall, wall * 0.6 + vec3(0.045, 0.040, 0.034), mended * 0.55);
+
 		float fl = floor(v / floor_h);
 		float fy = fract(v / floor_h);
-		float bay = floor(u / bay_w);
-		float fx = fract(u / bay_w);
 		vec3 col = wall;
-		float rough = 0.85;
+		float rough = 0.88;
 		float metal = 0.0;
-		bool brick = true;
-		bool glass = false;
+		float brick = 1.0;
+		float glass = 0.0;
 		vec3 glow = vec3(0.0);
-		float r = hash(vec2(bay, fl) + seed * 17.0);
-		float x0 = 0.5 - win_w * 0.5;
-		float x1 = 0.5 + win_w * 0.5;
+		// How dirty it is here: soot that ran down from sills and cornice, splash from the street.
+		float streaks = vnoise(vec2(u * 2.6, v * 0.13 + seed * 9.0)) * 0.6 + vnoise(vec2(u * 7.0, v * 0.3)) * 0.4;
+		float soot = smoothstep(0.42, 0.85, streaks) * 0.55 + smoothstep(0.45, 0.8, vnoise(vec2(u, v) * 0.13 + 30.0)) * 0.3;
+		soot *= mix(0.6, 1.25, seed2);
+		soot += 0.45 * smoothstep(tall - 3.0, tall - 0.6, v) * smoothstep(0.3, 0.7, streaks);
+
 		if (fl < 0.5 && v > 0.0) {
-			// Ground floor storefront: glass, a dark sign band, a kick plate.
-			float sx = fract(u / 6.0);
-			bool pier = sx < 0.06;
+			// Ground floor storefronts: glass or a gate, a sign band, a kick plate.
+			float fx6 = fract(u / 6.0);
+			float id6 = floor(u / 6.0);
+			bool pier = fx6 < 0.06;
+			float shut = step(0.52, hash(vec2(id6, seed * 13.0)));
+			for (int i = 0; i < 5; i++) {
+				shut *= step(2.8, distance(wpos.xz, open_shops[i]));  // these are open for business
+			}
 			if (!pier && fy > 0.1 && fy < 0.72) {
-				float shutter = step(0.72, hash(vec2(floor(u / 6.0), seed)));
-				for (int i = 0; i < 5; i++) {
-					shutter *= step(2.8, distance(wpos.xz, open_shops[i]));  // these are open for business
-				}
-				if (shutter > 0.5) {
-					col = vec3(0.32, 0.33, 0.33) * (0.85 + 0.15 * step(0.5, fract(v * 6.0)));
-					rough = 0.6;
-					metal = 0.5;
-				} else if (fy < 0.125 || fy > 0.695 || fract(u / 6.0) < 0.075 || fract(u / 6.0) > 0.985) {
+				if (shut > 0.5) {
+					// A roll-down gate: slats with light on their upper edges, rust, and paint on it.
+					float slat = fract(v / 0.085);
+					float near = 1.0 - smoothstep(0.012, 0.04, fw);
+					vec3 steel = mix(vec3(0.16, 0.165, 0.165), vec3(0.10, 0.125, 0.115), step(0.6, hash(vec2(id6, seed + 1.0))));
+					steel = mix(steel, vec3(0.13, 0.055, 0.045), step(0.88, hash(vec2(id6, seed + 5.0))));
+					col = steel * mix(1.0, mix(0.55, 1.25, smoothstep(0.0, 0.8, slat)), near);
+					float rust = smoothstep(0.55, 0.8, vnoise(vec2(u * 1.6, v * 0.7)) * 0.7 + 0.35 * (1.0 - fy));
+					col = mix(col, vec3(0.10, 0.045, 0.02), rust * 0.6);
+					if (has_graffiti) {
+						float r = hash(vec2(id6 * 3.0, seed * 29.0));
+						vec4 g = vec4(0.0);
+						float wide = mix(2.6, 4.4, hash(vec2(id6, 6.6)));
+						vec2 at = vec2(((fx6 - 0.53) * 6.0) / wide + 0.5, (1.35 - v) / wide + 0.5);
+						if (r < 0.55) {
+							g = spray(floor(r / 0.55 * 8.0), at);
+						}
+						vec4 tag = spray(8.0 + floor(hash(vec2(id6, seed + 7.0)) * 8.0), vec2((fx6 - 0.1) * 6.0 / 2.6 - hash(vec2(id6, 3.0)), (2.3 - v) / 2.6));
+						g = mix(tag, g, g.a);
+						col = mix(col, g.rgb * mix(1.0, mix(0.7, 1.1, slat), near), max(g.a, tag.a) * 0.92);
+					}
+					rough = 0.62;
+					metal = 0.15;
+				} else if (fy < 0.125 || fy > 0.695 || fx6 < 0.075 || fx6 > 0.985) {
 					// Dark recess / frame between the glass and the masonry.
 					col = vec3(0.012);
 					rough = 0.6;
 				} else {
-					// Plain dark shop glass; a few lit interiors.
+					// Plain dark shop glass; most with a lit room behind it.
 					col = vec3(0.02, 0.022, 0.026);
 					rough = 0.18;
-					metal = 0.0;
-					glass = true;
-					// Lit or dark per whole shopfront, so each room reads as one space.
-					if (hash(vec2(floor(u / 6.0), seed + 9.0)) > 0.4) {
-						// Open, lit shop seen through the glass: a room traced behind the pane.
+					glass = 1.0;
+					if (hash(vec2(id6, seed + 9.0)) > 0.25) {
 						vec3 inside = shop_interior(u, v, normalize(wpos - CAMERA_POSITION_WORLD), t, n2, seed, floor_h);
+						// Bare tubes in one, warm bulbs in the next.
+						vec3 light = mix(vec3(1.0, 0.78, 0.5), vec3(0.82, 1.0, 0.92), hash(vec2(id6, seed + 31.0)));
 						col = inside * 0.12;
-						glow = inside * 0.9;
+						glow = inside * light * mix(0.8, 1.35, night);
 					}
 				}
-				brick = false;
+				brick = 0.0;
 			} else if (!pier && fy >= 0.75 && fy < 0.95) {
-				// Painted sign band, one colour per shopfront, weathered by the brick texture.
-				float sh = hash(vec2(floor(u / 6.0), seed + 3.0));
-				vec3 paint = sh < 0.2 ? vec3(0.02, 0.22, 0.08) : sh < 0.4 ? vec3(0.45, 0.03, 0.02)
-					: sh < 0.6 ? vec3(0.02, 0.06, 0.3) : sh < 0.8 ? vec3(0.55, 0.32, 0.02) : vec3(0.02, 0.02, 0.02);
-				float grime = has_brick ? dot(texture(brick_tex, buv * 0.5).rgb, vec3(0.333)) : 0.5;
-				col = paint * (0.75 + 0.5 * grime);
-				// Cream trim lines top and bottom, and a darker drip under the cornice.
-				float edge = step(fy, 0.765) + step(0.935, fy);
-				col = mix(col, vec3(0.62, 0.58, 0.48), clamp(edge, 0.0, 1.0));
-				// Shop names are real Label3D text placed by main.gd on street-facing fronts.
-				rough = 0.45;
-				brick = false;
+				// The sign band: painted boards, years old, one color to a shop.
+				float sh = hash(vec2(id6, seed + 3.0));
+				vec3 paint = sh < 0.17 ? vec3(0.025, 0.11, 0.055) : sh < 0.36 ? vec3(0.24, 0.028, 0.02)
+					: sh < 0.52 ? vec3(0.025, 0.055, 0.16) : sh < 0.66 ? vec3(0.38, 0.22, 0.03)
+					: sh < 0.80 ? vec3(0.03, 0.03, 0.032) : sh < 0.9 ? vec3(0.30, 0.27, 0.21) : vec3(0.05, 0.13, 0.15);
+				float worn = vnoise(vec2(u * 3.0, v * 9.0)) * 0.6 + vnoise(vec2(u * 11.0, v * 23.0)) * 0.4;
+				col = paint * mix(0.7, 1.15, worn);
+				col = mix(col, vec3(0.13, 0.115, 0.1), smoothstep(0.68, 0.78, worn) * 0.7);
+				float edge = 1.0 - span(fy, 0.765, 0.935, fw / floor_h);
+				col = mix(col, vec3(0.20, 0.185, 0.155), edge);
+				// Some have a strip light over the board.
+				glow = col * night * shut_light(id6, seed, shut) * 2.2;
+				rough = 0.5;
+				brick = 0.0;
+				soot += 0.12;
 			} else if (fy <= 0.1) {
-				// Kick plate: dark stone with the brick's texture as grain.
-				float grain = has_brick ? dot(texture(brick_tex, buv * 2.3).rgb, vec3(0.333)) : 0.5;
-				col = vec3(0.07, 0.068, 0.065) * (0.6 + 0.8 * grain);
+				col = vec3(0.05, 0.048, 0.046) * (0.5 + 3.0 * lum);
 				rough = 0.7;
-				brick = false;
+				brick = 0.0;
+			} else if (!pier && fy >= 0.95) {
+				col = trim * 0.8;
+				brick = 0.0;
 			}
-		} else {
-			bool win = fx > x0 && fx < x1 && fy > 0.28 && fy < win_top;
-			bool lintel = fx > x0 - 0.04 && fx < x1 + 0.04 && fy >= win_top && fy < win_top + 0.06;
-			bool sill = fx > x0 - 0.02 && fx < x1 + 0.02 && fy > 0.24 && fy <= 0.28;
-			if (win) {
-				float fw = 0.02;
-				float frame = step(fx, x0 + fw) + step(x1 - fw, fx) + step(fy, 0.30) + step(win_top - 0.02, fy)
-					+ (1.0 - step(0.012, abs(fy - (0.28 + win_top) * 0.5)));
-				if (frame > 0.0) {
-					col = vec3(0.6, 0.58, 0.55);
-					rough = 0.5;
-				} else if (r > 0.78) {
-					// Blinds or curtains drawn: varied, darker, with folds.
-					float c = hash(vec2(bay * 3.1, fl + seed));
-					vec3 cur = c < 0.3 ? vec3(0.3, 0.26, 0.2) : c < 0.55 ? vec3(0.28, 0.08, 0.07)
-						: c < 0.8 ? vec3(0.12, 0.16, 0.2) : vec3(0.36, 0.33, 0.28);
-					float fold = 0.8 + 0.2 * sin(fx * 90.0);
-					col = cur * fold;
-					rough = 0.8;
+			// Paint on the piers and the brick between the shops.
+			if (has_graffiti && brick > 0.5) {
+				vec4 g = spray(8.0 + floor(hash(vec2(id6, seed + 17.0)) * 8.0), vec2(fx6 * 6.0 / 1.3 + 0.2, (1.9 - v) / 1.3));
+				col = mix(col, g.rgb, g.a * 0.85);
+			}
+			// The street splashes up.
+			soot += 0.5 * smoothstep(0.9, 0.0, v + (streaks - 0.5));
+		} else if (v > tall - 1.0 && tall < 34.0 && tall > 9.0 && seed3 < 0.75) {
+			// A pressed tin cornice on brackets.
+			float c = (v - (tall - 1.0));
+			vec3 tin = seed2 < 0.4 ? vec3(0.055, 0.05, 0.045) : seed2 < 0.6 ? vec3(0.06, 0.085, 0.07) : seed2 < 0.8 ? vec3(0.13, 0.055, 0.04) : vec3(0.22, 0.2, 0.165);
+			float bracket = span(fract(u / 0.9), 0.0, 0.26, fw / 0.9);
+			float panel = span(fract(u / 0.9), 0.36, 0.9, fw / 0.9) * span(c, 0.25, 0.55, fw);
+			col = tin * (0.75 + 0.55 * span(c, 0.72, 1.0, fw) + 0.35 * bracket * span(c, 0.1, 0.72, fw) - 0.3 * panel);
+			col *= 1.0 - 0.6 * span(c, 0.64, 0.73, fw) - 0.45 * span(c, 0.0, 0.07, fw);
+			rough = 0.7;
+			brick = 0.0;
+			soot *= 0.8;
+		} else if (len > 1.9) {
+			// Whole windows, as many as fit the wall.
+			float bays = max(1.0, floor(len / mix(2.0, 2.9, seed) + 0.35));
+			float bay_w = len / bays;
+			float bay = floor(UV.x / bay_w);
+			float x = UV.x - (bay + 0.5) * bay_w;  // meters from the window's middle
+			float y = fy * floor_h;
+			float hw = min(mix(0.44, 0.60, seed2), bay_w * 0.36);
+			float y0 = 0.88;
+			float y1 = mix(2.62, 2.86, seed3);
+			float r = hash(vec2(bay, fl) + seed * 170.0);
+			float r2 = hash(vec2(bay * 3.1, fl) + seed * 90.0);
+			// A stone lintel (or a brick arch) and a sill, each with its shadow.
+			float lintel = span(x, -hw - 0.12, hw + 0.12, fw) * span(y, y1, y1 + 0.24, fw);
+			float sill = span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.13, y0, fw);
+			col *= 1.0 - 0.55 * span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.24, y0 - 0.13, fw);
+			// What the rain washed off the sill.
+			soot += 0.75 * span(abs(x), hw - 0.3, hw + 0.13, 0.12) * smoothstep(y0 - 1.0, y0 - 0.15, y) * step(y, y0) * smoothstep(0.25, 0.6, streaks);
+			col = mix(col, trim * (0.7 + 1.6 * lum), max(lintel, sill));
+			brick *= 1.0 - max(lintel, sill);
+			float win = span(x, -hw, hw, fw) * span(y, y0, y1, fw);
+			if (win > 0.0) {
+				float frame_w = 0.055;
+				float mid = (y0 + y1) * 0.5;
+				float pane = span(abs(x), -1.0, hw - frame_w, fw) * span(y, y0 + frame_w, y1 - frame_w, fw) * (1.0 - span(y, mid - 0.035, mid + 0.035, fw));
+				vec3 frame = seed3 < 0.3 ? vec3(0.03, 0.045, 0.038) : seed3 < 0.7 ? vec3(0.21, 0.20, 0.18) : vec3(0.045, 0.043, 0.042);
+				vec3 in_col = vec3(0.012, 0.015, 0.018) + vec3(0.012, 0.015, 0.02) * r;
+				float curtain = 0.0;
+				if (r > 0.94) {  // boarded or bricked up
+					in_col = mix(vec3(0.13, 0.095, 0.06), base * 0.8, step(0.97, r)) * (0.7 + 0.5 * vnoise(vec2(x * 14.0, y * 2.0)));
+					frame = in_col * 0.6;
 				} else {
-					// Dark glass that picks up the sky.
-					col = vec3(0.02, 0.025, 0.03) + vec3(0.02, 0.025, 0.035) * r;
-					rough = 0.18;
-					metal = 0.0;
-					glass = true;
-					// After dark about a third of the flats have their lights on.
-					if (night > 0.0 && hash(vec2(bay * 5.7, fl + seed + 11.0)) < 0.35) {
-						float warm = hash(vec2(bay * 1.3, fl * 2.1 + seed));
-						glow = mix(vec3(1.0, 0.7, 0.38), vec3(0.95, 0.86, 0.66), warm) * 0.85 * night;
-						col = mix(col, vec3(0.3, 0.22, 0.12), night);
+					// A shade pulled down some of the way, or curtains at the sides.
+					vec3 cloth = r2 < 0.35 ? vec3(0.24, 0.215, 0.16) : r2 < 0.55 ? vec3(0.13, 0.13, 0.13) : r2 < 0.7 ? vec3(0.15, 0.04, 0.035)
+						: r2 < 0.85 ? vec3(0.05, 0.075, 0.11) : vec3(0.28, 0.265, 0.235);
+					if (r > 0.35) {
+						curtain = r2 < 0.6 ? span(y, mix(y0, y1, fract(r * 7.0) * 0.95), y1, fw)
+							: 1.0 - span(abs(x), -1.0, hw * mix(0.2, 0.75, fract(r * 7.0)), fw);
+						cloth *= 0.8 + 0.25 * sin(x * 48.0) * (1.0 - smoothstep(0.02, 0.06, fw));
+					}
+					in_col = mix(in_col, cloth * 0.45, curtain);
+					glass = pane;
+					// After dark, somebody's home here and there: bulbs, tubes, a TV.
+					float home = hash(vec2(bay * 5.7, fl * 1.9) + seed * 110.0);
+					if (night > 0.0 && home < 0.27) {
+						vec3 lamp = home < 0.15 ? vec3(1.0, 0.62, 0.27) : home < 0.21 ? vec3(0.95, 0.82, 0.58) : home < 0.245 ? vec3(0.62, 0.85, 0.75) : vec3(0.28, 0.42, 0.95);
+						float room = mix(0.35, 1.0, smoothstep(y0, y1, y)) * mix(1.0, 0.62, smoothstep(0.0, hw, abs(x)));
+						vec3 seen = mix(vec3(room), cloth * 2.6, curtain);
+						glow = lamp * seen * 0.62 * night * pane * mix(0.45, 1.0, hash(vec2(home, 2.0)));
 					}
 				}
-				brick = false;
-			} else if (lintel || sill) {
-				col = trim;
-				brick = false;
+				in_col *= mix(0.35, 1.0, smoothstep(0.0, 0.22, y1 - y));  // set back in the wall
+				col = mix(col, mix(frame, in_col, pane), win);
+				rough = mix(rough, mix(0.7, 0.18, glass), win);
+				brick *= 1.0 - win;
+				soot *= 1.0 - win * 0.8;
+				glow *= win;
+				glass *= win;
 			}
+			// A stone course over the shops.
+			float course = span(v, floor_h, floor_h + 0.22, fw);
+			col = mix(col, trim * 0.9, course);
+		} else {
+			soot += 0.1;
 		}
-		// Fire escapes on about half the walk-ups: a two-bay strip of black iron
-		// platforms, railings and a ladder on every upper floor.
-		if (fl > 0.5 && seed2 > 0.45) {
-			float strip_w = bay_w * 2.0;
-			float sidx = floor(u / strip_w);
-			float sx = fract(u / strip_w);
-			if (mod(sidx, 4.0) == 1.0 && sx > 0.04 && sx < 0.96) {
-				float plat = step(0.16, fy) * step(fy, 0.2);
-				float rail_top = step(0.47, fy) * step(fy, 0.49);
-				float bars = step(0.16, fy) * step(fy, 0.49) * step(fract(sx * strip_w / 0.14), 0.16);
-				float posts = step(0.16, fy) * step(fy, 0.49) * (step(sx, 0.06) + step(0.94, sx));
-				float lad_x = 0.8 + 0.12 * fy;
-				float ladder = step(abs(sx - lad_x), 0.012) + step(abs(sx - lad_x - 0.06), 0.012);
-				ladder += step(abs(sx - lad_x - 0.03), 0.04) * step(fract(fy * 14.0), 0.18);
-				float iron = clamp(plat + rail_top + bars + posts + ladder * step(0.2, fy), 0.0, 1.0);
-				if (iron > 0.0) {
-					col = vec3(0.025, 0.025, 0.028);
-					rough = 0.55;
-					metal = 0.3;
-					glass = false;
-					brick = false;
-				}
-			}
-		}
-		// Bump the brick in world space ourselves: these meshes have no UVs or tangents,
-		// so the built-in NORMAL_MAP path produces garbage (the white static on glass).
+		soot = clamp(soot, 0.0, 0.85);
+		col = mix(col, col * 0.30 + vec3(0.006, 0.005, 0.004), soot * (1.0 - glass * 0.6));
+		// Bump the brick in world space ourselves: the walls' UVs aren't a picture's, so the
+		// built-in NORMAL_MAP path produces garbage (the white static on glass).
 		vec3 n_ws = wnrm;
-		if (brick && has_brick_nrm) {
+		if (brick > 0.5 && has_brick_nrm) {
 			vec2 nm = texture(brick_nrm, buv).rg * 2.0 - 1.0;
 			vec3 t3 = vec3(t.x, 0.0, t.y);
 			n_ws = normalize(wnrm + (t3 * nm.x - vec3(0.0, 1.0, 0.0) * nm.y) * 0.6);
 		}
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_ws, 0.0)).xyz);
-		if (glass) {
+		if (glass > 0.5) {
 			// Cheap sky tint at grazing angles instead of mirror reflections.
 			float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-			col += vec3(0.05, 0.065, 0.085) * fres;
+			col += vec3(0.05, 0.06, 0.07) * fres * (1.0 - night);
 			SPECULAR = 0.35;
+		} else {
+			SPECULAR = 0.25;
 		}
 		ALBEDO = col;
-		EMISSION = glow;
+		// The lamps along the street light the lower floors.
+		EMISSION = glow + col * street_glow(wpos.xz + n2 * 1.6) * 0.8 / (1.0 + pow(max(v - 2.0, 0.0) / 3.2, 2.0));
 		ROUGHNESS = rough;
 		METALLIC = metal;
 	}

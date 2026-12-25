@@ -8,17 +8,24 @@ const DUSK := 0.5  # fractions of the cycle where each phase starts
 const NIGHT := 0.625
 const DAWN := 0.875
 const NIGHT_HEAT := 0.75  # crimes at night add this share of their heat
-# Night looks: dim and blue, but still readable.
+# Night looks: a low sky that throws the lamps' orange back, and what falls between them cool
+# and dim but still readable.
 const NIGHT_SUN := 0.15
-const MOON := Color(0.6, 0.7, 1.0)
-const NIGHT_AMBIENT := 0.6
-const NIGHT_SKY := 0.3
-const NIGHT_FOG := Color(0.12, 0.14, 0.22)
-const NIGHT_SKY_MAT := 0.12  # the sky material's own brightness, which also lights the street
-const NIGHT_EXPOSURE := 0.75
+const MOON := Color(0.66, 0.72, 0.85)
+const NIGHT_AMBIENT := 2.0
+const NIGHT_SKY := 0.45
+const NIGHT_FOG := Color(0.115, 0.085, 0.07)
+const NIGHT_SKY_MAT := 0.16  # the sky material's own brightness, which also lights the street
+const NIGHT_EXPOSURE := 1.05
+# Days are gray. Now and then the clouds open and the sun comes down hard for a while.
+const GRAY_SUN := 0.2  # the share of the sun that comes through them
+const GRAY := Color(0.86, 0.92, 1.0)
+const OPEN_AMBIENT := 0.62  # the light of the sky while the sun is out: deeper shadows
+const BREAK_EVERY := 97.0  # seconds from one opening to the next
 const NIGHT_GLOW := 0.8  # bloom on lamp heads and headlights after dark
 
 const StreetLights := preload("res://scripts/street_lights.gd")
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Signs := preload("res://scripts/signs.gd")
 
@@ -60,6 +67,12 @@ static func darkness(elapsed: float) -> float:
 		return 1.0
 	return 1.0 - smoothstep(0.0, 1.0, (f - DAWN) / (1.0 - DAWN))
 
+## How open the clouds are at a moment of play: 0 gray, 1 hard sun. A run starts in one.
+static func sunny(elapsed: float) -> float:
+	var t := fposmod(elapsed + 18.0, BREAK_EVERY) / BREAK_EVERY
+	var strength := 1.0 if int((elapsed + 18.0) / BREAK_EVERY) % 3 != 1 else 0.45
+	return smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.42, 0.58, t)) * strength
+
 ## Keeps the day look of the lights it will change, to ease back to it.
 func setup(sun_light: DirectionalLight3D, environment: Environment, facade_material: ShaderMaterial) -> void:
 	sun = sun_light
@@ -83,7 +96,7 @@ func _process(_delta: float) -> void:
 	apply(d)
 	var dark := d >= 0.5
 	if _dark != null and dark != _dark:
-		GameState.toast.emit("Night falls. Fewer eyes on the street: crimes draw less heat." if dark
+		GameState.toast.emit("Evening. Fewer eyes on the street: crimes draw less heat." if dark
 			else "Morning. The block is waking up.")
 	_dark = dark
 
@@ -99,11 +112,15 @@ static func needs_write(last: float, want: float, step: float) -> bool:
 
 ## Sets the lights, windows and heat for a darkness from 0 (day) to 1 (night).
 func apply(d: float) -> void:
+	var open := sunny(GameState.elapsed)
 	if sun:
-		sun.light_energy = lerpf(_base.sun, _base.sun * NIGHT_SUN, d)
-		sun.light_color = _base.sun_color.lerp(MOON, d)
+		var day: float = _base.sun * lerpf(GRAY_SUN, 1.0, open)
+		# The sun is gone early in the dusk; what is left at night is a little light from above.
+		sun.light_energy = lerpf(day, _base.sun * NIGHT_SUN, pow(d, 0.35))
+		sun.light_specular = 1.0 - d  # or the wet street would mirror a moon that isn't there
+		sun.light_color = GRAY.lerp(_base.sun_color, open).lerp(MOON, d)
 	if env:
-		env.ambient_light_energy = lerpf(_base.ambient, _base.ambient * NIGHT_AMBIENT, d)
+		env.ambient_light_energy = lerpf(_base.ambient * lerpf(1.0, OPEN_AMBIENT, open), _base.ambient * NIGHT_AMBIENT, d)
 		env.background_energy_multiplier = lerpf(_base.sky, _base.sky * NIGHT_SKY, d)
 		env.fog_light_color = _base.fog.lerp(NIGHT_FOG, d)
 		env.tonemap_exposure = lerpf(_base.exposure, _base.exposure * NIGHT_EXPOSURE, d)
@@ -120,6 +137,7 @@ func apply(d: float) -> void:
 	if facade:
 		facade.set_shader_parameter("night", d)
 	StreetLights.glow(d)
+	StreetGlow.night(d)
 	TrafficCar.lights_on(d)
 	if is_inside_tree() and needs_write(_signs_d, d, SIGN_STEP):
 		Signs.night(get_tree(), d)

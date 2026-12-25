@@ -6,7 +6,8 @@ extends RefCounted
 ## (zones.gd's extend(), cut as catalog/turf_areas.gd says), numbered on from the last. It
 ## never changes an entry that is there: every zone keeps its id, its blocks and its borders,
 ## so changing how ground is cut does nothing to ground that is baked. Baking again with
-## nothing missing leaves both files alone. For developers: the files are checked in, and a
+## nothing missing leaves both files alone. The map of the curbs (world/ground.gd) is another
+## matter: it holds nothing but what the streets give, so it is drawn anew when they change. For developers: the files are checked in, and a
 ## unit test fails while a catalog place or a piece of the map isn't in them.
 
 const WorldData := preload("res://scripts/world/world_data.gd")
@@ -33,6 +34,10 @@ static func run(main: Node, switches: Dictionary) -> int:
 	var zones: Zones = main.turf.zones
 	zones.extend(main._builder.roads, Outline.POLY, TurfAreas.AREAS)
 	ok = _write(WorldData.zones_path, old_zones, zones.to_baked()) and ok
+	var ground = main._builder.get("ground")
+	if ground != null and not ground.baked:  # the streets are others now
+		ok = ground.write(main._builder.streets) and ok
+		print("BAKE wrote %s" % main._builder.Ground.FILE)
 	WorldData.forget()
 	return 0 if ok else 1
 

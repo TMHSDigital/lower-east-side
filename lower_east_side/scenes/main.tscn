@@ -16,14 +16,17 @@ resource_local_to_scene = true
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.72, 0.7, 0.68, 1)
+ambient_light_color = Color(0.66, 0.69, 0.72, 1)
 ambient_light_energy = 0.45
 tonemap_mode = 2
-tonemap_exposure = 1.05
+tonemap_exposure = 1.0
 ssao_enabled = true
 fog_enabled = true
-fog_light_color = Color(0.7, 0.74, 0.8, 1)
-fog_density = 0.0007
+fog_light_color = Color(0.55, 0.57, 0.585, 1)
+fog_density = 0.0015
+adjustment_enabled = true
+adjustment_contrast = 1.14
+adjustment_saturation = 0.94
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -32,9 +35,9 @@ script = ExtResource("1")
 environment = SubResource("env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.8192, -0.2333, 0.5240, 0.0000, 0.9135, 0.4067, -0.5736, -0.3332, 0.7483, 0, 50, 0)
-light_color = Color(1, 0.9, 0.76, 1)
-light_energy = 1.8
+transform = Transform3D(0.8192, -0.4262, 0.3838, 0, 0.6691, 0.7431, -0.5736, -0.6087, 0.5481, 0, 50, 0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 2.0
 shadow_enabled = true
 directional_shadow_max_distance = 110.0
 shadow_bias = 0.05

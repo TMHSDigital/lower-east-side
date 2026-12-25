@@ -12,6 +12,7 @@ const DEFAULTS := {
 	"card_assist": false,  # slower needle and wider zone in the card game
 	"fullscreen": false,
 	"top_arrow": true,  # the waypoint arrow at the top of the screen (waypoint.gd)
+	"low_graphics": false,  # a coarser picture for a slower machine (picture())
 	"minimap": true,  # the corner minimap (ui/minimap.gd)
 }
 
@@ -110,12 +111,22 @@ static func apply() -> void:
 	var v: float = clampf(_values.get("volume", 1.0), 0.0, 1.0)
 	AudioServer.set_bus_mute(0, v <= 0.001)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))
+	picture(_values.get("low_graphics", false))
 	if QuietRun.active:
 		QuietRun.mute_all()
 	elif DisplayServer.get_name() != "headless":
 		var mode := window_mode_for(_values.get("fullscreen", false), DisplayServer.window_get_mode())
 		if mode >= 0:
 			DisplayServer.window_set_mode(mode)
+
+## The low graphics setting: the 3D picture is drawn at two thirds of the window's size and with
+## less smoothing of its edges. Words and menus stay sharp.
+static func picture(low: bool) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	tree.root.scaling_3d_scale = 0.67 if low else 1.0
+	tree.root.msaa_3d = Viewport.MSAA_2X if low else ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")
 
 ## The window mode to switch to for the fullscreen setting, or -1 to leave it alone
 ## (so a maximized window stays maximized when another setting changes).

@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## The title screen the game opens on (#95): the name, Continue (only with a save, and a
 ## short summary of the run it continues), New Empire, Settings and Quit, over a slow
-## camera pan of the city as it is built, at the run's own time of day. Keyboard, mouse
+## camera pan of the street a run starts in, at the run's own time of day. Keyboard, mouse
 ## and gamepad all move the focus.
 ##
 ## A save that can't be read (SaveGame.status()) shows Continue greyed out, with a line
@@ -17,6 +17,7 @@ extends CanvasLayer
 const Strings := preload("res://scripts/ui/strings.gd")
 const Controls := preload("res://scripts/controls.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
+const Credits := preload("res://scripts/ui/credits.gd")
 
 ## Continue was chosen: play on with the run loaded behind the title.
 signal continue_chosen
@@ -26,11 +27,11 @@ signal new_empire_chosen(had_save: bool)
 signal settings_chosen
 signal quit_chosen
 
-const PAN_RADIUS := 80.0  # metres from the start the camera circles at...
-const PAN_HEIGHT := 48.0  # ...this high, over the rooftops...
-const PAN_SPEED := 0.03  # ...turning this many radians a second: about 3.5 minutes a lap
+const EYE := 2.3  # the camera stands at the start, this high, a little over a passer-by's head...
+const PAN := 0.38  # ...and turns this far to either side of the view along the street...
+const PAN_SECS := 75.0  # ...there and back in this long
 const SHORT_WINDOW := 800.0  # below this height the title moves up, so Quit stays clear of the footer
-const LOOK_HEIGHT := 4.0  # it looks at this height over the start
+const TILT := 0.09  # looking up a little, at the houses
 const CREAM := Color(0.96, 0.93, 0.86)  # the banner art's title colour
 const GREEN := Color(0.22, 0.68, 0.36)  # the banner art's rule under the title
 const GOLD := Color(1, 0.85, 0.45)
@@ -43,6 +44,7 @@ var camera: Camera3D  # the panning camera, once start_pan() has the city
 var continue_button: Button
 var new_button: Button
 var settings_button: Button
+var credits_button: Button
 var quit_button: Button
 var confirm: Control  # the New Empire confirm panel
 var confirm_yes: Button
@@ -57,6 +59,7 @@ var _column: VBoxContainer  # the name, the tagline and the menu
 var _gap: Control  # between the tagline and the menu
 var _center := Vector3.ZERO
 var _angle := 0.0
+var _along := 0.0  # the direction of the view along the street
 var _ready_to_play := false
 
 func _ready() -> void:
@@ -92,7 +95,9 @@ func build() -> void:
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.02, 0.02, 0.03, 0.88))
 	grad.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
-	grad.add_point(0.55, Color(0.02, 0.02, 0.03, 0.62))
+	for k in range(1, 8):  # eased out, so that it has no edge to see
+		var x := k / 8.0
+		grad.add_point(x, Color(0.02, 0.02, 0.03, 0.88 * (1.0 - smoothstep(0.15, 1.0, x))))
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.width = 256
@@ -101,7 +106,7 @@ func build() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	shade.offset_right = 980
+	shade.offset_right = 1250
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 
@@ -158,6 +163,7 @@ func build() -> void:
 	_menu.add_child(indent)
 	new_button = _menu_button(Strings.t("title_new"), choose_new_empire)
 	settings_button = _menu_button(Strings.t("title_settings"), choose_settings)
+	credits_button = _menu_button(Strings.t("title_credits"), choose_credits)
 	quit_button = _menu_button(Strings.t("title_quit"), choose_quit)
 	status_label = Label.new()
 	status_label.text = Strings.t("title_loading")
@@ -402,6 +408,13 @@ func choose_settings() -> void:
 	if _ready_to_play and not confirm.visible:
 		settings_chosen.emit()
 
+func choose_credits() -> void:
+	if _ready_to_play and not confirm.visible:
+		_column.visible = false
+		Credits.open(self, func():
+			_column.visible = true
+			_focus(credits_button))
+
 func choose_quit() -> void:
 	if not confirm.visible:
 		quit_chosen.emit()
@@ -424,9 +437,11 @@ func _input(event: InputEvent) -> void:
 func _show_hint() -> void:
 	hint_label.text = Strings.t("title_hint_pad") if Controls.using_pad else Strings.t("title_hint_keys")
 
-## The slow pan: a camera of the title's own, circling over the start, made current.
-func start_pan(parent: Node3D, center: Vector3) -> void:
+## The slow pan: a camera of the title's own on the sidewalk where a run starts, looking the way
+## `along` goes, made current.
+func start_pan(parent: Node3D, center: Vector3, along := Vector2(0, -1)) -> void:
 	_center = center
+	_along = atan2(-along.x, -along.y)
 	camera = Camera3D.new()
 	camera.name = "TitleCamera"
 	camera.fov = 60.0
@@ -436,12 +451,12 @@ func start_pan(parent: Node3D, center: Vector3) -> void:
 	camera.current = true
 
 func _place_camera() -> void:
-	var at := _center + Vector3(cos(_angle) * PAN_RADIUS, PAN_HEIGHT, sin(_angle) * PAN_RADIUS)
-	camera.look_at_from_position(at, _center + Vector3(0, LOOK_HEIGHT, 0), Vector3.UP)
+	camera.position = _center + Vector3(0, EYE, 0)
+	camera.rotation = Vector3(TILT, _along + sin(_angle) * PAN, 0)
 
 func _process(delta: float) -> void:
 	if camera != null and not get_tree().paused:
-		_angle = fposmod(_angle + PAN_SPEED * delta, TAU)
+		_angle = fposmod(_angle + TAU / PAN_SECS * delta, TAU)
 		_place_camera()
 
 ## Takes the title down: its camera goes too (main.gd makes the player's current).

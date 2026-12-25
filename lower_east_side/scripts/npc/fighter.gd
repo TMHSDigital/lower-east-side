@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## gunshots, threatens, fights with a melee weapon or a handgun, flees when badly hurt,
 ## calls friends of the same crew, and goes down like the player does (knocked out by
 ## fists and melee, killed by a gun). Spawners (cops, crews) set `crew`, `loadout`,
-## `tints`, `hostile_to_player` and `home` before adding it to the tree.
+## `figure`, `hostile_to_player` and `home` before adding it to the tree.
 ##
 ## States: IDLE (stands at home), ALERT (heard something; goes to look), THREATEN (a
 ## hostile fighter that sees you squares up for a moment), FIGHT, FLEE (badly hurt, or
@@ -18,6 +18,7 @@ signal heard_gunfire(pos: Vector3)
 ## About to leave the world: faded out after being killed, or fled out of sight.
 signal gone
 
+const Ground := preload("res://scripts/world/ground.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const Look := preload("res://scripts/look.gd")
 const Health := preload("res://scripts/combat/health.gd")
@@ -67,8 +68,6 @@ var crew := ""
 var hostile_to_player := false
 ## Weapon ids from WeaponCatalog: a melee weapon ("" = fists) and a gun ("" = none).
 var loadout := {"melee": "", "gun": ""}
-## Outfit colours by the model's material names (Azul, Blanco, Negro).
-var tints := {"Azul": Color(0.32, 0.1, 0.1), "Blanco": Color(0.16, 0.16, 0.17), "Negro": Color(0.05, 0.05, 0.05)}
 var health: Node  # Health
 ## True for a moment after a knockdown blow or a third combo hit: open to a takedown.
 var staggered := false
@@ -84,7 +83,7 @@ var run_speed := RUN_SPEED
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _rng := RandomNumberGenerator.new()
-var figure := ""  # who in crowd.gd they look like; "" = a mannequin in tints
+var figure := "Male_Adult_07"  # who in crowd.gd they look like
 var _model: Node3D
 var _think_t := 0.0
 var _state_t := 0.0
@@ -133,20 +132,8 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	add_child(cs)
-	_model = Crowd.person(figure, 1.8, tints) if figure != "" else Art.person(tints, 1.8)
-	if _model:
-		add_child(_model)
-	else:
-		var mi := MeshInstance3D.new()
-		var m := CapsuleMesh.new()
-		m.radius = 0.35
-		m.height = 1.8
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = tints.get("Azul", Color.DARK_RED)
-		m.material = mat
-		mi.mesh = m
-		mi.position.y = 0.9
-		add_child(mi)
+	_model = Crowd.person(figure, 1.8)
+	add_child(_model)
 
 func _physics_process(delta: float) -> void:
 	step(delta)
@@ -272,6 +259,8 @@ func _act(delta: float) -> void:
 	velocity.x = _move.x * speed
 	velocity.z = _move.z * speed
 	move_and_slide()
+	if _model:
+		Ground.follow(_model, global_position, delta)
 	var face := Vector3.ZERO
 	if t != null and state in [State.FIGHT, State.THREATEN]:
 		face = _flat(t.global_position - global_position)

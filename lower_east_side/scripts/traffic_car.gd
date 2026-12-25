@@ -10,13 +10,16 @@ extends AnimatableBody3D
 ## The map is far bigger than the few cars can fill, so one the player has left behind goes on
 ## from a street near them, where they can't see it turn up (can_recycle, recycle_spot).
 
+const Ground := preload("res://scripts/world/ground.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
 const Outline := preload("res://scripts/world/outline.gd")
+const Cars := preload("res://scripts/cars.gd")
 const TrafficNet := preload("res://scripts/traffic_net.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Perception := preload("res://scripts/npc/perception.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
-const LENGTH := 4.4
+const LENGTH := 4.8
+const SINK := 0.08 + Ground.CURB  # it rides at y 0.08, and is drawn on the roadway
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
 const FAST := 16.0  # on the FDR Drive
 const LOOKAHEAD := 9.0  # metres it looks for something in its way; further the faster it goes (look_ahead)
@@ -95,7 +98,7 @@ const HORN_RATE := 22050
 
 ## How far ahead a car at `speed` looks: far enough to stop short of what it sees.
 static func look_ahead(speed: float) -> float:
-	return maxf(LOOKAHEAD, LENGTH + 2.0 + speed * speed / 28.0)
+	return maxf(LOOKAHEAD, LENGTH + 1.6 + speed * speed / 28.0)
 
 ## Whether a car may drive a street of the network in this direction (1 along its points).
 static func allows(st: Dictionary, dir: int) -> bool:
@@ -313,12 +316,9 @@ func _ready() -> void:
 	col.shape = box
 	col.position.y = 0.7
 	add_child(col)
-	var model := Art.car_model()
+	var holder := _new_model()
 	var body := AABB(Vector3(-0.95, 0.0, -LENGTH * 0.5), box.size)
-	if model:
-		var holder := Node3D.new()
-		holder.add_child(model)
-		Art.fit(holder, LENGTH)
+	if holder:
 		add_child(holder)
 		model_holder = holder
 		var fitted := Art._aabb(holder, Transform3D.IDENTITY)  # in car space
@@ -332,13 +332,13 @@ func _ready() -> void:
 		mi.position.y = 0.7
 		add_child(mi)
 	light_mesh = MeshInstance3D.new()
-	light_mesh.mesh = car_lights(body)
+	light_mesh.mesh = car_lights(body, Cars.about(holder))
 	light_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	light_mesh.visible = lit > 0.01
 	add_child(light_mesh)
 	# Brake lights and blinkers: small meshes over the lamps with shared materials,
 	# hidden until needed, so a car that isn't braking or turning draws nothing extra.
-	var signals := signal_meshes(body)
+	var signals := signal_meshes(body, Cars.about(holder))
 	for k in signals.size():
 		var mi := MeshInstance3D.new()
 		mi.mesh = signals[k]
@@ -360,25 +360,34 @@ func _ready() -> void:
 		_engine.volume_db = -12.0
 		add_child(_engine)
 		_engine.play(randf() * 6.0)
+	for part: Node3D in [holder, light_mesh] + signals_of():
+		if part:
+			part.position.y -= SINK
 	_speed = CRUISE
 
+func signals_of() -> Array:
+	return [brake_mesh] + blinker_meshes
+
+## What it looks like; a patrol car has its own.
+func _new_model() -> Node3D:
+	return Cars.pick(Cars.TRAFFIC)
+
 ## One mesh for a car's lights, fitted to its body (car space, +Z forward): two
-## headlights on the front, two tail lights on the back, and the beam on the road.
-static func car_lights(body: AABB) -> ArrayMesh:
+## headlights on the front, two tail lights on the back (where `about`, from cars.gd, says its
+## lamps are), and the beam on the road.
+static func car_lights(body: AABB, about: Dictionary) -> ArrayMesh:
 	var mats := light_materials()
-	var y := body.position.y + body.size.y * 0.3
-	var x := body.size.x * 0.32
 	var cx := body.position.x + body.size.x * 0.5
 	var front := body.end.z + 0.01
-	var back := body.position.z - 0.01
 	var mesh := ArrayMesh.new()
-	var lamp := BoxMesh.new()
-	lamp.size = Vector3(0.38, 0.18, 0.04)
 	for k in 2:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var at: Array = about["head" if k == 0 else "tail"]
+		var lamp := BoxMesh.new()
+		lamp.size = Vector3(at[3], at[4], 0.04)
 		for sx in [-1.0, 1.0]:
-			st.append_from(lamp, 0, Transform3D(Basis(), Vector3(cx + sx * x, y, front if k == 0 else back)))
+			st.append_from(lamp, 0, Transform3D(Basis(), Vector3(cx + sx * at[0], at[1], at[2])))
 		st.commit(mesh)
 		mesh.surface_set_material(k, mats[k])
 	# The beam: a quad on the road ahead, brightest at the bumper. The car sits at
@@ -400,23 +409,22 @@ static func car_lights(body: AABB) -> ArrayMesh:
 ## [brake lights, left blinker, right blinker] for a car body (car space, +Z forward,
 ## so the driver's right is -X). The brake lights sit just behind the tail lights and
 ## cover them; each blinker is a front and a rear lamp at that corner.
-static func signal_meshes(body: AABB) -> Array:
+static func signal_meshes(body: AABB, about: Dictionary) -> Array:
 	var mats := light_materials()
-	var y := body.position.y + body.size.y * 0.3
 	var cx := body.position.x + body.size.x * 0.5
-	var front := body.end.z + 0.02
-	var back := body.position.z - 0.02
+	var head: Array = about.head
+	var tail: Array = about.tail
 	var brake := BoxMesh.new()
-	brake.size = Vector3(0.4, 0.2, 0.04)
+	brake.size = Vector3(tail[3] + 0.02, tail[4] + 0.02, 0.05)
 	var amber := BoxMesh.new()
-	amber.size = Vector3(0.22, 0.15, 0.04)
+	amber.size = Vector3(0.12, 0.12, 0.05)
 	var out := []
 	var parts := [
-		[brake, [Vector3(cx - body.size.x * 0.32, y, back), Vector3(cx + body.size.x * 0.32, y, back)], mats[3]],
+		[brake, [Vector3(cx - tail[0], tail[1], tail[2]), Vector3(cx + tail[0], tail[1], tail[2])], mats[3]],
 	]
 	for side in [-1.0, 1.0]:  # left (+X), then right (-X)
-		var sx: float = cx - side * body.size.x * 0.44
-		parts.append([amber, [Vector3(sx, y + 0.02, front), Vector3(sx, y + 0.17, back)], mats[4]])
+		parts.append([amber, [Vector3(cx - side * (head[0] + head[3] * 0.5 + 0.05), head[1], head[2] - 0.03),
+			Vector3(cx - side * (tail[0] + tail[3] * 0.5 - 0.06), tail[1], tail[2] - 0.02)], mats[4]])
 	for p in parts:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)

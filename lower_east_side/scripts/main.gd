@@ -52,6 +52,7 @@ const DOWNLOAD_TIMEOUT := 90.0  # seconds; above the 60 s the query gives the se
 
 var hud
 var _builder  # city_builder.gd, once the map is built
+var dressing: Node3D  # world/dressing.gd: parked cars, trash, awnings
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
 var turf: Node  # world/turf.gd, once the map is built
@@ -88,7 +89,7 @@ var _save_failed := false  # the last save didn't work, and the player has been 
 var creator: CanvasLayer  # creator/creator.gd while a character is being made, else null
 var _frozen := {}  # node -> its process_mode, for what the title or the creator holds still
 var _hidden_titles: Array[Label3D] = []  # the floating titles the title screen hides
-var _info := ""  # the HUD's goal, controls and credits block, shown once play starts
+var _info := ""  # the goal and the controls, for the pause menu
 
 const CarTarget := preload("res://scripts/car_target.gd")
 const Fence := preload("res://scripts/fence.gd")
@@ -117,6 +118,8 @@ const Pigeons := preload("res://scripts/pigeons.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const PEDESTRIANS := 16  # one of each in Crowd.PEDESTRIANS
 const CityBuilder := preload("res://scripts/city_builder.gd")
+const Dressing := preload("res://scripts/world/dressing.gd")
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Signs := preload("res://scripts/signs.gd")
@@ -128,6 +131,8 @@ const Waypoint := preload("res://scripts/waypoint.gd")
 const Minimap := preload("res://scripts/ui/minimap.gd")
 const MapScreen := preload("res://scripts/ui/map_screen.gd")
 const TitleScreen := preload("res://scripts/ui/title_screen.gd")
+const FirstSteps := preload("res://scripts/ui/first_steps.gd")
+const Moment := preload("res://scripts/ui/moment.gd")
 const Results := preload("res://scripts/results.gd")
 const ShopCatalog := preload("res://scripts/catalog/shops.gd")
 const ShopDoor := preload("res://scripts/world/shop_door.gd")
@@ -515,7 +520,7 @@ func build_city(text: String) -> void:
 	_place_player(_builder.spawn_candidates, _builder.start_anchor())
 
 	_loading_label.visible = false
-	_info = "Lower East Side, NYC. Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}\nMap data (c) OpenStreetMap contributors. People: Microsoft Rocketbox avatar library, Copyright (c) 2020 Microsoft (MIT). MakeHuman community (CC0)." % GameState.GOAL_CASH
+	_info = "Build an empire: buy a business, reach $%d with the stash, take a block. The next milestone shows top right.\n{controls}" % GameState.GOAL_CASH
 	if not GameState.on_title:
 		hud.set_info(_info)
 	_spawn_gameplay.call_deferred()
@@ -778,6 +783,10 @@ func _spawn_gameplay() -> void:
 			placed[key].restore(saved_owned(st), SaveGame.num(st, "register"))
 	print("GAMEPLAY_SPAWNED bodega=%s laundromat=%s pizzeria=%s cards=%s dice=%s fence=%s cars=%d alarms=%d" % [placed.has("bodega"), placed.has("laundromat"), placed.has("pizzeria"), placed.has("cards"), placed.has("dice"), placed.has("fence"), cars.size(), alarms.count(true)])
 	_placed = placed
+	if not QuietRun.active:  # a normal launch
+		for key in BusinessCatalog.ids():
+			if placed.has(key):
+				placed[key].bought.connect(func(): Moment.play(self, placed[key], hud))
 	var waypoint := Waypoint.new()
 	waypoint.player = _player
 	waypoint.places = placed
@@ -811,6 +820,7 @@ func _spawn_gameplay() -> void:
 	PatrolCar.warm_up(_city)
 	_spawn_pedestrians(PEDESTRIANS)
 	var lamps := _spawn_street_lights(corners)
+	_dress_streets(corners, lamps)
 	_spawn_pigeons()
 	_start_ambience()
 	if title != null:
@@ -875,7 +885,7 @@ func _open_title() -> void:
 ## go on as they are.
 func _hold_for_title() -> void:
 	_hold_still()
-	title.start_pan(self, Vector3(_spawn_xz.x, 0.0, _spawn_xz.y))
+	title.start_pan(self, Vector3(_spawn_xz.x, 0.0, _spawn_xz.y), layout.start.dir if layout.has("start") else Vector2(0, -1))
 	title.set_ready(true)
 
 func _hold_still() -> void:
@@ -912,6 +922,8 @@ func begin_play() -> void:
 	_player.visible = true
 	_player._cam.current = true
 	_tiles.watch(_player)
+	dressing.player = _player
+	dressing.finish(Vector2(_player.global_position.x, _player.global_position.z))  # behind the cut from the menus
 	if title != null:
 		title.dismiss()
 		title = null
@@ -921,12 +933,29 @@ func begin_play() -> void:
 	hud.visible = true
 	if _info != "":
 		hud.set_info(_info)
+	if not _has_save:
+		_open_run()
 	_show_queued_toast()
 	if _autosave != null:
 		_autosave.start()
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("TITLE play")
+
+## The first view of a new run: down the street toward the first car, with nobody walking through
+## the picture, and the first steps' lines (ui/first_steps.gd).
+func _open_run() -> void:
+	var car := Waypoint.nearest_car(_placed.get("cars", []), _player.global_position)
+	if car != null:
+		var to := car.global_position - _player.global_position
+		_player.face_yaw(atan2(-to.x, -to.z))
+	for p in get_tree().get_nodes_in_group("pedestrians"):
+		if p.global_position.distance_to(_player.global_position) < 9.0:
+			p.respawn_near(_spawn_xz)
+	var steps := FirstSteps.new()
+	steps.player = _player
+	steps.hud = hud
+	add_child(steps)
 
 ## New Empire goes on to the character creator: with a run set aside the city is built again
 ## from nothing first; without one, the run behind the title is a new one already.
@@ -961,6 +990,7 @@ func _open_creator() -> void:
 	_tiles.focus(at)
 	creator.open(self, shops, _ground_at(at))
 	_tiles.watch(creator.camera)
+	dressing.player = creator.camera
 	print("CREATOR open")
 
 ## Start: only now is the old run's save moved to its backup, and the new run saved.
@@ -1040,6 +1070,7 @@ func _leave_shop() -> void:
 		d.label.visible = true
 	_player._cam.current = true
 	_tiles.watch(_player)
+	dressing.player = _player
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -1262,6 +1293,36 @@ func _spawn_street_lights(corners: Array) -> Node3D:
 	lamps.build(spots)
 	print("STREET_LIGHTS %d" % spots.size())
 	return lamps
+
+## Parked cars, trash, awnings, signs and the rest (world/dressing.gd), and the light that lamps
+## and signs throw on the street. After everything else, so that it moves nothing.
+func _dress_streets(corners: Array, lamps: Node3D) -> void:
+	var keep_off := []
+	for n in _city.get_children():
+		if n is Interactable:
+			keep_off.append(Vector3(n.global_position.x, n.global_position.z, 4.0))
+	for spot in [_spawn_xz] + layout.values().map(func(l): return l.xz):
+		keep_off.append(Vector3(spot.x, spot.y, 4.0))
+	for d in corners:
+		keep_off.append(Vector3(d.xz.x, d.xz.y, 2.0))
+	for s in lamps.spots:
+		keep_off.append(Vector3(s.p.x, s.p.y, 0.3))
+	dressing = Dressing.new()
+	dressing.setup(_builder, _shop_fronts, keep_off)
+	dressing.player = _player if title == null else title.camera
+	_city.add_child(dressing)
+	var area := Outline.bounds().grow(60.0)
+	var glow := StreetGlow.new(area)
+	for h in lamps.heads:
+		glow.add(Vector2(h.x, h.z), 14.0, StreetLights.WARM, 0.95)
+	Dressing.light(glow, _shop_fronts)
+	var shown: Array = Dressing.materials()
+	for m in _builder.street_materials + ([_builder.facade_material] if _builder.facade_material else []):
+		shown.append(m)
+	glow.give(shown)
+	var rain := get_tree().get_first_node_in_group("weather")
+	if rain:
+		rain.street_materials.append_array(Dressing.materials())
 
 ## Flocks of pigeons on the sidewalks and corners near the player. Their own random
 ## numbers and no colliders, so they move nothing else.

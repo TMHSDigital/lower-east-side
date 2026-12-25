@@ -3,9 +3,11 @@ extends Interactable
 ## drive (F: vehicles/enter_exit.gd swaps it for a drivable copy). A stolen car's spot
 ## stays empty until the car it became is recycled far away; then it is back.
 
+const Ground := preload("res://scripts/world/ground.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Cars := preload("res://scripts/cars.gd")
 const LOOT := ["car stereo", "laptop bag", "GPS unit", "sunglasses case", "phone"]
 const RESPAWN := 75.0
 const HEAT := 14.0
@@ -55,12 +57,10 @@ func _ready() -> void:
 	cs.position.y = 0.75
 	_solid.add_child(cs)
 	add_child(_solid)
-	var model := Art.car_model()
-	if model:
-		var holder := Node3D.new()
-		holder.add_child(model)
-		Art.fit(holder, 4.4)
+	var holder := Cars.pick(Cars.PARKED)
+	if holder:
 		add_child(holder)
+		holder.position.y = -Ground.CURB  # at the curb is on the roadway
 		marker.visible = false
 		_model = holder
 	_light = MeshInstance3D.new()
@@ -74,8 +74,8 @@ func _ready() -> void:
 	bulb.material = glow
 	_light.mesh = bulb
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# On the roof: the car models have solid windows, so a dash light wouldn't show.
-	_light.position = Art.roof_point(_model, self) + Vector3(0, 0.03, 0) if _model else Vector3(0, 1.45, 0)
+	# On the roof: behind the dark glass a light on the dash would hardly show.
+	_light.position = Cars.roof(_model) + Vector3(0, 0.03, 0) if _model else Vector3(0, 1.45, 0)
 	_light.visible = alarm
 	add_child(_light)
 
@@ -114,31 +114,24 @@ func use(player) -> void:
 func model_copy() -> Node3D:
 	return _model.duplicate() as Node3D if _model else null
 
-## A one-off look for the car a job wants (jobs/job_spawns.gd): the body washed in
+## A one-off look for the car a job wants (jobs/job_spawns.gd): the body painted
 ## `body`, with two `stripe` stripes over the roof, so it stands out on a street of
 ## parked cars. It rides on the model, so the drivable copy (model_copy) keeps it.
 func custom_paint(body: Color, stripe: Color) -> void:
 	if _model == null:
 		marker.mesh.material.albedo_color = body
 		return
-	var wash := StandardMaterial3D.new()
-	wash.albedo_color = Color(body, 0.7)
-	wash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wash.roughness = 0.35
-	for mi in _model.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_overlay = wash
-	# The stripes live in the model's holder, in this car's own space.
+	Cars.repaint(_model, body)
 	var stripes := Node3D.new()
 	stripes.name = "Stripes"
-	stripes.transform = _model.transform.affine_inverse()
 	_model.add_child(stripes)
-	var top := Art.roof_point(_model, self)
+	var top := Cars.roof(_model)
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = stripe
 	for x in [-0.22, 0.22]:
 		var mi := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(0.16, 0.03, 1.5)  # over the cab's roof
+		box.size = Vector3(0.16, 0.03, 1.1)
 		box.material = paint
 		mi.mesh = box
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
