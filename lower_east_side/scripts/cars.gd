@@ -114,16 +114,14 @@ static func repaint(car: Node3D, paint: Color) -> void:
 
 ## Washes a car: the street's dirt comes off its paint, until it is painted or made anew.
 static func wash(car: Node3D) -> void:
-	if car.has_meta("washed"):
-		return
-	car.set_meta("washed", true)
 	for mi in _meshes(car):
 		for i in mi.mesh.get_surface_count():
 			if mi.mesh.surface_get_material(i).resource_name != "car_paint":
 				continue
 			var m := mi.get_active_material(i) as ShaderMaterial
-			if m == null:
-				continue
+			var dirt = m.get_shader_parameter("dirt") if m else 0.0
+			if dirt != null and dirt < 0.1:
+				continue  # clean already
 			var key := "clean%d" % m.get_instance_id()
 			if not _mats.has(key):
 				var c := m.duplicate() as ShaderMaterial
