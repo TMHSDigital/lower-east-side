@@ -12,6 +12,9 @@ extends Node
 ## patrol car's and cop's sight long enough and you've lost them ("Lost them."): the
 ## extra cars leave and heat cools. Stopped with a patrol car up against you for long
 ## enough, you're boxed in: pulled out of the car and busted.
+##
+## The way a spot for the next cop is picked (_cop_spot_in) comes from commit 12f7f20 by GitHub user flaviomartil, under the
+## Apache License 2.0 (LICENSE-APACHE-2.0.txt). Changed since by TMHSDigital.
 
 const Cop := preload("res://scripts/cop.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")

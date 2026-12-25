@@ -2,6 +2,9 @@ extends SceneTree
 ## Headless unit tests for the game rules. Run from the repo root:
 ##   godot --headless --path lower_east_side --script res://tests/run_tests.gd
 ## Exits 1 if any check fails.
+##
+## _test_cop_spot() comes from commit 12f7f20 by GitHub user flaviomartil, under the
+## Apache License 2.0 (LICENSE-APACHE-2.0.txt). Changed since by TMHSDigital.
 
 const GameStateScript := preload("res://scripts/game_state.gd")
 const MapData := preload("res://scripts/map_data.gd")

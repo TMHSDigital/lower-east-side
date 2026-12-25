@@ -6,6 +6,9 @@ extends RefCounted
 ## The sections are grouped into parts, so --autotest=<part> can run one alone.
 ## tools/test.ps1 reads PARTS from this file (keep it on one line), and CI's matrix
 ## (.github/workflows/tests.yml) lists the same names.
+##
+## The wait for the first cop in _cops() comes from commit 12f7f20 by GitHub user flaviomartil, under the
+## Apache License 2.0 (LICENSE-APACHE-2.0.txt). Changed since by TMHSDigital.
 
 const PARTS: Array[String] = ["core", "city"]
 

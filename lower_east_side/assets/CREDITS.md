@@ -18,7 +18,7 @@ Every file bundled in `assets/`:
 | fonts/AtkinsonHyperlegible-Regular.ttf, fonts/AtkinsonHyperlegible-Bold.ttf | Atkinson Hyperlegible, Braille Institute (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-AtkinsonHyperlegible.txt) |
 | tex/brick_color.jpg, tex/brick_normal.jpg | ambientCG (ambientcg.com) | CC0 |
 | tex/asphalt_color.jpg, tex/concrete_color.jpg | ambientCG: Asphalt031 and Concrete042A (ambientcg.com). Changed: evened out to a gray grain, which the shaders color | CC0 |
-| tex/graffiti.webp, props/neon.webp | Made for this game: invented letterforms and plain words | Apache-2.0, as the code |
+| tex/graffiti.webp, props/neon.webp | Made for this game: invented letterforms and plain words | TMHSDigital, all rights reserved (LICENSE in the repository); Apache-2.0 up to commit 89ba40d |
 | props/bag.glb, props/hydrant.glb, props/can.glb, props/tire.glb, props/box.glb, props/props.webp | Poly Haven (polyhaven.com): trashbag, fire_hydrant, metal_trash_can, old_tyre, cardboard_box_01. Changed: simplified, their pictures made smaller and put into one | CC0 |
 | sky/sky.hdr | Poly Haven: overcast_soil_puresky (polyhaven.com/a/overcast_soil_puresky) | CC0 |
 | cars/sedan80.glb, cars/taxi80.glb, cars/cop80.glb | "Fairheaven LT '80 - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
@@ -28,7 +28,7 @@ Every file bundled in `assets/`:
 | cars/van92.glb | "Shvan '92 - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
 | cars/box95.glb | "LCT 3000 '95 - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
 | cars/pickup89.glb | "Conquer '89 Pickup - Low Poly Model" by Daniel Zhabotinsky (sketchfab.com/3d-models/conquer-89-pickup-low-poly-model-6c48c94be8974dc7a5932f697c0ba68f), from the copy in Objaverse (huggingface.co/datasets/allenai/objaverse). Changed: badges and lettering removed, parts left out, simplified, repainted | CC-BY 4.0 (attribution required) |
-| cars/car_trim.webp, cars/car_decals.webp | The small pictures of those models put into one, and lettering made for this game | CC-BY 4.0 (Daniel Zhabotinsky), lettering Apache-2.0 |
+| cars/car_trim.webp, cars/car_decals.webp | The small pictures of those models put into one, and lettering made for this game | CC-BY 4.0 (Daniel Zhabotinsky); the lettering: TMHSDigital, all rights reserved (LICENSE in the repository); Apache-2.0 up to commit 89ba40d |
 | cars/car_plates.webp | The letters and digits of the number plates, drawn for this game from League Gothic (above) | SIL OFL 1.1 (fonts/OFL-LeagueGothic.txt) |
 | sfx/click.ogg, sfx/goal.ogg, sfx/ambience.ogg | Kenney, City Builder starter kit on GitHub (github.com/KenneyNL) | CC0 |
 | sfx/cash.ogg, sfx/walking.ogg | Kenney, Platformer starter kit on GitHub (github.com/KenneyNL) | CC0 |
@@ -38,10 +38,12 @@ Every file bundled in `assets/`:
 | people/player/ (body, clothes, hair, eyes and their pictures) | MakeHuman: the data files of MPFB 2.0.18 (github.com/makehumancommunity/mpfb2) and the MakeHuman system assets (static.makehumancommunity.org), exported as parts. The label on the jeans and a printed logo are painted over. The data is CC0; none of MPFB's program code (GPLv3) is used | CC0 |
 | people/crowd/ (everybody but the player) | Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft (github.com/microsoft/Microsoft-Rocketbox, commit 0943055). Pictures scaled down to 512 px or less. Changed: prints and a maker's name on clothes painted over, the crew's clothes painted teal, stripes on a jacket painted over, the security guards' uniforms repainted as police | MIT (people/LICENSE-Rocketbox.txt) |
 | anims/actions_crowd_m.res, anims/actions_crowd_f.res | The Quaternius library again, put on the Rocketbox skeletons; the standing move (`idle`) is Rocketbox's own | CC0; `idle` MIT (people/LICENSE-Rocketbox.txt) |
-| arms/handgun.glb, arms/bat.glb, arms/baton.glb | Made for this game, after no real make | Apache-2.0 |
+| arms/handgun.glb, arms/bat.glb, arms/baton.glb | Made for this game, after no real make | TMHSDigital, all rights reserved (LICENSE in the repository); Apache-2.0 up to commit 89ba40d |
 
 The other sounds (punches and swings, gunshots, the car horn, tyre skids, the spray can, rain, pigeon wings) are generated in code and use no files.
 
-Map data (c) OpenStreetMap contributors, ODbL.
+Map data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0 (openstreetmap.org/copyright): data/les.json, and data/streets.bin, data/places.json and data/zones.json, which are made from it.
+
+Code: the way police officers' starting points are picked, and its test, come from commit 12f7f20 by GitHub user flaviomartil, Apache License 2.0 (`LICENSE-APACHE-2.0.txt`, next to `project.godot`), changed since. Keep that file in every copy and build of the game.
 
 The game runs without tex/, sky/, cars/, sfx/ and anims/: it falls back to flat colours and silence.

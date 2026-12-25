@@ -25,8 +25,10 @@ static func run(t: SceneTree) -> void:
 	for e in Credits.ENTRIES:
 		all += e[1] + "\n"
 	for need in ["OpenStreetMap contributors", "openstreetmap.org/copyright", "Open Database License", "Copyright (c) 2020 Microsoft", "MIT License",
-			"Daniel Zhabotinsky", "CC BY 4.0", "Changed for this game"]:
+			"Daniel Zhabotinsky", "CC BY 4.0", "Changed for this game", "SIL Open Font License",
+			"flaviomartil", "Apache License 2.0", "Godot Engine contributors", "All rights reserved"]:
 		t._check(need in all, "the credits page has '%s'" % need)
+	t._check(FileAccess.get_file_as_string("res://LICENSE-APACHE-2.0.txt").contains("Version 2.0, January 2004"), "the Apache License lies in the project")
 	t._check(not "GDQuest" in all, "and nobody whose work isn't in the game any more")
 
 	(load("res://scripts/player.gd") as GDScript).add_gamepad_bindings()

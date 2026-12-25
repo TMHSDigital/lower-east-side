@@ -27,7 +27,7 @@ places.json (every place and tag gate) and zones.json (the turf zones) are where
 stand on this map, in metres from ORIGIN in scripts/city_builder.gd. The game wrote them:
 tools/test.ps1 -BakeWorld adds missing places, and zones for ground inside the outline
 that has none (cut as scripts/catalog/turf_areas.gd says); it never changes what is
-there. Don't edit them by hand: saves depend on the zones and tag gates staying where
+there. They are made from the map data and under the same license. Don't edit them by hand: saves depend on the zones and tag gates staying where
 they are.
 
 streets.bin is the streets of les.json drawn as a picture from above: how far each spot is

@@ -9,8 +9,7 @@
 [![Godot](https://img.shields.io/badge/Godot-4.5%2B-478cbf?style=flat-square&logo=godotengine&logoColor=white&labelColor=0a0a0e)](https://godotengine.org)
 [![Code: GDScript](https://img.shields.io/badge/code-GDScript%20%2B%20shaders-2eaa5a?style=flat-square&labelColor=0a0a0e)](lower_east_side/scripts)
 [![Map data: ODbL](https://img.shields.io/badge/map%20data-OpenStreetMap%20ODbL-7ebc6f?style=flat-square&labelColor=0a0a0e)](https://www.openstreetmap.org/copyright)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-e8c547?style=flat-square&labelColor=0a0a0e)](LICENSE)
-[![Good first issues](https://img.shields.io/github/issues/TMHSDigital/lower-east-side/good%20first%20issue?style=flat-square&label=good%20first%20issues&color=7057ff&labelColor=0a0a0e)](https://github.com/TMHSDigital/lower-east-side/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+[![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-e8c547?style=flat-square&labelColor=0a0a0e)](LICENSE)
 
 **A small open-world crime game set on the real streets of Manhattan's Lower East Side.**<br />
 Break into cars, work the card table, buy the corner bodega, and stay one step ahead of the cops.
@@ -160,6 +159,8 @@ People on the sidewalk jump out of the way of a slow car; at speed there's no ti
 <a id="quick-start"></a>
 
 ## Quick start
+
+You need permission to run the current version (see [License and credits](#license)). With it:
 
 1. Install [Godot 4.5 or later](https://godotengine.org/download) (the standard build, not .NET).
 2. Clone the repo and open `lower_east_side/project.godot` in Godot.
@@ -326,6 +327,13 @@ On a fresh clone, `tools/test.ps1` imports the project first; by hand, run `godo
 
 There are more debug switches, such as screenshot poses, in [`lower_east_side/README.md`](lower_east_side/README.md).
 
+Working on the code:
+
+- `tools/test.ps1` needs PowerShell 7 on **Windows** (it hides and parks the game window with Windows APIs). On Linux or macOS, run the headless commands above directly, as CI does; screenshots and the bench aren't available there yet.
+- Don't commit changes to `project.godot`, `.uid` files or `.import` churn: opening the project in a newer editor rewrites them. Stage files by path (`git add path/to/file`), not with `git add -A`.
+- The project targets Godot 4.5; use 4.5 APIs only. CI also runs 4.7.1.
+- A change to the gameplay comes with a check in the autotest or a unit test that would catch it breaking.
+
 <a id="roadmap"></a>
 
 ## Roadmap
@@ -366,19 +374,25 @@ What comes next, from the [design](docs/superpowers/specs/2026-12-20-empire-desi
 
 ## Contributing
 
-Pull requests are welcome. Issues labelled [good first issue](https://github.com/TMHSDigital/lower-east-side/issues?q=is%3Aopen+label%3A%22good+first+issue%22) are small and come with the files to look at. Before you open a PR, run `./tools/test.ps1`. If you change gameplay, add a check to the autotest or a unit test that would catch it breaking.
+Bug reports and ideas are very welcome: [open an issue](https://github.com/TMHSDigital/lower-east-side/issues). For a bug, say what you did, what happened and what you expected; a screenshot helps, and so do your system and graphics card. For an idea, say what you would like to do or see in the game.
 
-- `tools/test.ps1` needs PowerShell 7 on **Windows** (it hides and parks the game window with Windows APIs). On Linux or macOS, run the headless commands under [Tests](#tests) directly, as CI does; screenshots and the bench aren't available there yet.
-- Don't commit changes to `project.godot`, `.uid` files or `.import` churn: opening the project in a newer editor rewrites them. Stage your files by path (`git add path/to/file`), not with `git add -A`.
-- The project targets Godot 4.5; use 4.5 APIs only. CI also runs 4.7.1.
+Please don't send code. The game is going to be sold, so it is written in one place, and pull requests are not taken any more. Thank you to [flaviomartil](https://github.com/flaviomartil), who made the police show up on time (see the license below).
 
 <a id="license"></a>
 
 ## License and credits
 
-The code is licensed under the [Apache License 2.0](LICENSE).
+Copyright (c) 2026 TMHSDigital. All rights reserved. You may look at the code on GitHub, and fork it there as GitHub's terms allow. To use, change, share or sell the game or any part of it, you need written permission. The [LICENSE](LICENSE) file has the full notice.
 
-- **Map data** (`lower_east_side/data/les.json`) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and is available under the Open Database License (ODbL).
+Some things are not covered by that:
+
+- **Earlier versions**, up to and including commit `89ba40d`, stay available under the [Apache License 2.0](lower_east_side/LICENSE-APACHE-2.0.txt).
+- **Police starting points:** code by [flaviomartil](https://github.com/flaviomartil) (commit `12f7f20`), under the [Apache License 2.0](lower_east_side/LICENSE-APACHE-2.0.txt), changed since.
+- **The map data and everything below** keep their own licenses.
+
+What others made:
+
+- **Map data** (`les.json`, and `streets.bin`, `places.json` and `zones.json` made from it, in `lower_east_side/data`) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and is available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). You may use it under those terms.
 - **The player:** body, clothes and hair made from [MakeHuman](http://www.makehumancommunity.org) data (MPFB and the MakeHuman system assets), CC0.
 - **Everyone else:** [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatar library, Copyright (c) 2020 Microsoft, MIT ([notice](lower_east_side/assets/people/LICENSE-Rocketbox.txt)), some of them repainted.
 - **Walking, fighting, gun, fall and driving animations** from [Quaternius](https://quaternius.com)' Universal Animation Library, CC0, retargeted to all of them. The standing move is from Microsoft Rocketbox as well.
