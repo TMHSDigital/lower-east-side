@@ -40,7 +40,22 @@ static func run(t: SceneTree) -> void:
 	d.clear_around(Vector2(cars[0].global_position.x, cars[0].global_position.z), 3.0)
 	t._check(cars[0].is_queued_for_deletion(), "one makes room for a car the game needs there")
 	t._check(DrivableCar.SOLID & Dressing.LAYER != 0, "a driven car hits them")
+	var spot: Vector3 = cars[1].global_position
 	d.free()
+
+	var stealable := Node3D.new()  # one the player can take, where a car was parked before
+	stealable.position = spot
+	stealable.add_to_group("parked_cars")
+	t.root.add_child(stealable)
+	d = Dressing.new()
+	d.setup(b, [], [])
+	t.root.add_child(d)
+	d.set_process(false)
+	d.finish(Vector2(spot.x, spot.z))
+	var boxed := d.find_children("*", "StaticBody3D", true, false).filter(func(n): return n.global_position.distance_to(spot) < 12.0)
+	t._check(boxed.is_empty(), "nothing is parked so near a car to steal that it can't be driven off (%d)" % boxed.size())
+	d.free()
+	stealable.free()
 
 	var glow := StreetGlow.new(Rect2(0, 0, 100, 100))
 	glow.add(Vector2(50, 50), 12.0, Color(1, 0.6, 0.2))

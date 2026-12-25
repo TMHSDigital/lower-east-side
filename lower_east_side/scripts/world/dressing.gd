@@ -17,6 +17,7 @@ const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 
 const RICH: Array[Rect2] = [Rect2(-330, -270, 260, 230), Rect2(-260, -60, 330, 190)]
+const PULL_OUT := 14.0  # meters from a car that can be stolen to the next one parked, so it can be driven off
 const LAYER := 32  # solid to the player and to driven cars, unseen by everyone else
 const DIR := "res://assets/props/"
 const SLOT := 6.3  # meters of curb a parked car takes
@@ -102,7 +103,7 @@ func _clear(p: Vector2, more := 0.0) -> bool:
 	return true
 
 ## Takes away what is solid within `r` meters of p: the game is about to put something there.
-func clear_around(p: Vector2, r := 6.0) -> void:
+func clear_around(p: Vector2, r := PULL_OUT) -> void:
 	var c := Vector2i((p / 8.0).floor())
 	if not _avoid.has(c):
 		_avoid[c] = []
@@ -245,6 +246,9 @@ func _may_park(p: Vector2, dir: Vector2, out: Vector2) -> bool:
 	for along in [-9.0, -5.5, -2.4, 0.0, 2.4, 5.5, 9.0]:
 		var c: float = _b.ground.to_curb(p + dir * along + out * 0.95)
 		if c < -0.35 or c > 0.75:
+			return false
+	for n in get_tree().get_nodes_in_group("parked_cars") if is_inside_tree() else []:
+		if Vector2(n.global_position.x, n.global_position.z).distance_to(p) < PULL_OUT:
 			return false
 	for n in get_tree().get_nodes_in_group("drivable") if is_inside_tree() else []:
 		if Vector2(n.global_position.x, n.global_position.z).distance_to(p) < 8.5:  # room to pull out
