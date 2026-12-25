@@ -168,6 +168,7 @@ var aiming := false  # aim is held with the gun in hand: over-the-shoulder view,
 var locked: Node3D = null  # the target a lock holds, or null for free aim
 var _aim_blend := 0.0  # 0 (normal view) to 1 (aiming view), eased
 var _fire_cool := 0.0  # seconds until the gun may fire again (its rate, or a reload)
+var _trigger := false  # the pad's trigger is past the point where it fires
 var _lock_pull := 0.0  # mouse travel sideways since the lock was taken, to pull off it
 var vehicle: Node3D = null  # the drivable car being driven (vehicles/drivable_car.gd), or null on foot
 var _shape: CollisionShape3D  # off while in a car
@@ -801,9 +802,9 @@ func aim_direction() -> Vector3:
 ## instead), turns the body to the shot, and the shot is heard: heat, walkers run,
 ## fighters within 60 m come (StreetRules.gunfire). Shooting at a locked-on cop is a
 ## Manhunt. Returns Gun.fire's result, or {}
-## if no shot went off (no gun, down, empty, or the last shot or reload isn't done).
+## if no shot went off (no gun, down, the guard up, empty, or the last shot or reload isn't done).
 func shoot() -> Dictionary:
-	if frozen or vehicle != null or not gun_in_hand() or _fire_cool > 0.0:
+	if frozen or blocking or vehicle != null or not gun_in_hand() or _fire_cool > 0.0:
 		return {}
 	if inventory.in_mag() <= 0:
 		reload()
@@ -832,7 +833,7 @@ func shoot() -> Dictionary:
 ## Fills the magazine from the spare rounds; the gun can't fire until it's done.
 ## False if there was nothing to reload (or no gun in hand).
 func reload() -> bool:
-	if frozen or vehicle != null or not gun_in_hand() or not inventory.reload():
+	if frozen or blocking or vehicle != null or not gun_in_hand() or not inventory.reload():
 		return false
 	_fire_cool = Gun.RELOAD_TIME
 	if _model:
@@ -1131,6 +1132,13 @@ func face_yaw(yaw: float) -> void:
 	_pivot.rotation.y = yaw
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A trigger tells every millimetre it moves, each past the middle as a press: one pull, one
+	# shot. Noted in a car too, where it is the gas, so getting out with it down doesn't fire.
+	var fires := event.is_action_pressed("fire")
+	if event is InputEventJoypadMotion and event.is_action("fire"):
+		var was := _trigger
+		_trigger = fires
+		fires = fires and not was
 	if event.is_action_pressed("enter_vehicle") and not frozen:
 		toggle_car()
 		return
@@ -1154,7 +1162,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # the click that takes the mouse back isn't a punch
 		return
 	# The left mouse is both attack and fire: with the gun in hand it fires.
-	if event.is_action_pressed("fire") and gun_in_hand() and not frozen:
+	if fires and gun_in_hand() and not frozen:
 		shoot()
 		return
 	if event.is_action_pressed("attack") and not frozen:
