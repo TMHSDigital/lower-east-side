@@ -15,6 +15,9 @@ const SLOW_FOV := 70.0
 const FAST_FOV := 84.0
 const FOLLOW := 4.0  # how fast the view swings round after the car's heading, per second
 const LOOK_RETURN := 1.5  # seconds after the last look before the view eases back
+const SHAKE := Vector3(0.022, 0.016, 0.035)  # radians at the worst: nod, turn, tip
+const SHAKE_FADE := 2.2  # per second
+const GET_IN := 0.45  # seconds the view takes from the sidewalk to behind the car
 const RADIUS := 0.3  # the camera keeps this far off walls
 
 var car: Node3D  # drivable_car.gd
@@ -23,6 +26,9 @@ var _look := 0.0  # extra yaw from looking around
 var _tilt := 0.0  # extra pitch from looking around
 var _idle := 99.0  # seconds since the last look
 var _snapped := false
+var _shake := 0.0  # a knock, 1 for the worst, dying away
+var _from := Transform3D()  # where the view was before the player got in...
+var _blend := 0.0  # ...and how much of it is left
 
 ## Distance behind, height and field of view for a speed (m/s) out of `top`.
 static func framing(speed: float, top: float) -> Vector3:
@@ -35,12 +41,22 @@ func _ready() -> void:
 	fov = SLOW_FOV
 
 ## Starts following a car, straight behind it.
-func follow(c: Node3D) -> void:
+func follow(c: Node3D, from := Transform3D()) -> void:
+	if car != null and is_instance_valid(car) and car.jolted.is_connected(jolt):
+		car.jolted.disconnect(jolt)
 	car = c
+	car.jolted.connect(jolt)
+	_shake = 0.0
+	_from = from
+	_blend = 0.0 if from == Transform3D() else 1.0
 	_snapped = false
 	_look = 0.0
 	_tilt = 0.0
 	_idle = 99.0
+
+## A knock of `hard` m/s shakes the view.
+func jolt(hard: float) -> void:
+	_shake = clampf(maxf(_shake, 0.25 + hard * 0.05), 0.0, 1.0)
 
 ## Looks around by a mouse or stick movement (radians of yaw and pitch).
 func look(dyaw: float, dpitch: float) -> void:
@@ -80,3 +96,11 @@ func _process(delta: float) -> void:
 	if aim.distance_to(want) > 0.1:
 		look_at(aim, Vector3.UP)
 	fov = lerpf(fov, f.z, 1.0 - exp(-3.0 * delta))
+	if _blend > 0.0:
+		_blend = maxf(0.0, _blend - delta / GET_IN)
+		global_transform = global_transform.interpolate_with(_from, smoothstep(0.0, 1.0, _blend))
+	if _shake > 0.0:
+		_shake = move_toward(_shake, 0.0, SHAKE_FADE * delta)
+		var at := Time.get_ticks_msec() * 0.001
+		var much := _shake * _shake
+		global_basis *= Basis.from_euler(Vector3(sin(at * 79.0) * SHAKE.x, sin(at * 67.0 + 1.0) * SHAKE.y, sin(at * 53.0 + 2.0) * SHAKE.z) * much)

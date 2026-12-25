@@ -473,6 +473,8 @@ func ram(closing: float) -> void:
 	_ram_cool = RAM_COOL
 	rams += 1
 	chase_target.take_damage(minf((closing - RAM_MIN) * RAM_DAMAGE + 1.0, RAM_MAX))
+	if chase_target.has_method("knocked"):
+		chase_target.knocked((chase_target.global_position - global_position) * Vector3(1, 0, 1), closing)
 
 ## Something solid (a wall, a car in traffic) right ahead, other than the chased car.
 func _wall_ahead(fwd: Vector3) -> bool:

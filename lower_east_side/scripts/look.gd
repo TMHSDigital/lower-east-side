@@ -30,7 +30,7 @@ const LEAPS := ["jump", "jump_land"]  # moves that end as soon as the feet run o
 const STILL := 0.5  # m/s below which somebody stands
 ## How low and how high the sitting clip reaches, for a size of 1.
 const SIT_LOW := -0.05
-const SIT_HIGH := 1.4
+const SIT_HIGH := 1.5
 
 static var _data := {}
 

@@ -19,6 +19,7 @@ extends CharacterBody3D
 
 signal wrecked
 signal recycled
+signal jolted(hard: float)  # a knock of `hard` m/s, for the camera
 
 const Ground := preload("res://scripts/world/ground.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
@@ -27,6 +28,8 @@ const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Placement := preload("res://scripts/placement.gd")
+const CarBody := preload("res://scripts/vehicles/car_body.gd")
+const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
 
 const LENGTH := 4.8
 const WIDTH := 1.9
@@ -47,6 +50,10 @@ const MAX_STEER := 0.6  # radians of front-wheel angle at a crawl...
 const FAST_STEER := 0.14  # ...and at top speed, so the car stays drivable fast
 const GRIP := 8.0  # how fast sideways slip dies away, per second: some drift, never ice
 const HANDBRAKE_GRIP := 1.2
+const TYRES := 14.0  # m/s² sideways the tyres hold: faster than that allows, the car runs wide
+const SLIDE := 17.0  # m/s² at most by which a slide is caught again
+const STEER_TIME := 0.13  # seconds from straight ahead to full lock
+const GEARS := [8.0, 14.5, 21.0, 30.0]  # m/s each gear is good for, for the sound of the engine
 const HANDBRAKE_TURN := 1.6  # the handbrake swings the back out: tighter turns
 const HANDBRAKE_DRAG := 6.0
 const MAX_HEALTH := 100.0
@@ -54,6 +61,8 @@ const SMOKE_AT := 40.0  # below this the engine smokes
 const WORST_HANDLING := 0.55  # a nearly wrecked car's share of speed, pull and grip
 const CRASH_SPEED := 4.0  # m/s straight into a wall before it does any damage
 const CRASH_DAMAGE := 2.5  # health per m/s above that
+const DENTS_FROM := 5.5  # m/s: a knock this hard dents it...
+const GLASS_FROM := 9.0  # ...and one this hard breaks glass
 const FLIP_TIME := 3.0  # seconds on its side or roof before it is put back on its wheels
 const STUCK_TIME := 1.0  # seconds with its middle inside a building before it is moved out
 const HIT_SPEED := 5.0  # m/s: slower than this, a person is only bumped and runs
@@ -88,6 +97,11 @@ var _stuck_check := 0
 var _far_t := 0.0
 var _hit := {}  # instance id -> seconds before that person can be hit again
 var _visual: Node3D
+var body: Node3D  # vehicles/car_body.gd: the model on its springs
+var _steer := 0.0  # where the front wheels are, -1..1
+var _gas := 0.0  # the pedal, for the sound
+var _revs := 0.6
+var _on_road := true
 var _drop := 0.0  # how far below the physics' ground it is drawn, on the roadway
 var _tick_from := Transform3D()
 var _tick_to := Transform3D()
@@ -133,6 +147,15 @@ static func nearest_road_point(p: Vector2, grid) -> Vector2:
 				best = q
 	return best
 
+## How high the engine turns at a speed: it climbs through each gear and drops at the change.
+static func revs(at: float) -> float:
+	var from := 0.0
+	for g in GEARS.size():
+		if at < GEARS[g] or g == GEARS.size() - 1:
+			return lerpf(0.62 if g == 0 else 0.95 + 0.06 * g, 1.42 + 0.06 * g, clampf((at - from) / (GEARS[g] - from), 0.0, 1.0))
+		from = GEARS[g]
+	return 1.0
+
 # ---------------------------------------------------------------- node
 
 func _ready() -> void:
@@ -150,34 +173,36 @@ func _ready() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Body"
 	add_child(_visual)
+	body = CarBody.new()
+	_visual.add_child(body)
 	if model == null:
 		model = Cars.pick(Cars.PARKED)
 	if model:
 		if model.get_parent():
 			model.get_parent().remove_child(model)
-		_visual.add_child(model)
+		body.setup(model)
 	else:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(WIDTH, HEIGHT, LENGTH)
 		mi.mesh = bm
 		mi.position.y = HEIGHT * 0.5
-		_visual.add_child(mi)
-	var body := Art._aabb(_visual, Transform3D.IDENTITY)
-	if body.size == Vector3.ZERO:
-		body = AABB(Vector3(-WIDTH * 0.5, 0, -LENGTH * 0.5), Vector3(WIDTH, HEIGHT, LENGTH))
+		body.sprung.add_child(mi)
+	var box_of := Art._aabb(_visual, Transform3D.IDENTITY)
+	if box_of.size == Vector3.ZERO:
+		box_of = AABB(Vector3(-WIDTH * 0.5, 0, -LENGTH * 0.5), Vector3(WIDTH, HEIGHT, LENGTH))
 	_light_mesh = MeshInstance3D.new()
-	_light_mesh.mesh = TrafficCar.car_lights(body, Cars.about(model))
+	_light_mesh.mesh = TrafficCar.car_lights(box_of, Cars.about(model))
 	_light_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_light_mesh.visible = false
-	_visual.add_child(_light_mesh)
+	body.sprung.add_child(_light_mesh)
 	_brake_mesh = MeshInstance3D.new()
-	_brake_mesh.mesh = TrafficCar.signal_meshes(body, Cars.about(model))[0]
+	_brake_mesh.mesh = TrafficCar.signal_meshes(box_of, Cars.about(model))[0]
 	_brake_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_mesh.visible = false
-	_visual.add_child(_brake_mesh)
-	_smoke = _make_smoke(body)
-	_visual.add_child(_smoke)
+	body.sprung.add_child(_brake_mesh)
+	_smoke = _make_smoke(box_of)
+	body.sprung.add_child(_smoke)
 	var s: AudioStream = Art.res(Art.SFX + "engine.ogg")
 	if s:
 		if s is AudioStreamOggVorbis:
@@ -193,13 +218,13 @@ func _ready() -> void:
 	_last_xz = Vector2(global_position.x, global_position.z)
 
 ## Grey smoke from under the bonnet, thicker and darker as the car gets worse.
-func _make_smoke(body: AABB) -> CPUParticles3D:
+func _make_smoke(box: AABB) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "Smoke"
 	p.emitting = false
 	p.amount = 24
 	p.lifetime = 1.6
-	p.position = Vector3(body.get_center().x, body.end.y - 0.15, body.end.z - 0.7)
+	p.position = Vector3(box.get_center().x, box.end.y - 0.15, box.end.z - 0.7)
 	p.direction = Vector3(0, 1, 0)
 	p.spread = 18.0
 	p.initial_velocity_min = 1.2
@@ -438,8 +463,9 @@ func _process(delta: float) -> void:
 	if _brake_mesh:
 		_brake_mesh.visible = braking and not night
 	if _engine and _engine.playing:
-		_engine.pitch_scale = 0.6 + 1.1 * clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)
-		_engine.volume_db = -6.0 if occupant != null else -14.0
+		_revs = lerpf(_revs, revs(absf(speed)) + 0.1 * _gas, 1.0 - exp(-9.0 * delta))
+		_engine.pitch_scale = _revs
+		_engine.volume_db = lerpf(-9.0, -4.0, _gas) if occupant != null else -14.0
 
 ## The controls this step: the script's, else the driver's, else the parked handbrake.
 func _controls(delta: float) -> Array:
@@ -510,8 +536,15 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	braking = (throttle < 0.0 and vf > 0.5) or (throttle > 0.0 and vf < -0.5) or (handbrake and absf(vf) > 0.5)
 	# Steering: a bicycle model, with less lock the faster you go; reversing turns the
 	# other way, as a real car does. The handbrake lets the back swing out.
-	var lock := lerpf(MAX_STEER, FAST_STEER, clampf(absf(vf) / MAX_SPEED, 0.0, 1.0)) * steer
+	_steer = move_toward(_steer, steer, delta / STEER_TIME)
+	_gas = maxf(throttle, 0.0) if vf > -0.5 else maxf(-throttle, 0.0)
+	var lock := lerpf(MAX_STEER, FAST_STEER, clampf(absf(vf) / MAX_SPEED, 0.0, 1.0)) * _steer
 	var yaw_rate := -vf * tan(lock) / WHEELBASE
+	# The tyres only hold so much: too fast into a corner, the front runs wide, squealing.
+	var hold := TYRES * lerpf(0.75, 1.0, h)
+	var asked := absf(vf * yaw_rate)
+	if asked > hold:
+		yaw_rate *= hold / asked
 	if handbrake and absf(vf) > 3.0:
 		yaw_rate *= HANDBRAKE_TURN
 	var moving := fwd * vf + side * vs  # the way the car is travelling, kept through the turn
@@ -522,8 +555,11 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	nfwd = nfwd.normalized()
 	var nside := Vector3(nfwd.z, 0, -nfwd.x)
 	var grip := (HANDBRAKE_GRIP if handbrake else GRIP) * lerpf(0.6, 1.0, h)
-	var new_vs := moving.dot(nside) * exp(-grip * delta)
+	var slip := moving.dot(nside)
+	var new_vs := move_toward(slip, slip * exp(-grip * delta), SLIDE * delta)
 	var new_vf := moving.dot(nfwd)
+	# What whoever sits in it feels: along from the change of pace, sideways from the turn.
+	body.ride((new_vf - flat.dot(fwd)) / delta, new_vf * yaw_rate, new_vf, -lock, delta)
 	speed = new_vf
 	var v := nfwd * new_vf + nside * new_vs
 	velocity.x = v.x
@@ -533,7 +569,11 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	move_and_slide()
 	_knocks(before)
 	_after_move(delta)
-	_skid_sound(absf(new_vs))
+	_skid_sound(absf(new_vs) + clampf((asked - hold) * 0.12, 0.0, 3.0) + (2.0 if braking and absf(new_vf) > 9.0 and throttle < -0.8 else 0.0))
+	var road := Ground.height_at(Vector2(global_position.x, global_position.z)) < -0.05
+	if road != _on_road:
+		_on_road = road
+		body.bump(clampf(absf(new_vf) * 0.07, 0.0, 0.7) * (-1.0 if road else 1.0))
 
 ## Damage and a small bounce for a wall or car hit this step, by how hard it was hit
 ## straight on: a scrape along a wall costs nothing. The hit is read from the speed the
@@ -547,13 +587,39 @@ func _knocks(before: Vector3) -> void:
 	var dmg := crash_damage(into)
 	if dmg > 0.0:
 		take_damage(dmg)
-		_thud(into)
+		knocked(-lost / into, into)
 	# Pushed a little off the wall, so the car never sits flush and grinding.
 	var away := -lost / into
 	var push := minf(into * 0.2, 2.5)
 	velocity.x += away.x * push
 	velocity.z += away.z * push
 	speed = Vector3(velocity.x, 0, velocity.z).dot(Vector3(global_basis.z.x, 0, global_basis.z.z).normalized())
+
+## What a knock of `hard` m/s does to the car but for its health: it rocks, a hard one leaves a
+## dent where it met what it hit and breaks glass, and the camera jolts. `way` is where to the
+## car was thrown.
+func knocked(way: Vector3, hard: float) -> void:
+	var local := global_basis.inverse() * Vector3(way.x, 0.0, way.z).normalized()
+	body.knock(local, hard)
+	jolted.emit(hard)
+	_thud(hard)
+	if hard < DENTS_FROM:
+		return
+	CrashFx.play(self, "crunch", clampf(-16.0 + hard, -10.0, 3.0), randf_range(0.85, 1.1))
+	# The side it was hit on: as far out as the car reaches against `way`, or where they touched.
+	var at := Vector3(clampf(-local.x * 4.0, -1.0, 1.0) * WIDTH * 0.5, 0.65, clampf(-local.z * 4.0, -1.0, 1.0) * LENGTH * 0.47)
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().dot(way) > 0.5:
+			var met := to_local(c.get_position())
+			at = Vector3(met.x, 0.65, met.z)
+	# A head-on knock takes the whole width, not the corner the physics happens to name.
+	if absf(local.z) > 0.8:
+		at.x *= 0.3
+	body.dent(at, local, hard)
+	if hard >= GLASS_FROM and is_inside_tree():
+		CrashFx.play(self, "glass", clampf(-14.0 + hard * 0.6, -8.0, 0.0), randf_range(0.9, 1.1))
+		CrashFx.splinters(self, global_transform * at + Vector3(0, 0.35, 0), way, hard)
 
 ## After moving: the map's edge, a car under the map or inside a building, people in
 ## the way, the driver, and the distance driven.
@@ -736,6 +802,8 @@ func run_down(n: Node, spd: float) -> void:
 	velocity.z *= 0.85
 	speed *= 0.85
 	take_damage(1.0)
+	body.knock(global_basis.inverse() * -global_basis.z * signf(speed), spd * 0.35)
+	jolted.emit(spd * 0.4)
 	_thud(spd * 0.5)
 
 ## Empty and far from the player: gone, and the parked car it came from is back.

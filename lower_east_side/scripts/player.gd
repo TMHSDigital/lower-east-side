@@ -56,6 +56,8 @@ const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per sec
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
+const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
+const CLIMB_TIME := 0.45  # seconds to get in
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -169,6 +171,10 @@ var _fire_cool := 0.0  # seconds until the gun may fire again (its rate, or a re
 var _lock_pull := 0.0  # mouse travel sideways since the lock was taken, to pull off it
 var vehicle: Node3D = null  # the drivable car being driven (vehicles/drivable_car.gd), or null on foot
 var _shape: CollisionShape3D  # off while in a car
+var _climb := 0.0  # 1 beside the car to 0 in the seat
+var _climb_from := Vector3.ZERO  # where they stood, in the car's space
+var _out := 0.0  # how much is left of the view from behind the car, getting out
+var _out_from := Transform3D()
 var _car_cam: Camera3D  # vehicles/car_camera.gd, made on first getting in
 
 func _ready() -> void:
@@ -479,6 +485,9 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
 	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
 	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
+	if _out > 0.0:
+		_out = maxf(0.0, _out - delta / CLIMB_TIME)
+		_cam.global_transform = _cam.global_transform.interpolate_with(_out_from, smoothstep(0.0, 1.0, _out))
 	_steady = _cam.global_transform
 	_shake = move_toward(_shake, 0.0, SHAKE_FADE * delta)
 	_kick *= exp(-13.0 * delta)
@@ -895,6 +904,7 @@ func _process(delta: float) -> void:
 	_update_aim(delta)
 	var hud = get_tree().get_first_node_in_group("hud")
 	if vehicle != null:
+		_climb_in(delta)
 		_seat_visual()
 		if hud:
 			if hud.inventory != inventory:
@@ -1001,6 +1011,8 @@ func enter_car(car: Node3D) -> bool:
 	if d is PhysicsBody3D:
 		(d as PhysicsBody3D).add_collision_exception_with(self)
 	velocity = Vector3.ZERO
+	_climb = 1.0
+	_climb_from = d.global_transform.affine_inverse() * global_position
 	_nearby.clear()
 	_footsteps(0.0)
 	global_transform = d.global_transform * Transform3D(Basis(), d.SEAT)
@@ -1008,12 +1020,16 @@ func enter_car(car: Node3D) -> bool:
 		_car_cam = CarCamera.new()
 		_car_cam.name = "CarCamera"
 		add_child(_car_cam)
-	_car_cam.follow(d)
+	_car_cam.follow(d, _cam.global_transform)
 	_car_cam.current = true
 	_body.rotation.y = 0.0
 	if _model:
 		_model.rotation.y = 0.0
-		Look.sit(_model, d.SEAT.y, Cars.about(d.model))  # at once: the windows are dark
+		var sway := Sway.of(_model)
+		if sway:
+			sway.lean(Vector2.ZERO)
+		Art.play(_model, &"car_enter", 1.29 / CLIMB_TIME, 0.08)
+	CrashFx.play(d, "door", -8.0, 1.15)
 	_seat_visual()
 	return true
 
@@ -1049,6 +1065,10 @@ func exit_car(force := false) -> bool:
 		Look.stand(_model)
 		_model.rotation.y = _body.rotation.y
 		Art.play(_model, &"car_exit", 1.6, 0.1)
+	CrashFx.play(car, "door", -8.0)
+	if _car_cam:
+		_out = 1.0
+		_out_from = _car_cam.global_transform
 	_place_camera(0.0, global_position)
 	return true
 
@@ -1079,6 +1099,8 @@ func toggle_car() -> bool:
 ## handbrake]. Forward/back keys or the left stick, plus the triggers on a controller
 ## (RT gas, LT brake), and the handbrake key.
 func drive_controls() -> Array:
+	if _climb > 0.0:
+		return [0.0, 0.0, true]
 	var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 	throttle += Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
 	var steer := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
@@ -1089,8 +1111,16 @@ func _seat_visual() -> void:
 	_visual.visible = true
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
-	var seat: Transform3D = vehicle.drawn_transform() * Transform3D(Basis(), vehicle.SEAT)
-	_visual.transform = global_transform.affine_inverse() * seat
+	var at: Vector3 = vehicle.SEAT.lerp(_climb_from, smoothstep(0.0, 1.0, _climb))
+	_visual.transform = global_transform.affine_inverse() * vehicle.drawn_transform() * vehicle.body.lean() * Transform3D(Basis(), at)
+
+## Getting in: from beside the car into the seat, in CLIMB_TIME.
+func _climb_in(delta: float) -> void:
+	if _climb <= 0.0:
+		return
+	_climb = maxf(0.0, _climb - delta / CLIMB_TIME)
+	if _climb == 0.0 and _model:
+		Look.sit(_model, vehicle.SEAT.y, Cars.about(vehicle.model))
 
 ## Where the camera looks, in radians.
 func look_yaw() -> float:
