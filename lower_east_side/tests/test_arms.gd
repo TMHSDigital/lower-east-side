@@ -148,6 +148,7 @@ class StubRunner extends Node:
 	func active() -> bool: return false
 	func wait_for(_id: String) -> float: return 0.0
 	func blocked_line(_def: Dictionary) -> String: return ""
+	func has_place(_def: Dictionary) -> bool: return true
 	func start(id: String) -> bool:
 		started.append(id)
 		return true

@@ -53,6 +53,8 @@ var force_roll = null
 ## What the job on has put in the world: its people and its car, removed when it ends.
 var spawned: Array = []
 
+const PLACE_AGAIN := 2.0
+var _has_place := {}  # job id -> [when it was asked, whether there is a spot for it]
 var _car: Node  # the parked car the job wants (car_target.gd), while it is on
 var _drivable: Node  # that car once it is being driven (vehicles/drivable_car.gd)
 
@@ -213,6 +215,20 @@ func start(job_id: String) -> bool:
 	_enter_step()
 	return true
 
+## Whether a job on a crew's ground has a spot there now. Once the crew holds none, or none with
+## what the job needs, it has nowhere to go. Asked again every PLACE_AGAIN seconds at most: a
+## contact's prompt asks each frame.
+func has_place(def: Dictionary) -> bool:
+	if not resolve.is_valid():
+		return true
+	var now := Time.get_ticks_msec() / 1000.0
+	var held: Array = _has_place.get(def.id, [])
+	if held.is_empty() or now - held[0] > PLACE_AGAIN:
+		var ok: bool = def.steps.all(func(s): return not str(s.place).begins_with("@crew") or _resolve(s.place, def, Vector2.ZERO) != null)
+		held = [now, ok]
+		_has_place[def.id] = held
+	return held[1]
+
 func _resolve(place: String, def: Dictionary, from: Vector2):
 	if not resolve.is_valid():
 		return null
@@ -331,14 +347,25 @@ func note_down(tag: String, outcome: StringName = &"") -> void:
 		GameState.job.killed = true
 
 ## Marks a fighter as part of the job on, so downing it counts toward a down step.
-## Done for every person the job spawns; each counts once, however often it goes down.
+## Done for every person the job spawns; each counts once, however often it goes down. One who
+## runs from the fight and gets away is beaten too, as in a push (world/pushes.gd): there is
+## nobody left to put down.
 func tag_fighter(f: Node) -> void:
 	if not active():
 		return
 	var tag: String = GameState.job.id
 	f.set_meta("job_tag", tag)
 	if f.has_signal("downed"):
-		f.downed.connect(func(outcome): note_down(tag, outcome), CONNECT_ONE_SHOT)
+		var counted := [false]
+		f.downed.connect(func(outcome):
+			counted[0] = true
+			note_down(tag, outcome), CONNECT_ONE_SHOT)
+		if f.has_signal("gone"):
+			f.gone.connect(func():
+				if not counted[0] and active() and GameState.job.id == tag:
+					if current_step().get("kind") == &"down":
+						GameState.toast.emit("Ran for it, and won't be back. That counts.")
+					note_down(tag), CONNECT_ONE_SHOT)
 
 ## Puts out the spawn entries due on the current step: those whose delay has passed.
 func _spawn_due() -> void:

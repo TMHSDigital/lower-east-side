@@ -59,7 +59,8 @@ func _show_for_rep() -> void:
 
 ## The job this contact would offer now: the first of theirs that isn't done, doesn't
 ## repeat and whose rep level is met; failing that, the first repeatable one whose rep
-## level is met (a package run), so a repeat job never hides a one-off behind it. ""
+## level is met (a package run), so a repeat job never hides a one-off behind it. One that
+## has nowhere to go right now (its crew holds no ground any more) is passed over. ""
 ## for none. Ignores cooldowns: prompt() says "come back" for the one chosen.
 func next_job() -> String:
 	var repeat := ""
@@ -69,7 +70,7 @@ func next_job() -> String:
 		if j.get("repeat", false):
 			if repeat == "":
 				repeat = j.id
-		elif not GameState.jobs_done.has(j.id):
+		elif not GameState.jobs_done.has(j.id) and (runner == null or runner.has_place(j)):
 			return j.id
 	return repeat
 
