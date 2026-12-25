@@ -105,6 +105,32 @@ static func _people(t: SceneTree, gs: Node) -> void:
 		"Mrs. Baptiste sits on the third step from the top, and nobody lifts her purse")
 	t._check(def.people.all(func(one): return one.seat != "step" or (one.k >= 2 and one.k < Stoop.STEPS)), "nobody sits in the doorway")
 
+	# The player is suddenly far off (a jump, a bust), and suddenly back.
+	var cam := Camera3D.new()
+	t.root.add_child(cam)
+	cam.current = true
+	gs.elapsed = 170.0
+	g.met = true
+	cam.global_position = Vector3(8100, 2, 400)
+	street._look = 0.0
+	street._process(0.01)
+	t._check(g.people.is_empty(), "nobody sits there while the player is far away")
+	cam.global_position = Vector3(8100, 2, 12)
+	for i in 400:
+		street._look = 0.0
+		street._process(0.01)
+		await t.process_frame
+		if g.people.size() == def.people.filter(func(q): return Catalog.out_at(q, Catalog.clock(170.0))).size():
+			break
+		OS.delay_msec(5)
+	t._check(g.people.size() == 3, "and they are there when the player is back, in full view or not (%d)" % g.people.size())
+	cam.queue_free()
+	for one in def.people:
+		if not g.people.has(one.who):
+			street._put_out(g, one)
+	adele = g.people[Catalog.ADELE]
+	kid = g.people["Male_Adult_06"]
+
 	# Someone who stands makes room, and goes back.
 	p.global_position = kid.global_position + Vector3(0.1, 0, 0.35)
 	for i in 90:

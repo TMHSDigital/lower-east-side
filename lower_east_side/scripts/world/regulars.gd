@@ -229,6 +229,7 @@ func _process(delta: float) -> void:
 			for w in g.people.keys():
 				_send_off(g, w)
 			_play_radio(g, false)
+			g.met = false
 			continue
 		var seen := cam.is_position_in_frustum(g.origin + Vector3(0, 1, 0)) and d < 60.0
 		for p in g.def.people:
