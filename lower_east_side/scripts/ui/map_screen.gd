@@ -103,11 +103,15 @@ func open() -> bool:
 	view.px_per_m = START_ZOOM
 	view.rot = 0.0
 	_pressing = false
-	_hint.text = Strings.t("map_hint_pad") if Controls.using_pad else Strings.t("map_hint_keys") % Controls.map_key()
+	_hint.text = hint()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	view.queue_redraw()
 	return true
+
+## The line of controls for the keys or the pad in use.
+static func hint() -> String:
+	return Strings.t("map_hint_pad") if Controls.using_pad else Strings.t("map_hint_keys") % [Controls.move_keys(), Controls.map_key()]
 
 func close() -> void:
 	if not visible:
@@ -155,7 +159,7 @@ func _input(event: InputEvent) -> void:
 		return  # fullscreen still toggles (pause_menu.gd)
 	get_viewport().set_input_as_handled()  # nothing under the map sees input while it is up
 	if Controls.note(event):
-		_hint.text = Strings.t("map_hint_pad") if Controls.using_pad else Strings.t("map_hint_keys") % Controls.map_key()
+		_hint.text = hint()
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	var pad_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
 	if esc or pad_back or (event.is_action_pressed("map") and not event.is_echo()):

@@ -16,6 +16,8 @@ const DebugTools := preload("res://scripts/debug/debug_tools.gd")
 const Ledger := preload("res://scripts/ui/ledger.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 
+const LEDGER_STEP := 60  # pixels
+
 var panel: PanelContainer
 var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "headless", DebugTools.read_switches())  # tests turn it on
 
@@ -129,6 +131,7 @@ func _build() -> void:
 	about.add_theme_color_override("font_color", Color(0.8, 0.8, 0.78))
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(592, 0)
+	about.focus_mode = Control.FOCUS_ALL  # below the last button: without a mouse, only the focus gets there
 	_box.add_child(about)
 
 func _tab_button(parent: Container, text: String, group: ButtonGroup, action: Callable) -> Button:
@@ -164,6 +167,8 @@ func show_menu() -> void:
 func show_ledger() -> void:
 	_ledger_tab.set_pressed_no_signal(true)
 	_menu_tab.set_pressed_no_signal(false)
+	_waiting = ""  # no key is picked from in here
+	_refresh_keys()
 	ledger.refresh()
 	ledger.visible = true
 	_box.visible = false
@@ -294,8 +299,10 @@ func take_key(event: InputEvent) -> bool:
 	var action := _waiting
 	_waiting = ""
 	if KeyBindings.can_bind(key):
-		KeyBindings.bind(action, key)
+		var ok := KeyBindings.bind(action, key)
 		_keys_changed()
+		if not ok:  # the swap would leave two things on one key
+			_key_buttons[action].text = "%s: %s  (%s is taken)" % [KeyBindings.NAMES[action], KeyBindings.key_name(action), KeyBindings.shown(key)]
 	else:
 		_refresh_keys()  # Esc or F11: cancelled
 	return true
@@ -383,6 +390,11 @@ func close() -> void:
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+## The game was left alone while something else held the pause: pause now.
+func left_alone() -> void:
+	if pause_on_focus_loss:
+		open()
+
 ## Alt-tabbing away pauses, so the cops don't catch you while you're gone.
 ## Coming back leaves the menu up; the player resumes when ready.
 func _notification(what: int) -> void:
@@ -405,6 +417,12 @@ func _input(event: InputEvent) -> void:
 		_fullscreen.button_pressed = not _fullscreen.button_pressed  # its toggled signal saves it
 		get_viewport().set_input_as_handled()
 		return
+	if visible and ledger.visible:  # nothing in it takes the focus, so up and down scroll it
+		var way := int(event.is_action_pressed("ui_down", true)) - int(event.is_action_pressed("ui_up", true))
+		if way != 0:
+			_scroll.scroll_vertical += way * LEDGER_STEP
+			get_viewport().set_input_as_handled()
+			return
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	var start: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
 	if not (esc or start):

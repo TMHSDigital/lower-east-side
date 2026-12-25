@@ -307,12 +307,20 @@ func reply(i: int) -> void:
 
 # ---------------------------------------------------------------- keys
 
+## A key let go in another window never says so here.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_held.clear()
+		_shaping = Vector2.ZERO
+
 func _input(event: InputEvent) -> void:
 	Controls.note(event)
 	if not ready_to_use or get_tree().paused and visit == "":
 		return
 	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion or event is InputEventMouse):
 		return
+	if event is InputEventKey and event.keycode == KEY_F11:
+		return  # fullscreen still toggles (pause_menu.gd)
 	get_viewport().set_input_as_handled()  # first: Start and Title take this screen away
 	if event is InputEventKey:
 		_key(event)

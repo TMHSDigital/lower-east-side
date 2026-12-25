@@ -274,6 +274,27 @@ static func _undo(t: SceneTree) -> void:
 	c.row = 0
 	c._process(0.5)
 	t._check(c.row == 0, "until it is let go")
+	_tap(c, KEY_DOWN, true)
+	c.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	c.row = 0
+	c._process(0.5)
+	t._check(c.row == 0, "or another window has the keys")
+	var seen := [0]
+	var after := Node.new()  # comes after it for the keys, as the pause menu does
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar seen: Array\nfunc _input(e):\n\tif e is InputEventKey and e.pressed: seen[0] = e.keycode\n"
+	script.reload()
+	after.set_script(script)
+	after.seen = seen
+	t.root.add_child(after)
+	t.root.move_child(after, 0)
+	for code in [KEY_DOWN, KEY_F11]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.pressed = true
+		t.root.push_input(e)
+	t._check(seen[0] == KEY_F11, "F11 passes the creator on its way to the settings, other keys don't")
+	after.free()
 	t._check(c.figure.get_parent() == c.get_parent() and c.camera.is_inside_tree(), "the person stands on the block")
 	c.get_parent().free()
 	await t.process_frame

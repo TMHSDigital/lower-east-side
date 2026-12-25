@@ -50,14 +50,16 @@ static func key_for(action: String) -> int:
 ## W key on AZERTY).
 static func key_name(action: String) -> String:
 	var key := key_for(action)
-	if key == 0:
-		return "?"
-	var shown := key
+	return shown(key) if key != 0 else "?"
+
+## A physical key's name in the player's layout.
+static func shown(key: int) -> String:
+	var code := key
 	if DisplayServer.get_name() != "headless":
 		var label := DisplayServer.keyboard_get_label_from_physical(key)
 		if label != 0:
-			shown = label
-	return OS.get_keycode_string(shown)
+			code = label
+	return OS.get_keycode_string(code)
 
 ## True if the key can be bound to an action.
 static func can_bind(key: int) -> bool:

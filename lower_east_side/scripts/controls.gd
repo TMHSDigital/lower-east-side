@@ -81,14 +81,16 @@ static func take_job_prompt(title: String, pay: String) -> String:
 static func buy_prompt(what: String, price: int) -> String:
 	return "Hold %s: Buy %s ($%d)" % [use_key(), what, price]
 
+## The keys to walk with, as one word if they are single letters (WASD), else with separators.
+static func move_keys() -> String:
+	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(func(a): return KeyBindings.key_name(a))
+	return "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
+
 ## One line of controls for the device in use.
 static func hint() -> String:
 	if using_pad:
 		return "Left stick move, click it to sprint, A jump, X use, RB punch, hold LB block, hold LT aim, RT fire, B reload, R3 switch target, Y get in or out of a car, right stick look, Back map, Start pause and settings"
 	var k := func(action: String) -> String: return KeyBindings.key_name(action)
-	var keys: Array = ["move_forward", "move_left", "move_back", "move_right"].map(k)
-	# Single letters read as one word (WASD); longer names need separators.
-	var move: String = "".join(keys) if keys.all(func(n): return n.length() == 1) else "/".join(keys)
 	return "%s move, %s sprint, %s jump, %s use, left mouse punch or fire, hold %s block, hold right mouse aim, %s reload, %s switch target, %s get in or out of a car (%s handbrake), mouse look, %s map, Esc pause and settings" % [
-		move, k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle"),
+		move_keys(), k.call("sprint"), k.call("jump"), k.call("interact"), k.call("block"), k.call("reload"), k.call("lock_cycle"),
 		k.call("enter_vehicle"), k.call("handbrake"), k.call("map")]

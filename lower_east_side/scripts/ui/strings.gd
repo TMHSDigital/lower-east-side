@@ -7,7 +7,7 @@ extends RefCounted
 
 const TEXT := {
 	"map_title": "LOWER EAST SIDE",
-	"map_hint_keys": "Wheel or +/- zoom   Drag or WASD pan   Click set waypoint, click it again to clear   %s or Esc close",
+	"map_hint_keys": "Wheel or +/- zoom   Drag or %s pan   Click set waypoint, click it again to clear   %s or Esc close",
 	"map_hint_pad": "Left stick pan   LB/RB or triggers zoom   A set or clear waypoint at the cross   Back or B close",
 	"map_credit": "Map data (c) OpenStreetMap contributors",
 	"legend": "KEY",

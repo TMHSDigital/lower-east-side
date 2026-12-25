@@ -284,6 +284,14 @@ func _build_confirm(root: Control) -> void:
 		b.add_theme_font_size_override("font_size", 22)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
+	for b: Button in [confirm_no, confirm_yes]:  # the focus stays on these two, off the dimmed menu behind
+		var other: Button = confirm_yes if b == confirm_no else confirm_no
+		for side in [SIDE_LEFT, SIDE_RIGHT]:
+			b.set_focus_neighbor(side, b.get_path_to(other))
+		for side in [SIDE_TOP, SIDE_BOTTOM]:
+			b.set_focus_neighbor(side, NodePath("."))
+		b.focus_next = b.get_path_to(other)
+		b.focus_previous = b.focus_next
 	confirm_no.pressed.connect(cancel_new_empire)
 	confirm_yes.pressed.connect(confirm_new_empire)
 	confirm.visible = false
@@ -424,8 +432,8 @@ func settings_closed() -> void:
 	refresh()
 
 func _input(event: InputEvent) -> void:
-	if Controls.note(event):
-		_show_hint()
+	Controls.note(event)
+	_show_hint()  # whoever noted the device first: the pause menu sees each event before this
 	if not confirm.visible:
 		return
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
@@ -435,7 +443,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _show_hint() -> void:
-	hint_label.text = Strings.t("title_hint_pad") if Controls.using_pad else Strings.t("title_hint_keys")
+	var text := Strings.t("title_hint_pad") if Controls.using_pad else Strings.t("title_hint_keys")
+	if hint_label.text != text:
+		hint_label.text = text
 
 ## The slow pan: a camera of the title's own on the sidewalk where a run starts, looking the way
 ## `along` goes, made current.
