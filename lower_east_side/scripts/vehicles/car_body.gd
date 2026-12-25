@@ -27,6 +27,9 @@ const NEAR := 48.0  # metres from the camera that a car in traffic is on its spr
 const EASE := 3.0  # it turns at a corner in a few steps; its body takes this share of that a second...
 const TURN_MOST := 1.4  # ...and never leans for more than this many radians a second
 const WHEELBASE := 2.7
+const HOP := 0.35  # metres: a car that moves on more than this at once changed lanes at a corner...
+const HOP_MOST := 7.0  # ...and more than this, it was put somewhere else
+const FOLLOWS := 4.5  # how fast what is seen of it catches up after a corner, a share a second
 
 static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh]}
 
@@ -52,6 +55,9 @@ var _look_in := 0  # physics steps until it looks how far off it is
 var _was := Vector3.INF
 var _was_yaw := 0.0
 var _was_speed := 0.0
+var _behind := Vector3.ZERO  # metres, in the world, that what is seen is behind the car after a corner
+var _behind_yaw := 0.0  # and radians
+var _rest := Transform3D.IDENTITY  # where it is on its car otherwise
 var _turning := 0.0  # radians it has turned that its body hasn't leaned for yet
 
 func _init() -> void:
@@ -65,6 +71,7 @@ func _init() -> void:
 func setup(model: Node3D, watched: Node3D = null) -> void:
 	_model = model
 	_watched = watched
+	_rest = transform
 	set_physics_process(watched != null)
 	sprung.add_child(model)
 	Cars.set_plate(model, Cars.plate_of(model))  # a copy of a car's model keeps its number
@@ -220,6 +227,10 @@ func mend() -> void:
 
 ## Still on its springs, wherever it is now.
 func settle() -> void:
+	if _behind != Vector3.ZERO or _behind_yaw != 0.0:
+		_behind = Vector3.ZERO
+		_behind_yaw = 0.0
+		transform = _rest
 	_tilt = Vector2.ZERO
 	_tilt_v = Vector2.ZERO
 	_heave = 0.0
@@ -254,9 +265,10 @@ func _physics_process(delta: float) -> void:
 	var at := _watched.global_position
 	var yaw := _watched.global_rotation.y
 	var pace: float = _watched.current_speed()
-	if at.distance_squared_to(_was) > 9.0:  # put somewhere else
+	if at.distance_squared_to(_was) > HOP_MOST * HOP_MOST:  # put somewhere else
 		settle()
 	else:
+		_catch_up(at - _was, angle_difference(_was_yaw, yaw), pace, delta)
 		_turning += angle_difference(_was_yaw, yaw)
 		var rate := clampf(_turning * EASE, -TURN_MOST, TURN_MOST)
 		_turning -= rate * delta
@@ -265,6 +277,23 @@ func _physics_process(delta: float) -> void:
 	_was = at
 	_was_yaw = yaw
 	_was_speed = pace
+
+## A car in traffic goes round a corner in one step, from lane to lane. What is seen of it comes
+## after in a curve: it stays where it was, and closes the gap while the car drives on.
+func _catch_up(moved: Vector3, turned: float, pace: float, delta: float) -> void:
+	if moved.length() > absf(pace) * delta + HOP:
+		_behind -= moved
+	if _behind != Vector3.ZERO or absf(turned) > 0.001:
+		_behind_yaw = wrapf(_behind_yaw - turned, -PI, PI)
+	if _behind == Vector3.ZERO and _behind_yaw == 0.0:
+		return
+	var left := exp(-FOLLOWS * delta)
+	_behind *= left
+	_behind_yaw *= left
+	if _behind.length() < 0.01 and absf(_behind_yaw) < 0.002:
+		_behind = Vector3.ZERO
+		_behind_yaw = 0.0
+	transform = Transform3D(Basis(Vector3.UP, _behind_yaw), _watched.global_basis.inverse() * _behind) * _rest
 
 ## One physics step: `along` and `aside` are what the car speeds up by toward its nose and toward
 ## +X (m/s²), `speed` its speed and `wheel` the angle of the front wheels.

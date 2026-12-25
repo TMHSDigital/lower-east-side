@@ -229,3 +229,31 @@ static func _at_the_curb(t: SceneTree) -> void:
 	parked.release()
 	t._check(solid.chassis.dents() == 0, "and the next one at that curb is whole")
 	parked.free()
+
+## What is seen of a car goes round a corner in a curve: it doesn't jump from lane to lane, nor
+## swing round in a few steps, and a little later it is where its car is.
+static func _in_a_curve(t: SceneTree) -> void:
+	for side in [1.0, -1.0]:
+		var car := _on_a_street(t, TrafficCar.new(), PackedVector2Array([Vector2(8000, 0), Vector2(8000, 60), Vector2(8000 + 60 * side, 60)]))
+		car.set_physics_process(false)
+		car.chassis.set_physics_process(false)
+		car.set("_speed", 6.0)
+		car._t = 40.0
+		car._apply()
+		car.chassis._physics_process(DT)
+		var at: Vector3 = car.chassis.global_position
+		var way: Vector3 = car.chassis.global_basis.z
+		var hop := 0.0
+		var swing := 0.0
+		for i in 360:
+			car._physics_process(DT)
+			car.chassis._physics_process(DT)
+			hop = maxf(hop, car.chassis.global_position.distance_to(at))
+			swing = maxf(swing, way.angle_to(car.chassis.global_basis.z))
+			at = car.chassis.global_position
+			way = car.chassis.global_basis.z
+		t._check(car._seg == 1, "it took the corner")
+		t._check(hop < 0.6 and rad_to_deg(swing) < 9.0, "in a curve: %.2f m and %.1f degrees in a step at most" % [hop, rad_to_deg(swing)])
+		t._check(car.chassis.transform.is_equal_approx(car.chassis._rest), "and then it is where its car is")
+		car.free()
+	await t.process_frame
