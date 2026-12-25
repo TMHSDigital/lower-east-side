@@ -126,6 +126,16 @@ const OWN := {
 		"The city's got a department for this. I'm the other department.", "I open it, I close it, I sweep up. Show me a mayor who does all three."],
 }
 
+## Curtis Boone, when talked to: with the wrench, with a spray cap, and with the cap not on yet.
+const WATER := {
+	"wrench": ["Here, take my spare. Lefty loosey. You're deputized.", "You want one of these. I carry two. The city carries none.",
+		"Take the old one. It's opened more water than Moses."],
+	"cap": ["Spray cap. The firehouse gives them out free, if you're grown and you ask nice. Put it on and we're legal.",
+		"Take a cap. Without it we use up everybody's shower for nine blocks.", "This turns a crime into a sprinkler. Go on, screw it in."],
+	"fit": ["Cap goes on the front. Same as your hat.", "You've got the cap. The hydrant's got the problem. Introduce them.",
+		"Put that cap on before somebody with a badge does the math."],
+}
+
 ## Two of them, to each other: [who, line, who, line, ...].
 const BETWEEN: Array = [
 	["Female_Party_02", "Leonard, your tea's getting cold.", "Business_Male_07", "It's coffee, Adele.", "Female_Party_02", "Then it's old."],
@@ -163,7 +173,7 @@ static func text_of(line, fill := {}) -> String:
 ## Every line there is, for the tests.
 static func all() -> Array:
 	var out := []
-	for by in [ABOUT, OWN, COFFEE]:
+	for by in [ABOUT, OWN, COFFEE, WATER]:
 		for k in by:
 			out.append_array(by[k])
 	for talk in BETWEEN:

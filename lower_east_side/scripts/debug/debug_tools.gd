@@ -20,6 +20,7 @@ extends Node
 ##                        the run saves and loads as a normal launch does)
 ##                        (patrol poses are run by cop_director.gd, given the pose by main.gd)
 ##                        Plays and saves as usual
+##   --heat               hold a hot day: Curtis Boone opens a hydrant
 ##   --rain[=x]           hold a shower of strength x (default 1) for a screenshot or bench
 ##   --seed=N             start a new run with seed N: its weather, car alarms and the
 ##                        fence's wanted item (every new run prints its seed; the

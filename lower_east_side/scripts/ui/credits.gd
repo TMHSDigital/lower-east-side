@@ -15,7 +15,7 @@ const ENTRIES := [
 	["The cars", "By Daniel Zhabotinsky (sketchfab.com/DanielZhabotinsky), CC BY 4.0 (creativecommons.org/licenses/by/4.0): \"Fairheaven LT '80\", \"Fairheaven SW '84\", \"Riverside '88\", \"Kiri '86\", \"Shvan '92\", \"LCT 3000 '95\", \"Conquer '89 Pickup\". Changed for this game: badges and lettering removed or replaced, parts left out, simplified, repainted; the taxi and the patrol car are made from them."],
 	["Movement", "Universal Animation Library by Quaternius, CC0. Standing, sitting and talking: Microsoft Rocketbox, MIT License, as above."],
 	["Sky, street and props", "Poly Haven (polyhaven.com) and ambientCG (ambientcg.com), CC0."],
-	["Sound", "Kenney (kenney.nl), CC0. The radio on the steps: made for this game."],
+	["Sound", "Kenney (kenney.nl), CC0. The radio on the steps and the hydrant: made for this game."],
 	["Lettering", "League Gothic by The League of Moveable Type and Atkinson Hyperlegible by the Braille Institute, SIL Open Font License 1.1."],
 	["The game", "Copyright (c) 2026 TMHSDigital. All rights reserved. The map data and the work of others named here keep their own licenses. Every shop, sign, crew and tag in it is made up."],
 	["Code by others", "Where police officers start from: in part by flaviomartil (github.com/flaviomartil), Apache License 2.0 (apache.org/licenses/LICENSE-2.0), changed for this game. The license text comes with the game's files (LICENSE-APACHE-2.0.txt).\nMade with Godot Engine, Copyright (c) 2014-present Godot Engine contributors, Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur, MIT License (godotengine.org/license)."],

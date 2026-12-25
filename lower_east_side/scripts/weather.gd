@@ -24,6 +24,11 @@ const DROP_BOX := 9.0  # half-width of the box the streaks fall in, around a poi
 const DROP_LIFE := 0.55  # seconds a streak falls: from DROP_TOP above the camera to just under the street
 const DROP_TOP := 9.0
 const SSR_STEPS := 32  # ray steps for the wet-street reflections (Godot's default is 64)
+const HEAT_FROM := 60.0  # seconds into a hot day (ten in the morning) that the heat comes...
+const HEAT_TO := 285.0  # ...and until nightfall
+const HEAT_RAMP := 25.0
+const HOT_DAYS := 0.4  # share of the days after the second that are hot; the second always is
+const HAZE := Color(0.88, 0.72, 0.48)  # what the air looks like then
 const MIX_RATE := 22050.0
 const RAIN_VOLUME := 0.35  # linear volume of the hiss at full rain
 const RAIN_GREY := Color(0.58, 0.6, 0.64)  # fog colour of a grey day
@@ -33,6 +38,8 @@ var sun: DirectionalLight3D
 var env: Environment
 var street_materials: Array = []  # ShaderMaterials using street.gdshader
 var forced := -1.0  # 0..1 holds the rain at that strength (--rain); below 0 follows the schedule
+var forced_heat := -1.0  # the same for the heat (--heat)
+var heat := 0.0  # 0..1, a heat wave (heat_at); world/hydrants.gd reads it
 var rain := 0.0  # current strength, 0..1
 var wetness := 0.0  # how wet the streets are, 0..1; lags behind the rain
 var sound_on := false  # whether the rain hiss should be heard now
@@ -80,6 +87,21 @@ static func overcast(elapsed: float, run_seed: int) -> float:
 		return 0.0
 	var since: float = elapsed - s.start + CLOUD_LEAD
 	return envelope(since, s.length + 2.0 * CLOUD_LEAD) * s.strength
+
+## Whether day k of a run (0 the first) is a hot one.
+static func hot_day(k: int, run_seed: int) -> bool:
+	if k < 2:
+		return k == 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([run_seed, k, "heat"])
+	return rng.randf() < HOT_DAYS
+
+## How hot it is at a moment of play, 0..1: on a hot day from ten in the morning until dark.
+static func heat_at(elapsed: float, run_seed: int) -> float:
+	if not hot_day(floori(elapsed / DayNight.CYCLE), run_seed):
+		return 0.0
+	var t := fposmod(elapsed, DayNight.CYCLE)
+	return smoothstep(HEAT_FROM, HEAT_FROM + HEAT_RAMP, t) * (1.0 - smoothstep(HEAT_TO - HEAT_RAMP, HEAT_TO, t))
 
 ## Street wetness after `delta` seconds: soaks up toward the rain quickly, dries slowly.
 static func wetness_step(wet: float, rain_now: float, delta: float) -> float:
@@ -202,9 +224,22 @@ func _process(delta: float) -> void:
 	rain = forced if forced >= 0.0 else intensity(GameState.elapsed, GameState.run_seed)
 	wetness = wetness_step(wetness, rain, delta) if forced < 0.0 else rain
 	var cloud := forced if forced >= 0.0 else overcast(GameState.elapsed, GameState.run_seed)
+	heat = forced_heat if forced_heat >= 0.0 else heat_at(GameState.elapsed, GameState.run_seed)
 	apply(look(rain, DayNight.darkness(GameState.elapsed), wetness, cloud))
+	_swelter(heat * (1.0 - cloud) * (1.0 - DayNight.darkness(GameState.elapsed)))
 	_follow_camera()
 	_feed_sound(rain)
+
+## A hot day: the air is thick and yellow, and the light with it.
+func _swelter(h: float) -> void:
+	if h <= 0.001 or env == null:
+		return
+	if sun:
+		sun.light_color = sun.light_color.lerp(Color(1.0, 0.86, 0.62), 0.55 * h)
+		sun.light_energy *= 1.0 + 0.3 * h
+	env.fog_light_color = env.fog_light_color.lerp(HAZE, 0.6 * h)
+	env.fog_density *= 1.0 + 0.45 * h
+	env.fog_sky_affect = minf(1.0, env.fog_sky_affect + 0.12 * h)
 
 ## Sets the lights, fog, streets, streaks and sound from a look() result.
 func apply(l: Dictionary) -> void:

@@ -40,6 +40,7 @@ Every file bundled in `assets/`:
 | anims/actions_crowd_m.res, anims/actions_crowd_f.res | The Quaternius library again, put on the Rocketbox skeletons; the standing move (`idle`) is Rocketbox's own | CC0; `idle` MIT (people/LICENSE-Rocketbox.txt) |
 | anims/actions_street_m.res, anims/actions_street_f.res | Sitting, talking, drinking, dancing and standing about, from the animations of the Microsoft Rocketbox Avatar Library (same source and commit), cut to loops; seated arms and legs moved to fit the steps | MIT (people/LICENSE-Rocketbox.txt) |
 | sfx/stoop_radio.wav | A short loop for the radio on the steps, composed and generated for this game | TMHSDigital, all rights reserved (LICENSE in the repository) |
+| sfx/hydrant.wav | The rush of an open hydrant: shaped noise, generated for this game | TMHSDigital, all rights reserved (LICENSE in the repository) |
 | arms/handgun.glb, arms/bat.glb, arms/baton.glb | Made for this game, after no real make | TMHSDigital, all rights reserved (LICENSE in the repository); Apache-2.0 up to commit 89ba40d |
 
 The other sounds (punches and swings, gunshots, the car horn, tyre skids, the spray can, rain, pigeon wings) are generated in code and use no files.

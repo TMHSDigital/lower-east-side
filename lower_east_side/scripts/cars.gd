@@ -112,6 +112,25 @@ static func repaint(car: Node3D, paint: Color) -> void:
 			if mi.mesh.surface_get_material(i).resource_name == "car_paint":
 				mi.set_surface_override_material(i, _paint(paint, false))
 
+## Washes a car: the street's dirt comes off its paint, until it is painted or made anew.
+static func wash(car: Node3D) -> void:
+	if car.has_meta("washed"):
+		return
+	car.set_meta("washed", true)
+	for mi in _meshes(car):
+		for i in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(i).resource_name != "car_paint":
+				continue
+			var m := mi.get_active_material(i) as ShaderMaterial
+			if m == null:
+				continue
+			var key := "clean%d" % m.get_instance_id()
+			if not _mats.has(key):
+				var c := m.duplicate() as ShaderMaterial
+				c.set_shader_parameter("dirt", 0.04)
+				_mats[key] = c
+			mi.set_surface_override_material(i, _mats[key])
+
 ## What MODELS says of a car made here (or of the first one, for a plain box).
 static func about(car: Node) -> Dictionary:
 	var id: String = car.get_meta("car", "sedan80") if car else "sedan80"

@@ -274,6 +274,22 @@ static func cup() -> MeshInstance3D:
 		return c), 30.0)
 	return mi
 
+## Curtis Boone's wrench: a long bar with a square eye.
+static func wrench() -> MeshInstance3D:
+	return _shown(_mesh("wrench", func():
+		var st := SurfaceTool.new()
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.28, 0.27, 0.26)
+		m.metallic = 0.7
+		m.roughness = 0.45
+		st.set_material(m)
+		for part in [[Vector3(0.026, 0.4, 0.016), Vector3(0, 0.08, 0)], [Vector3(0.075, 0.022, 0.026), Vector3(0, 0.29, 0)],
+				[Vector3(0.075, 0.022, 0.026), Vector3(0, 0.345, 0)], [Vector3(0.022, 0.075, 0.026), Vector3(-0.028, 0.317, 0)], [Vector3(0.022, 0.075, 0.026), Vector3(0.028, 0.317, 0)]]:
+			var b := BoxMesh.new()
+			b.size = part[0]
+			st.append_from(b, 0, Transform3D(Basis(), part[1]))
+		return st.commit()), 40.0)
+
 ## The coffee urn on its crate, with cups and a tin for the money.
 static func urn() -> Node3D:
 	var out := Node3D.new()

@@ -59,7 +59,7 @@ func _ready() -> void:
 		var hand := BoneAttachment3D.new()
 		hand.bone_name = "Bip01 R Hand"
 		sk.add_child(hand)
-		cup = Stoop.cup()
+		cup = Stoop.wrench() if spot.get("holds", "") == "wrench" else Stoop.cup()
 		# The hand is in centimeters, with a cup's axis along its z.
 		cup.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * 100.0), Vector3(10.4, 4.3, 0.4))
 		hand.add_child(cup)
@@ -111,6 +111,8 @@ func settle(blend := 0.5) -> void:
 	var held := cup != null and cup.visible
 	if seated():
 		_base = &"sit_hold" if held else [&"sit", &"sit_ease", &"sit_wait"][rng.randi() % 3]
+	elif spot.has("base"):
+		_base = StringName(spot.base)
 	else:
 		_base = &"hold" if held else [&"stand", &"stand2"][rng.randi() % 2]
 	_act = 0.0
@@ -255,7 +257,7 @@ func _come_back(delta: float) -> void:
 		return
 	_at = _home
 	state = IN_PLACE
-	if spot.get("holds", "") == "cup" and cup:
+	if spot.has("holds") and cup:
 		cup.visible = true
 	settle(0.55)
 

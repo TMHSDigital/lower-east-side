@@ -22,6 +22,7 @@ extends Node3D
 ##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger,
 ##                    and the title screen the game opens on (title_screen.gd)
 ##   world/regulars.gd  the people on the stoops (regular.gd), their lines in catalog/street_talk.gd
+##   world/hydrants.gd  open hydrants on hot days, and Curtis Boone's two; world/spray.gd the water
 ##   creator/         the character creator a new run starts in (creator.gd)
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
@@ -54,6 +55,7 @@ const DOWNLOAD_TIMEOUT := 90.0  # seconds; above the 60 s the query gives the se
 var hud
 var _builder  # city_builder.gd, once the map is built
 var regulars: Node3D  # world/regulars.gd: the people on the stoops
+var hydrants: Node3D  # world/hydrants.gd: the open one, and Curtis Boone's
 var dressing: Node3D  # world/dressing.gd: parked cars, trash, awnings
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
@@ -81,6 +83,7 @@ var _saved_item := ""  # goods the player was carrying when the run was saved
 var _seed_switch := -1  # --seed=N: a new run's seed (weather, alarms, the fence's item), to replay a failure (#96)
 var _saved_cars := {}  # car index -> seconds until it can be broken into again (#83)
 var _start_rng: RandomNumberGenerator  # the "start" place's own generator (world.gd)
+var _heat_switch := -1.0  # weather.gd's `forced_heat`, the same way
 var _rain_switch := -1.0  # weather.gd's `forced`: below 0 follows the shower schedule
 var title: CanvasLayer  # ui/title_screen.gd while the game is on the title, else null
 var _has_save := false  # the run was continued from a save (the title offers Continue)
@@ -112,6 +115,7 @@ const MapData := preload("res://scripts/map_data.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const PatrolCar := preload("res://scripts/patrol_car.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Hydrants := preload("res://scripts/world/hydrants.gd")
 const Regulars := preload("res://scripts/world/regulars.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
@@ -160,6 +164,10 @@ func _ready() -> void:
 		_rain_switch = 1.0 if switches["--rain"] is bool else clampf(float(switches["--rain"]), 0.0, 1.0)
 	elif switches.has("--screenshot") or switches.has("--pose") or switches.has("--bench"):
 		_rain_switch = 0.0
+	if switches.has("--heat"):  # holds a hot day, with the same exception
+		_heat_switch = 1.0
+	elif _rain_switch >= 0.0:
+		_heat_switch = 0.0
 	if switches.has("--continue-check"):
 		DebugTools.begin_continue_check()  # saves to a scratch file, never the player's
 	var creating := GameState.start_mode == &"create"
@@ -513,6 +521,7 @@ func build_city(text: String) -> void:
 		var weather := Weather.new()
 		weather.setup($Sun, we.environment, _builder.street_materials)
 		weather.forced = _rain_switch
+		weather.forced_heat = _heat_switch
 		add_child(weather)
 	_cops.places = _places
 	DrivableCar.edge = Outline.POLY
@@ -830,6 +839,10 @@ func _spawn_gameplay() -> void:
 	regulars.name = "Regulars"
 	_city.add_child(regulars)
 	regulars.setup(_builder, _places, _player, _cops, turf, placed)
+	hydrants = Hydrants.new()
+	hydrants.name = "Hydrants"
+	_city.add_child(hydrants)
+	hydrants.setup(_player, regulars, func(p): return Regulars.street_at(_builder.sign_spots, p))
 	_dress_streets(corners, lamps)
 	_spawn_pigeons()
 	_start_ambience()
@@ -1314,6 +1327,7 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	for spot in [_spawn_xz] + layout.values().map(func(l): return l.xz):
 		keep_off.append(Vector3(spot.x, spot.y, 4.0))
 	keep_off.append_array(regulars.keep_off())
+	keep_off.append_array(hydrants.keep_off())
 	for d in corners:
 		keep_off.append(Vector3(d.xz.x, d.xz.y, 2.0))
 	for s in lamps.spots:

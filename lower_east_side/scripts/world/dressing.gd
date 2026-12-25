@@ -39,6 +39,7 @@ var _b  # city_builder.gd
 var _avoid := {}  # 8 m cell -> [Vector3(x, y, meters to keep off)]
 var _ways := {}  # what has a way in -> where that starts, on the street
 var _samples := {}  # tile -> [street sample]
+var _hydrants := {}  # tile -> [{p, out}]
 var _fronts := {}  # tile -> [shop front]
 var _escapes := {}  # tile -> [fire escape]
 var _tiles := {}  # tile -> its Node3D
@@ -114,6 +115,15 @@ static func _sort_in(by: Dictionary, p: Vector2, what) -> void:
 	if not by.has(tile):
 		by[tile] = []
 	by[tile].append(what)
+
+## The hydrants on this tile and those next to it: {"p", "out" over the street}.
+func hydrants_near(p: Vector2) -> Array:
+	var out := []
+	var c := Tiles.tile_of(p)
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			out.append_array(_hydrants.get(c + Vector2i(x, y), []))
+	return out
 
 ## How thick it is laid on at p.
 static func share(p: Vector2) -> float:
@@ -243,7 +253,10 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 		var p: Vector2 = s.p + s.dir * along + out * (hw + 0.62)
 		if _on_walk(p) and _clear(p, -1.5):
 			hydrant = along
-			_put(small, "hydrant", p, rng.randf() * TAU, 1.0)
+			rng.randf()
+			_put(small, "hydrant", p, atan2(-out.x, -out.y), 1.0)  # its big mouth to the street
+			if not _hydrants.get(Tiles.tile_of(p), []).any(func(h): return h.p == p):
+				_sort_in(_hydrants, p, {"p": p, "out": -out, "name": ""})
 	var slots := maxi(1, int(span / SLOT))
 	for i in slots:
 		var along := (i + 0.5) * span / slots - span * 0.5 + rng.randf_range(-0.25, 0.25)

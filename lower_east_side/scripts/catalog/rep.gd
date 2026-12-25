@@ -9,6 +9,7 @@ const LEVELS: Array[int] = [0, 100, 300, 700]
 ## What an event is worth. Positive are gains, negative are losses (`bust`, `civilian`).
 const GAINS := {
 	&"job": 40, &"zone_taken": 60, &"push_defended": 30, &"business": 25, &"hustle": 2,
+	&"hydrant": 5, &"spray_cap": 10,
 	&"bust": -15, &"civilian": -5,
 }
 

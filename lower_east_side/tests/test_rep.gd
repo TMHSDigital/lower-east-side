@@ -14,7 +14,7 @@ static func run(t: SceneTree) -> void:
 	t._check(Rep.level_for(100) == 1 and Rep.level_for(299) == 1, "100 is level 1, 299 still is")
 	t._check(Rep.level_for(300) == 2 and Rep.level_for(699) == 2, "300 is level 2")
 	t._check(Rep.level_for(700) == 3 and Rep.level_for(5000) == 3, "700 is level 3, the top")
-	for key in [&"job", &"zone_taken", &"push_defended", &"business", &"hustle", &"bust", &"civilian"]:
+	for key in [&"job", &"zone_taken", &"push_defended", &"business", &"hustle", &"hydrant", &"spray_cap", &"bust", &"civilian"]:
 		t._check(Rep.GAINS.has(key), "the %s event has a value" % key)
 	t._check(Rep.GAINS[&"bust"] < 0 and Rep.GAINS[&"civilian"] < 0 and Rep.GAINS[&"hustle"] > 0, "losses are negative, hustles positive")
 

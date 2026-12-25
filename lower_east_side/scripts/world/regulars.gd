@@ -16,6 +16,7 @@ const Regular := preload("res://scripts/regular.gd")
 const Stoop := preload("res://scripts/world/stoop.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Spray := preload("res://scripts/world/spray.gd")
 const Neighbor := preload("res://scripts/neighbor.gd")
 const CoffeeBox := preload("res://scripts/coffee_box.gd")
 const DayNight := preload("res://scripts/day_night.gd")
@@ -93,18 +94,18 @@ func setup(builder, places, who: Node3D, the_cops: Node, the_turf: Node, placed:
 	cops = the_cops
 	turf = the_turf
 	_streets = builder.sign_spots
-	for def in Catalog.GROUPS:
+	for def in Catalog.GROUPS + Catalog.WATERS:
 		var g := frame(def)
 		if fits(g, builder, places) and _apart(g, get_parent()):
 			_build(g, places)
 			groups.append(g)
-	Pedestrian.groups = groups.map(func(g): return bend(g))
+	Pedestrian.groups = groups.filter(func(g): return not g.def.has("hydrant")).map(func(g): return bend(g))
 	var bodega = placed.get("bodega")
 	if bodega is Node3D:
 		var box := CoffeeBox.new()
 		bodega.get_parent().add_child(box)
 		box.global_transform = Transform3D((bodega as Node3D).global_basis, (bodega as Node3D).to_global(Vector3(-2.35, 0, -0.2)))
-	print("REGULARS groups=%d of %d" % [groups.size(), Catalog.GROUPS.size()])
+	print("REGULARS groups=%d of %d" % [groups.size(), Catalog.GROUPS.size() + Catalog.WATERS.size()])
 
 ## A group with its own axes: x along the wall, z out to the street.
 static func frame(def: Dictionary) -> Dictionary:
@@ -112,7 +113,7 @@ static func frame(def: Dictionary) -> Dictionary:
 	var turn := atan2(n.x, n.y)
 	var front: float = Stoop.DEEP if def.seat == "stoop" else 0.85
 	return {"def": def, "id": def.id, "origin": Vector3(def.at.x, 0.0, def.at.y), "basis": Basis(Vector3.UP, turn), "turn": turn,
-		"walk": def.walk, "front": front, "reach": [25.0, 25.0], "people": {}, "node": null, "hit": -INF, "left": 0.0}
+		"walk": def.walk, "front": front, "reach": [25.0, 25.0], "people": {}, "node": null, "hit": -INF, "left": 0.0, "on": not def.has("hydrant")}
 
 static func spot(g: Dictionary, x: float, z: float) -> Vector2:
 	var p: Vector3 = g.origin + (g.basis as Basis) * Vector3(x, 0, z)
@@ -232,7 +233,7 @@ func _process(delta: float) -> void:
 		var seen := cam.is_position_in_frustum(g.origin + Vector3(0, 1, 0)) and d < 60.0
 		for p in g.def.people:
 			var there: bool = g.people.has(p.who) and is_instance_valid(g.people[p.who])
-			var out: bool = (Catalog.out_at(p, hour) or g.has("all")) and float(_gone.get(p.who, -1.0)) < GameState.elapsed
+			var out: bool = ((g.on and Catalog.out_at(p, hour)) or g.has("all")) and float(_gone.get(p.who, -1.0)) < GameState.elapsed
 			if there and not out and not seen and d > 14.0 and g.people[p.who].state == Regular.IN_PLACE:
 				_send_off(g, p.who)
 			elif not there and out and d < COME and not made and (not seen or not g.get("met", false)):
@@ -289,16 +290,16 @@ func _put_out(g: Dictionary, p: Dictionary) -> Node3D:
 	r.player = player
 	add_child(r)
 	g.people[p.who] = r
-	if p.get("holds", "") == "cup":
+	if p.has("holds"):
 		r.hold_cup(true)
 	r.health.downed.connect(func(_k, source): _hurt(g, p.who, source, true))
 	r.health.hurt.connect(func(_a, _k, source): _hurt(g, p.who, source, false))
-	if p.who == Catalog.ADELE:
+	if p.who in [Catalog.ADELE, Catalog.CURTIS]:
 		var ear := Neighbor.new()
 		ear.street = self
 		ear.who = r
 		g.node.add_child(ear)
-		ear.position = Vector3(0.2, 0, g.front + 0.45)
+		ear.position = Vector3(0.2, 0, g.front + 0.45) if p.who == Catalog.ADELE else Vector3(p.x + 0.7, 0, p.z - 0.5)
 		r.tree_exiting.connect(ear.queue_free)
 	return r
 
@@ -418,6 +419,8 @@ func going_on(g: Dictionary) -> Array:
 	if Pedestrian.rain_in(get_tree()) > 0.25:
 		out.append("rain")
 	out.append_array(tags_now)
+	if Spray.now.get("at", Vector2.INF).distance_to(Vector2(g.origin.x, g.origin.z)) < 65.0:
+		out.append("hydrant")
 	var h := Catalog.clock(GameState.elapsed)
 	if h < 9.5:
 		out.append("morning")
@@ -604,8 +607,17 @@ func _glances(g: Dictionary) -> void:
 			r.look(o if o != r else null, o._height * (0.72 if o.seated() else 0.93))
 		else:
 			r.look(null)
-		if not r.acting() and rng.randf() < 0.12:
-			r.act(&"drink" if r.cup.visible else ([&"shrug", &"think", &"yawn"] if r.seated() else [&"nod", &"shrug", &"no"])[rng.randi() % 3])
+		if not r.acting() and r.spot.has("does"):
+			if rng.randf() < 0.55:
+				r.act(StringName(r.spot.does[rng.randi() % r.spot.does.size()]))
+		elif not r.acting() and not r.spot.has("base") and rng.randf() < 0.12:
+			r.act(&"drink" if r.cup.visible and r.spot.get("holds", "cup") == "cup" else ([&"shrug", &"think", &"yawn"] if r.seated() else [&"nod", &"shrug", &"no"])[rng.randi() % 3])
+
+## Somebody answers the player with one of these.
+func tell(r: Node3D, lines: Array) -> void:
+	_queue.clear()
+	say(r, _pick(lines))
+	_speak_in = rng.randf_range(PAUSE[0], PAUSE[1])
 
 # ---------------------------------------------------------------- the coffee
 

@@ -18,6 +18,7 @@ const TrafficNet := preload("res://scripts/traffic_net.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Perception := preload("res://scripts/npc/perception.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
+const Spray := preload("res://scripts/world/spray.gd")
 const CarBody := preload("res://scripts/vehicles/car_body.gd")
 const LENGTH := 4.8
 const SINK := 0.08 + Ground.CURB  # it rides at y 0.08, and is drawn on the roadway
@@ -1428,6 +1429,8 @@ func _physics_process(delta: float) -> void:
 	var target := 0.0 if blocker != BLOCK_NONE else speed_on(street)
 	if _tight:
 		target = minf(target, MEET_CRAWL)
+	if not Spray.now.is_empty():  # an open hydrant: slowly through the water, whoever may be in it
+		target = minf(target, Spray.limit(Vector2(global_position.x, global_position.z), Vector2(global_basis.z.x, global_basis.z.z)))
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.
 	var corner := _to_corner(SIGNAL_LEAD)
 	if corner < SIGNAL_LEAD and _plan.is_empty() and network.size() > 0:

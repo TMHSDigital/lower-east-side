@@ -50,6 +50,21 @@ const GROUPS: Array[Dictionary] = [
 		{"who": "Female_Adult_15", "seat": "step", "k": 3, "x": -0.42, "from": 18.0, "to": 29.5}]},
 ]
 
+## Those who come out when a hydrant is open (world/hydrants.gd): Curtis Boone and whoever is hot.
+## `hydrant`: where it stands along the wall. `does`: the moves they do again and again.
+const WATERS: Array[Dictionary] = [
+	{"id": "ludlow_water", "at": Vector2(-111.6, -50.4), "n": Vector2(-0.931, -0.366), "walk": 3.43, "seat": "stand", "hydrant": 0.0, "people": [
+		{"who": "Construction_Male_01", "seat": "stand", "x": 1.25, "z": 2.75, "turn": -62.0, "from": 5.0, "to": 29.0, "holds": "wrench"},
+		{"who": "Male_Adult_08", "seat": "stand", "x": -1.75, "z": 2.95, "turn": 38.0, "from": 5.0, "to": 29.0, "base": "dance"},
+		{"who": "Female_Adult_07", "seat": "stand", "x": -2.8, "z": 2.8, "turn": 52.0, "from": 5.0, "to": 29.0, "does": ["clap", "laugh", "cheer"]},
+		{"who": "Female_Adult_02", "seat": "stand", "x": 2.6, "z": 0.55, "turn": -30.0, "from": 5.0, "to": 29.0, "does": ["laugh", "clap"]}]},
+	{"id": "norfolk_water", "at": Vector2(93.9, -223.3), "n": Vector2(0.929, 0.371), "walk": 4.68, "seat": "stand", "hydrant": 0.0, "people": [
+		{"who": "Construction_Male_01", "seat": "stand", "x": 1.25, "z": 4.0, "turn": -62.0, "from": 5.0, "to": 29.0, "holds": "wrench"},
+		{"who": "Male_Adult_08", "seat": "stand", "x": -1.75, "z": 4.2, "turn": 38.0, "from": 5.0, "to": 29.0, "base": "dance"},
+		{"who": "Female_Adult_07", "seat": "stand", "x": -2.8, "z": 4.05, "turn": 52.0, "from": 5.0, "to": 29.0, "does": ["clap", "laugh", "cheer"]},
+		{"who": "Female_Adult_02", "seat": "stand", "x": 2.6, "z": 0.8, "turn": -30.0, "from": 5.0, "to": 29.0, "does": ["laugh", "clap"]}]},
+]
+
 ## Everybody's height. Hers is what is left of five foot seven.
 const TALL := {"Female_Party_02": 1.68, "Business_Male_07": 1.72, "Medical_Female_01": 1.63, "Male_Adult_06": 1.84,
 	"Female_Adult_09": 1.6, "Gardener_Male_01": 1.76, "Male_Adult_20": 1.8, "Sports_Male_04": 1.81, "Female_Adult_17": 1.69,
@@ -57,6 +72,7 @@ const TALL := {"Female_Party_02": 1.68, "Business_Male_07": 1.72, "Medical_Femal
 	"Male_Adult_11": 1.86, "Female_Adult_01": 1.66, "Female_Adult_14": 1.64, "Female_Adult_08": 1.71, "Business_Male_06": 1.78,
 	"Chef_Female_01": 1.61, "Sports_Female_02": 1.67, "Female_Adult_15": 1.72, "Construction_Male_01": 1.79}
 
+const CURTIS := "Construction_Male_01"  # Curtis Boone, water commissioner. Nobody appointed him.
 const ADELE := "Female_Party_02"  # Mrs. Adele Baptiste. Has seen everything and will testify to none of it.
 
 ## The people of all groups, each once.

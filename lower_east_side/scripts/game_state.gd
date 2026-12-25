@@ -102,6 +102,8 @@ var closet: Dictionary = Look.clean_closet({}, Look.DEFAULT)  # the clothes owne
 ## from before the creator, later on.
 var look_offered := false
 var coffee := false  # has a cup of coffee on them, bought by the bodega (coffee_box.gd)
+var wrench := false  # Curtis Boone's spare: opens hydrants (world/hydrants.gd)
+var spray_cap := false  # has one on them
 var tip_until := -1.0  # until this moment of play the minimap shows where the patrol cars are, however far
 var queued_toast := ""  # a notice raised before the HUD exists (the old-save one); main.gd shows it once the HUD is up
 var run_seed := 0  # weather, car alarms and the fence's wanted item; places come from world.gd
@@ -322,7 +324,7 @@ func to_save() -> Dictionary:
 			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels,
 			"protection": protection, "since_defense": since_defense,
 			"job_runs": job_runs, "bills": bills, "turf_rev": turf_rev,
-			"look": look, "closet": closet, "look_offered": look_offered, "coffee": coffee}
+			"look": look, "closet": closet, "look_offered": look_offered, "coffee": coffee, "wrench": wrench, "spray_cap": spray_cap}
 
 ## True if a tag is up at the spot p (within a metre, so a save's rounding still matches).
 func tagged_at(p: Vector2) -> bool:
@@ -379,6 +381,8 @@ func load_save(d: Dictionary) -> void:
 	closet = Look.clean_closet(d.get("closet"), look)
 	look_offered = typeof(d.get("look_offered")) == TYPE_BOOL and d.look_offered
 	coffee = typeof(d.get("coffee")) == TYPE_BOOL and d.coffee
+	wrench = typeof(d.get("wrench")) == TYPE_BOOL and d.wrench
+	spray_cap = typeof(d.get("spray_cap")) == TYPE_BOOL and d.spray_cap
 	business_levels = saved_counts(d.get("business_levels"))
 	protection = saved_counts(d.get("protection"))
 	var calm = d.get("since_defense")
@@ -520,6 +524,8 @@ func reset() -> void:
 	closet = Look.clean_closet({}, look)
 	look_offered = false
 	coffee = false
+	wrench = false
+	spray_cap = false
 	tip_until = -1.0
 	business_levels = {}
 	protection = {}
