@@ -341,6 +341,12 @@ Working on the code:
 - The project targets Godot 4.5; use 4.5 APIs only. CI also runs 4.7.1.
 - A change to the gameplay comes with a check in the autotest or a unit test that would catch it breaking.
 
+<a id="releases"></a>
+
+## Releases
+
+[`CHANGELOG.md`](CHANGELOG.md) says what is new in each version, and [`docs/releasing.md`](docs/releasing.md) how a version is made. Releases on GitHub are a number and notes: the game itself is not offered for download here.
+
 <a id="roadmap"></a>
 
 ## Roadmap

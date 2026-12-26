@@ -1,0 +1,51 @@
+# Changelog
+
+What is new in each version of Lower East Side, for the people who play it. The numbers follow [Semantic Versioning](https://semver.org): 0.x means the game is still being made, and 1.0.0 is kept for the finished game.
+
+New entries go under Unreleased, in plain words: what a player notices, not how it was built. `tools/release.ps1 -Prepare` puts a number and a date over them, and the text under that number becomes the release notes.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+The first numbered version of Lower East Side: an open-world crime game on the real streets of Manhattan's Lower East Side, sometime in the 90s. You start with nothing and hustle your way up. It is still in development, so expect rough edges.
+
+### The neighborhood
+
+- The whole Lower East Side, from Houston Street to the Brooklyn Bridge and the East River, with about 2,000 buildings standing where the real ones do.
+- Day and night, rain showers, and heat waves when people open the hydrants.
+- Shop windows with goods that fit the sign, fire escapes, water tanks, trash bags and old furniture on the curb.
+- Traffic that follows the real streets, people on the sidewalks, pigeons, and 22 regulars on the stoops who each have their own hours and something to say about you.
+
+### Making money
+
+- Break into parked cars and sell what you find to the fence.
+- Run a street card game, shoot dice, pick pockets, or spray tags for a crew.
+- Do jobs for two contacts: Lenny Two-Carts from the start, and Dot Varga once people know your name.
+- Buy the bodega, then the laundromat, then the pizzeria. Collect from their registers, pay the bills and upgrade them.
+- Keep your cash safe in the stash, where the police can't take it.
+
+### Trouble
+
+- Every crime raises your heat, from two cops on foot to a manhunt with guns. Lay low or lose them to cool off.
+- Fight with fists, knuckles, a bat or a handgun.
+- Take blocks from the Vesper Boys, and hold them when they come back.
+- Steal a car, parked or stuck in traffic, drive it, dent it and jump out of it. Get chased by patrol cars.
+
+### You
+
+- Make your own character at the barber, the pharmacy and the thrift shop. Change your hair and clothes later for cash.
+- A map with waypoints, a minimap, a ledger of what you own, and an arrow to what comes next.
+- Play with keyboard and mouse or with a controller. The keyboard keys can be changed.
+- The game saves by itself, and Continue picks up where you left off.
+
+### Known problems
+
+- Now and then two cars in traffic drive partly into each other.
+- Cars drive straight through pay phones, mailboxes, meters and furniture on the curb, as if they weren't there.
+- The street may still flicker in places while you run. The main cause is fixed, but we aren't sure it was the only one.
+- The arrow never leads to the dice game or to Lenny's package runs, and the map doesn't show the card game, the dice or the gates to tag.
+- Most shops have no door yet, and nobody stands inside them.
+- There is one volume for everything, no setting for bigger text, and the game is in English only.
+- It hasn't been tried on many computers. If it runs slowly, turn on Low graphics in the settings.
+- There is one rival crew so far, and no ending yet.
