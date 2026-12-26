@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://byytr4kxryqt0"
-path="res://.godot/imported/parcel.webp-18e4f328e6c417325b0fb074b500329e.ctex"
+path.s3tc="res://.godot/imported/parcel.webp-18e4f328e6c417325b0fb074b500329e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/carry/parcel.webp"
-dest_files=["res://.godot/imported/parcel.webp-18e4f328e6c417325b0fb074b500329e.ctex"]
+dest_files=["res://.godot/imported/parcel.webp-18e4f328e6c417325b0fb074b500329e.s3tc.ctex"]
 
 [params]
 

@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://2ui5hajocw60"
-path="res://.godot/imported/bag.webp-81d1399aa1218f4294e03021fe7ede94.ctex"
+path.s3tc="res://.godot/imported/bag.webp-81d1399aa1218f4294e03021fe7ede94.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/carry/bag.webp"
-dest_files=["res://.godot/imported/bag.webp-81d1399aa1218f4294e03021fe7ede94.ctex"]
+dest_files=["res://.godot/imported/bag.webp-81d1399aa1218f4294e03021fe7ede94.s3tc.ctex"]
 
 [params]
 

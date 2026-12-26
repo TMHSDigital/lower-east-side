@@ -2,6 +2,9 @@
 .godot/
 lower_east_side/.godot/
 
+# Written by an import; new ones aren't committed (AGENTS.md)
+*.uid
+
 # Written by tools/test.ps1 for a windowed run and removed when it ends
 lower_east_side/override.cfg
 

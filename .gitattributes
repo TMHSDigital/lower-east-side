@@ -5,3 +5,6 @@
 *.tscn text eol=lf
 lower_east_side/data/places.json text eol=lf
 lower_east_side/data/zones.json text eol=lf
+# Godot writes these with LF; checked out any other way, a first import changes all of them.
+*.import text eol=lf
+*.gdshaderinc text eol=lf
