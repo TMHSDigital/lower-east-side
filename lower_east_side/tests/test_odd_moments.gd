@@ -430,6 +430,14 @@ static func _menus(t: SceneTree) -> void:
 	down.pressed = true
 	menu._input(down)
 	t._check(menu._scroll.scroll_vertical > 0, "down scrolls the ledger")
+	var pad_b := InputEventJoypadButton.new()
+	pad_b.button_index = JOY_BUTTON_B
+	pad_b.pressed = true
+	menu._input(pad_b)
+	t._check(not menu.visible and not menu.get_tree().paused, "B on a controller closes the pause menu, as it closes everything else")
+	menu._input(pad_b)
+	t._check(not menu.visible, "and doesn't open it")
+	menu.open()
 	menu.show_menu()
 	menu._start_rebind("jump")
 	var f := InputEventKey.new()

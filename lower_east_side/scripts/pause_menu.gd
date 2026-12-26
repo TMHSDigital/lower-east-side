@@ -425,7 +425,8 @@ func _input(event: InputEvent) -> void:
 			return
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	var start: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
-	if not (esc or start):
+	var back: bool = visible and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+	if not (esc or start or back):
 		return
 	if visible:
 		close()
