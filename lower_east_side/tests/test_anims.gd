@@ -31,6 +31,7 @@ static func run(t: SceneTree) -> void:
 	cop.free()
 
 	_poses(t, holder, ap)
+	_loose_hands(t, holder, ap)
 
 	Art.play(holder, &"punch_1")
 	t._check(ap.current_animation == "punch_1", "Art.play starts a clip by name")
@@ -88,6 +89,18 @@ static func _poses(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
 				same = maxf(same, p.distance_to(_at(sk, ap, pair[1], k / 10.0, b)))
 				back = maxf(back, p.distance_to(_at(sk, ap, pair[1], 1.0 - k / 10.0, b)))
 		t._check(same > 0.3 and back > 0.3, "'%s' and '%s' are different moves (%.2f m apart, %.2f backward)" % [pair[0], pair[1], same, back])
+
+## Nobody walks with fists: the fingers are as open as when standing about, not as in a fight.
+static func _loose_hands(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
+	var sk: Skeleton3D = holder.find_children("*", "Skeleton3D", true, false)[0]
+	var hand := sk.find_bone("Bip01 R Hand")
+	var tip := sk.find_bone("Bip01 R Finger22")
+	var open := {}
+	for clip in [&"idle", &"idle_fight", &"walk", &"run"]:
+		open[clip] = _at(sk, ap, clip, 0.3, hand).distance_to(_at(sk, ap, clip, 0.3, tip))
+	var fist: float = open[&"idle_fight"]
+	t._check(open[&"walk"] > lerpf(fist, open[&"idle"], 0.6), "walking, the hands hang open (%s)" % open)
+	t._check(open[&"run"] > lerpf(fist, open[&"idle"], 0.2), "running, they are no hard fists (%s)" % open)
 
 ## Where a bone is in the world, `part` of the way through a clip.
 static func _at(sk: Skeleton3D, ap: AnimationPlayer, clip: StringName, part: float, bone: int) -> Vector3:
