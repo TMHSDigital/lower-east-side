@@ -14,6 +14,7 @@ const DT := 1.0 / 60.0
 static func run(t: SceneTree) -> void:
 	_plates(t)
 	_brake_lamps(t)
+	_doorways(t)
 	await _rides(t)
 	await _corner(t)
 	_far_off(t)
@@ -43,6 +44,14 @@ static func _brake_lamps(t: SceneTree) -> void:
 			t._check(body.grow(0.01).encloses(a) and a.end.z < 0.0, "%s: they are on the car, at the back (%s in %s)" % [id, a, body])
 			t._check(absf(a.position.x + a.end.x) < 0.1 and a.size.y < 0.6, "%s: one on either side, no taller than a lamp (%s)" % [id, a])
 		car.free()
+
+## No trash in front of a door.
+static func _doorways(t: SceneTree) -> void:
+	var d = load("res://scripts/world/dressing.gd").new()
+	d._ways[Vector2(10, 0)] = Vector2(10, 12)
+	t._check(not d._off_ways(Vector2(11.5, 3)) and not d._off_ways(Vector2(8.2, 0)), "trash keeps out of the way to a door")
+	t._check(d._off_ways(Vector2(13.5, 3)) and d._off_ways(Vector2(60, 3)), "and lies beside it")
+	d.free()
 
 static func _plates(t: SceneTree) -> void:
 	var seen := {}

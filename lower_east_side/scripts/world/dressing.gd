@@ -20,6 +20,7 @@ const Tiles := preload("res://scripts/world/tiles.gd")
 const RICH: Array[Rect2] = [Rect2(-330, -270, 260, 230), Rect2(-260, -60, 330, 190)]
 const PULL_OUT := 14.0  # meters from a car that can be stolen to the next one parked, so it can be driven off
 const WAY := 1.6  # meters: a car parked at the curb leaves this much free either side of a way in, and more
+const DOORWAY := 2.4  # meters either side of it without trash
 const LAYER := 32  # solid to the player and to driven cars, unseen by everyone else
 const DIR := "res://assets/props/"
 const SLOT := 6.3  # meters of curb a parked car takes
@@ -273,21 +274,29 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 		var mid := rng.randf_range(-0.4, 0.4) * span
 		for i in rng.randi_range(3, 9):
 			var p: Vector2 = s.p + s.dir * (mid + rng.randfn(0.0, 0.75)) + out * (hw + 0.42 + rng.randf() * 0.55)
-			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5):
+			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5) and _off_ways(p):
 				var kind: String = "bag" if rng.randf() < 0.78 else "box"
 				_put(small, kind, p, rng.randf() * TAU, rng.randf_range(0.8, 1.15), 0.42 if i > 5 and kind == "bag" else 0.0)
 		if rng.randf() < 0.3:
 			var p: Vector2 = s.p + s.dir * (mid + 1.7) + out * (hw + 0.55)
-			if _on_walk(p) and _clear(p, -2.5):
+			if _on_walk(p) and _clear(p, -2.5) and _off_ways(p):
 				_put(small, "tire", p, rng.randf() * TAU, 1.0)
 	var wall := _wall_at(s.p, out, hw)
 	if wall > 0.0 and rng.randf() < 0.4 * thick:  # cans by the door
 		for i in rng.randi_range(1, 3):
 			var p: Vector2 = s.p + s.dir * (rng.randf_range(-0.3, 0.3) * span * 0.2 + i * 0.75) + out * (wall - 0.5)
-			if _on_walk(p) and not _b.in_building(p) and _clear(p, -1.0):
+			if _on_walk(p) and not _b.in_building(p) and _clear(p, -1.0) and _off_ways(p):
 				_put(small, "can", p, rng.randf() * TAU, 1.0)
 	elif wall < 0.0 and rng.randf() < 0.9 * thick:
 		_fence(node, s, out, hw, span)
+
+## Whether p is beside every way from the street to a door, not in it: trash is no wall, but nobody
+## puts it out in front of a shop.
+func _off_ways(p: Vector2) -> bool:
+	for from: Vector2 in _ways:
+		if absf(from.x - p.x) < 20.0 and absf(from.y - p.y) < 20.0 and Geometry2D.get_closest_point_to_segment(p, from, _ways[from]).distance_to(p) < DOORWAY:
+			return false
+	return true
 
 func _on_walk(p: Vector2) -> bool:
 	var o: float = -_b.ground.to_curb(p)
