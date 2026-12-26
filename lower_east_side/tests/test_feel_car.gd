@@ -189,7 +189,7 @@ static func _in_and_out(t: SceneTree) -> void:
 		c.body._process(DT)
 		p._seat_visual()
 		Art.anim_player(p._model).advance(DT)
-		var head: Vector3 = c.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))).origin
+		var head: Vector3 = c.seen_transform().affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))).origin
 		if absf(head.x) < 0.6:
 			through = maxf(through, head.y + 0.12 - roof)
 		wide = maxf(wide, c.body.door_open(1.0))
@@ -213,6 +213,11 @@ static func _in_and_out(t: SceneTree) -> void:
 		seen = p._visual.global_position
 		frames += 1
 	t._check(frames * DT < 2.0 and jump < 0.12 and p._visual.global_position.distance_to(p.global_position) < 0.05, "on their feet where they stand after %.2f s, without a jump (%.2f m in a step)" % [frames * DT, jump])
-	p.free()
+	# The car stands on its wheels, not in the ground.
+	for i in 30:
+		await t.physics_frame
+	c._process(1.0)
+	t._check(c.is_on_floor() and absf(c.seen_transform().origin.y) < 0.02, "the wheels stand on the ground (%.2f m)" % c.seen_transform().origin.y)
 	c.free()
+	p.free()
 	ground.free()

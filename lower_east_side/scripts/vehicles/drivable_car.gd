@@ -107,7 +107,8 @@ var _steer := 0.0  # where the front wheels are, -1..1
 var _gas := 0.0  # the pedal, for the sound
 var _revs := 0.6
 var _on_road := true
-var _drop := 0.0  # how far below the physics' ground it is drawn, on the roadway
+const CLEAR := 0.1  # a hand's width between the wheels' foot and the box that rests on the ground
+var _drop := CLEAR  # how far above its place it is drawn: the box rests on the ground, the wheels must too
 var _tick_from := Transform3D()
 var _tick_to := Transform3D()
 var _smoke: CPUParticles3D
@@ -171,9 +172,9 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(WIDTH, HEIGHT - 0.1, LENGTH)
+	box.size = Vector3(WIDTH, HEIGHT - CLEAR, LENGTH)
 	cs.shape = box
-	cs.position.y = 0.1 + box.size.y * 0.5  # a hand's width of ground clearance
+	cs.position.y = CLEAR + box.size.y * 0.5
 	add_child(cs)
 	_visual = Node3D.new()
 	_visual.name = "Body"
@@ -473,7 +474,7 @@ func _end_tick() -> void:
 
 func _process(delta: float) -> void:
 	if _visual:
-		_drop = move_toward(_drop, Ground.height_at(Vector2(global_position.x, global_position.z)) if is_on_floor() else _drop, delta * 0.9)
+		_drop = move_toward(_drop, CLEAR + Ground.height_at(Vector2(global_position.x, global_position.z)) if is_on_floor() else _drop, delta * 0.9)
 		_visual.transform = global_transform.affine_inverse() * seen_transform()
 	var night := TrafficCar.lit > 0.01
 	if _light_mesh:
