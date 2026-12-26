@@ -67,6 +67,8 @@ const Controls := preload("res://scripts/controls.gd")
 const GET_UP_TIME := 1.45  # seconds getting up off the ground takes
 const FIGHT_STANCE := 4.0  # seconds after a swing or a shot the player still stands ready to fight
 const Sway := preload("res://scripts/sway.gd")
+const Errand := preload("res://scripts/errand.gd")
+const Reach := preload("res://scripts/reach.gd")
 const Held := preload("res://scripts/held.gd")
 const Steps := preload("res://scripts/steps.gd")
 const CLOSE := 0.55  # of a weapon's reach: how near a swing steps up to its target...
@@ -96,6 +98,10 @@ var _tumble := 0.0  # seconds of the roll left
 var _last_swing := &""
 var _face_down := false  # how they went down
 var _down_way := Vector3.ZERO  # and which way they turn as they fall, toward the blow or straight away from it
+const LEAN_IN := 3.0  # meters from the camera, looking on at the dice
+var errand: Errand = null  # what a hustle has them walk to, while it lasts
+var lean_in := false  # the view comes closer, to something small on the ground
+var _leaning := 0.0
 var _rising := 0.0  # seconds of getting up left: no steps and no blows until then
 var _tumble_way := Vector3.ZERO
 var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
@@ -517,6 +523,8 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var pivot := Transform3D(global_transform.basis, drawn) * _pivot.transform
 	# Aiming moves the camera in, over the right shoulder (as far as a wall there allows).
 	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
+	_leaning = move_toward(_leaning, 1.0 if lean_in else 0.0, delta * 1.6)
+	dist = lerpf(dist, minf(dist, LEAN_IN), smoothstep(0.0, 1.0, _leaning))
 	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
 	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
 	if _out > 0.0:
@@ -890,6 +898,55 @@ func _hip_dir() -> Vector3:
 	v.y = 0.0
 	return v.normalized() if v.length() > 0.01 else Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y))
 
+## For a hustle the player goes to `place` by themselves and turns to `work` there (both
+## Callables that give a spot in the world). The errand returned says when they are there.
+func send(place: Callable, work: Callable, speed := 3.0) -> Errand:
+	let_go()
+	errand = Errand.new(place, work, speed)
+	return errand
+
+## The errand is over, and the hand comes back.
+func let_go() -> void:
+	if errand != null:
+		errand.over = true
+		errand = null
+	var arm := Reach.of(_model, false)
+	if arm:
+		arm.back()
+
+## The right hand goes out to `where`, a Callable that gives a spot in the world.
+func reach(where: Callable, grip := false) -> SkeletonModifier3D:
+	var arm := Reach.of(_model)
+	if arm:
+		arm.to(where, grip)
+	return arm
+
+## One of the moves for a hustle, with the feet staying put for `hold` seconds after it began.
+func play_move(clip: StringName, hold := 0.0) -> void:
+	_rising = maxf(_rising, hold)
+	if _model:
+		Art.play(_model, clip)
+
+func figure() -> Node3D:
+	return _model
+
+func _on_errand(delta: float) -> Vector2:
+	errand.secs += delta
+	var go: Vector2 = errand.way(global_position)
+	var to: Vector3 = errand.facing(global_position) if errand.close(global_position) else Vector3(go.x, 0, go.y)
+	if to.length() > 0.05:
+		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(to.x, to.z), 1.0 - exp(-TURN * delta))
+		if _model:
+			_model.rotation.y = _body.rotation.y
+	return go
+
+## Walking there like anybody, then small steps beside the work (steps.gd).
+func _errand_feet(delta: float) -> void:
+	var hs := Vector2(velocity.x, velocity.z).length()
+	Look.move(_model, 0.0 if errand.close(global_position) else hs)
+	Ground.follow(_model, global_position, delta)
+	Steps.walk(_model, hs)
+
 ## Turns the body (and model) to face along dir on the ground.
 func _face(dir: Vector3) -> void:
 	if Vector2(dir.x, dir.z).length() < 0.01:
@@ -944,6 +1001,8 @@ func _process(delta: float) -> void:
 	_since_swing += delta
 	_since_shot += delta
 	_swing_tick(delta)
+	if errand != null and (aiming or blocking or vehicle != null or not _blow.is_empty() or health.is_down()):
+		let_go()  # something else came up
 	_show_weapon()
 	_update_aim(delta)
 	var hud = get_tree().get_first_node_in_group("hud")
@@ -967,7 +1026,7 @@ func _process(delta: float) -> void:
 
 ## The weapon in hand is there to see, but for at the wheel.
 func _show_weapon() -> void:
-	var want: String = "" if vehicle != null or _boarding != null else inventory.current
+	var want: String = "" if vehicle != null or _boarding != null or errand != null else inventory.current
 	if want != _in_hand and _model:
 		_in_hand = want
 		Held.show(_model, want)
@@ -1410,6 +1469,10 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		velocity.x = 0
 		velocity.z = 0
+		if errand != null:
+			var go := _on_errand(delta)
+			velocity.x = go.x
+			velocity.z = go.y
 		if health.is_down() and _down_way != Vector3.ZERO:
 			_face(Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y)).slerp(_down_way.normalized(), 1.0 - exp(-10.0 * delta)))
 		if _tumble > 0.0:
@@ -1417,6 +1480,8 @@ func _physics_process(delta: float) -> void:
 			if _model and _boarding == null:
 				Ground.follow(_model, global_position, delta)
 		move_and_slide()
+		if errand != null and _model:
+			_errand_feet(delta)
 		_stay_in()
 		_footsteps(0.0)
 		_end_tick()
@@ -1435,6 +1500,9 @@ func _physics_process(delta: float) -> void:
 	var target := Vector2(dir.x, dir.z) * speed
 	if _since_swing < SWING_BACK:
 		target *= SWING_SLOW
+	var on_errand := errand != null and input == Vector2.ZERO
+	if on_errand:
+		target = _on_errand(delta)
 	var flat := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z)
 	var was := flat
 	if _lunge != Vector3.ZERO:
@@ -1463,10 +1531,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_stay_in()
 	var hs := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z).length()
-	if _model and _boarding == null and not blocking and not aiming and not _in_air(hs):
+	if on_errand and _model:
+		_errand_feet(delta)
+	elif _model and _boarding == null and not blocking and not aiming and not _in_air(hs):
 		var gun := gun_in_hand()
 		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else Melee.stance(inventory.current))
-	if _model and _boarding == null:  # who is still getting out is seen in the car
+	if _model and _boarding == null and not on_errand:  # who is still getting out is seen in the car
 		Ground.follow(_model, global_position, delta)
 		if is_on_floor():
 			Steps.walk(_model, Vector2(velocity.x, velocity.z).length())

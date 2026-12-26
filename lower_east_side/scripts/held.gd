@@ -39,6 +39,19 @@ static func show(holder: Node3D, weapon: String) -> void:
 	mi.transform = _held(hand, want)
 	mi.visible = want != ""
 
+## Puts any small thing in the right hand, its own middle in the middle of the fist; drop it by
+## freeing it.
+static func carry(holder: Node3D, thing: Node3D) -> bool:
+	var hand := _hand(holder)
+	if hand == null and holder:
+		hand = _attach(holder)
+	if hand == null:
+		return false
+	var g: Dictionary = GRIPS[hand.bone_name]
+	hand.add_child(thing)
+	thing.position = g.fist / g.unit
+	return true
+
 ## What is in the figure's hand: "" for nothing.
 static func shown(holder: Node3D) -> String:
 	var hand := _hand(holder)
