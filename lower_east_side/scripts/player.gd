@@ -628,7 +628,7 @@ func attack() -> StringName:
 	var w := WeaponCatalog.by_id(inventory.current)
 	if w.is_empty() or w.kind != "melee":
 		w = WeaponCatalog.by_id("fists")
-	var step := Melee.combo_step(_combo, _since_swing)
+	var step := Melee.combo_step(_combo, _since_swing, float(w.rate))
 	_combo = step
 	_since_swing = 0.0
 	_swing_cool = float(w.rate)

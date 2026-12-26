@@ -57,6 +57,8 @@ static func run(t: SceneTree) -> void:
 	t._check(Melee.combo_step(0, 0.4) == 1 and Melee.combo_step(1, 0.4) == 2, "quick swings go 0, 1, 2")
 	t._check(Melee.combo_step(2, 0.4) == 0, "after the third it goes round to 0")
 	t._check(Melee.combo_step(1, 0.81) == 0, "a pause over 0.8 s starts over")
+	var slow := float(WeaponCatalog.by_id("bat").rate)
+	t._check(Melee.combo_step(0, slow + 0.1, slow) == 1 and Melee.combo_step(0, slow + 0.5, slow) == 0, "a bat is slow, but its second swing can be reached")
 
 	# Block.
 	t._check(is_equal_approx(Melee.blocked(20.0, Damage.MELEE, true), 10.0), "a guard halves a melee blow")

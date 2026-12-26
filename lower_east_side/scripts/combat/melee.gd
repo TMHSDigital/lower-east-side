@@ -7,6 +7,7 @@ const Damage := preload("res://scripts/combat/damage.gd")
 const Sway := preload("res://scripts/sway.gd")
 
 const COMBO_WINDOW := 0.8  # seconds: a swing later than this after the last starts the combo over
+const COMBO_SLACK := 0.35  # ...or, with a slow weapon, this long after it can swing again
 const COMBO_STEPS := 3  # punch 1, 2, 3; the third staggers
 const STAGGER_TIME := 1.0  # seconds a staggered target stays open to a takedown
 const BLOCK_FACTOR := 0.5  # a held guard takes this share of a melee blow
@@ -70,10 +71,10 @@ static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, target: No
 	return hit.is_empty() or hit.collider == target or hit.collider == target.get("vehicle")
 
 ## The combo step (0, 1 or 2) of a swing made `since_last` seconds after a swing at
-## step `prev_step`. A pause longer than COMBO_WINDOW, or no previous swing (-1),
+## step `prev_step`, with a weapon that swings every `rate` seconds. A pause longer than COMBO_WINDOW, or no previous swing (-1),
 ## starts again at 0; after the third step it goes round to 0.
-static func combo_step(prev_step: int, since_last: float) -> int:
-	if prev_step < 0 or since_last > COMBO_WINDOW:
+static func combo_step(prev_step: int, since_last: float, rate := 0.0) -> int:
+	if prev_step < 0 or since_last > maxf(COMBO_WINDOW, rate + COMBO_SLACK):
 		return 0
 	return (prev_step + 1) % COMBO_STEPS
 
