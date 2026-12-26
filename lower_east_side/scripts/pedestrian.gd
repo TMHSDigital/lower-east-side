@@ -62,6 +62,8 @@ const GET_UP_TIME := 1.5  # standing up, before running off
 const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
 const OFF_LINE := 1.2  # meters off their line from which somebody who got up goes back to it on foot
+const DODGE_PACE := 6.0  # metres a second as they jump
+const DODGE_STAY := 1.2  # seconds they stay there
 const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
 
 var height := 0.0  # meters tall; 0 = as it comes
@@ -107,6 +109,9 @@ var _boarding = null  # getting out of a car that was taken from them (vehicles/
 var _spot := Vector3.ZERO  # where they stand after it
 var _over := 0.0  # seconds left of climbing over a barrier
 var _back := false  # up again off their line, on the way back to it
+var _leap := Vector2.ZERO  # where such a jump takes them...
+var _bumped := 0.0  # seconds since a slow car pushed them are still less than this
+var _leap_t := 0.0  # ...and the seconds left of it and of staying there
 var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
 
 # One set of umbrella meshes and materials for everyone: a cheap cone and a stick.
@@ -214,6 +219,7 @@ func start(pts: PackedVector2Array, hw: float, seg: int, s: float, dir: int, t :
 	_t = t if t >= 0.0 else (0.0 if _dir == 1 else _seg_len())
 	_flee = 0.0
 	_dodge = Vector2.ZERO
+	_leap_t = 0.0
 	_place()
 
 ## Runs from at along the sidewalk for FLEE_TIME. A walker already running keeps
@@ -245,9 +251,32 @@ func dodge(from: Vector3, dir: Vector3, spd: float) -> bool:
 	var d := Vector2(dir.x, dir.z).normalized()
 	var across := Vector2(-d.y, d.x)
 	var off := Vector2(position.x - from.x, position.z - from.z)
-	_dodge = across * DODGE_STEP * (1.0 if off.dot(across) >= 0.0 else -1.0)
-	_place()
+	var to := across * DODGE_STEP * (1.0 if off.dot(across) >= 0.0 else -1.0)
+	if is_inside_tree() and _boxed(get_world_3d().direct_space_state, position + Vector3(0, 0.8, 0), Vector3(to.x, 0.0, to.y)):
+		to = -to  # a wall there
+	_leap = _dodge + to
+	_leap_t = DODGE_STEP / DODGE_PACE + DODGE_STAY
 	return true
+
+## A slow car pushes them, `way` in m/s, for this tick: they stumble along with it, then run.
+func nudged(car: Node3D, way: Vector3, delta: float) -> void:
+	if is_down() or _boarding != null:
+		return
+	_leap_t = 0.0
+	var by := way * delta
+	if not is_inside_tree() or not _boxed(get_world_3d().direct_space_state, position + Vector3(0, 0.8, 0), by + way.normalized() * 0.4, [car.get_rid()]):
+		_put(position + by)
+	if _bumped <= 0.0:
+		scare(car.global_position)
+		_hit_from = (car.global_position - position) * Vector3(1, 0, 1)
+		_hold_t = FLINCH
+		if _model:
+			Art.play(_model, &"hit_head", 1.0, 0.08)
+			_anim = -2.0
+	_bumped = FLINCH
+	_hold_t = maxf(_hold_t, 0.1)  # not a step of their own while it pushes
+	if _model:
+		Steps.walk(_model, way.length())
 
 ## The way the walker's current stretch of sidewalk runs, as a unit vector (the poses and
 ## the autotest stand a car or the player relative to it).
@@ -406,6 +435,7 @@ func _physics_process(delta: float) -> void:
 	if _stagger_left > 0.0:
 		_stagger_left -= delta
 		staggered = _stagger_left > 0.0
+	_bumped -= delta
 	if _hold_t > 0.0:
 		_hold_t -= delta
 		_face_blow(delta)
@@ -416,7 +446,11 @@ func _physics_process(delta: float) -> void:
 		_flee = maxf(0.0, _flee - delta)
 		_go_back(delta)
 		return
-	if _dodge != Vector2.ZERO:
+	if _leap_t > 0.0:
+		_leap_t -= delta
+		_dodge = _dodge.move_toward(_leap, DODGE_PACE * delta)
+		_place()
+	elif _dodge != Vector2.ZERO:
 		_dodge = _dodge.move_toward(Vector2.ZERO, DODGE_BACK * delta)
 		_place()
 	if player and not network.is_empty():
@@ -674,8 +708,8 @@ func _go_back(delta: float) -> void:
 		_hit_from = Vector3(way.x, 0.0, way.y)  # turned into their way gently, not in one frame
 		remove_from_group("lying")
 
-static func _boxed(space: PhysicsDirectSpaceState3D, from: Vector3, by: Vector3) -> bool:
-	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + by, Thrown.HARD)).is_empty()
+static func _boxed(space: PhysicsDirectSpaceState3D, from: Vector3, by: Vector3, but: Array[RID] = []) -> bool:
+	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + by, Thrown.HARD, but)).is_empty()
 
 func _struck(source: Node) -> void:
 	if source is Node3D and source.is_inside_tree() and is_inside_tree():

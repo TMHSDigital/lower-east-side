@@ -255,6 +255,7 @@ static func run(t: SceneTree) -> void:
 	var spd_ok := true
 	for i in int(6.0 / DT):
 		m.drive_input(clampf((8.0 - m.speed) * 0.5, -1.0, 1.0), 0.0, false, DT)
+		dodger._physics_process(DT)  # they step aside on foot, which takes them a moment
 		spd_ok = spd_ok and m.speed <= DrivableCar.DODGE_SPEED
 	t._check(spd_ok and not dodger.is_down() and m.global_position.z > 32.0, "a walker in the way of a slow car jumps aside (x off %.1f)" % (dodger.position.x - X0 - 170))
 	m.free()

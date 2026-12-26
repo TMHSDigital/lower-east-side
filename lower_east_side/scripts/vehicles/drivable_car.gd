@@ -68,6 +68,7 @@ const GLASS_FROM := 9.0  # ...and one this hard breaks glass
 const FLIP_TIME := 3.0  # seconds on its side or roof before it is put back on its wheels
 const STUCK_TIME := 1.0  # seconds with its middle inside a building before it is moved out
 const HIT_SPEED := 5.0  # m/s: slower than this, a person is only bumped and runs
+const BUMP_ASIDE := 2.4  # m/s the slow ones push whoever is in the way aside
 const DODGE_SPEED := 10.0  # m/s: up to this, a walker in the way jumps aside in time
 const RAM_DAMAGE := 2.5  # melee damage to a fighter per m/s
 const RECYCLE_DIST := 200.0
@@ -781,7 +782,8 @@ func _room_for_car(p: Vector2, dir: Vector2, also := 0) -> bool:
 
 ## People near the car: a walker in its path jumps aside if the car is slow enough to
 ## see coming; anyone in the footprint at speed is run down (a knockdown: heat and rep
-## through their own hurt rules, as for a punch); a slow bump only scares them off.
+## through their own hurt rules, as for a punch); a slow bump pushes them out of the way,
+## stumbling, and they run.
 func _people(_delta: float) -> void:
 	if not is_inside_tree():
 		return
@@ -798,13 +800,13 @@ func _people(_delta: float) -> void:
 		var id: int = n.get_instance_id()
 		var lead := spd * _delta if local.z * speed > 0.0 else 0.0  # met by the bumper, not by the windshield
 		if absf(local.x) < WIDTH * 0.5 + 0.35 and absf(local.z) < LENGTH * 0.5 + (0.2 + lead if spd >= HIT_SPEED else 0.35):
+			if spd < HIT_SPEED:
+				_bump(n, local, spd, _delta)
+				continue
 			if _hit.has(id):
 				continue
 			_hit[id] = 1.5
-			if spd >= HIT_SPEED:
-				run_down(n, spd)
-			elif n.has_method("scare"):
-				n.scare(global_position)
+			run_down(n, spd)
 			continue
 		var ahead := local.z * signf(speed)
 		if n.has_method("dodge") and ahead > 0.0 and ahead < spd * 0.8 + LENGTH * 0.5 \
@@ -816,6 +818,21 @@ func _people(_delta: float) -> void:
 			if n.has_method("roll_aside") and absf(n.global_position.y - global_position.y) < 2.0 \
 					and n.global_position.distance_to(global_position) < LENGTH:
 				n.roll_aside(self, Vector2(WIDTH, LENGTH) * 0.5)
+
+## Too slow to knock anybody over: whoever is in the way is pushed along by the bumper and out to
+## the nearer side.
+func _bump(n: Node, local: Vector3, spd: float, delta: float) -> void:
+	if spd < 0.3:
+		return
+	var side := signf(local.x) if absf(local.x) > 0.05 else 1.0
+	var way := global_basis.x * side * BUMP_ASIDE
+	if local.z * speed > 0.0 and absf(local.z) > LENGTH * 0.5 - 0.8:
+		way += global_basis.z * speed
+	way.y = 0.0
+	if n.has_method("nudged"):
+		n.nudged(self, way, delta)
+	elif n.has_method("shove"):
+		n.shove(way)
 
 ## The car hits a person at `spd` m/s: a walker is knocked down, a fighter or cop takes
 ## melee damage by the speed (a knockdown, never a kill). The driver is the source, so

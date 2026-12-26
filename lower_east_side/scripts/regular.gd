@@ -210,6 +210,7 @@ func _physics_process(delta: float) -> void:
 	if _stagger_left > 0.0:
 		_stagger_left -= delta
 		staggered = _stagger_left > 0.0
+	_bumped -= delta
 	if _hold_t > 0.0:
 		_hold_t -= delta
 		return

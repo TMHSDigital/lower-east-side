@@ -28,11 +28,45 @@ static func run(t: SceneTree) -> void:
 	await _up_again(t)
 	await _back_to_the_line(t)
 	await _rolled_aside(t)
+	await _slow_bump(t)
 	floor_.free()
 	gs.heat = was[0]
 	gs.rep = was[1]
 	gs.heat_scale = was[2]
 	t._finished.append(GROUP)
+
+## Too slow to knock anybody over: pushed out of the way, never driven through, and one who sees it
+## coming steps aside on foot, not in one frame.
+static func _slow_bump(t: SceneTree) -> void:
+	for kind in ["walker", "regular"]:
+		var car := _car(t)
+		car.speed = 3.0
+		var who := _someone(t, kind, AT + Vector3(0.2, 0, -1.2), 0.0)
+		if kind == "regular":
+			who._home = who._at  # their place is right here
+		await t.physics_frame
+		car._hit[-who.get_instance_id()] = 9.0  # did not see it
+		var deepest := 0
+		for i in 120:
+			car.global_position.z += 3.0 * TICK
+			car._people(TICK)
+			_step(who)
+			var l: Vector3 = who.global_position - car.global_position
+			deepest += 1 if absf(l.x) < 0.8 and absf(l.z) < 2.2 else 0
+		t._check(deepest == 0 and not who.is_down() and who.health.hp == who.health.max_hp, "a slow bump pushes a %s aside, unhurt (%d steps inside)" % [kind, deepest])
+		who.free()
+		car.free()
+	var w := _someone(t, "walker", AT, 0.0)
+	await t.physics_frame
+	var last := w.global_position
+	var most := 0.0
+	t._check(w.dodge(AT - Vector3(0, 0, 6), Vector3(0, 0, 1), 4.0), "a walker sees a slow car coming")
+	for i in 60:
+		_step(w)
+		most = maxf(most, w.global_position.distance_to(last))
+		last = w.global_position
+	t._check(most < 0.2 and w._dodge.length() > 1.2, "and steps aside on foot (%.2f m in a step at most, %.1f m off)" % [most, w._dodge.length()])
+	w.free()
 
 static func _car(t: SceneTree) -> Node3D:
 	var car: Node3D = DrivableCar.new()
