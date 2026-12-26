@@ -14,7 +14,8 @@ const Pushes := preload("res://scripts/world/pushes.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const World := preload("res://scripts/world/world.gd")
 
-const ORDER_PAINT := Color(0.95, 0.45, 0.08)  # the special order: orange...
+const ORDER_MODEL := "pickup89"  # the special order is a truck:
+const ORDER_PAINT := Color(0.95, 0.45, 0.08)  # orange...
 const ORDER_STRIPE := Color(0.95, 0.94, 0.9)  # ...with white stripes
 const APART := 1.0  # metres kept between the members put down, and between them and the player
 const NAME_HEIGHT := 2.3  # metres: a named member's name floats over his head
@@ -42,6 +43,7 @@ func make(entry: Dictionary, at: Vector2, def: Dictionary) -> Array:
 
 func _car(entry: Dictionary, at: Vector2) -> Node3D:
 	var car := CarTarget.new()
+	car.model = ORDER_MODEL
 	holder.add_child(car)
 	car.global_position = Vector3(at.x, 0.0, at.y)
 	holder.get_tree().call_group("dressing", "clear_around", at)  # no other car is parked in its place

@@ -47,6 +47,7 @@ static func run(t: SceneTree) -> void:
 	_roll(t, gs)
 	_beat_down(t, gs)
 	_crew_spots(t)
+	_order_truck(t)
 	_early_down(t, gs)
 	_defend(t, gs)
 	_downed(t, gs)
@@ -293,6 +294,24 @@ static func _beat_down(t: SceneTree, gs: Node) -> void:
 		r.free()
 	player.free()
 	gs.crews = {}
+
+## "One truck, not any truck. Orange, white stripes."
+static func _order_truck(t: SceneTree) -> void:
+	var spawns = JobSpawns.new()
+	spawns.holder = t.root
+	var car: Node3D = spawns.make({"what": &"car", "place": "order_car"}, Vector2(900, 900), {})[0]
+	var copy: Node3D = car.model_copy()
+	t._check(copy != null and copy.get_meta("car") == "pickup89", "Lenny's order is a truck")
+	var paint: ShaderMaterial = null
+	if copy != null:
+		for mi in copy.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var m := mi.get_surface_override_material(i) as ShaderMaterial
+				if m != null and m.get_shader_parameter("striped"):
+					paint = m
+		copy.free()
+	t._check(paint != null and paint.get_shader_parameter("color") == JobSpawns.ORDER_PAINT, "orange with stripes, also once it is driven")
+	car.free()
 
 ## A job's crew is put down on free ground: never on the player or on each other, even when
 ## the place itself, or everywhere the job would have liked, is taken.

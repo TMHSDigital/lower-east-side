@@ -28,6 +28,7 @@ var looted := false
 var taken := false  # driven off: hidden, and back when the drivable car is recycled
 var _solid: ParkedBody  # solid to driven cars only (their PARKED_LAYER), not to people or placement rays
 var _timer := 0.0
+var model := ""  # which car it is (cars.gd), set before it goes into the tree; any one if empty
 var _model: Node3D
 var _paint := Color.WHITE  # marker colour before a break-in
 var _light: MeshInstance3D  # the blinking dash light of an alarm car
@@ -58,7 +59,7 @@ func _ready() -> void:
 	cs.position.y = 0.75
 	_solid.add_child(cs)
 	add_child(_solid)
-	var holder := Cars.pick(Cars.PARKED)
+	var holder := Cars.pick(Cars.PARKED) if model == "" else Cars.make(model)
 	if holder:
 		add_child(holder)
 		holder.position.y = -Ground.CURB  # at the curb is on the roadway
@@ -117,28 +118,13 @@ func model_copy() -> Node3D:
 	return _solid.copy_model()
 
 ## A one-off look for the car a job wants (jobs/job_spawns.gd): the body painted
-## `body`, with two `stripe` stripes over the roof, so it stands out on a street of
+## `body`, with two `stripe` stripes over hood and roof, so it stands out on a street of
 ## parked cars. It rides on the model, so the drivable copy (model_copy) keeps it.
 func custom_paint(body: Color, stripe: Color) -> void:
 	if _model == null:
 		marker.mesh.material.albedo_color = body
 		return
-	Cars.repaint(_model, body)
-	var stripes := Node3D.new()
-	stripes.name = "Stripes"
-	_model.add_child(stripes)
-	var top := Cars.roof(_model)
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = stripe
-	for x in [-0.22, 0.22]:
-		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.16, 0.03, 1.1)
-		box.material = paint
-		mi.mesh = box
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(top.x + x, top.y + 0.01, top.z)
-		stripes.add_child(mi)
+	Cars.repaint(_model, body, stripe)
 
 ## Driven off: the car leaves the curb (hidden, not solid, no prompt) until release().
 func take() -> void:

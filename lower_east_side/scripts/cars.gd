@@ -107,11 +107,17 @@ void fragment() {
 	return _under
 
 ## Paints a car over.
-static func repaint(car: Node3D, paint: Color) -> void:
+static func repaint(car: Node3D, paint: Color, stripe := Color.TRANSPARENT) -> void:
 	for mi in _meshes(car):
 		for i in mi.mesh.get_surface_count():
 			if mi.mesh.surface_get_material(i).resource_name == "car_paint":
-				mi.set_surface_override_material(i, _paint(paint, false))
+				mi.set_surface_override_material(i, _paint(paint, false) if stripe.a == 0.0 else _striped(paint, stripe))
+
+static func _striped(paint: Color, stripe: Color) -> ShaderMaterial:
+	var m: ShaderMaterial = _paint(paint, false).duplicate()
+	m.set_shader_parameter("striped", true)
+	m.set_shader_parameter("stripe", stripe)
+	return m
 
 ## Washes a car: the street's dirt comes off its paint, until it is painted or made anew.
 static func wash(car: Node3D) -> void:
