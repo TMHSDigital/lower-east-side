@@ -74,7 +74,11 @@ func run(dt: Node, samples: Array) -> void:
 		await tree.create_timer(2.0).timeout  # what stands along the street is put up bit by bit
 		for way in 2:
 			cam.look_at(cam.global_position + views[i][2] * (50.0 if way == 0 else -50.0) + Vector3(0, 1, 0))
-			await tree.create_timer(0.6).timeout
+			await tree.create_timer(0.5).timeout
+			for car in tree.get_nodes_in_group("traffic") + tree.get_nodes_in_group("patrol"):
+				car.visible = false  # headlights close by are as white
+			for frame in 6:  # the bloom has none of them left
+				await tree.process_frame
 			await RenderingServer.frame_post_draw
 			var im := dt.get_viewport().get_texture().get_image()
 			im.save_png(folder.path_join("glare_%d%s.png" % [i, "ab"[way]]))
