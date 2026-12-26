@@ -3,6 +3,7 @@ extends RefCounted
 ## Loads the optional art, sound and font files under res://assets.
 ## Every lookup falls back to plain colours or silence, so the game runs without them.
 
+const Things := preload("res://scripts/world/things.gd")
 const TEX := "res://assets/tex/"
 const SFX := "res://assets/sfx/"
 
@@ -203,84 +204,68 @@ static func animate(holder: Node, moving: bool, speed_scale := 1.0) -> void:
 		ap.play(want, 0.2)
 	ap.speed_scale = speed_scale
 
-# ---------------------------------------------------------------- simple props
-# Built from primitives so they need no downloads. Local +Z faces the street.
-
-static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rough := 0.8, metal := 0.0) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.metallic = metal
-	b.material = m
-	mi.mesh = b
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+# ---------------------------------------------------------------- where the player works
+# Local +Z faces the street. The pieces are world/things.gd's.
 
 static func card_table() -> Node3D:
 	var n := Node3D.new()
-	# Folding table on a milk crate, three cards face down, a cardboard box for a seat.
-	_box(n, Vector3(0.9, 0.035, 0.55), Vector3(0, 0.72, 0), Color(0.12, 0.3, 0.16))
-	for x in [-0.4, 0.4]:
-		for z in [-0.23, 0.23]:
-			_box(n, Vector3(0.03, 0.72, 0.03), Vector3(x, 0.36, z), Color(0.2, 0.2, 0.2), 0.4, 0.6)
+	# A folding table, three cards face down, a milk crate and a stool, and what was won so far.
+	Things.put(n, "table", Vector3.ZERO)
 	for i in 3:
-		var c := _box(n, Vector3(0.09, 0.005, 0.13), Vector3(-0.15 + i * 0.15, 0.742, 0.05), Color(0.85, 0.15, 0.15) if i == 1 else Color(0.9, 0.9, 0.88))
-		c.rotation.y = (i - 1) * 0.15
-	_box(n, Vector3(0.42, 0.32, 0.42), Vector3(-0.8, 0.16, -0.4), Color(0.15, 0.3, 0.6), 0.6)
-	_box(n, Vector3(0.5, 0.45, 0.4), Vector3(0.75, 0.225, -0.3), Color(0.55, 0.42, 0.26), 0.95)
+		var c := Things.put(n, "card_queen" if i == 1 else "card_ten", Vector3(-0.17 + i * 0.17, 0.742, 0.05), (i - 1) * 9.0, 25.0)
+		c.rotation.z = PI
+		c.scale = Vector3.ONE * 1.35  # large for cards, or nobody would see them from the camera
+	Things.put(n, "cash", Vector3(0.33, 0.739, -0.14), 20.0, 25.0)
+	Things.put(n, "crate", Vector3(-0.8, 0, -0.4), 12.0, 60.0, Things.CRATE_BLUE)
+	Things.put(n, "stool", Vector3(0.82, 0, -0.32), -14.0)
 	return n
 
 static func stoop_dice() -> Node3D:
 	var n := Node3D.new()
-	# A brownstone stoop of three steps and a milk crate to lean on. The dice in front of it are
-	# street_dice.gd's.
-	for i in 3:
-		var depth := 1.2 - i * 0.35
-		_box(n, Vector3(1.6, 0.18, depth), Vector3(0, 0.09 + i * 0.18, -0.4 - (1.2 - depth) * 0.5), Color(0.42, 0.27, 0.2), 0.95)
-	_box(n, Vector3(0.4, 0.3, 0.4), Vector3(-1.15, 0.15, -0.35), Color(0.2, 0.45, 0.25), 0.6)
+	# Brownstone steps down from a door in the wall 2 m behind (catalog/places.gd's gap),
+	# flattened cardboard to throw on and a milk crate. The dice are street_dice.gd's.
+	var steps: Node3D = load("res://scripts/world/stoop.gd").narrow_steps(Color(0.44, 0.27, 0.2), Color(0.05, 0.1, 0.075))
+	steps.position.z = -2.0
+	n.add_child(steps)
+	Things.put(n, "mat", Vector3(0, 0, 0.52), 3.0, 40.0)
+	Things.put(n, "cash", Vector3(0.36, 0.004, 0.34), -30.0, 25.0)
+	Things.put(n, "crate", Vector3(-1.15, 0, -0.35), 17.0, 60.0, Things.CRATE_GREEN)
+	Things.put(n, "brown_bag", Vector3(0.5, 0.4, -0.32), 40.0, 30.0)
 	return n
 
 ## A folding A-frame board for the sidewalk, chalk lettering on both faces.
 static func sidewalk_board(text: String) -> Node3D:
 	var n := Node3D.new()
+	Things.put(n, "board", Vector3.ZERO)
 	for side in [1.0, -1.0]:
-		var face := _box(n, Vector3(0.6, 0.9, 0.03), Vector3(0, 0.44, 0.12 * side), Color(0.08, 0.08, 0.08), 0.8)
-		face.rotation.x = -0.25 * side
 		var l := Label3D.new()
 		l.text = text
+		l.width = 165  # a word a line
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.font = display_font()
-		l.font_size = 64
-		l.pixel_size = 0.004
+		l.font_size = 80
+		l.pixel_size = 0.003
+		l.line_spacing = -8.0
 		l.modulate = Color(0.95, 0.93, 0.85)
+		l.shaded = true
 		l.outline_size = 0
 		l.double_sided = false
-		l.position = Vector3(0, 0.5, 0.135 * side + 0.0)
-		l.rotation = Vector3(-0.25 * side, 0.0 if side > 0 else PI, 0)
+		l.position = Vector3(0, 0.56, 0.116 * side)
+		l.rotation = Vector3(-0.2034 * side, 0.0 if side > 0 else PI, 0)
+		l.visibility_range_end = 60.0
 		n.add_child(l)
 	return n
 
 static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board := Color(0.45, 0.06, 0.06), stand := true) -> Node3D:
 	var n := Node3D.new()
-	# Awning, a lit sign board, a glass door, and a fruit stand on the sidewalk.
-	# One sloped canopy from the wall out over the sidewalk, with a valance hanging
-	# from its front edge so the two pieces meet.
-	var slope := 0.32
-	var depth := 1.3
-	var back := Vector3(0, 2.95, 0.0)
-	var front := back + Vector3(0, -sin(slope), cos(slope)) * depth
-	var aw := _box(n, Vector3(3.2, 0.05, depth), (back + front) * 0.5, awning, 0.9)
-	aw.rotation.x = slope
-	var valance := _box(n, Vector3(3.2, 0.26, 0.03), front + Vector3(0, -0.13, 0), awning, 0.9)
-	for part: MeshInstance3D in [aw, valance]:  # dissolves in front of the camera, like the others (dressing.gdshader)
-		var cloth: StandardMaterial3D = part.mesh.material
-		cloth.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-		cloth.distance_fade_min_distance = 1.8
-		cloth.distance_fade_max_distance = 3.6
-	_box(n, Vector3(3.0, 0.6, 0.08), Vector3(0, 3.3, 0.02), board, 0.5)
+	# A cloth awning on its frame, a sign board with lamps over it, a glass door, and a fruit
+	# stand on the sidewalk. The wall is 10 cm behind.
+	var wall := Vector3(0, 0, -0.09)
+	for part in [["awning", 160.0, awning, true], ["awning_frame", 60.0, Color.WHITE, true], ["sign_board", 200.0, board, false],
+			["sign_frame", 80.0, Color.WHITE, false], ["door", 120.0, Color.WHITE, false]]:
+		var mi := Things.piece(part[0], part[1], part[2], part[3])
+		mi.position = wall + (Vector3(-0.8, 0, 0) if part[0] == "door" else Vector3.ZERO)
+		n.add_child(mi)
 	var l := Label3D.new()
 	l.text = title
 	l.font = display_font()
@@ -288,13 +273,8 @@ static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board 
 	l.pixel_size = 0.0045
 	l.modulate = Color(1, 0.95, 0.8)
 	l.outline_size = 0
-	l.position = Vector3(0, 3.3, 0.07)
+	l.position = Vector3(0, 3.3, -0.02)
 	n.add_child(l)
-	_box(n, Vector3(1.0, 2.1, 0.05), Vector3(-0.8, 1.05, 0.02), Color(0.03, 0.04, 0.05), 0.05, 0.6)
-	if not stand:
-		return n
-	_box(n, Vector3(1.4, 0.7, 0.6), Vector3(0.8, 0.35, 0.45), Color(0.4, 0.3, 0.2), 0.9)
-	var fruit := [Color(0.9, 0.5, 0.1), Color(0.75, 0.1, 0.1), Color(0.9, 0.8, 0.2), Color(0.35, 0.6, 0.15)]
-	for i in 4:
-		_box(n, Vector3(0.3, 0.1, 0.5), Vector3(0.35 + i * 0.31, 0.75, 0.45), fruit[i], 0.7)
+	if stand:
+		Things.put(n, "fruit_stand", Vector3(0.8, 0, 0.41), 0.0, 90.0)
 	return n

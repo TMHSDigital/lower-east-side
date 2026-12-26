@@ -6,6 +6,7 @@ extends "res://scripts/jobs/contact.gd"
 ## package is gone, with no pay. One run at a time, and a short wait between them.
 ## The walking graph and the formulas for a run's pay and time live here too.
 
+const Things := preload("res://scripts/world/things.gd")
 const MIN_DIST := 120.0  # metres from the contact to the drop-off
 const MAX_DIST := 300.0
 const MIN_PAY := 120
@@ -224,7 +225,7 @@ static func drop_spots(places, samples: Array) -> Array:
 ## Lenny and his hand truck of parcels.
 func _build_look() -> void:
 	super._build_look()
-	Art._box(self, Vector3(0.05, 1.1, 0.05), Vector3(0.75, 0.55, -0.35), Color(0.2, 0.2, 0.2), 0.4, 0.6)
-	Art._box(self, Vector3(0.05, 1.1, 0.05), Vector3(1.15, 0.55, -0.35), Color(0.2, 0.2, 0.2), 0.4, 0.6)
-	Art._box(self, Vector3(0.5, 0.35, 0.4), Vector3(0.95, 0.2, -0.15), Color(0.6, 0.45, 0.28), 0.95)
-	Art._box(self, Vector3(0.42, 0.3, 0.36), Vector3(0.95, 0.52, -0.17), Color(0.66, 0.5, 0.32), 0.95)
+	Things.put(self, "truck", Vector3(0.95, 0, -0.25))
+	Things.box(self, Vector3(0.95, 0.03, 0.03), 1.4)
+	Things.box(self, Vector3(0.94, 0.365, 0.02), 1.15, 4.0)
+	Things.box(self, Vector3(0.96, 0.64, 0.0), 0.85, -5.0)
