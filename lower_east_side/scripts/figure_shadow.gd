@@ -3,8 +3,8 @@ extends MeshInstance3D
 ## while they stand or run, and stretched along them while they lie on the ground.
 
 const BONES := [["pelvis", "head", "foot_l", "foot_r"], ["Bip01 Pelvis", "Bip01 Head", "Bip01 L Foot", "Bip01 R Foot"]]
-const ROOM := 0.42  # metres it reaches past those bones, both sides together
-const SMALLEST := 0.55
+const ROOM := 0.6  # metres it reaches past those bones, both sides together
+const SMALLEST := 0.7
 const FLAT := 0.7  # with the head lower than this the person is lying
 
 var _sk: Skeleton3D

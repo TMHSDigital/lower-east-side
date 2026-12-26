@@ -161,7 +161,7 @@ static func contact_shadow() -> MeshInstance3D:
 	pm.material = bm
 	var blob := MeshInstance3D.new()
 	blob.mesh = pm
-	blob.position.y = 0.025
+	blob.position.y = 0.05  # over the footpaths, which lie 4 cm up
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blob.name = "ContactShadow"
 	return blob

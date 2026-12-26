@@ -15,6 +15,9 @@ const START_AT := {"lat": 40.7200, "lon": -73.98875}
 ## the map covers, because saves, the baked places and the zones (world/world_data.gd) all hold them.
 const ORIGIN := {"lat": 40.7190, "lon": -73.98725}
 const LEVEL_HEIGHT := 3.3
+## The sidewalk is drawn with soft edges, so among the see-through things: before all of them, or it
+## would paint over the shadows and puddles that lie on it.
+const UNDERFOOT := -10
 const M_PER_LAT := 110540.0
 
 const ROAD_WIDTHS := {
@@ -668,6 +671,7 @@ func _add_ground() -> void:
 	ground = Ground.make(streets)
 	Ground.now = ground
 	_walk_mat = Art.ground_material("sidewalk")
+	_walk_mat.render_priority = UNDERFOOT
 	_road_mat = Art.ground_material("street")
 	street_materials.append_array([_walk_mat, _road_mat])
 	for mat in street_materials:
@@ -701,6 +705,7 @@ func _add_tiles() -> void:
 		facade_material = Art.facade_material()
 	var path_mat := Art.ground_material("sidewalk")
 	path_mat.set_shader_parameter("pieces", true)
+	path_mat.render_priority = UNDERFOOT + 1
 	var paint_mat := Art.ground_material("road_paint")
 	for mat in [path_mat, paint_mat]:
 		ground.dress(mat)
