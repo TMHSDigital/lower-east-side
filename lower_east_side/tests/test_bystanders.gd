@@ -37,6 +37,7 @@ static func run(t: SceneTree) -> void:
 	_no_fight_back(t)
 	_lock(t)
 	_respawn_retry(t)
+	_struck(t)
 	_shop_fronts(t)
 	gs.heat = saved[0]
 	gs.heat_scale = saved[1]
@@ -245,3 +246,26 @@ static func _respawn_retry(t: SceneTree) -> void:
 		"once a spot opens the walker comes back near the player, whole (%.1f m)" % d)
 	for n in [v, player]:
 		n.queue_free()
+
+## Struck from behind, a walker is sent on a step, turns to whoever did it, and then runs.
+static func _struck(t: SceneTree) -> void:
+	var w: Node3D = Ped.new()
+	t.root.add_child(w)
+	w.set_physics_process(false)
+	w.start(PackedVector2Array([Vector2(280, 0), Vector2(320, 0)]), 5.0, 0, 1.0, 1, 10.0)
+	var brawler := Node3D.new()
+	t.root.add_child(brawler)
+	brawler.position = w.position - Vector3(1, 0, 0)
+	var from := w.position
+	Melee.strike(w, WeaponCatalog.by_id("fists"), 0, brawler)
+	w.shove(Vector3(Melee.PUSH, 0, 0))
+	for i in 24:
+		w._physics_process(1.0 / 60.0)
+	var gone: float = w.position.x - from.x
+	t._check(gone > 0.1 and gone < 0.5, "a blow sends a walker back a step (%.2f m)" % gone)
+	t._check(w.global_basis.z.x < -0.9, "and they turn to whoever struck them")
+	for i in 60:
+		w._physics_process(1.0 / 60.0)
+	t._check(w.fleeing() and w.global_basis.z.dot(w.heading3()) > 0.95, "then they run, facing the way they go")
+	w.free()
+	brawler.free()
