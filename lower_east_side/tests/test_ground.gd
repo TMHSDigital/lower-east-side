@@ -106,7 +106,7 @@ static func run(t: SceneTree) -> void:
 	who.position = Vector3(on.x + 400.0, 0, on.y)
 	d.player = who
 	d.keep_way(on)
-	t._check(d.find_children("*", "StaticBody3D", true, false).filter(func(n): return not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), on, d._ways[on])).is_empty(),
+	t._check(d.find_children("*", "StaticBody3D", true, false).filter(func(n): return n.collision_layer == Dressing.LAYER and not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), on, d._ways[on])).is_empty(),
 		"a job's place gets its way in when the job comes up")
 	d.free()
 	who.free()
@@ -140,7 +140,7 @@ static func _in_the_way(t: SceneTree, b, spots: Array, ways: Array) -> Array:
 		d.finish(p)
 		var to: Vector2 = Dressing.way_out(b.street_samples, p)
 		for n in d.find_children("*", "StaticBody3D", true, false):
-			if not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), p, to):
+			if n.collision_layer == Dressing.LAYER and not n.is_queued_for_deletion() and Dressing.in_way(Vector2(n.position.x, n.position.z), p, to):
 				out.append(p.round())
 				break
 	d.free()

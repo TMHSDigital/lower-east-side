@@ -14,6 +14,7 @@ const Cars := preload("res://scripts/cars.gd")
 const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
+const StreetKit := preload("res://scripts/world/street_kit.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 
@@ -27,6 +28,8 @@ const SLOT := 6.3  # meters of curb a parked car takes
 const FROM_CURB := 1.12  # meters from the curb to the middle of a parked car
 const SEEN := 150.0  # meters to where a parked car is drawn
 const SMALL := 70.0  # and to where a trash bag is
+const KIT := 85.0  # and to where a pay phone or a sofa is
+const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' line begins behind it (pedestrian.gd)
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
 const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
 const AT_ONCE := 50.0  # after a jump, the tiles this near are dressed before the next picture
@@ -49,6 +52,7 @@ var _at := Vector2i(99999, 99999)
 var _was := Vector2.INF  # where the player was last frame
 var _hurry := false  # after a jump, until all is dressed again
 var _parked := {}  # 8 m cell -> [where the middle of a parked car is]
+var _stood := {}  # 8 m cell -> [Vector3(x, y, meters round it)] of what stands along the curb
 static var _kept := {}  # meshes and materials
 
 func _ready() -> void:
@@ -89,8 +93,8 @@ func keep_way(p: Vector2) -> void:
 	for tile in _tiles:
 		for n in _tiles[tile].get_children():
 			var at := Vector2(n.position.x, n.position.z)
-			if n is StaticBody3D and in_way(at, p, to) and player != null and at.distance_to(Vector2(player.global_position.x, player.global_position.z)) > SEEN:
-				n.queue_free()
+			if n is StaticBody3D and (Geometry2D.get_closest_point_to_segment(at, p, to).distance_to(at) < WAY if n.has_meta("piece") else in_way(at, p, to)) and player != null and at.distance_to(Vector2(player.global_position.x, player.global_position.z)) > SEEN:
+				_take(n)
 	for i in int(p.distance_to(to) / 1.0) + 1:
 		var q := p.move_toward(to, i)
 		_keep_off(Vector3(q.x, q.y, WAY))
@@ -165,8 +169,18 @@ func clear_around(p: Vector2, r := PULL_OUT) -> void:
 	_avoid[c].append(Vector3(p.x, p.y, minf(r, 8.0)))
 	for tile in _tiles:
 		for n in _tiles[tile].get_children():
-			if n is StaticBody3D and Vector2(n.position.x, n.position.z).distance_to(p) < r:
-				n.queue_free()
+			if n is StaticBody3D and Vector2(n.position.x, n.position.z).distance_to(p) < (minf(r, 2.5) if n.has_meta("piece") else r):
+				_take(n)
+
+## Takes something solid away, with its picture if that is drawn together with others (_stand).
+func _take(n: Node) -> void:
+	if n.has_meta("piece"):
+		var which: Array = n.get_meta("piece")  # [name, its number among them, all of them]
+		which[2][which[1]] = which[2][which[1]].scaled_local(Vector3.ZERO)
+		var drawn := n.get_parent().get_node_or_null("Kit_" + which[0]) as MultiMeshInstance3D
+		if drawn:
+			drawn.multimesh.set_instance_transform(which[1], which[2][which[1]])
+	n.queue_free()
 
 ## Dresses the ground round a point now, all of it (a screenshot, a test).
 func finish(xz: Vector2) -> void:
@@ -201,6 +215,9 @@ func _round(c: Vector2i) -> void:
 			for cell in _parked.keys():
 				if Tiles.tile_of(Vector2(cell) * 8.0 + Vector2(4, 4)) == tile:
 					_parked.erase(cell)
+			for cell in _stood.keys():
+				if Tiles.tile_of(Vector2(cell) * 8.0 + Vector2(4, 4)) == tile:
+					_stood.erase(cell)
 			_tiles.erase(tile)
 	var near := []
 	for x in range(c.x - 1, c.x + 2):
@@ -234,7 +251,10 @@ func _dress(tile: Vector2i) -> void:
 			_jobs.append([tile, _curb.bind(node, s, side, small)])
 	_jobs.append([tile, func():
 		for kind in small:
-			_many(node, _prop(kind), small[kind], [], SMALL if kind != "hydrant" else 110.0)])
+			if StreetKit.SOLID.has(kind):
+				_kit(node, kind, small[kind], KIT)
+			else:
+				_many(node, _prop(kind), small[kind], [], SMALL if kind != "hydrant" else 110.0)])
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
 
@@ -255,6 +275,7 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 		if _on_walk(p) and _clear(p, -1.5):
 			hydrant = along
 			rng.randf()
+			_mark(p, 1.1)
 			_put(small, "hydrant", p, atan2(-out.x, -out.y), 1.0)  # its big mouth to the street
 			if not _hydrants.get(Tiles.tile_of(p), []).any(func(h): return h.p == p):
 				_sort_in(_hydrants, p, {"p": p, "out": -out, "name": ""})
@@ -269,17 +290,18 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 		var p: Vector2 = s.p + s.dir * along + out * (hw - FROM_CURB + rng.randf_range(-0.05, 0.08))
 		if _may_park(p, s.dir, out):
 			_park(node, p, s.dir * (-side), model, coat, rng)
+	_furnish(node, s, side, small)
 	# Trash goes out in heaps, between the cars and the walkers.
 	if rng.randf() < 0.42 * thick:
 		var mid := rng.randf_range(-0.4, 0.4) * span
 		for i in rng.randi_range(3, 9):
 			var p: Vector2 = s.p + s.dir * (mid + rng.randfn(0.0, 0.75)) + out * (hw + 0.42 + rng.randf() * 0.55)
-			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5) and _off_ways(p):
+			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5) and _off_ways(p) and _room(p, 0.3):
 				var kind: String = "bag" if rng.randf() < 0.78 else "box"
 				_put(small, kind, p, rng.randf() * TAU, rng.randf_range(0.8, 1.15), 0.42 if i > 5 and kind == "bag" else 0.0)
 		if rng.randf() < 0.3:
 			var p: Vector2 = s.p + s.dir * (mid + 1.7) + out * (hw + 0.55)
-			if _on_walk(p) and _clear(p, -2.5) and _off_ways(p):
+			if _on_walk(p) and _clear(p, -2.5) and _off_ways(p) and _room(p, 0.3):
 				_put(small, "tire", p, rng.randf() * TAU, 1.0)
 	var wall := _wall_at(s.p, out, hw)
 	if wall > 0.0 and rng.randf() < 0.4 * thick:  # cans by the door
@@ -289,6 +311,103 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 				_put(small, "can", p, rng.randf() * TAU, 1.0)
 	elif wall < 0.0 and rng.randf() < 0.9 * thick:
 		_fence(node, s, out, hw, span)
+
+## What the city and the neighbors put along one side of a street, in the strip by the curb. Its own
+## random numbers, so that the cars and the trash stay where they were.
+func _furnish(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([s.i, side, "furniture"])
+	var out: Vector2 = Vector2(-s.dir.y, s.dir.x) * side
+	var hw: float = s.w * 0.5
+	var span: float = s.get("span", 15.0)
+	var thick := share(s.p)
+	var place := func(kind: String, along: float, off: float, turn := 0.0) -> bool:
+		return _stand(node, small, kind, s.p + s.dir * along + out * (hw + off), out, turn)
+	if hw > 4.0 and rng.randf() < 0.75 * thick and absi(hash([Tiles.tile_of(s.p), "meters"])) % 5 < 3:
+		var slots := maxi(1, int(span / SLOT))  # as the cars park
+		for i in slots:
+			place.call("meter", i * span / slots - span * 0.5 + 0.3, 0.4)
+	var at := func() -> float: return rng.randf_range(-0.42, 0.42) * span
+	if rng.randf() < 0.22 * thick:
+		place.call("phone", at.call(), 0.62)
+	if rng.randf() < 0.3 * thick:
+		place.call("basket", at.call(), 0.6)
+	if rng.randf() < 0.13 * thick:
+		place.call("mailbox", at.call(), 0.62)
+	if rng.randf() < 0.22 * thick:  # a row of newspapers, never the same twice
+		var from: float = at.call()
+		var first := rng.randi() % 3
+		for i in rng.randi_range(1, 3):
+			place.call("news%d" % ((first + i) % 3), from + i * 0.56, 0.58, rng.randf_range(-0.05, 0.05))
+	if rng.randf() < 0.05 * thick:
+		place.call("bench", at.call(), 0.62)
+	# Somebody moved out, or was moved out.
+	if rng.randf() < 0.24 * thick:
+		var from: float = at.call()
+		var big: String = ["sofa", "armchair", "mattress", "cabinet", "sofa", "mattress"][rng.randi() % 6]
+		if place.call(big, from, 0.6, rng.randf_range(-0.14, 0.14)):
+			var beside: float = StreetKit.SOLID[big].x * 0.5
+			if rng.randf() < 0.6:
+				place.call("tv", from + beside + 0.5, 0.6, rng.randf_range(-0.7, 0.7))
+			if rng.randf() < 0.5:
+				place.call("suitcase", from - beside - 0.5, 0.55, rng.randf_range(-0.6, 0.6))
+			for i in rng.randi_range(1, 4):  # and the bags that went with it
+				var p: Vector2 = s.p + s.dir * (from + (beside + 1.0 + rng.randf() * 0.8) * (1.0 if rng.randf() < 0.5 else -1.0)) + out * (hw + rng.randf_range(0.4, 0.8))
+				if _on_walk(p) and _clear(p, -2.5) and _off_ways(p) and _room(p, 0.25):
+					_put(small, "bag" if rng.randf() < 0.7 else "box", p, rng.randf() * TAU, rng.randf_range(0.8, 1.1))
+
+## Puts a piece of the kit at p with its front to the houses, if it fits there: all of it in the
+## strip by a straight curb, off whatever has to stay free, beside a car and not where the player is.
+func _stand(node: Node3D, small: Dictionary, kind: String, p: Vector2, out: Vector2, turn := 0.0) -> bool:
+	var size: Vector3 = StreetKit.SOLID[kind]
+	var along := Vector2(-out.y, out.x)
+	for k in [-1.0, 0.0, 1.0]:
+		var o: float = -_b.ground.to_curb(p + along * k * (size.x * 0.5 + 1.0))
+		if o < size.z * 0.5 + 0.05 or o + size.z * 0.5 > CURB_STRIP + 0.05:
+			return false
+	var r := maxf(size.x, size.z) * 0.5
+	if _car_near(p) < 1.45 or not _clear(p, r - 1.0) or not _off_ways(p) or not _room(p, r * 0.95):
+		return false
+	for way: Vector2 in [out, -out, along, -along]:  # a sidewalk to get by on, not a ledge under a wall
+		if _b.in_building(p + way * (r + (1.4 if way == out else 0.3))):
+			return false
+	if is_instance_valid(player) and Vector2(player.global_position.x, player.global_position.z).distance_to(p) < r + 0.6:
+		return false
+	_mark(p, r)
+	_put(small, kind, p, atan2(out.x, out.y) + turn, 1.0)
+	var body := StreetKit.body(kind, small[kind][-1])
+	body.set_meta("piece", [kind, small[kind].size() - 1, small[kind]])
+	node.add_child(body)
+	return true
+
+func _mark(p: Vector2, r: float) -> void:
+	var c := Vector2i((p / 8.0).floor())
+	if not _stood.has(c):
+		_stood[c] = []
+	_stood[c].append(Vector3(p.x, p.y, r))
+
+## Whether nothing along the curb is within `r` meters of p.
+func _room(p: Vector2, r: float) -> bool:
+	var c := Vector2i((p / 8.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for k: Vector3 in _stood.get(Vector2i(x, y), []):
+				if Vector2(k.x, k.y).distance_to(p) < k.z + r:
+					return false
+	return true
+
+## The pieces of one kind from the street kit on a tile, seen up to `seen` meters.
+func _kit(node: Node3D, kind: String, at: Array, seen: float) -> MultiMeshInstance3D:
+	var mesh := StreetKit.mesh(kind)
+	if mesh == null:
+		return null
+	var white := []
+	white.resize(at.size())
+	white.fill(Color.WHITE)
+	var mi := _many(node, mesh, at, white, seen)
+	if mi:
+		mi.name = "Kit_" + kind
+	return mi
 
 ## Whether p is beside every way from the street to a door, not in it: trash is no wall, but nobody
 ## puts it out in front of a shop.

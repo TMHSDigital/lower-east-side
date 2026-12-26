@@ -20,6 +20,7 @@ const float LAMPS = 0.95;  // meters from one lamp over a sign to the next
 varying vec3 here;
 varying vec3 faces;
 varying vec3 wpos;
+varying float up;  // how far a face looks up, to the lamps
 varying flat vec2 stands;
 
 float hash(vec2 p) {
@@ -34,6 +35,7 @@ void vertex() {
 	here = VERTEX;
 	faces = NORMAL;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 	stands = floor(MODEL_MATRIX[3].xz);
 }
 
@@ -74,7 +76,7 @@ void fragment() {
 	ROUGHNESS = arm.g;
 	METALLIC = arm.b * 0.45;  // more, and it is black at night, with nothing to mirror
 	NORMAL_MAP = texture(sheet_n, UV).rgb;
-	vec3 light = street_glow(wpos.xz) * 0.6 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0));
+	vec3 light = street_glow(wpos.xz) * (0.5 + 0.3 * max(up, 0.0)) / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0));
 	vec3 glow = vec3(0.0);
 	if (what == 1 && UV.x > GLASS.x && UV.x < GLASS.z && UV.y > GLASS.y && UV.y < GLASS.w) {
 		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;

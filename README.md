@@ -240,6 +240,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`world/street_glow.gd`](lower_east_side/scripts/world/street_glow.gd) | The light that lamps, neon and shops throw on the street and the houses, as one map for the whole city |
 | [`world/ground.gd`](lower_east_side/scripts/world/ground.gd) | The roadway, the curbs and the sidewalks: a map of how far every spot is from the curb, and the paint and manholes on it (`data/streets.bin`) |
 | [`world/dressing.gd`](lower_east_side/scripts/world/dressing.gd) | What fills the streets near you: parked cars, trash, hydrants, fences, awnings, neon, fire escapes, water tanks, steam |
+| [`world/street_kit.gd`](lower_east_side/scripts/world/street_kit.gd) | The pay phones, mailboxes, newspaper boxes, meters and old furniture that `dressing.gd` puts along the curb |
 | [`cars.gd`](lower_east_side/scripts/cars.gd) | The cars: which models there are, their paint and where their lamps sit |
 | [`world/tiles.gd`](lower_east_side/scripts/world/tiles.gd) | How much detail each 160 m tile of the city has, by where the player is |
 | [`cop_director.gd`](lower_east_side/scripts/cop_director.gd) | Sends cops in, or away, as your heat changes, runs the patrol cars and the car chase |
