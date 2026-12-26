@@ -55,6 +55,10 @@ static func _nothing_lies_on_anything(t: SceneTree) -> void:
 			hud.job_label.visible = true
 			hud.Fit.say(hud.job_label, "GET THE PACKAGE ALL THE WAY TO THE DROP-OFF  10:42", 20, hud.column_width())
 			hud._show_tags(Vector2i(10, 10))
+			if hud.center_label.visible:
+				var on: Rect2 = hud.center_label.get_global_rect()
+				t._check(absf(on.get_center().x - screen.x * 0.5) < 2.0 and on.size.x < 760.0 and hud.center_label.get_theme_stylebox("normal").bg_color.a > 0.7,
+					"the %s stands on a dark band in the middle at %s (%s)" % [middle, screen, on])
 			hud._layout_column()
 			for text in prompts:
 				hud.set_prompt(text)

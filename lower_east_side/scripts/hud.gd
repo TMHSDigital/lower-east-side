@@ -236,7 +236,9 @@ func _ready() -> void:
 	center_label = _label(BANNER_SIZE if display else 44, Color(1, 0.9, 0.6))
 	if display:
 		center_label.add_theme_font_override("font", display)
-	_anchor(center_label, Control.PRESET_CENTER_TOP, Vector2(-600, MILESTONE_TOP), Vector2(1200, 0))
+	_anchor(center_label, Control.PRESET_CENTER_TOP, Vector2(0, MILESTONE_TOP), Vector2.ZERO)
+	center_label.grow_horizontal = Control.GROW_DIRECTION_BOTH  # as wide as its words
+	center_label.add_theme_stylebox_override("normal", _band())
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_label.visible = false
 
@@ -296,13 +298,13 @@ func column_width() -> float:
 ## The parts of the screen that are spoken for, for the titles in the street (ui/titles.gd).
 func taken() -> Array:
 	var out := [_back.get_global_rect()]
-	for l: Label in [prompt_label, step_label, center_label]:
+	for l: Label in [prompt_label, step_label]:
 		if l.is_visible_in_tree() and l.text != "":
 			var box := l.get_global_rect()
 			var f := l.get_theme_font("font")
 			var words := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x if l.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0, l.get_theme_font_size("font_size"))
 			out.append(Rect2(box.position.x + (box.size.x - words.x) * 0.5, box.position.y, words.x, words.y))
-	for c: Control in [milestone_panel, timing_panel, spray_bar, health_bar, weapon_label]:
+	for c: Control in [milestone_panel, center_label, timing_panel, spray_bar, health_bar, weapon_label]:
 		if c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	for c in toast_box.get_children():
@@ -417,16 +419,7 @@ static func goal_text(reached: Array, snap: Dictionary) -> String:
 ## milestone's name in the display face and its line.
 func _build_milestone_banner(display: Font) -> void:
 	milestone_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.04, 0.05, 0.84)
-	sb.border_color = Color(1, 0.85, 0.45)
-	sb.border_width_top = 3
-	sb.border_width_bottom = 3
-	sb.content_margin_left = 40
-	sb.content_margin_right = 40
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 10
-	milestone_panel.add_theme_stylebox_override("panel", sb)
+	milestone_panel.add_theme_stylebox_override("panel", _band())
 	milestone_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_anchor(milestone_panel, Control.PRESET_CENTER_TOP, Vector2(-MIDDLE_W * 0.5, MILESTONE_TOP), Vector2(MIDDLE_W, 0))
 	add_child(milestone_panel)
@@ -457,6 +450,19 @@ func _build_milestone_banner(display: Font) -> void:
 	_milestone_desc.custom_minimum_size = Vector2(MIDDLE_W - 80.0, 0)
 	box.add_child(_milestone_desc)
 	milestone_panel.visible = false
+
+## The dark band edged in gold that the banners stand on.
+static func _band() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.04, 0.05, 0.84)
+	sb.border_color = Color(1, 0.85, 0.45)
+	sb.border_width_top = 3
+	sb.border_width_bottom = 3
+	sb.content_margin_left = 40
+	sb.content_margin_right = 40
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 10
+	return sb
 
 ## Shows a milestone's banner for `secs`, with a toast and the goal sound. GameState
 ## fires milestone_reached once per milestone, and never for one a save already had.
@@ -628,6 +634,10 @@ func _raise(text: String, secs: float) -> void:
 	step_label.visible = false
 	var id := _flash_id
 	center_label.text = text
+	var wide := center_label.get_combined_minimum_size().x  # as wide as its words, in the middle
+	center_label.offset_left = -wide * 0.5
+	center_label.offset_right = wide * 0.5
+	center_label.offset_bottom = center_label.offset_top
 	center_label.visible = true
 	# A connection, not an await: a New run frees the HUD while the timer still runs,
 	# and a connection to a freed node simply goes away.
