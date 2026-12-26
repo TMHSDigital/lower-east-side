@@ -21,6 +21,7 @@ static func run(t: SceneTree) -> void:
 	_sounds(t)
 	await _driving(t)
 	await _in_and_out(t)
+	_view_waits(t)
 	t._finished.append(GROUP)
 
 ## Every model comes apart into a body and four round wheels, and nothing gets lost on the way.
@@ -164,6 +165,33 @@ static func _driving(t: SceneTree) -> void:
 	for m in made:
 		m.free()
 
+## The view waits where it was until they sit, and only then comes round behind, the short way.
+static func _view_waits(t: SceneTree) -> void:
+	var c: Node3D = DrivableCar.new()
+	t.root.add_child(c)
+	c.set_physics_process(false)
+	c.global_position = Vector3(2700, 0, 0)
+	var cam: Camera3D = CarCamera.new()
+	t.root.add_child(cam)
+	cam.current = true
+	var was := Transform3D(Basis(), Vector3(2700, 2, 0) + Vector3(0.5, 0, 6)).looking_at(Vector3(2700, 1, 0))
+	cam.follow(c, was, 0.9)
+	var strayed := 0.0
+	for i in 52:
+		cam._process(DT)
+		strayed = maxf(strayed, cam.global_position.distance_to(was.origin))
+	t._check(strayed < 0.01, "the view stays put while they get in (%.2f m)" % strayed)
+	var turned := 0.0
+	var last := atan2(cam.global_position.x - 2700.0, cam.global_position.z)
+	for i in 70:
+		cam._process(DT)
+		var now := atan2(cam.global_position.x - 2700.0, cam.global_position.z)
+		turned += absf(angle_difference(last, now))
+		last = now
+	t._check(cam.global_position.z < -5.0 and turned < PI + 0.05, "then comes round behind the short way (%.0f degrees)" % rad_to_deg(turned))
+	cam.free()
+	c.free()
+
 static func _in_and_out(t: SceneTree) -> void:
 	var at := Vector3(2600, 0, 0)
 	var ground := _ground(t, at)
@@ -201,6 +229,10 @@ static func _in_and_out(t: SceneTree) -> void:
 	t._check(c.body.door_open(1.0) == 0.0 and c.body._doors.is_empty(), "the door is shut behind them, and the car in one piece again")
 	t._check(frames * DT < 1.05 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
 	Input.action_release("move_forward")
+	for spot in [[Vector3(-0.4, 0, 3.2), 1.4], [Vector3(0.6, 0, -3.4), 1.4], [Vector3(-1.9, 0, 0), 1.3]]:
+		var b = Boarding.into(c, p._model, spot[0], 0.0)
+		t._check(b.total() <= spot[1], "from %s it takes %.2f s" % [spot[0], b.total()])
+	t._check(Boarding.out_of(c, p._model, 1.0).total() <= 1.05, "and getting out about a second")
 	t._check(p.exit_car() and Art.anim_player(p._model).current_animation == "sit_drive" and p.global_position.distance_to(at) > 1.2 and p._rising > 0.5, "and out again beside it, from the seat")
 	for i in 3:
 		p._physics_process(1.0 / 60.0)
@@ -229,10 +261,6 @@ static func _in_and_out(t: SceneTree) -> void:
 	p._step_out(DT, p.global_position)
 	t._check(p._boarding == null, "the car gone from under them: on their feet")
 	# A landing is never drawn in the ground.
-	for spot in [[Vector3(-0.4, 0, 3.2), 1.4], [Vector3(0.6, 0, -3.4), 1.4], [Vector3(-1.9, 0, 0), 1.3]]:
-		var b = Boarding.into(c, p._model, spot[0], 0.0)
-		t._check(b.total() <= spot[1], "from %s it takes %.2f s" % [spot[0], b.total()])
-	t._check(Boarding.out_of(c, p._model, 1.0).total() <= 1.05, "and getting out about a second")
 	p.global_position = at + Vector3(0, 1.2, 0)
 	p.velocity = Vector3(0, -5.0, 0)
 	var lowest := INF

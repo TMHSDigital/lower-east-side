@@ -59,7 +59,7 @@ const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, ab
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
-const VIEW_OUT := 0.8  # seconds the view takes from behind the car to behind them
+const VIEW_OUT := 0.7  # seconds the view takes from behind the car to behind them
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -1077,7 +1077,7 @@ func enter_car(car: Node3D) -> bool:
 		if d.has_meta("driver_out"):  # they come out of this door first
 			_boarding.wait = d.get_meta("driver_out")
 			d.remove_meta("driver_out")
-	_car_cam.follow(d, _cam.global_transform, _boarding.total() if _boarding else 0.5)
+	_car_cam.follow(d, _cam.global_transform, _boarding.total() if _boarding else 0.01)
 	_car_cam.current = true
 	_seat_visual()
 	return true

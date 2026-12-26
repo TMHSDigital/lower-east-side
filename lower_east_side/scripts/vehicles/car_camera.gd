@@ -18,7 +18,7 @@ const FOLLOW := 4.0  # how fast the view swings round after the car's heading, p
 const LOOK_RETURN := 1.5  # seconds after the last look before the view eases back
 const SHAKE := Vector3(0.022, 0.016, 0.035)  # radians at the worst: nod, turn, tip
 const SHAKE_FADE := 2.2  # per second
-const VIEW_IN := 1.0  # seconds, at least, the view takes round the car to behind it...
+const VIEW_IN := Vector2(0.45, 1.0)  # seconds the view takes to behind the car: from near there, and from its front...
 const ROUND_AT := 3.6  # ...and how far it stays from its middle on the way
 const RADIUS := 0.3  # the camera keeps this far off walls
 
@@ -31,7 +31,9 @@ var _snapped := false
 var _shake := 0.0  # a knock, 1 for the worst, dying away
 var _from := Transform3D()  # where the view was before the player got in...
 var _blend := 0.0  # ...how much of it is left...
-var _in := VIEW_IN  # ...and how long that takes
+var _in := 1.0  # ...how long that takes...
+var _stay := 0.0  # ...and the seconds before it starts: until they sit, it only turns to the car...
+var _stays := 0.0  # ...out of these
 
 ## Distance behind, height and field of view for a speed (m/s) out of `top`.
 static func framing(speed: float, top: float) -> Vector3:
@@ -43,8 +45,8 @@ func _ready() -> void:
 	far = 1500.0
 	fov = SLOW_FOV
 
-## Starts following a car, straight behind it.
-func follow(c: Node3D, from := Transform3D(), secs := VIEW_IN) -> void:
+## Starts following a car, straight behind it; or from where the view was, after `stay` seconds.
+func follow(c: Node3D, from := Transform3D(), stay := 0.0) -> void:
 	if car != null and is_instance_valid(car) and car.jolted.is_connected(jolt):
 		car.jolted.disconnect(jolt)
 	car = c
@@ -52,7 +54,8 @@ func follow(c: Node3D, from := Transform3D(), secs := VIEW_IN) -> void:
 	_shake = 0.0
 	_from = from
 	_blend = 0.0 if from == Transform3D() else 1.0
-	_in = maxf(secs, VIEW_IN)
+	_stay = stay if _blend > 0.0 else 0.0
+	_stays = _stay
 	_snapped = false
 	_look = 0.0
 	_tilt = 0.0
@@ -68,10 +71,28 @@ func look(dyaw: float, dpitch: float) -> void:
 	_tilt = clampf(_tilt + dpitch, -0.5, 0.6)
 	_idle = 0.0
 
-## Getting in: from where the view was round the car to where it goes, `k` of the way, never
+## Someone is getting in: the view stays where it was and turns to the car.
+func _watch(mid: Vector3, delta: float) -> void:
+	_stay -= delta
+	var k := smoothstep(0.0, 1.0, 1.0 - maxf(_stay, 0.0) / _stays)
+	var far := _from.origin.distance_to(mid)
+	var aim := (_from.origin - _from.basis.z * far).lerp(mid, k)
+	var seen := Transform3D(_from.basis, _from.origin)
+	if aim.distance_to(seen.origin) > 0.1:
+		seen = seen.looking_at(aim, Vector3.UP)
+	if _stay <= 0.0:
+		_from = seen
+		_blend = 1.0
+		var a := _from.origin - mid
+		var b := global_position - mid
+		_in = lerpf(VIEW_IN.x, VIEW_IN.y, absf(angle_difference(atan2(a.x, a.z), atan2(b.x, b.z))) / PI)
+		_from.origin -= mid  # from here on it goes along with the car
+	global_transform = seen
+
+## From where the view was round the car to where it goes, `k` of the way, never
 ## over its roof or through it.
 func _come_round(mid: Vector3, k: float, space: PhysicsDirectSpaceState3D, skip: Array[RID]) -> void:
-	var a := _from.origin - mid
+	var a := _from.origin
 	var b := global_position - mid
 	var flat_a := Vector2(a.x, a.z)
 	var flat_b := Vector2(b.x, b.z)
@@ -82,7 +103,7 @@ func _come_round(mid: Vector3, k: float, space: PhysicsDirectSpaceState3D, skip:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid, at, Thrown.HARD | Waterfront.OVERHEAD, skip))
 	if not hit.is_empty() and k > 0.0:  # not through a truck next to it either
 		at = (hit.position + (mid - at).normalized() * RADIUS).lerp(at, smoothstep(0.8, 1.0, k))
-	var aim := (_from.origin - _from.basis.z * a.length()).lerp(global_position - global_basis.z * b.length(), k)
+	var aim := (mid + a - _from.basis.z * a.length()).lerp(global_position - global_basis.z * b.length(), k)
 	global_position = at
 	if aim.distance_to(at) > 0.1:
 		look_at(aim, Vector3.UP)
@@ -119,7 +140,9 @@ func _process(delta: float) -> void:
 	if aim.distance_to(want) > 0.1:
 		look_at(aim, Vector3.UP)
 	fov = lerpf(fov, f.z, 1.0 - exp(-3.0 * delta))
-	if _blend > 0.0:
+	if _stay > 0.0:
+		_watch(xf.origin + Vector3(0, 1.1, 0), delta)
+	elif _blend > 0.0:
 		_blend = maxf(0.0, _blend - delta / _in)
 		_come_round(xf.origin + Vector3(0, 1.1, 0), smoothstep(0.0, 1.0, 1.0 - _blend), space, skip)
 	if _shake > 0.0:
