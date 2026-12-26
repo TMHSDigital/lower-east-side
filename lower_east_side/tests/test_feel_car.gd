@@ -5,6 +5,7 @@ extends RefCounted
 ## in under half a second, and the pedals answer once you sit.
 
 const GROUP := "feel_car"
+const Boarding := preload("res://scripts/vehicles/boarding.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const CarBody := preload("res://scripts/vehicles/car_body.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
@@ -198,7 +199,7 @@ static func _in_and_out(t: SceneTree) -> void:
 	for i in 60:
 		c.body._process(DT)
 	t._check(c.body.door_open(1.0) == 0.0 and c.body._doors.is_empty(), "the door is shut behind them, and the car in one piece again")
-	t._check(frames * DT < 1.8 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
+	t._check(frames * DT < 1.05 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
 	Input.action_release("move_forward")
 	t._check(p.exit_car() and Art.anim_player(p._model).current_animation == "sit_drive" and p.global_position.distance_to(at) > 1.2 and p._rising > 0.5, "and out again beside it, from the seat")
 	for i in 3:
@@ -228,6 +229,10 @@ static func _in_and_out(t: SceneTree) -> void:
 	p._step_out(DT, p.global_position)
 	t._check(p._boarding == null, "the car gone from under them: on their feet")
 	# A landing is never drawn in the ground.
+	for spot in [[Vector3(-0.4, 0, 3.2), 1.4], [Vector3(0.6, 0, -3.4), 1.4], [Vector3(-1.9, 0, 0), 1.3]]:
+		var b = Boarding.into(c, p._model, spot[0], 0.0)
+		t._check(b.total() <= spot[1], "from %s it takes %.2f s" % [spot[0], b.total()])
+	t._check(Boarding.out_of(c, p._model, 1.0).total() <= 1.05, "and getting out about a second")
 	p.global_position = at + Vector3(0, 1.2, 0)
 	p.velocity = Vector3(0, -5.0, 0)
 	var lowest := INF

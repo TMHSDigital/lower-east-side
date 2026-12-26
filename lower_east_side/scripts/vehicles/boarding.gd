@@ -8,15 +8,15 @@ extends RefCounted
 const Cars := preload("res://scripts/cars.gd")
 const Look := preload("res://scripts/look.gd")
 
-const PACE := 4.2  # m/s round the car to its door
-const WALK_MOST := 0.85  # seconds that takes at most
-const TURN := 0.34  # seconds from the handle to the seat, turning round...
-const SIT := 0.5  # ...to go down onto its edge...
-const LEGS := 0.3  # ...to bring the legs in...
-const ACROSS := 0.3  # ...and to slide over from the right
-const DOOR_FIRST := 0.14  # the door is moving this long before they are
-const RISE := 0.58  # seconds to stand up out of the seat
-const AWAY := 0.32  # and to step round the door
+const PACE := 6.4  # m/s round the car to its door: nobody strolls to a car in this game
+const WALK_MOST := 0.54  # seconds that takes at most
+const TURN := 0.24  # seconds from the handle to the seat, turning round...
+const SIT := 0.38  # ...to go down onto its edge...
+const LEGS := 0.22  # ...to bring the legs in...
+const ACROSS := 0.22  # ...and to slide over from the right
+const DOOR_FIRST := 0.1  # the door is moving this long before they are
+const RISE := 0.42  # seconds to stand up out of the seat
+const AWAY := 0.26  # and to step round the door
 const LEAP := 0.24  # out of a car that is going
 const EDGE := 0.66  # meters from the car's middle to somebody sitting on the edge of the seat
 const HIPS_BACK := -0.27  # meters from the feet to the hips, sitting
@@ -39,14 +39,16 @@ var _phase := -1
 ## Into `car` from `at` (car space), where they face `yaw`.
 static func into(d: Node3D, figure: Node3D, at: Vector3, yaw: float):
 	var b = new()
-	b._of(d, figure, 1.0 if at.x >= -0.2 else -1.0)
+	# From the front or the back the driver's door, unless they are well over on the other side:
+	# quicker than sliding across.
+	b._of(d, figure, 1.0 if at.x >= (-1.1 if absf(at.z) > 2.0 else -0.2) else -1.0)
 	b._from = Vector3(at.x, 0.0, at.z)
 	b._from_yaw = yaw
 	var h: Vector3 = b._handle()
 	if absf(at.x) < b._door.out and absf(at.z) > 1.5:
 		b._round = Vector3(h.x, 0.0, signf(at.z) * (absf(at.z) + 0.1))
 	var far: float = b._from.distance_to(h) if b._round == Vector3.INF else b._from.distance_to(b._round) + b._round.distance_to(h)
-	b._walk = clampf(far / PACE, 0.12, WALK_MOST)
+	b._walk = clampf(far / PACE, 0.1, WALK_MOST)
 	return b
 
 ## Out of `car` by the door on `door_side`.
@@ -121,7 +123,7 @@ func _step_in(full: float) -> void:
 	elif at < _walk:
 		_enter(1)
 		Look.move(who, PACE)
-		if at > _walk - 0.12:
+		if at > _walk - 0.16:
 			car.body.open_door(side, true)
 	elif at < _walk + TURN + SIT:
 		car.body.open_door(side, true)
