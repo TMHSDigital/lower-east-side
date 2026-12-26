@@ -23,6 +23,8 @@ const Look := preload("res://scripts/look.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const Health := preload("res://scripts/combat/health.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
+const Melee := preload("res://scripts/combat/melee.gd")
+const Steps := preload("res://scripts/steps.gd")
 
 const SPEED := 1.4  # m/s, a stroll
 const CURB := 1.8  # metres outside the roadway edge
@@ -87,6 +89,8 @@ var staggered := false  # just hit: the next blow takes it down
 var _stagger_left := 0.0
 var _down_t := -1.0  # seconds on the ground; -1 while up
 var _hold_t := 0.0  # standing still (getting up, or flinching)
+var _shove := Vector3.ZERO  # m/s from a blow, dying away
+var _hit_from := Vector3.ZERO  # the way to whoever struck: they turn to face it, and fall away from it
 var _assaulted := false  # the player has already paid for hurting this walker this time
 var _fading := false
 var _body: StaticBody3D
@@ -378,6 +382,7 @@ func _physics_process(delta: float) -> void:
 		_retry_respawn(delta)
 		return
 	if is_down():
+		_face_blow(delta)
 		tick_down(delta)
 		return
 	if _stagger_left > 0.0:
@@ -385,6 +390,9 @@ func _physics_process(delta: float) -> void:
 		staggered = _stagger_left > 0.0
 	if _hold_t > 0.0:
 		_hold_t -= delta
+		_face_blow(delta)
+		if _shove.length() > 0.1:
+			_stumble(delta)
 		return
 	if _dodge != Vector2.ZERO:
 		_dodge = _dodge.move_toward(Vector2.ZERO, DODGE_BACK * delta)
@@ -424,7 +432,13 @@ func _physics_process(delta: float) -> void:
 	elif player and blocked_by(player.global_position):
 		speed = 0.0
 	if speed > 0.0:
+		var yaw := rotation.y
 		advance(speed * delta)
+		if _hit_from != Vector3.ZERO:  # round again to run, not in one frame
+			var ahead := rotation.y
+			rotation.y = lerp_angle(yaw, ahead, 1.0 - exp(-14.0 * delta))
+			if absf(angle_difference(rotation.y, ahead)) < 0.1:
+				_hit_from = Vector3.ZERO
 	var pace := speed if speed > 0.0 else -1.0
 	if _model and (pace != _anim or _moves == null or not _moves.is_playing()):
 		_moves = Art.anim_player(_model)
@@ -505,6 +519,28 @@ func stagger(seconds: float) -> void:
 	staggered = true
 	_stagger_left = seconds
 
+## A blow sends the walker back a step or two, `way` in m/s. They find their line again as after a dodge.
+func shove(way: Vector3) -> void:
+	if not is_down():
+		_shove = Vector3(way.x, 0.0, way.z)
+
+func _face_blow(delta: float) -> void:
+	if _hit_from != Vector3.ZERO and _down_t < 0.4:
+		rotation.y = lerp_angle(rotation.y, atan2(_hit_from.x, _hit_from.z), 1.0 - exp(-16.0 * delta))
+
+func _struck(source: Node) -> void:
+	if source is Node3D and source.is_inside_tree() and is_inside_tree():
+		_hit_from = (source.global_position - global_position) * Vector3(1, 0, 1)
+
+func _stumble(delta: float) -> void:
+	_shove *= exp(-Melee.PUSH_FADE * delta)
+	var by := Vector2(_shove.x, _shove.z) * delta
+	if not open_check.is_valid() or open_check.call(Vector2(position.x, position.z) + by):
+		_dodge += by
+		position += Vector3(by.x, 0.0, by.y)
+		if _model:
+			Steps.walk(_model, _shove.length())
+
 func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 	var by_player := source != null and is_instance_valid(source) and source.is_in_group("player")
 	# Heat and rep once per downing, however many blows it takes.
@@ -515,6 +551,7 @@ func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 	if health.is_down():
 		return
 	if kind == Damage.MELEE:
+		_struck(source)
 		stagger(STAGGER_TIME)  # a flinch: one more blow drops them
 		if _model:
 			Art.play(_model, &"hit", 1.0, 0.08)
@@ -525,6 +562,8 @@ func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 func _on_downed(_kind: int, source: Node) -> void:
 	_down_t = 0.0
 	_flee = 0.0
+	_shove = Vector3.ZERO
+	_struck(source)
 	staggered = false
 	_stagger_left = 0.0
 	_anim = -2.0
@@ -561,6 +600,7 @@ func _revive() -> void:
 func _get_up() -> void:
 	_revive()
 	_hold_t = GET_UP_TIME
+	_shove = Vector3.ZERO
 	_anim = -2.0
 	if _model:
 		Art.play(_model, &"get_up", 1.0, 0.1)
