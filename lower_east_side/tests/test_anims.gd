@@ -32,6 +32,7 @@ static func run(t: SceneTree) -> void:
 
 	_poses(t, holder, ap)
 	_loose_hands(t, holder, ap)
+	_street_moves(t)
 
 	Art.play(holder, &"punch_1")
 	t._check(ap.current_animation == "punch_1", "Art.play starts a clip by name")
@@ -101,6 +102,18 @@ static func _loose_hands(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> v
 	var fist: float = open[&"idle_fight"]
 	t._check(open[&"walk"] > lerpf(fist, open[&"idle"], 0.6), "walking, the hands hang open (%s)" % open)
 	t._check(open[&"run"] > lerpf(fist, open[&"idle"], 0.2), "running, they are no hard fists (%s)" % open)
+
+## Every one-time move of the people on the street ends in the pose it began in.
+static func _street_moves(t: SceneTree) -> void:
+	for sex in ["m", "f"]:
+		var lib: AnimationLibrary = load("res://assets/anims/actions_street_%s.res" % sex)
+		for clip in lib.get_animation_list():
+			var a := lib.get_animation(clip)
+			var off := 0.0
+			for i in a.get_track_count():
+				if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+					off = maxf(off, a.rotation_track_interpolate(i, 0.0).angle_to(a.rotation_track_interpolate(i, a.length)))
+			t._check(off < 0.05, "'%s' (%s) ends as it began (%.2f rad off)" % [clip, sex, off])
 
 ## Where a bone is in the world, `part` of the way through a clip.
 static func _at(sk: Skeleton3D, ap: AnimationPlayer, clip: StringName, part: float, bone: int) -> Vector3:
