@@ -389,9 +389,11 @@ static func _banners(t: SceneTree, gs: Node) -> void:
 	t.paused = true
 	for i in 30:
 		await t.create_timer(0.02).timeout
-	t._check(hud.milestone_panel.visible and hud.center_label.visible, "a banner doesn't run out behind a pause")
+	t._check(hud.milestone_panel.visible and not hud.center_label.visible, "a banner doesn't run out behind a pause, and the next one waits for it")
 	t.paused = false
-	await t.create_timer(0.4).timeout
+	await t.create_timer(0.3).timeout
+	t._check(not hud.milestone_panel.visible and hud.center_label.visible, "then that has its turn")
+	await t.create_timer(0.3).timeout
 	t._check(not hud.milestone_panel.visible and not hud.center_label.visible, "and goes when its time is up")
 	gs._bust_grace = 0.0
 	gs.cash = 0

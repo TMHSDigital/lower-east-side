@@ -37,6 +37,7 @@ static func clamp_to_rim(p: Vector2, r: float) -> Vector2:
 
 func _ready() -> void:
 	add_to_group("minimap")
+	add_to_group("on_hud")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
 	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)

@@ -171,6 +171,9 @@ static func _hud_banner(t: SceneTree) -> void:
 	hud._process(0.0)
 	t._check(hud.goal_label.text == "NEXT  Established: $0 / $2,000", "the goal line moves to established (%s)" % hud.goal_label.text)
 	hud.show_milestone("established", 0.05)
+	t._check(hud._milestone_title.text == "FIRST BUSINESS", "a second one waits for the first")
+	hud._end_milestone(hud._milestone_id)
+	t._check(hud.milestone_panel.visible and hud._milestone_title.text == "ESTABLISHED", "and comes after it (%s)" % hud._milestone_title.text)
 	await t.create_timer(0.15).timeout
 	t._check(not hud.milestone_panel.visible, "the banner goes after its time")
 	hud.free()

@@ -15,11 +15,13 @@ extends Control
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
+const Fit := preload("res://scripts/ui/fit.gd")
 const MAP_CLEAR_DIST := 10.0  # metres: a map waypoint this close is reached and cleared
 const COLLECT_AT := 100  # register cash worth walking back for
 const COLLECT_PROTECTION_AT := 40  # the same for a protection point, which holds less
 const NEAR := 40.0  # metres; floating titles show up to 45 m
 const TOP := 100.0  # pixels from the top of the screen
+const WIDE := 480.0  # pixels; clear of the figures at the right (hud.gd)
 
 var player: Node3D  # player.gd
 var places := {}  # main.gd's placed objects: "fence", "bodega", "laundromat", "pizzeria", "cars"
@@ -137,6 +139,11 @@ static func nearest_car(cars: Array, from: Vector3) -> Node3D:
 			best = car
 	return best
 
+## Where the arrow and its line are on the screen (hud.gd, taken).
+func words() -> Rect2:
+	var half := _label.get_theme_font("font").get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.get_theme_font_size("font_size")).x * 0.5
+	return Rect2(global_position + Vector2(WIDE * 0.5 - half, -20), Vector2(half * 2.0, 70))
+
 ## Angle of a world point seen from a camera, in radians: 0 straight ahead,
 ## positive to the right, PI behind.
 static func bearing(cam: Transform3D, point: Vector3) -> float:
@@ -145,16 +152,17 @@ static func bearing(cam: Transform3D, point: Vector3) -> float:
 
 func _ready() -> void:
 	add_to_group("waypoint")
+	add_to_group("on_hud")
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
-	offset_left = -200
-	offset_right = 200
+	offset_left = -WIDE * 0.5
+	offset_right = WIDE * 0.5
 	offset_top = TOP
 	offset_bottom = TOP + 50
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_arrow = Polygon2D.new()
 	_arrow.polygon = PackedVector2Array([Vector2(0, -18), Vector2(13, 14), Vector2(0, 7), Vector2(-13, 14)])
 	_arrow.color = Color(1, 0.85, 0.3)
-	_arrow.position = Vector2(200, 2)
+	_arrow.position = Vector2(WIDE * 0.5, 2)
 	add_child(_arrow)
 	var outline := Polygon2D.new()  # dark edge so the arrow reads against bright facades
 	outline.polygon = _arrow.polygon
@@ -169,7 +177,7 @@ func _ready() -> void:
 	_label.add_theme_constant_override("outline_size", 6)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.position = Vector2(0, 20)
-	_label.size = Vector2(400, 30)
+	_label.size = Vector2(WIDE, 30)
 	add_child(_label)
 	visible = false
 
@@ -256,4 +264,4 @@ func _process(_delta: float) -> void:
 	elif not BusinessCatalog.by_id(target).is_empty():
 		var biz = places[target]
 		what = ("COLLECT AT THE %s" if biz.owned else "BUY THE %s") % biz.business_name
-	_label.text = "%s  %d m" % [what, roundi(dist)]
+	Fit.say(_label, "%s  %d m" % [what, roundi(dist)], 22, WIDE)

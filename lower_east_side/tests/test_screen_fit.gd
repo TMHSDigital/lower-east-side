@@ -7,6 +7,77 @@ const GROUP := "screen_fit"
 const Title := preload("res://scripts/ui/title_screen.gd")
 const LONG := "Special order: Fella wants one truck, not any truck. Orange, white stripes, parked where I'm pointing. Get it to Brisk Auto Body without a scratch."
 
+## All of it at once, each at its longest: no two touch, none is under the minimap, and none is
+## where the player stands.
+static func _nothing_lies_on_anything(t: SceneTree) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var was := t.root.size
+	var kept := [gs.job, gs.stash, gs.cash, gs.heat]
+	var Jobs := load("res://scripts/catalog/jobs.gd")
+	var prompts: Array[String] = []
+	for j in Jobs.ALL:
+		for l in j.lines.values():
+			prompts.append(l)
+	prompts.append("E: Collect $12800. Cops too close to lay low\nLevel 2: $3000 (register x1.5, income x1.25). You have $12800\nG: Stash $12800    Hold G: Take out $12800    F: Carjack")
+	for screen in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]:
+		t.root.size = screen
+		var hud: CanvasLayer = load("res://scripts/hud.gd").new()
+		t.root.add_child(hud)
+		var map := Control.new()  # where ui/minimap.gd is; it needs a whole city to draw
+		var side: float = load("res://scripts/ui/minimap.gd").SIZE
+		map.position = Vector2(16, screen.y - 16 - side)
+		map.size = Vector2(side, side)
+		map.add_to_group("on_hud")
+		hud.add_child(map)
+		var way: Control = load("res://scripts/waypoint.gd").new()
+		hud.add_child(way)
+		way.set_process(false)
+		way.visible = true
+		load("res://scripts/ui/fit.gd").say(way._label, "PUT HIS FRIENDS DOWN (2 LEFT), ALL OF THEM  1234 m", 22, way.WIDE)
+		hud.cop_alert.set_process(false)
+		hud.cop_alert.size = Vector2(screen)
+		hud.cop_alert._label.visible = true
+		hud._on_stash(12500)
+		gs.heat = 95.0
+		hud._on_heat(95.0)
+		for i in 5:
+			hud.show_toast(LONG if i % 2 == 0 else "The fence is asking for a sunglasses case now: double money.")
+		for middle in ["milestone", "banner", "two lines", "step"]:
+			hud.center_label.visible = false
+			hud.milestone_panel.visible = false
+			match middle:
+				"milestone": hud._raise_milestone({"title": "First business", "desc": "You own a storefront. The register fills while you are out."}, 9.0)
+				"banner": hud._raise("PUSH ON YOUR TURF", 9.0)
+				"two lines": hud._raise(hud.bust_text(12500), 9.0)
+				"step": hud.show_step("Take it to the fence before the police take an interest, and then some")
+			hud._process(0.0)
+			hud.Fit.say(hud.goal_label, "NEXT  Neighborhood kingpin: $1,234,540 / $2,000,000", 17, hud.column_width())
+			hud.job_label.visible = true
+			hud.Fit.say(hud.job_label, "GET THE PACKAGE ALL THE WAY TO THE DROP-OFF  10:42", 20, hud.column_width())
+			hud._show_tags(Vector2i(10, 10))
+			hud._layout_column()
+			for text in prompts:
+				hud.set_prompt(text)
+				await t.process_frame
+				var lines: int = hud.prompt_label.get_line_count()
+				t._check(lines <= 3, "a prompt is three lines at most at %s (%d: %s)" % [screen, lines, text])
+				var all: Array = hud.taken()
+				# The player as the camera behind them has it: about 90 by 200 pixels of 720.
+				var k: float = screen.y / 720.0
+				all.append(Rect2(screen.x * 0.5 - 45.0 * k, 335.0 * k, 90.0 * k, 195.0 * k))
+				for a in all.size():
+					t._check(Rect2(Vector2.ZERO, screen).encloses(all[a]), "all of it is on the screen at %s (%s, %s)" % [screen, middle, all[a]])
+					for b in a:
+						t._check(not all[a].intersects(all[b]), "nothing lies on anything at %s with a %s: %s and %s" % [screen, middle, all[a], all[b]])
+				if text != prompts[-1] and middle != "banner":
+					break  # every one of them once is enough
+		hud.free()
+	t.root.size = was
+	gs.job = kept[0]
+	gs.stash = kept[1]
+	gs.cash = kept[2]
+	gs.heat = kept[3]
+
 static func run(t: SceneTree) -> void:
 	for height in [720.0, 900.0]:
 		for with in ["save", "unreadable", "notice"]:
@@ -43,6 +114,8 @@ static func run(t: SceneTree) -> void:
 	hud.show_toast("Short one.")
 	t._check(hud.toast_box.get_child(-1).autowrap_mode == TextServer.AUTOWRAP_OFF, "a short one keeps its own width")
 	hud.free()
+
+	await _nothing_lies_on_anything(t)
 
 	var shadow: MeshInstance3D = Art.contact_shadow()
 	t._check(load("res://scripts/city_builder.gd").UNDERFOOT + 1 < shadow.mesh.material.render_priority, "the sidewalk and the paths are drawn before the shadows on them")

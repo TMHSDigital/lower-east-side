@@ -14,6 +14,8 @@ static func run(t: SceneTree) -> void:
 	t._check(p.global_position.distance_to(Vector3(40, 0.7, -25)) < 0.01,
 		"a fall puts the player back where they last stood (%s)" % p.global_position)
 	p.free()
+	var was := t.root.size
+	t.root.size = Vector2i(1600, 900)  # a lower screen has room for fewer
 	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
 	t.root.add_child(hud)
 	for i in 9:
@@ -29,4 +31,5 @@ static func run(t: SceneTree) -> void:
 	t._check(live.size() == hud.MAX_TOASTS and live[0].text == "Read this" and live[-1].text == "Later toast 8",
 		"a longer notice outlasts a burst (%s)" % [live.map(func(c): return c.text)])
 	hud.free()
+	t.root.size = was
 	t._finished.append(GROUP)

@@ -4,6 +4,7 @@ extends Control
 ## enough to arrest you, a red edge glow and a meter that fills to the bust. At the
 ## wheel, the patrol cars chasing you get markers too, from further off.
 
+const METER_UP := 184.0  # pixels from the bottom to the warning: under the player's feet, over the prompt
 const RANGE := 35.0  # cops closer than this get an edge marker
 const PATROL_RANGE := 90.0  # and patrol cars this close, while you drive
 const MARGIN := 46.0  # how far in from the screen edge the markers sit
@@ -15,6 +16,7 @@ var _label: Label
 var _pulse := 0.0
 
 func _ready() -> void:
+	add_to_group("on_hud")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label = Label.new()
@@ -72,6 +74,10 @@ func scan(cops: Array, cam: Camera3D, player_pos: Vector3) -> void:
 func catch_progress() -> float:
 	return _catch
 
+## Where the warning and its meter are while they show (hud.gd, taken).
+func words() -> Rect2:
+	return Rect2(size.x * 0.5 - 180.0, size.y - METER_UP, 360.0, 58.0) if _label.visible else Rect2()
+
 func marker_count() -> int:
 	return _marks.size()
 
@@ -85,8 +91,8 @@ func _process(delta: float) -> void:
 	scan(cops, get_viewport().get_camera_3d(), player.global_position if player else Vector3.ZERO)
 	_label.visible = _catch > 0.05
 	if _label.visible:
-		_label.position = Vector2(0, size.y * 0.62)
-		_label.size = Vector2(size.x, 48)
+		_label.position = Vector2(0, size.y - METER_UP)
+		_label.size = Vector2(size.x, 44)
 	queue_redraw()
 
 func _draw() -> void:
@@ -104,7 +110,7 @@ func _draw() -> void:
 			draw_rect(Rect2(size.x - w, w, w, size.y - 2 * w), col)
 		# The meter: fills to the bust.
 		var bw := 360.0
-		var r := Rect2(size.x / 2.0 - bw / 2.0, size.y * 0.62 + 52.0, bw, 12.0)
+		var r := Rect2(size.x / 2.0 - bw / 2.0, size.y - METER_UP + 46.0, bw, 12.0)
 		draw_rect(r, Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(r.position, Vector2(bw * clampf(_catch, 0.0, 1.0), r.size.y)), MARK)
 		draw_rect(r, Color(1, 1, 1, 0.6), false, 1.0)

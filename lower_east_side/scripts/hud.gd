@@ -10,11 +10,20 @@ const CopAlert := preload("res://scripts/cop_alert.gd")
 const AimReticle := preload("res://scripts/aim_reticle.gd")
 const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
+const Fit := preload("res://scripts/ui/fit.gd")
 const MILESTONE_SECS := 4.0  # how long a milestone banner stays up
 ## The milestone banner's top edge: under the waypoint arrow and its line (waypoint.gd,
-## 100 px down), and ending above the rep level-up text, which starts 160 px over the centre.
+## 100 px down), and ending above the player's head. The other banners take the same place, one
+## after the other.
 const MILESTONE_TOP := 158.0
 const STEP_TOP := 160.0  # the first steps' line, in the same place
+const MIDDLE_W := 500.0  # pixels: what stands at the top in the middle is no wider...
+const COLUMN_W := 420.0  # ...and the figures at the right no wider than this, or than what that leaves
+const EDGE := 20.0  # from the figures to the edge of the screen
+const CORNERS := 300.0  # the bottom corners: the minimap in one, the health bar in the other
+const PROMPT_W := 1000.0  # the prompt, between them, is no wider than this
+const PROMPT_SIZE := 22
+const BANNER_SIZE := 72
 const ZONE_WIDTH := 80.0
 const PERFECT_WIDTH := 16.0
 const ASSIST_SPEED := 0.65  # card game assist: needle at 65% speed...
@@ -70,6 +79,9 @@ const HEAT_COLORS := [Color(0.95, 0.75, 0.2), Color(0.98, 0.55, 0.12), Color(0.9
 	Color(0.9, 0.1, 0.65)]
 const HEAT_NAMES := ["Calm", "Noticed", "Wanted: cops on foot", "Hunted: every cop in the area", "Manhunt: armed police"]
 const HEAT_LABEL_W := 420.0  # the heat label's box, right-aligned to the screen edge
+var _back: Panel  # the dark ground behind the figures at the top right
+var _wide := 0.0  # the width of the screen the boxes were last placed for
+var _waiting: Array[Callable] = []  # banners that come after the one up now
 var cop_alert: Control  # cop_alert.gd: edge markers and the bust meter (#62)
 var aim_reticle: Control  # aim_reticle.gd: the crosshair, or the lock brackets, while aiming
 
@@ -86,6 +98,17 @@ func _ready() -> void:
 		th.default_font = body
 		get_tree().root.theme = th
 	var display := Art.display_font()
+
+	# White on a bright wall can't be read, outline or not.
+	_back = Panel.new()
+	var ground := StyleBoxFlat.new()
+	ground.bg_color = Color(0, 0, 0, 0.5)
+	ground.set_corner_radius_all(4)
+	_back.add_theme_stylebox_override("panel", ground)
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	add_child(_back)
+	move_child(_back, 0)  # the marks of the cops go over it
 
 	cash_label = _label(56 if display else 40, Color(0.55, 0.95, 0.55))
 	if display:
@@ -188,15 +211,17 @@ func _ready() -> void:
 	add_child(spray_bar)
 	spray_bar.visible = false
 
-	prompt_label = _label(26, Color.WHITE)
+	prompt_label = _label(PROMPT_SIZE, Color.WHITE)
 	# A line or two starts 120 px up; a longer prompt (a business of yours) grows upward
 	# from there, so its last lines never run off the bottom of the screen.
-	_anchor(prompt_label, Control.PRESET_CENTER_BOTTOM, Vector2(-500, -120), Vector2(1000, 104))
+	_anchor(prompt_label, Control.PRESET_CENTER_BOTTOM, Vector2(-PROMPT_W * 0.5, -120), Vector2(PROMPT_W, 104))
+	prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prompt_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	step_label = _label(26, Color(0.97, 0.95, 0.88))
-	_anchor(step_label, Control.PRESET_CENTER_TOP, Vector2(-450, STEP_TOP), Vector2(900, 34))
+	_anchor(step_label, Control.PRESET_CENTER_TOP, Vector2(-MIDDLE_W * 0.5, STEP_TOP), Vector2(MIDDLE_W, 34))
+	step_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	step_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	step_label.visible = false
 
@@ -207,15 +232,17 @@ func _ready() -> void:
 	toast_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(toast_box)
 
-	center_label = _label(72 if display else 44, Color(1, 0.9, 0.6))
+	center_label = _label(BANNER_SIZE if display else 44, Color(1, 0.9, 0.6))
 	if display:
 		center_label.add_theme_font_override("font", display)
-	_anchor(center_label, Control.PRESET_CENTER, Vector2(-600, -160), Vector2(1200, 120))
+	_anchor(center_label, Control.PRESET_CENTER_TOP, Vector2(-600, MILESTONE_TOP), Vector2(1200, 0))
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_label.visible = false
 
 	_build_timing()
 	_build_milestone_banner(display)
+
+	_place_boxes()
 
 	GameState.cash_changed.connect(_on_cash)
 	GameState.rep_changed.connect(_on_rep)
@@ -230,6 +257,10 @@ func _ready() -> void:
 	GameState.busted.connect(func(lost):
 		Art.sfx(get_tree(), "bust")
 		_screen_flash(Color(1.0, 0.15, 0.1, 0.55), 0.9)
+		_waiting.clear()  # nothing that was still to be said matters now
+		_end_milestone(_milestone_id)
+		_flash_id += 1
+		center_label.visible = false
 		_flash(bust_text(lost), 3.0))
 	GameState.player_downed.connect(func(_outcome):  # a bust too: the card game is over
 		if _timing:
@@ -243,6 +274,39 @@ func _ready() -> void:
 	# A continued run starts with its heat: show it, without the level-up alert (#82).
 	_last_level = GameState.heat_level()
 	_on_heat(GameState.heat)
+
+## Gives what depends on the width of the screen its room.
+func _place_boxes() -> void:
+	var w := get_viewport().get_visible_rect().size.x
+	if w == _wide:
+		return
+	_wide = w
+	var half := maxf(minf(PROMPT_W * 0.5, w * 0.5 - CORNERS), 200.0)
+	prompt_label.offset_left = -half
+	prompt_label.offset_right = half
+
+## How wide the figures at the top right may get.
+func column_width() -> float:
+	return clampf(_wide * 0.5 - MIDDLE_W * 0.5 - 2.0 * EDGE, 240.0, COLUMN_W)
+
+## The parts of the screen that are spoken for, for the titles in the street (ui/titles.gd).
+func taken() -> Array:
+	var out := [_back.get_global_rect()]
+	for l: Label in [prompt_label, step_label, center_label]:
+		if l.is_visible_in_tree() and l.text != "":
+			var box := l.get_global_rect()
+			var f := l.get_theme_font("font")
+			var words := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x if l.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0, l.get_theme_font_size("font_size"))
+			out.append(Rect2(box.position.x + (box.size.x - words.x) * 0.5, box.position.y, words.x, words.y))
+	for c: Control in [milestone_panel, timing_panel, spray_bar, health_bar, weapon_label]:
+		if c.is_visible_in_tree():
+			out.append(c.get_global_rect())
+	for c in toast_box.get_children():
+		out.append((c as Control).get_global_rect())
+	for n in get_tree().get_nodes_in_group("on_hud"):  # the arrow, the minimap
+		if n is Control and n.is_visible_in_tree():
+			out.append(n.words() if n.has_method("words") else n.get_global_rect())
+	return out
 
 func _anchor(c: Control, preset: int, pos: Vector2, sz: Vector2) -> void:
 	c.set_anchors_preset(preset)
@@ -346,8 +410,7 @@ static func goal_text(reached: Array, snap: Dictionary) -> String:
 	return MilestoneCatalog.hud_line(reached, snap)
 
 ## The milestone banner: a dark band edged in gold above the centre, with MILESTONE, the
-## milestone's name in the display face and its line. Apart from the rep level-up's
-## plain centre text, and above it, so the two can show together.
+## milestone's name in the display face and its line.
 func _build_milestone_banner(display: Font) -> void:
 	milestone_panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -361,7 +424,7 @@ func _build_milestone_banner(display: Font) -> void:
 	sb.content_margin_bottom = 10
 	milestone_panel.add_theme_stylebox_override("panel", sb)
 	milestone_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(milestone_panel, Control.PRESET_CENTER_TOP, Vector2(-340, MILESTONE_TOP), Vector2(680, 0))
+	_anchor(milestone_panel, Control.PRESET_CENTER_TOP, Vector2(-MIDDLE_W * 0.5, MILESTONE_TOP), Vector2(MIDDLE_W, 0))
 	add_child(milestone_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -387,7 +450,7 @@ func _build_milestone_banner(display: Font) -> void:
 	_milestone_desc.add_theme_color_override("font_color", Color(0.9, 0.9, 0.85))
 	_milestone_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_milestone_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_milestone_desc.custom_minimum_size = Vector2(600, 0)
+	_milestone_desc.custom_minimum_size = Vector2(MIDDLE_W - 80.0, 0)
 	box.add_child(_milestone_desc)
 	milestone_panel.visible = false
 
@@ -400,18 +463,33 @@ func show_milestone(id: String, secs := MILESTONE_SECS) -> void:
 	milestone_log.append(id)
 	if is_inside_tree():
 		Art.sfx(get_tree(), "goal")
+	show_toast(Strings.t("milestone_toast") % m.title)
+	_in_turn(_raise_milestone.bind(m, secs))
+
+## One banner at a time: this one now, or after those before it.
+func _in_turn(show_it: Callable) -> void:
+	if milestone_panel.visible or center_label.visible:
+		_waiting.append(show_it)
+	else:
+		show_it.call()
+
+func _next_banner() -> void:
+	if not _waiting.is_empty() and not milestone_panel.visible and not center_label.visible:
+		_waiting.pop_front().call()
+
+func _raise_milestone(m: Dictionary, secs: float) -> void:
 	_milestone_title.text = String(m.title).to_upper()
 	_milestone_desc.text = m.desc
 	milestone_panel.visible = true
-	show_toast(Strings.t("milestone_toast") % m.title)
 	step_label.visible = false
 	_milestone_id += 1
 	if is_inside_tree():
 		get_tree().create_timer(secs, false).timeout.connect(_end_milestone.bind(_milestone_id))
 
 func _end_milestone(id: int) -> void:
-	if id == _milestone_id:
+	if id == _milestone_id and milestone_panel.visible:
 		milestone_panel.visible = false
+		_next_banner()
 
 static func _commas(n: int) -> String:
 	var s := str(absi(n))
@@ -439,6 +517,14 @@ func _layout_column() -> void:
 			l.offset_top = top
 			l.offset_bottom = top + h
 		top += 30.0 if l == job_label else 26.0
+	var wide := 260.0 - EDGE
+	for l: Label in [heat_label, goal_label, job_label, tags_label]:
+		if l.visible:
+			wide = maxf(wide, l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x)
+	_back.offset_left = -wide - EDGE - 10.0
+	_back.offset_right = -EDGE + 10.0
+	_back.offset_top = 10.0
+	_back.offset_bottom = top + 4.0
 
 ## The job's line: its objective (from the runner), with the clock for a timed job.
 func _show_job() -> void:
@@ -448,7 +534,7 @@ func _show_job() -> void:
 		return
 	var runner = get_tree().get_first_node_in_group("job_runner") if is_inside_tree() else null
 	var left := float(job.get("left", -1.0))
-	job_label.text = job_text(runner.objective() if runner != null else "", left)
+	Fit.say(job_label, job_text(runner.objective() if runner != null else "", left), 20, column_width())
 	# Red for the last 10 seconds.
 	job_label.add_theme_color_override("font_color", Color(1, 0.35, 0.25) if left >= 0.0 and left < 10.0 else Color(1, 0.85, 0.45))
 
@@ -468,7 +554,8 @@ func set_spray(frac: float) -> void:
 
 const MAX_TOASTS := 4
 const TOAST_SECS := 3.0
-const TOAST_W := 560.0  # no message is wider: clear of whoever stands in the middle of the screen
+const TOAST_W := 500.0  # no message is wider: clear of whoever stands in the middle of the screen
+const BANNER_END := 300.0  # nor do they reach up to the banners: from the top of the screen
 var toast_log: Array[String] = []  # the last 20 toasts shown, for checks that a notice came up
 var _last_toast := ""
 var _last_toast_t := -10.0
@@ -504,7 +591,11 @@ func show_toast(text: String, secs := TOAST_SECS) -> void:
 	# At most MAX_TOASTS at once, so a burst never runs off the bottom of the screen
 	# (#84): the oldest goes first.
 	var live := toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
-	while live.size() >= MAX_TOASTS:
+	# A label knows how tall it is only once it is laid out: worked out here.
+	l.set_meta("tall", l.get_theme_font("font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, TOAST_W - 20.0, 22).y + 16.0)
+	var tall := func() -> float: return live.reduce(func(sum, c): return sum + c.get_meta("tall"), l.get_meta("tall"))
+	var room := maxf((get_viewport().get_visible_rect().size.y if is_inside_tree() else 900.0) - TOAST_BOTTOM - BANNER_END, 100.0)
+	while live.size() >= MAX_TOASTS or (not live.is_empty() and tall.call() > room):
 		var short := live.filter(func(c): return not c.has_meta("long"))
 		var oldest: Control = short[0] if not short.is_empty() else live[0]
 		live.erase(oldest)
@@ -524,7 +615,13 @@ func banner(text: String, secs := 2.5) -> void:
 	_flash(text, secs)
 
 func _flash(text: String, secs: float) -> void:
+	_in_turn(_raise.bind(text, secs))
+
+func _raise(text: String, secs: float) -> void:
 	_flash_id += 1
+	if Art.display_font():  # two lines still end over the player's head
+		center_label.add_theme_font_size_override("font_size", BANNER_SIZE if not "\n" in text else 54)
+	step_label.visible = false
 	var id := _flash_id
 	center_label.text = text
 	center_label.visible = true
@@ -533,8 +630,9 @@ func _flash(text: String, secs: float) -> void:
 	get_tree().create_timer(secs, false).timeout.connect(_end_flash.bind(id))  # not while paused, unseen
 
 func _end_flash(id: int) -> void:
-	if id == _flash_id:
+	if id == _flash_id and center_label.visible:
 		center_label.visible = false
+		_next_banner()
 
 func _build_timing() -> void:
 	timing_panel = Panel.new()
@@ -542,7 +640,7 @@ func _build_timing() -> void:
 	psb.bg_color = Color(0.05, 0.05, 0.06, 0.85)
 	psb.set_corner_radius_all(4)
 	timing_panel.add_theme_stylebox_override("panel", psb)
-	_anchor(timing_panel, Control.PRESET_CENTER_BOTTOM, Vector2(-260, -220), Vector2(520, 70))
+	_anchor(timing_panel, Control.PRESET_CENTER_BOTTOM, Vector2(-260, -130), Vector2(520, 70))  # below the player's feet; no prompt is up meanwhile
 	add_child(timing_panel)
 	var bg := ColorRect.new()
 	bg.color = Color(0.1, 0.1, 0.1)
@@ -658,6 +756,7 @@ func bind_player(inv, hp_node) -> void:
 	health = hp_node
 
 func _process(delta: float) -> void:
+	_place_boxes()
 	if inventory != null:
 		weapon_label.text = inventory.readout()
 	if health != null and is_instance_valid(health):
@@ -665,7 +764,7 @@ func _process(delta: float) -> void:
 		health_bar.value = health.hp
 	_show_job()
 	_show_tags(Graffiti.tally(get_tree()))
-	goal_label.text = goal_text(GameState.milestones, MilestoneCatalog.snapshot(GameState))
+	Fit.say(goal_label, goal_text(GameState.milestones, MilestoneCatalog.snapshot(GameState)), 17, column_width())
 	goal_label.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if MilestoneCatalog.next_active(GameState.milestones).is_empty() else Color(0.9, 0.9, 0.82))
 	_layout_column()
 	if _timing:
@@ -694,7 +793,7 @@ func info_text() -> String:
 ## A milestone's banner takes its place while it is up.
 func show_step(text: String) -> void:
 	step_label.text = text
-	step_label.visible = text != "" and not milestone_panel.visible
+	step_label.visible = text != "" and not milestone_panel.visible and not center_label.visible
 
 func _set_timing_text() -> void:
 	_timing_label.text = TIMING_TEXT % Controls.use_key()
