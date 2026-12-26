@@ -1352,6 +1352,19 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	for h in lamps.heads:
 		glow.add(Vector2(h.x, h.z), 14.0, StreetLights.WARM, 0.95)
 	Dressing.light(glow, _shop_fronts)
+	if layout.has("cards"):  # no street lamp reaches into that alley: one on the wall by the table
+		var at: Vector2 = layout.cards.xz
+		var best := {}
+		for w in _builder.upper_walls:
+			var on := Geometry2D.get_closest_point_to_segment(at, w.a + w.along * 0.6, w.a + w.along * (w.l - 0.6))
+			if w.n.dot(at - on) > 0.3 and at.distance_to(on) < 9.0 and (best.is_empty() or at.distance_to(on) < at.distance_to(best.on)):
+				best = {"on": on, "n": w.n}
+		if not best.is_empty():
+			var lamp := preload("res://scripts/world/stoop.gd").lamp_alone()
+			lamp.position = Vector3(best.on.x, 0, best.on.y)
+			lamp.rotation.y = atan2(best.n.x, best.n.y)
+			_city.add_child(lamp)
+		glow.add(at, 7.5, StreetLights.WARM, 0.6)
 	for n: Node3D in get_tree().get_nodes_in_group("door_lamps"):  # over the steps and the player's shops
 		var p := n.to_global(Vector3(0, 0, 1.4))
 		glow.add(Vector2(p.x, p.z), 5.0, StreetLights.WARM, 0.25)

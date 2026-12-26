@@ -143,6 +143,16 @@ static func _stoop(stone: Color, door: Color, kind: String, rise: float, tread: 
 		out.get_child(k).position.y = (rise - RISE) * STEPS
 	return out
 
+## Only the lamp, for a wall without a door: the wall's foot is at 0, and it faces +z.
+static func lamp_alone() -> Node3D:
+	var out := Node3D.new()
+	out.name = "WallLamp"
+	out.add_child(_shown(_mesh("lamp", _lamp_mesh), 110.0))
+	out.get_child(0).material_override = _lit("lit lamp", {"rough": 0.4, "what": 2})
+	out.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.add_to_group("door_lamps")
+	return out
+
 static func _steps_mesh(rise: float, tread: float, landing: float, wide: float, side: float) -> Mesh:
 	var st := _start()
 	var deep := landing + tread * (STEPS - 1)
