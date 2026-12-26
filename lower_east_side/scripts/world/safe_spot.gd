@@ -35,7 +35,6 @@ func _build_door() -> void:
 	plate.pixel_size = 0.0045
 	plate.modulate = Color(0.1, 0.08, 0.04)
 	plate.position = Vector3(0, 2.6, -0.3)
-	plate.rotation.y = PI
 	plate.visibility_range_end = 40.0
 	add_child(plate)
 
