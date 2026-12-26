@@ -8,11 +8,17 @@ lower_east_side/.godot/
 # Written by tools/test.ps1 for a windowed run and removed when it ends
 lower_east_side/override.cfg
 
+# Written by tools/release.ps1: Godot, the Windows build and its zip
+/build/
+
 # Local work folders, not part of the game
 shots/
 tools/*
 !tools/test.ps1
 !tools/make_map.py
+!tools/release.ps1
+!tools/release_check.gd
+!tools/godot_notices.gd
 backup_*/
 hood-mods/
 
