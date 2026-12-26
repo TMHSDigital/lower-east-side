@@ -82,7 +82,7 @@ static func expected_heat(cop_near := false) -> float:
 	return HEAT + NOTICE_CHANCE * shout_heat(cop_near)
 
 func can_lift(player) -> bool:
-	if victim == null or not is_instance_valid(victim) or cooldown > 0.0 or victim.fleeing() or not victim.visible:
+	if victim == null or not is_instance_valid(victim) or _errand != null or cooldown > 0.0 or victim.fleeing() or not victim.visible:
 		return false
 	if victim.path.size() < 2 or victim.is_down():
 		return false
@@ -97,7 +97,7 @@ func prompt(player) -> String:
 ## Empty when there is nothing to say (out of reach, running), or when something
 ## else close by has a prompt, so it never talks over that.
 func hint(player) -> String:
-	if victim == null or not is_instance_valid(victim) or victim.fleeing() or not victim.visible or victim.path.size() < 2 or victim.is_down() or can_lift(player):
+	if victim == null or not is_instance_valid(victim) or _errand != null or victim.fleeing() or not victim.visible or victim.path.size() < 2 or victim.is_down() or can_lift(player):
 		return ""
 	var d: Vector3 = player.global_position - victim.global_position
 	if Vector2(d.x, d.z).length() > REACH or _other_prompt(player) or Regulars.company(get_tree(), player.global_position):
@@ -120,8 +120,57 @@ func _other_prompt(player) -> bool:
 	return false
 
 func use(player) -> void:
-	if not can_lift(player):
+	if not can_lift(player) or _errand != null:
 		return
+	if not player.has_method("send"):
+		_take(player)
+		return
+	_errand = player.send(_behind.bind(player), _pocket.bind(player), CREEP)
+	_thief = player
+	_arm = null
+
+const CREEP := 3.8  # m/s: a little faster than anybody strolls
+const BACK_OFF := 0.38  # meters behind or beside them the thief makes for; they walk on, so it ends at about 0.55
+const TOUCH := 0.13  # the hand is this close to the pocket when the wallet goes
+const LIFT_TIME := 1.5  # seconds the whole thing may take; after that the hand is quick or the chance gone
+var _errand = null  # the thief's steps up to them (errand.gd), while it lasts
+var _thief: Node3D
+var _arm = null  # the hand going out (reach.gd)
+
+## Where the thief stands for it: on the side they come from, never in front.
+func _behind(player: Node3D) -> Vector3:
+	var ahead: Vector3 = victim.heading3()
+	var off := (player.global_position - victim.global_position) * Vector3(1, 0, 1)
+	var from := off.normalized() if off.length() > 0.05 else -ahead
+	if from.dot(ahead) > -0.2:
+		from = (from - ahead * (from.dot(ahead) + 0.2)).normalized()
+	return victim.global_position + from * BACK_OFF
+
+## The pocket: at the hip, toward the thief.
+func _pocket(player: Node3D) -> Vector3:
+	var from := (player.global_position - victim.global_position) * Vector3(1, 0, 1)
+	return victim.global_position + from.normalized() * 0.15 + Vector3(0, 0.95, 0)
+
+## The steps up and the hand going out; the wallet is taken when the hand is there.
+func _lifting() -> void:
+	if _thief == null or not is_instance_valid(_thief):
+		_errand = null
+		return
+	var gone: bool = _errand.over or victim.fleeing() or victim.is_down() \
+		or victim.global_position.distance_to(_thief.global_position) > REACH + 0.8
+	if gone:
+		if not _errand.over:
+			_thief.let_go()
+		_errand = null
+		return
+	if _arm == null and victim.global_position.distance_to(_thief.global_position) < BACK_OFF + 0.45:
+		_arm = _thief.reach(_pocket.bind(_thief))
+	if (_arm != null and _arm.fist().distance_to(_pocket(_thief)) < TOUCH) or _errand.secs > LIFT_TIME:
+		_errand = null
+		_take(_thief)
+		_thief.let_go()
+
+func _take(player) -> void:
 	cooldown = COOLDOWN
 	var amount := rng.randi_range(PAY_MIN, PAY_MAX)
 	GameState.wallets += 1
@@ -149,6 +198,8 @@ func cop_near(at: Vector3) -> bool:
 	return StreetRules.cop_within(at, StreetRules.PICKPOCKET_COP_DIST, get_tree().get_nodes_in_group("cops"))
 
 func _process(delta: float) -> void:
+	if _errand != null:
+		_lifting()
 	if cooldown > 0.0:
 		cooldown = maxf(cooldown - delta, 0.0)
 	# Someone who lingers by a walker with no prompt is told why, now and then.

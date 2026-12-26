@@ -97,7 +97,7 @@ func _core() -> void:
 	await _upkeep()
 	await _night()
 	await _courier()
-	_pickpocket()
+	await _pickpocket()
 	await _tags()
 	await _camera_by_wall()
 	await _witnesses()
@@ -1267,6 +1267,9 @@ func _pickpocket() -> void:
 		var cash_pp := GameState.cash
 		var wallets_pp: int = GameState.wallets
 		pp.use(p)
+		var till := Time.get_ticks_msec() + 3000  # the hand has to get there first
+		while GameState.wallets == wallets_pp and Time.get_ticks_msec() < till:
+			await _tree.process_frame
 		var got := GameState.cash - cash_pp
 		dt._check(GameState.wallets == wallets_pp + 1 and got >= pp.PAY_MIN and got <= pp.PAY_MAX,
 			"from behind, E lifts a wallet for $%d" % got)
