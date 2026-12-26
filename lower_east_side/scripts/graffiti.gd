@@ -127,7 +127,7 @@ static func grid_near(g: Dictionary, cell: float, p: Vector2) -> PackedInt32Arra
 static func candidate_fronts(shop_edges: Array, on_road: Callable, is_open: Callable, samples: Array, avoid: Array) -> Array:
 	var out := []
 	# Every front used to be checked against every avoid point and street sample;
-	# with grids each looks only at its neighbourhood (#90). Cells are at least as big
+	# with grids each looks only at its neighborhood (#90). Cells are at least as big
 	# as the largest reach, so nothing in range is missed.
 	var avoid_cell := 1.0
 	for q in avoid:

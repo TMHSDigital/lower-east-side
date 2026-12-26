@@ -16,9 +16,9 @@ const ESTABLISHED_CASH := 2000
 const ALL := [
 	{"id": "first_business", "title": "First business", "desc": "You own a business on the block.", "milestone": 1},
 	{"id": "established", "title": "Established", "desc": "A business and $2,000 to your name, the stash counted.", "milestone": 1},
-	{"id": "first_block", "title": "First block", "desc": "A zone of the neighbourhood is yours.", "milestone": 1},
+	{"id": "first_block", "title": "First block", "desc": "A zone of the neighborhood is yours.", "milestone": 1},
 	{"id": "crew_beaten", "title": "Crew beaten", "desc": "A rival crew holds no blocks.", "milestone": 2},
-	{"id": "run_the_neighbourhood", "title": "Run the neighbourhood", "desc": "Every zone on the map is yours.", "milestone": 3},
+	{"id": "run_the_neighborhood", "title": "Run the neighborhood", "desc": "Every zone on the map is yours.", "milestone": 3},
 ]
 
 ## The milestone with this id, or {} if there is none.
@@ -72,7 +72,7 @@ static func crew_beaten(s: Dictionary) -> bool:
 	return int(s.get("zones", 0)) > 0 and int(s.get("crew_blocks", 0)) == 0 and int(s.get("blocks", 0)) > 0
 
 ## Every zone on the map is yours. M3.
-static func run_the_neighbourhood(s: Dictionary) -> bool:
+static func run_the_neighborhood(s: Dictionary) -> bool:
 	return int(s.get("zones", 0)) > 0 and int(s.get("blocks", 0)) >= int(s.get("zones", 0))
 
 ## Whether the milestone with this id is met in snapshot s. Unknown ids never are.
@@ -86,8 +86,8 @@ static func met(id: String, s: Dictionary) -> bool:
 			return first_block(s)
 		"crew_beaten":
 			return crew_beaten(s)
-		"run_the_neighbourhood":
-			return run_the_neighbourhood(s)
+		"run_the_neighborhood":
+			return run_the_neighborhood(s)
 	return false
 
 ## The active milestones met in s that aren't in `reached` yet, in catalog order.

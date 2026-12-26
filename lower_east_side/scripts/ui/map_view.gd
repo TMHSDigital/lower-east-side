@@ -1,5 +1,5 @@
 extends Control
-## The neighbourhood drawn flat, in this game's own look: pale ink streets on a dark
+## The neighborhood drawn flat, in this game's own look: pale ink streets on a dark
 ## paper ground, blocks washed in the colour of whoever holds them, and small plain
 ## marks for what is on the street. The full map screen (map_screen.gd) shows one of
 ## these; the corner minimap (minimap.gd) extends it.

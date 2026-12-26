@@ -40,7 +40,7 @@ const TEXT := {
 	"title_quit": "Quit",
 	"moment_yours": "It's yours. $%d a minute, while you're out.",
 	"setting_low": "Low graphics (faster)",
-	"title_loading": "Loading the neighbourhood...",
+	"title_loading": "Loading the neighborhood...",
 	"title_hint_keys": "Arrow keys or mouse to choose   Enter to select",
 	"title_hint_pad": "D-pad to choose   A to select",
 	"title_credit": "Map data (c) OpenStreetMap contributors",

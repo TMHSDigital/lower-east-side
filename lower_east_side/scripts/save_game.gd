@@ -12,7 +12,7 @@ const Zones := preload("res://scripts/world/zones.gd")
 const PATH := "user://save.json"
 const VERSION := 3
 const OLD_RUN_NOTICE := "Your old run was saved by an earlier version and can't carry into this one. A new empire starts here."
-const GROWN_NOTICE := "The neighbourhood got bigger while you were out. Your businesses pay less now, and they have bills."
+const GROWN_NOTICE := "The neighborhood got bigger while you were out. Your businesses pay less now, and they have bills."
 
 static var path := PATH  # tests point this at a scratch file
 ## The save read() could not open or convert, so write() leaves it alone; "" for none.

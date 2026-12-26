@@ -284,7 +284,7 @@ func _m1_pass(dt: Node) -> void:
 	dt._check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(at[0], at[2])) < 1.0,
 		"the player is back where M1 left them (%s)" % player.global_position)
 	var hud = dt.get_tree().get_first_node_in_group("hud")
-	dt._check(hud != null and hud.toast_log.has(SaveGame.GROWN_NOTICE), "a toast says the neighbourhood got bigger")
+	dt._check(hud != null and hud.toast_log.has(SaveGame.GROWN_NOTICE), "a toast says the neighborhood got bigger")
 	dt._check(FileAccess.get_file_as_bytes(SaveGame.v2_backup_path()) == FileAccess.get_file_as_bytes(M1_FIXTURE), "the M1 save is kept beside it")
 	var main = dt.get_parent()
 	var real_write: Callable = MapData.write_fn

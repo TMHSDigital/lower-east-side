@@ -4,7 +4,7 @@ Date: 2026-12-20. Owner: TMHSDigital. Status: approved by the owner on 2026-12-2
 
 ## Intent
 
-Lower East Side today is a short sandbox run on a few real blocks of Manhattan: street hustles, three businesses, heat and cops, a $2,000 goal. The owner wants it built out into a full open-world game. The chosen direction is an **empire builder**: you start as a nobody working street hustles and rise to running the whole neighbourhood, by taking jobs from contacts, owning and growing businesses, and taking blocks from rival crews, while the police push back harder the bigger and louder you get.
+Lower East Side today is a short sandbox run on a few real blocks of Manhattan: street hustles, three businesses, heat and cops, a $2,000 goal. The owner wants it built out into a full open-world game. The chosen direction is an **empire builder**: you start as a nobody working street hustles and rise to running the whole neighborhood, by taking jobs from contacts, owning and growing businesses, and taking blocks from rival crews, while the police push back harder the bigger and louder you get.
 
 It must stay an **original game**. Open-world crime mechanics are fine; nothing is copied from any existing game: no names, characters, missions, music, art, UI look or story beats. Real street names come from OpenStreetMap; every crew, contact, business brand and character is invented.
 
@@ -12,7 +12,7 @@ It must stay an **original game**. Open-world crime mechanics are fine; nothing 
 
 | Topic | Decision |
 |---|---|
-| Core | Empire builder: one persistent save, grow from hustler to running the neighbourhood. |
+| Core | Empire builder: one persistent save, grow from hustler to running the neighborhood. |
 | Map | The whole Lower East Side: about Houston St to Canal St / East Broadway, Bowery to the East River (about 1.0 x 1.5 km, 4 to 5 times today's area), loaded in chunks. |
 | Driving | Yes: enter, steal and drive cars, with chases. |
 | Opposition | Two or three original rival crews holding blocks, plus the existing heat and police system. |
@@ -28,7 +28,7 @@ It must stay an **original game**. Open-world crime mechanics are fine; nothing 
 ## Goals
 
 1. A playable **vertical slice** (Milestone 1) where every pillar exists in thin form: drive, fight with fists, melee and a handgun, take jobs from two contacts, take blocks from one rival crew, manage businesses, read a map, all on a fixed layout with a persistent save.
-2. Then **widen** (Milestones 2 to 4) to the whole neighbourhood, three crews, more contacts, jobs, weapons, businesses and an own crew, without rewriting the slice.
+2. Then **widen** (Milestones 2 to 4) to the whole neighborhood, three crews, more contacts, jobs, weapons, businesses and an own crew, without rewriting the slice.
 3. Keep what works: the OSM-built city, the hustles, heat, foot cops, patrol car, day and night, rain, pedestrians, traffic, pigeons, the HUD and pause menu, the test harness and CI.
 4. Keep the project's engineering bar: every rule unit-tested, every system exercised by the autotest, `tools/test.ps1` green, CI green on Godot 4.5.2 and 4.7.1, 60 fps target on a mid-range GPU at 1080p.
 
@@ -60,13 +60,13 @@ It must stay an **original game**. Open-world crime mechanics are fine; nothing 
 
 - **A. Fix the seams, one thin playable slice of every system, then widen (chosen).** Something complete to play early; the risky parts (driving feel, gunplay, performance at scale, territory balance) surface while they are cheap to change.
 - **B. Systems first.** Build driving, streaming, territory and combat each to completion, then content. Polished systems, but nothing fun until late, and integration problems appear last.
-- **C. Map first.** Expand to the whole neighbourhood, then build the game on it. Feels big early but stays empty for a long time, and every later system is tuned at the largest scale.
+- **C. Map first.** Expand to the whole neighborhood, then build the game on it. Feels big early but stays empty for a long time, and every later system is tuned at the largest scale.
 
 ## The game, as designed
 
 ### The fantasy and the loop
 
-You arrive with nothing in a neighbourhood split between a few small crews. You hustle for cash (the existing car break-ins, fence, cards, dice, pickpocketing, tags, package runs), buy a first business, meet contacts who give you jobs, and earn **Reputation**. Rep unlocks better jobs, weapons and businesses. With money, rep and a weapon you start taking **turf**: city blocks held by a rival crew. Turf you hold pays protection income and makes your businesses safer; rivals try to take it back. The police watch all of it: the louder you are (gunfire, assaults, car theft in view), the harder they come.
+You arrive with nothing in a neighborhood split between a few small crews. You hustle for cash (the existing car break-ins, fence, cards, dice, pickpocketing, tags, package runs), buy a first business, meet contacts who give you jobs, and earn **Reputation**. Rep unlocks better jobs, weapons and businesses. With money, rep and a weapon you start taking **turf**: city blocks held by a rival crew. Turf you hold pays protection income and makes your businesses safer; rivals try to take it back. The police watch all of it: the louder you are (gunfire, assaults, car theft in view), the harder they come.
 
 An hour of play: take a job or two from contacts, collect from your businesses, upgrade one, defend a block a rival is pushing on, hustle between, push into a new block.
 
@@ -81,7 +81,7 @@ An hour of play: take a job or two from contacts, collect from your businesses, 
 
 - Save format **version 2**: cash on you, the stash, rep, heat, each crew's standing (neutral, hostile), owned businesses and their levels, turf ownership and control per block, contacts met and jobs done, weapons owned and ammo, the player's position, the time of day, stats. Version 1 saves (per-run) are not migrated: the game says the old run can't carry into the new version and starts a new empire. (Builder's call how to word it; keep the old file as a backup.)
 - Autosave as today (every 30 s and on quit), plus after each job and turf change. One save slot in Milestone 1.
-- The current "goal reached at $2,000" results screen becomes a **milestone**: the first of several empire milestones (first business, first block, first crew beaten, run the neighbourhood). Reaching the last is the game's ending; play continues after it.
+- The current "goal reached at $2,000" results screen becomes a **milestone**: the first of several empire milestones (first business, first block, first crew beaten, run the neighborhood). Reaching the last is the game's ending; play continues after it.
 
 ### Money: on you and in the stash
 
@@ -160,7 +160,7 @@ An hour of play: take a job or two from contacts, collect from your businesses, 
 
 ### UI
 
-- **Map screen** (new): the neighbourhood drawn from the road grid, with zones tinted by owner, your businesses, contacts, active job objectives, pushes in progress, and a player marker; zoom and pan; set a waypoint.
+- **Map screen** (new): the neighborhood drawn from the road grid, with zones tinted by owner, your businesses, contacts, active job objectives, pushes in progress, and a player marker; zoom and pan; set a waypoint.
 - **Minimap** (new): a small rotating map in a corner showing streets, the waypoint, cops, enemies in combat and objectives. The top arrow stays as an option.
 - **HUD:** health bar near cash; weapon and ammo; rep level and progress; job objective text and timer; the existing heat bar (with its new top level), cop alert, goal line (becomes the next empire milestone).
 - **Title screen** (#95): Continue, New Empire, Settings, Quit, over a live view of the city.
@@ -179,9 +179,9 @@ An hour of play: take a job or two from contacts, collect from your businesses, 
 |---|---|
 | **M0: Seams** | Business and place registry (#76), placement that doesn't depend on draw order (#77), shared hustle rules (#78), split debug_tools (#79); fixed world seed; save v2 with v1 handling. No new gameplay; everything still passes. |
 | **M1: Slice** | Map 1.5 to 2 times today's; health, knockouts and deaths; the stash; fists, knuckles, bat, one handgun with lock-on and free aim; enemies; cops with batons and, at the new top heat level, handguns; one rival crew with 3 or 4 zones and its hostility rule; turf control, pushes and protection income; two contacts and five jobs; driving with patrol-car pursuit; rep 0 to 3; map screen and minimap; title screen; business upgrades and ledger. |
-| **M2: The whole neighbourhood** | Chunked loading; the full LES bounding box; three crews; more traffic variety; performance pass. |
+| **M2: The whole neighborhood** | Chunked loading; the full LES bounding box; three crews; more traffic variety; performance pass. |
 | **M3: Depth** | More contacts (4 to 6), 20 or more jobs, own crew, more weapons (shotgun, SMG), more businesses, crew-versus-police fights. |
-| **M4: Ending and polish** | The empire milestones through to running the neighbourhood, balance, accessibility and settings pass, a release export. |
+| **M4: Ending and polish** | The empire milestones through to running the neighborhood, balance, accessibility and settings pass, a release export. |
 
 ## Testing
 

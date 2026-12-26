@@ -1,11 +1,11 @@
-# Milestone 2: the whole neighbourhood (design)
+# Milestone 2: the whole neighborhood (design)
 
 Date: 2026-12-21. Owner: TMHSDigital. Status: approved by the owner on 2026-12-21.
 Parent: `2026-12-20-empire-design.md` (approved). Its rules, non-goals and anti-goals still hold; this document only adds to them or makes them concrete. "My call" marks a choice the designer made, which the owner can overturn.
 
 ## Intent
 
-Milestone 1 proved every system on a few blocks: driving, fighting, jobs, turf, businesses, one rival crew. It is now a complete but small game, and money stops mattering once you own three businesses. M2 makes it the neighbourhood the empire fantasy needs: the real Lower East Side down to the river, two more crews that each force you to play differently, new people to work for, and an economy where going out and doing something still pays better than waiting.
+Milestone 1 proved every system on a few blocks: driving, fighting, jobs, turf, businesses, one rival crew. It is now a complete but small game, and money stops mattering once you own three businesses. M2 makes it the neighborhood the empire fantasy needs: the real Lower East Side down to the river, two more crews that each force you to play differently, new people to work for, and an economy where going out and doing something still pays better than waiting.
 
 ## What the owner decided
 
@@ -35,7 +35,7 @@ Milestone 1 proved every system on a few blocks: driving, fighting, jobs, turf, 
 - The ending, the balance of the whole game, accessibility, a release export (M4).
 - Interiors, swimming, boats, the subway, driving across the bridges.
 - The roughly 60 minor items deferred from M1, unless M2 touches that code.
-- Making every neutral zone winnable. The "run the neighbourhood" milestone stays inactive until M3.
+- Making every neutral zone winnable. The "run the neighborhood" milestone stays inactive until M3.
 
 ## Anti-goals
 
@@ -189,7 +189,7 @@ Save format **version 3**. A version 2 save is converted when it is opened:
 - **Between build stages:** a save made partway through M2 must also open in later stages. Any stage that changes who starts where converts older saves, so a new crew always gets its turf unless the player already holds it.
 - **"Crew beaten"** is awarded on loading if the Vesper Boys hold nothing after the conversion.
 - The version 2 file is kept as a backup beside the save before anything is written. If the conversion fails, the old file is left untouched and the title says so; it never starts a new run over it.
-- A one-time message says the neighbourhood has grown and that businesses now pay less and have upkeep.
+- A one-time message says the neighborhood has grown and that businesses now pay less and have upkeep.
 - Version 1 saves are handled as today.
 
 The parked M1 problem goes in with this: the player's inventory follows a load, but not a reset, so a fresh run could keep the last run's weapons.

@@ -23,14 +23,14 @@ static func run(t: SceneTree) -> void:
 static func _conditions(t: SceneTree) -> void:
 	var M = load("res://scripts/catalog/milestones.gd")
 	var ids: Array = M.ALL.map(func(m): return m.id)
-	t._check(ids == ["first_business", "established", "first_block", "crew_beaten", "run_the_neighbourhood"],
+	t._check(ids == ["first_business", "established", "first_block", "crew_beaten", "run_the_neighborhood"],
 		"the catalog holds the five milestones in order (%s)" % [ids])
 	t._check(M.ALL.all(func(m): return m.title != "" and m.desc != "" and not m.desc.contains("\n")),
 		"each has a title and a one-line description")
 	var act: Array = M.active().map(func(m): return m.id)
 	t._check(act == ["first_business", "established", "first_block"], "M1 checks only the first three (%s)" % [act])
-	t._check(not M.is_active(M.by_id("crew_beaten")) and not M.is_active(M.by_id("run_the_neighbourhood")),
-		"crew_beaten and run_the_neighbourhood are defined but inactive")
+	t._check(not M.is_active(M.by_id("crew_beaten")) and not M.is_active(M.by_id("run_the_neighborhood")),
+		"crew_beaten and run_the_neighborhood are defined but inactive")
 	var s := {"owned": 0, "cash_total": 5000, "blocks": 0, "crew_blocks": 4, "zones": 30}
 	t._check(not M.first_business(s) and not M.established(s), "no business: neither first_business nor established, whatever the cash")
 	s.owned = 1
@@ -44,9 +44,9 @@ static func _conditions(t: SceneTree) -> void:
 	t._check(not M.crew_beaten(s), "a crew still holding zones isn't beaten")
 	s.crew_blocks = 0
 	t._check(M.crew_beaten(s) and not M.crew_beaten({"zones": 0, "crew_blocks": 0, "blocks": 0}), "no crew zones left while you hold some: crew_beaten")
-	t._check(not M.run_the_neighbourhood(s), "one zone of thirty isn't the neighbourhood")
+	t._check(not M.run_the_neighborhood(s), "one zone of thirty isn't the neighborhood")
 	s.blocks = 30
-	t._check(M.run_the_neighbourhood(s), "every zone: run_the_neighbourhood")
+	t._check(M.run_the_neighborhood(s), "every zone: run_the_neighborhood")
 	t._check(not M.met("no_such", s), "an unknown milestone is never met")
 	t._check(M.newly_met([], s) == ["first_business", "established", "first_block"],
 		"newly_met never reports an inactive milestone, even when met")

@@ -77,7 +77,7 @@ static func radial_glow(centre: Vector2, edge: Vector2) -> GradientTexture2D:
 static func lamp_spots(samples: Array, is_open: Callable, on_road: Callable, avoid: Array) -> Array:
 	var out := []
 	# Lamps placed so far and the points to avoid, in grids of MIN_GAP metres, so each
-	# spot is checked against its neighbourhood instead of every lamp (#90).
+	# spot is checked against its neighborhood instead of every lamp (#90).
 	var placed := {}
 	var avoid_grid := {}
 	for q: Vector2 in avoid:

@@ -1,5 +1,5 @@
 extends RefCounted
-## Where the playable area ends (scripts/world/outline.gd): the whole neighbourhood is in,
+## Where the playable area ends (scripts/world/outline.gd): the whole neighborhood is in,
 ## Houston St's far side and the river are out, and whoever is outside is put back at the
 ## nearest point inside. Also that the player, cars and traffic all keep to it.
 

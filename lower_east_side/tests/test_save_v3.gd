@@ -133,7 +133,7 @@ static func _opens(t: SceneTree, gs: Node) -> void:
 	t._check(_is_the_run(d), "it opens as version 3 with its money and turf")
 	t._check(_bytes(_v2_backup()) == _v2_bytes(), "save_v2_backup.json is the old file byte for byte")
 	t._check(_is_the_run(JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path))), "the save itself is version 3 now")
-	t._check(gs.queued_toast == SaveGame.GROWN_NOTICE and SaveGame.GROWN_NOTICE == "The neighbourhood got bigger while you were out. Your businesses pay less now, and they have bills.",
+	t._check(gs.queued_toast == SaveGame.GROWN_NOTICE and SaveGame.GROWN_NOTICE == "The neighborhood got bigger while you were out. Your businesses pay less now, and they have bills.",
 		"the notice waits for the HUD")
 	t._check(_folder().size() == 2, "no working files are left (%s)" % [_folder().keys()])
 	gs.queued_toast = ""

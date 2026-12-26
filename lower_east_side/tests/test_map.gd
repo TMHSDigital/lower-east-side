@@ -24,7 +24,7 @@ static func run(t: SceneTree) -> void:
 	var cb: CityBuilder = les.builder
 	var ms: int = les.ms
 	var stats: Dictionary = cb.stats
-	t._check(stats.buildings > 1800 and stats.buildings < 2600, "the whole neighbourhood (%d)" % stats.buildings)
+	t._check(stats.buildings > 1800 and stats.buildings < 2600, "the whole neighborhood (%d)" % stats.buildings)
 	t._check(ms < 6000, "parsing and building the map takes under 6 s (%d ms)" % ms)
 	var size: Vector2 = cb.bmax - cb.bmin
 	t._check(size.x > 2200.0 and size.y > 1500.0, "the buildings span the whole outline (%.0f x %.0f m)" % [size.x, size.y])

@@ -84,7 +84,7 @@ const HOLD_RADIUS := 8.0  # metres, for a hold step with no radius of its own
 const ALL: Array[Dictionary] = [
 	# The courier's package run, now a job: Lenny's boxes to a drop-off, paid by the walk.
 	{"id": "delivery", "contact": "lenny", "type": &"delivery", "title": "Package run",
-		"brief": "A box for somebody across the neighbourhood. Get it there before the clock runs out.",
+		"brief": "A box for somebody across the neighborhood. Get it there before the clock runs out.",
 		"rep_req": 0, "pay": 0, "rep_gain": 2, "heat": 0.0, "zone": "", "seconds": 0.0,
 		"by_walk": true, "start_heat": 6.0, "repeat": true, "cooldown": 45.0, "paid": "package delivered",
 		"lines": {"timeout": "Too slow. The package is gone, and so is the pay.",

@@ -18,7 +18,7 @@ const QuietRun := preload("res://scripts/quiet_run.gd")
 const Controls := preload("res://scripts/controls.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 
-const MIN_ZOOM := 0.3  # pixels per metre: the whole neighbourhood
+const MIN_ZOOM := 0.3  # pixels per metre: the whole neighborhood
 const MAX_ZOOM := 4.0  # a single block
 const START_ZOOM := 1.0
 const ZOOM_STEP := 1.25  # one wheel notch or key press

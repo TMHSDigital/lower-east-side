@@ -914,7 +914,7 @@ func _pose_income(dt: Node, pose: String) -> void:
 	await dt.get_tree().create_timer(0.5).timeout
 	_shoot(dt)
 
-## --pose=map: the map screen open over the whole neighbourhood, with something for
+## --pose=map: the map screen open over the whole neighborhood, with something for
 ## every mark: the bodega owned and its zone held (protection waiting there), a push on
 ## a zone next to the crew, Lenny's package run on, and a waypoint set on the map.
 func _pose_map(dt: Node) -> void:
