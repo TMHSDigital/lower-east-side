@@ -66,6 +66,15 @@ static func run(t: SceneTree) -> void:
 	t._check(is_equal_approx(top.x, 800.0) and top.y < 100.0, "a cop ahead is marked at the top edge (%s)" % top)
 	t._check(is_equal_approx(bottom.x, 800.0) and bottom.y > 800.0, "a cop behind is marked at the bottom edge (%s)" % bottom)
 	t._check(right.x > 1500.0 and is_equal_approx(right.y, 450.0), "a cop to the right is marked at the right edge (%s)" % right)
+	# None lies on the HUD: from every side, with the boxes of a real one.
+	var figures := [Rect2(1140, 0, 460, 190), Rect2(1330, 800, 250, 60), Rect2(16, 700, 184, 184), Rect2(600, 780, 400, 90)]
+	var over := 0
+	for k in 360:
+		var q: Vector2 = A.clear_of(A.edge_point(area, TAU * k / 360.0), area, figures)
+		if figures.any(func(b): return b.grow(28.0).has_point(q)) or q.distance_to(area * 0.5) < 150.0:
+			over += 1
+	t._check(over == 0, "no marker lies on the HUD's figures or on the player (%d of 360)" % over)
+	t._check(A.clear_of(right, area, figures) == right, "and one with nothing under it stays at the edge")
 	# A cop behind the camera gets a marker; one too far away doesn't.
 	var cam := Camera3D.new()
 	t.root.add_child(cam)

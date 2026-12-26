@@ -8,6 +8,7 @@ const METER_UP := 184.0  # pixels from the bottom to the warning: under the play
 const RANGE := 35.0  # cops closer than this get an edge marker
 const PATROL_RANGE := 90.0  # and patrol cars this close, while you drive
 const MARGIN := 46.0  # how far in from the screen edge the markers sit
+const BIGGEST := 30.0  # and how far one reaches from its middle
 const MARK := Color(1.0, 0.22, 0.18)
 
 var _catch := 0.0  # the highest catch progress among the cops, 0 to 1
@@ -46,12 +47,26 @@ static func edge_point(area: Vector2, angle: float, margin: float = MARGIN) -> V
 		k = minf(k, half.y / absf(dir.y))
 	return area / 2.0 + dir * k
 
+## A marker's place moved in from the edge until nothing of the HUD is under it: `p` is where
+## it would sit, `boxes` what lies on the screen. The middle, where the player is, stays free.
+static func clear_of(p: Vector2, area: Vector2, boxes: Array) -> Vector2:
+	var way := (area * 0.5 - p).normalized()
+	var q := p
+	while q.distance_to(p) < area.y * 0.45:
+		var on := boxes.filter(func(b: Rect2): return b.has_area() and b.grow(BIGGEST).has_point(q))
+		if on.is_empty():
+			return q
+		q += way * 8.0
+	return p
+
 ## The cops' catch progress and the off-screen markers, from the cops' positions and
 ## the camera. Split from _process so tests can feed it.
 func scan(cops: Array, cam: Camera3D, player_pos: Vector3) -> void:
 	_catch = 0.0
 	_marks.clear()
 	var view := get_viewport().get_visible_rect()
+	var hud = get_parent()
+	var boxes: Array = hud.taken() if hud != null and hud.has_method("taken") and not cops.is_empty() else []
 	for c in cops:
 		if not is_instance_valid(c):
 			continue
@@ -69,7 +84,7 @@ func scan(cops: Array, cam: Camera3D, player_pos: Vector3) -> void:
 			continue  # in view: no marker needed
 		var local: Vector3 = cam.global_transform.basis.inverse() * (pos - cam.global_position)
 		var angle := atan2(local.x, -local.z)
-		_marks.append([edge_point(size, angle), angle, 1.0 - dist / reach])
+		_marks.append([clear_of(edge_point(size, angle), size, boxes), angle, 1.0 - dist / reach])
 
 func catch_progress() -> float:
 	return _catch
