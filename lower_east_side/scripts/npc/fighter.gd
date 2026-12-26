@@ -593,6 +593,11 @@ func _get_up() -> void:
 	if _model:
 		Art.play(_model, &"get_up_front" if _face_down else &"get_up", 1.0, 0.1)
 
+## Who the others of a group look like that are close by (crowd.gd, least_seen).
+func figures_near(group: StringName, reach := 60.0) -> Array:
+	return get_tree().get_nodes_in_group(group).filter(func(o): return o != self and not o.is_queued_for_deletion() \
+		and o.global_position.distance_to(global_position) < reach).map(func(o): return o.figure)
+
 func _fade_out() -> void:
 	_fading = true
 	if not is_inside_tree():

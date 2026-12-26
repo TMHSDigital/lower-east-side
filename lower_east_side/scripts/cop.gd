@@ -25,10 +25,10 @@ static func loadout_for(level: int) -> Dictionary:
 	return {"melee": "baton", "gun": "handgun" if level >= ARMED_LEVEL else ""}
 
 ## Who comes at a heat level: the beat in uniform for someone Wanted, detectives in vests for
-## someone Hunted, and the heavy squad in a Manhunt. `i` goes round them.
-static func figure_for(level: int, i: int) -> String:
+## someone Hunted, and the heavy squad in a Manhunt. Of those the least seen `near`.
+static func figure_for(level: int, near: Array) -> String:
 	var them := Crowd.BEAT if level <= HOSTILE_LEVEL else (Crowd.CHASE if level < ARMED_LEVEL else Crowd.MANHUNT)
-	return them[i % them.size()]
+	return Crowd.least_seen(them, near, near.size())
 
 ## How far this cop is through an arrest, 0 to 1; the HUD shows it (#62).
 func catch_progress() -> float:
@@ -46,7 +46,7 @@ func _ready() -> void:
 	loadout = loadout_for(level)
 	hostile_to_player = level >= HOSTILE_LEVEL
 	add_to_group("cops")
-	figure = figure_for(level, get_tree().get_nodes_in_group("cops").size())
+	figure = figure_for(level, figures_near("cops", INF))
 	super._ready()
 	if hostile_to_player:
 		_enter(State.FIGHT)

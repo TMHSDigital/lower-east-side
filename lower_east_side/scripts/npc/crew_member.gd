@@ -24,9 +24,8 @@ func setup(crew_id: String, zone: String, weapons: Dictionary) -> void:
 
 func _ready() -> void:
 	add_to_group("crew_members")
-	if figure == "":  # everyone on a corner somebody else, as far as there are enough of them
-		var about := get_tree().get_nodes_in_group("crew_members").size()
-		figure = Crowd.CREW[(about + hash(zone_id)) % Crowd.CREW.size()]
+	if figure == "":  # everyone in a group somebody else, as far as there are enough of them
+		figure = Crowd.least_seen(Crowd.CREW, figures_near("crew_members"), hash(zone_id))
 	super._ready()
 
 ## A guy idling on his corner, standing still, only keeps looking (a few times a
