@@ -368,14 +368,14 @@ const SPRINT_FOV := 76.0
 static func sprint_fov(speed: float, walk: float, sprint: float) -> float:
 	return lerpf(FOV, SPRINT_FOV, clampf((speed - walk) / maxf(sprint - walk, 0.01), 0.0, 1.0))
 
-## Goods in hand, or none with "". `at` is where they come from or go to, for the move to be seen.
-func carry(item: String, at := Vector3.INF) -> void:
+## Goods in hand, or none with "". `other` is where they come from (a place) or who gets them (a
+## person), for the move to be seen.
+func carry(item: String, other: Variant = null) -> void:
 	carrying = item
-	if _load and at != Vector3.INF:
-		if item != "":
-			_load.take_goods(at)
-		else:
-			_load.give_goods(at)
+	if _load and item != "" and other is Vector3:
+		_load.take_goods(other)
+	elif _load and item == "" and other is Node3D:
+		_load.give_goods(other)
 
 ## The nearest thing in reach where cash can be stashed (a business you own, the
 ## lockup), or null.

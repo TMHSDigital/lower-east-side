@@ -1,19 +1,23 @@
 extends SkeletonModifier3D
 ## What the player carries, and how: stolen goods in an old duffel bag, a package run's box in
-## both arms (assets/carry). Looks only: what is carried is player.gd's `carrying` and the job's
+## a box (assets/carry). Looks only: what is carried is player.gd's `carrying` and the job's
 ## `package`. It lies over whatever move the figure is in, sees for itself what the player is
 ## doing, and finds each thing a place for it:
 ##   bag     in the left hand; on the back by its strap for a fight or with the box in the arms;
 ##           on the ground beside somebody kneeling or rolling; on the seat next to the driver
-##   box     in front in both arms; under the left arm with a weapon out; ground and seat as above
+##   box     on the left shoulder, a hand on it, where it is seen from behind; under the left arm
+##           with a weapon out or in a fight; in front in both hands when it changes hands;
+##           ground and seat as above
+## What is sold or delivered is held out to whoever gets it, who takes it (taker.gd).
 ## The right hand is free whenever it has something else to hold.
 
 const Ground := preload("res://scripts/world/ground.gd")
 const Cars := preload("res://scripts/cars.gd")
 const Crowd := preload("res://scripts/crowd.gd")
+const Taker := preload("res://scripts/taker.gd")
 const DIR := "res://assets/carry/"
 
-enum Spot { HAND, BACK, FRONT, ARM, GROUND, SEAT }
+enum Spot { HAND, BACK, SHOULDER, FRONT, ARM, GROUND, SEAT }
 
 const TAKE := 0.42  # seconds to pick something up or to hand it over
 const MOVE := 0.26  # and to shift it from one place to another
@@ -34,6 +38,7 @@ const TORSO := ["pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "cla
 ## Which way each thing lies in the world of whoever has it: +z ahead, +x to their left.
 const BAG_ALONG := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 const BAG_BACK := Basis(Vector3(0.7, -0.714, 0), Vector3(0.714, 0.7, 0), Vector3(0, 0, 1))
+const BOX_SHOULDER := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 const BOX_ARM := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
 
 static var _kept := {}
@@ -47,6 +52,9 @@ class Thing:
 	var t := 1.0  # how far it is from there to its spot
 	var secs := MOVE
 	var taken := false  # picked up just now: a hand goes to it first
+	var to: Node3D  # who it is held out to
+	var held_out := 0.0  # seconds of that
+	var shade: MeshInstance3D  # under it on the ground
 	var lies := Transform3D()  # on the ground, in the world
 
 var player: Node3D
@@ -73,7 +81,7 @@ var _swing_v := Vector2.ZERO
 var _grip := Vector3.INF
 var _grip_v := Vector3.ZERO
 var _yaw := 0.0
-var _give := {}  # what goes from the hands to somebody: node, from, to, t
+var _out := 0.0  # how far the arms are out with it
 var _runs := 0
 var _drop_at := Vector3.INF  # where the package goes
 var _frame := -1
@@ -97,9 +105,45 @@ static func on(who: Node3D, figure: Node3D) -> SkeletonModifier3D:
 func take_goods(at := Vector3.INF) -> void:
 	_take(bag, at, Spot.HAND)
 
-## The goods go to somebody standing at `to`, and stay at their feet a while.
-func give_goods(to: Vector3) -> void:
+## The goods go to somebody, who comes for them.
+func give_goods(to: Node3D) -> void:
 	_hand_over(bag, to)
+
+## For whoever takes it (taker.gd): whether it is held out to them, whether the arms are out with
+## it by now, and where it is in the world.
+func offers(kind: String) -> bool:
+	return _named(kind).to != null
+
+func ready_to_give(kind: String) -> bool:
+	return _named(kind).t >= 1.0 and _out > 0.85
+
+func where(kind: String) -> Transform3D:
+	return _named(kind).node.global_transform.orthonormalized()
+
+func _named(kind: String) -> Thing:
+	return bag if kind == "bag" else box
+
+## It is out of the player's hands: the same thing where it was, on its own in the world.
+func pass_on(kind: String) -> Node3D:
+	var thing := _named(kind)
+	var copy := piece(kind)
+	player.get_parent().add_child(copy)
+	copy.global_transform = where(kind)
+	thing.to = null
+	thing.on = false
+	thing.node.visible = false
+	return copy
+
+## Nobody took it in time: it falls to the sidewalk where they are.
+func let_fall(kind: String) -> Node3D:
+	var thing := _named(kind)
+	var from := where(kind)
+	var copy := pass_on(kind)
+	var on: Vector3 = Vector3(player.velocity.x, 0, player.velocity.z) * 0.3
+	var end := Transform3D(Basis(Vector3.UP, from.basis.get_euler().y), from.origin + on)
+	end.origin.y = _floor(end.origin) + (BAG_LOW if thing == bag else BOX.y)
+	_fall(copy, from, end, Vector3.ZERO)
+	return copy
 
 func shown() -> Dictionary:
 	return {"bag": bag.on, "box": box.on, "bag_spot": bag.spot, "box_spot": box.spot}
@@ -313,10 +357,16 @@ func _want(thing: Thing) -> Spot:
 		return Spot.SEAT
 	if player._tumble > 0.0 or player.health.is_down() or _doing("kneel") and not _doing("kneel_up") or _doing("dice_throw"):
 		return Spot.GROUND
+	if thing.to != null:
+		return Spot.FRONT if thing == box else Spot.HAND
 	if thing == box:
 		var armed: bool = player._in_hand != "" and player._in_hand != "fists"
-		return Spot.ARM if armed or fighting() or player.errand != null or _reaching() else Spot.FRONT
+		return Spot.ARM if armed or fighting() else Spot.SHOULDER
 	return Spot.BACK if box.on or fighting() or player.errand != null and player.errand.close(player.global_position) or _reaching() else Spot.HAND
+
+## Down on a knee they keep a hand on the bag beside them.
+func _minding() -> bool:
+	return bag.on and bag.spot == Spot.GROUND and player._tumble <= 0.0 and not player.health.is_down()
 
 func _reaching() -> bool:
 	var arm = holder.get_meta("reach") if holder.has_meta("reach") else null
@@ -333,9 +383,16 @@ func _place(thing: Thing, spot: Spot, sk: Skeleton3D, size: float) -> Transform3
 			var y: float = lerpf(_rest.pelvis.origin.y, _rest.upperarm_l.origin.y, 0.52)
 			var mid := Vector3(0.0, y, _back - (BAG_HALF - 0.012) * small)
 			return _with(sk, "spine_03") * Transform3D(b.scaled(Vector3.ONE * small), mid - b * BAG_MID * small)
+		Spot.SHOULDER:
+			# It keeps nearly level while they lean, over the shoulder it lies on.
+			var on := _with(sk, "spine_03")
+			var level := (sk.global_transform.affine_inverse().basis * holder.global_basis).orthonormalized()
+			var turn := Basis(on.basis.orthonormalized().get_rotation_quaternion().slerp(level.get_rotation_quaternion(), 0.55)) * BOX_SHOULDER
+			var top := on * Vector3(_rest.upperarm_l.origin.x + 0.065 * small, _rest.upperarm_l.origin.y + 0.062 * small, -0.005 * small)
+			return Transform3D(turn.scaled(Vector3.ONE * small), top + turn.y * BOX.y * small)
 		Spot.FRONT:
 			var y: float = lerpf(_rest.pelvis.origin.y, _rest.upperarm_l.origin.y, 0.38)
-			return _with(sk, "spine_02") * Transform3D(Basis().scaled(Vector3.ONE * small), Vector3(0, y, _front + (BOX.z + 0.004) * small))
+			return _with(sk, "spine_02") * Transform3D(Basis().scaled(Vector3.ONE * small), Vector3(0, y, _front + (BOX.z + 0.004 + 0.17 * _out) * small))
 		Spot.ARM:
 			var y: float = _rest.upperarm_l.origin.y - (0.12 + BOX.z) * small
 			return _with(sk, "spine_03") * Transform3D(BOX_ARM.scaled(Vector3.ONE * small), Vector3(_side + (BOX.y - 0.01) * small, y, (BOX.x + 0.07) * small))  # ahead of the arm
@@ -355,6 +412,13 @@ func _floor(at: Vector3) -> float:
 func _beside(thing: Thing) -> Transform3D:
 	var b := holder.global_basis.orthonormalized()
 	var at := holder.global_position + b.x * (0.62 if thing == bag else 0.58) + b.z * (-0.12 if thing == bag else 0.36)
+	if thing == bag:  # all of it on the sidewalk, or all of it on the street
+		for z: float in [-0.12, 0.08, 0.24, 0.4, 0.55]:
+			var try := holder.global_position + b.x * 0.56 + b.z * z
+			var ends := [_floor(try + b.z * 0.27 + b.x * 0.13), _floor(try + b.z * 0.27 - b.x * 0.13), _floor(try - b.z * 0.27 + b.x * 0.13), _floor(try - b.z * 0.27 - b.x * 0.13)]
+			if ends.max() - ends.min() < 0.02 and ends.min() > player.global_position.y - 0.03:
+				at = try
+				break
 	at.y = _floor(at) + (BAG_LOW if thing == bag else BOX.y)
 	return Transform3D(b * (BAG_ALONG if thing == bag else Basis(Vector3.UP, 0.35)), at)
 
@@ -411,83 +475,66 @@ func _turn_to(at: Vector3) -> void:
 	face = at
 	_face_t = 0.35
 
-func _hand_over(thing: Thing, to: Vector3) -> void:
-	if not thing.on:
+func _hand_over(thing: Thing, to: Node3D) -> void:
+	if not thing.on or to == null or not is_inside_tree() or not thing.node.visible:
 		return
-	thing.on = false
-	if to == Vector3.INF or not is_inside_tree() or not thing.node.visible:
-		return
-	_end_give()
-	var copy := piece("bag" if thing == bag else "parcel")
-	player.get_parent().add_child(copy)
-	copy.global_transform = Transform3D(thing.node.global_basis.orthonormalized(), thing.node.global_position)
-	var off := (player.global_position - to) * Vector3(1, 0, 1)
-	var side := off.normalized().cross(Vector3.UP)
-	var end := to + off.normalized() * 0.42 + side * 0.34
-	end.y = _floor(end) + (BAG_LOW if thing == bag else BOX.y)
-	_give = {"node": copy, "from": copy.global_transform, "to": Transform3D(Basis(Vector3.UP, atan2(off.x, off.z) + 0.3), end), "t": 0.0, "bag": thing == bag}
-	_turn_to(to)
+	if Taker.give(to, self, "bag" if thing == bag else "parcel"):
+		thing.to = to
+		thing.held_out = 0.0
 
 ## Lost with a knockout: it lies beside them until they get up without it.
-func _let_fall(thing: Thing) -> void:
-	var copy := piece("bag" if thing == bag else "parcel")
-	player.get_parent().add_child(copy)
-	copy.global_transform = Transform3D(thing.node.global_basis.orthonormalized(), thing.node.global_position)
+func _lose(thing: Thing) -> void:
+	var end := _beside(thing)
+	var from := where("bag" if thing == bag else "parcel")
+	var copy := pass_on("bag" if thing == bag else "parcel")
 	var stay := Left.new()
 	stay.player = player
-	stay.lost = true
 	copy.add_child(stay)
+	_fall(copy, from, end, holder.global_basis.x.normalized() * 0.22)
+
+func _fall(copy: Node3D, from: Transform3D, end: Transform3D, out: Vector3) -> void:
+	var low := BAG_LOW if copy.find_child("handle_l", true, false) else BOX.y
 	var tw := copy.create_tween()
-	var end := _beside(thing)
-	var from := copy.global_transform
-	var out := holder.global_basis.x.normalized() * 0.22
 	tw.tween_method(func(k: float):
 		var at := from.interpolate_with(end, k)
 		at.origin.y = lerpf(from.origin.y, end.origin.y, k * k)
 		at.origin += out * sin(PI * k)
 		copy.global_transform = at, 0.0, 1.0, 0.34)
+	tw.tween_callback(func(): _shade(copy, low))
 
-## The job's own person goes with its marker; one just like them stays on, by the package.
-func _who_took_it() -> void:
+## The dark under something that stands on the ground, which the sun's shadow is too coarse for.
+static func _shade(on: Node3D, low: float) -> MeshInstance3D:
+	var s := Art.contact_shadow()
+	var bag_like := low == BAG_LOW
+	s.position = Vector3(BAG_MID.x if bag_like else 0.0, 0.012 - low, 0.0)
+	s.scale = Vector3(1.0, 1.0, 0.62) if bag_like else Vector3(0.85, 1.0, 0.68)
+	on.add_child(s)
+	return s
+
+## The job's own person goes with its marker; one just like them stays on to take the package.
+func _who_takes_it() -> Node3D:
 	var guy := Crowd.person(Crowd.STREET.job)
 	if guy == null:
-		return
+		return null
 	player.get_parent().add_child(guy)
 	guy.global_position = _drop_at * Vector3(1, 0, 1)
-	var stay := Left.new()
-	stay.player = player
-	guy.add_child(stay)
-
-func _end_give() -> void:
-	if _give.is_empty():
-		return
-	if is_instance_valid(_give.node):
-		_give.node.global_transform = _give.to
-		var stay := Left.new()
-		stay.player = player
-		_give.node.add_child(stay)
-	_give = {}
+	return guy
 
 func _exit_tree() -> void:
-	_end_give()
+	for thing in [bag, box]:
+		thing.to = null
 
-## Something left with somebody: gone once the player is well away, or not looking a while later.
-## Something `lost` is gone when the player gets up.
+## Something lost: gone when the player gets up, or is taken away.
 class Left extends Node:
 	var player: Node3D
-	var lost := false
-	var _t := 0.0
 
-	func _process(delta: float) -> void:
-		_t += delta
-		var at := (get_parent() as Node3D).global_position
-		var cam := get_viewport().get_camera_3d()
-		if not is_instance_valid(player) or at.distance_to(player.global_position) > 30.0 \
-				or lost and not player.health.is_down() \
-				or _t > 25.0 and cam != null and not cam.is_position_in_frustum(at):
+	func _process(_delta: float) -> void:
+		if not is_instance_valid(player) or not player.health.is_down():
 			get_parent().queue_free()
 
-func _follow(thing: Thing, there: bool, dt: float, sk: Skeleton3D, size: float) -> void:
+func _follow(thing: Thing, there: bool, dt: float) -> void:
+	if there and thing.to != null and thing.held_out > 0.05:  # the next one, so soon
+		pass_on("bag" if thing == bag else "parcel").queue_free()
 	if there and not thing.on:
 		thing.on = true
 		thing.t = 1.0
@@ -495,12 +542,16 @@ func _follow(thing: Thing, there: bool, dt: float, sk: Skeleton3D, size: float) 
 		if thing.spot == Spot.GROUND:
 			thing.lies = _beside(thing)
 	elif not there and thing.on:
-		thing.on = false
 		if player.health.is_down() and thing.node.visible:
-			_let_fall(thing)
+			_lose(thing)
+		elif thing.to == null or thing.held_out > 3.0:
+			thing.to = null
+			thing.on = false
 	thing.node.visible = thing.on
 	if not thing.on:
 		return
+	if thing.to != null:
+		thing.held_out += dt
 	thing.t = minf(thing.t + dt / thing.secs, 1.0)
 	var want := _want(thing)
 	if want != thing.spot:
@@ -523,9 +574,14 @@ func _process_modification() -> void:
 	_face_t = maxf(0.0, _face_t - dt)
 	var size := sk.global_basis.y.length()
 	_watch_package()
-	_follow(bag, player.carrying != "", dt, sk, size)
-	_follow(box, GameState.job.get("package", false), dt, sk, size)
-	if not bag.on and not box.on and _give.is_empty() and _arm.l <= 0.0 and _arm.r <= 0.0 and _closed <= 0.0:
+	_follow(bag, player.carrying != "", dt)
+	_follow(box, GameState.job.get("package", false), dt)
+	var taker := box.to if box.to != null else bag.to
+	_out = move_toward(_out, 1.0 if taker != null and (box if box.to != null else bag).t >= 0.6 else 0.0, dt / 0.2)
+	if taker != null and is_instance_valid(taker):
+		face = taker.global_position
+		_face_t = 0.1
+	if not bag.on and not box.on and _arm.l <= 0.0 and _arm.r <= 0.0 and _closed <= 0.0:
 		_grip = Vector3.INF
 		if _strap:
 			_strap.visible = false
@@ -538,7 +594,6 @@ func _process_modification() -> void:
 			thing.node.transform = _now(thing, sk, size)
 			thing.node.visible = not thing.taken or thing.t > 0.36  # not before the hand is there
 	_bag_looks(dt)
-	_giving(dt)
 
 ## The package comes from whoever hands it out, and goes to whoever waits for it.
 func _watch_package() -> void:
@@ -551,11 +606,16 @@ func _watch_package() -> void:
 		for n in player._nearby:
 			if is_instance_valid(n) and "contact_id" in n:
 				var at: Vector3 = n.global_position + (player.global_position - n.global_position).normalized() * 0.4
-				_take(box, Vector3(at.x, _floor(at) + 1.0, at.z), Spot.FRONT)
+				_take(box, Vector3(at.x, _floor(at) + 1.0, at.z), Spot.SHOULDER)
 				break
 	elif not there and box.on and GameState.deliveries > _runs and player.vehicle == null:
-		_hand_over(box, _drop_at)
-		_who_took_it()
+		var who := _who_takes_it()
+		if who != null:
+			_hand_over(box, who)
+			if box.to == who:
+				(who.get_meta("taker") as Taker).goes_too = true
+			else:
+				who.queue_free()
 	_runs = GameState.deliveries
 
 func _source(thing: Thing, sk: Skeleton3D) -> Transform3D:
@@ -571,14 +631,25 @@ func _now(thing: Thing, sk: Skeleton3D, size: float) -> Transform3D:
 	var a := _source(thing, sk)
 	var out := a.interpolate_with(Transform3D(to.basis.orthonormalized(), to.origin), k)
 	if thing == bag and not thing.taken and thing.spot in [Spot.BACK, Spot.HAND]:
-		out.origin += Vector3(0.16, 0.04, -0.1) * sin(PI * k)  # round the outside of the arm
+		# Round the body, not through it and not far out.
+		var way := Vector2(a.origin.x, a.origin.z)
+		var end := Vector2(to.origin.x, to.origin.z)
+		var flat := Vector2.from_angle(lerp_angle(way.angle(), end.angle(), k)) * (lerpf(way.length(), end.length(), k) + 0.05 * sin(PI * k))
+		out.origin.x = flat.x
+		out.origin.z = flat.y
 	elif thing.spot == Spot.GROUND:
 		out.origin += Vector3(0.22, 0.0, 0.0) * sin(PI * k)  # clear of the legs
 	return Transform3D(out.basis.orthonormalized().scaled(Vector3.ONE / size), out.origin)
 
 func _bag_looks(dt: float) -> void:
 	var on_back := bag.on and bag.spot == Spot.BACK
-	_down = move_toward(_down, 1.0 if bag.on and bag.spot != Spot.HAND else 0.0, dt / 0.2)
+	_down = move_toward(_down, 1.0 if bag.on and bag.spot != Spot.HAND and not _minding() else 0.0, dt / 0.2)
+	for thing in [bag, box]:
+		var low: bool = thing.on and thing.spot == Spot.GROUND and thing.t >= 0.8 and player._tumble <= 0.0
+		if low and thing.shade == null:
+			thing.shade = _shade(thing.node, BAG_LOW if thing == bag else BOX.y)
+		if thing.shade:
+			thing.shade.visible = low
 	if _loose:
 		_loose.visible = not on_back
 	if _strap:
@@ -586,17 +657,6 @@ func _bag_looks(dt: float) -> void:
 	for i in _handles.size():
 		var b := Basis(Vector3.RIGHT, FLOP[i] * smoothstep(0.0, 1.0, _down))
 		_handles[i].transform = Transform3D(b, HINGE[i] - b * HINGE[i])
-
-func _giving(dt: float) -> void:
-	if _give.is_empty():
-		return
-	_give.t += dt / TAKE
-	var k := smoothstep(0.0, 1.0, minf(_give.t, 1.0))
-	var at: Transform3D = (_give.from as Transform3D).interpolate_with(_give.to, k)
-	at.origin.y += sin(PI * k) * 0.12
-	_give.node.global_transform = at
-	if _give.t >= 1.0:
-		_end_give()
 
 ## The bag is a weight on a short cord: it lags behind the hand and swings out from the leg.
 func _swing_on(sk: Skeleton3D, size: float, dt: float) -> void:
@@ -634,13 +694,14 @@ func _swing_on(sk: Skeleton3D, size: float, dt: float) -> void:
 
 func _arms(sk: Skeleton3D, size: float, dt: float) -> void:
 	var in_hand := bag.on and bag.spot == Spot.HAND
+	var minding := _minding()
 	var slinging := bag.on and bag.spot == Spot.BACK and bag.t < 0.55 and not box.on
-	var both := box.on and box.spot == Spot.FRONT
+	var both := box.on and (box.spot == Spot.FRONT or box.taken and box.t < 0.7)
+	var high := box.on and box.spot == Spot.SHOULDER and not both
 	var under := box.on and box.spot == Spot.ARM
-	var giving: bool = not _give.is_empty() and _give.t < 0.7
-	_arm.l = move_toward(_arm.l, 1.0 if in_hand or both or under or giving or slinging else 0.0, dt / 0.16)
-	_arm.r = move_toward(_arm.r, 1.0 if both or giving and not _give.bag else 0.0, dt / 0.16)
-	_closed = move_toward(_closed, 1.0 if in_hand else 0.0, dt / 0.14)
+	_arm.l = move_toward(_arm.l, 1.0 if in_hand or both or high or under or slinging or minding else 0.0, dt / 0.16)
+	_arm.r = move_toward(_arm.r, 1.0 if both else 0.0, dt / 0.16)
+	_closed = move_toward(_closed, 1.0 if in_hand or minding else 0.0, dt / 0.14)
 	if _arm.l <= 0.0 and _arm.r <= 0.0:
 		return
 	var into := sk.global_transform.affine_inverse()
@@ -653,13 +714,7 @@ func _arms(sk: Skeleton3D, size: float, dt: float) -> void:
 	if under:  # and that shoulder keeps still over the box, however they stand
 		var c := sk.get_bone_global_pose(_bones.clavicle_l)
 		sk.set_bone_global_pose(_bones.clavicle_l, c.interpolate_with(_with(sk, "spine_03") * (_rest.clavicle_l as Transform3D), _arm.l))
-	if giving and not (both or under or in_hand):
-		var to: Transform3D = into * (_give.node as Node3D).global_transform
-		var at := to.origin + (Vector3.ZERO if _give.bag else left * BOX.x / size)
-		_bend(sk, "l", at, _frame_from(ahead - up * 0.4, up), left * 0.4 - up, _arm.l)
-		if not _give.bag:
-			_bend(sk, "r", to.origin - left * BOX.x / size, _frame_from(ahead - up * 0.4, up), -left * 0.4 - up, _arm.r)
-	elif both or under:
+	if both or high or under:
 		var spot := _now(box, sk, size)
 		if box.taken and box.t < 0.4:
 			spot = _place(box, box.spot, sk, size).interpolate_with(spot, box.t / 0.4)
@@ -671,6 +726,13 @@ func _arms(sk: Skeleton3D, size: float, dt: float) -> void:
 				var f := (b * Vector3(-0.22 * o, -0.06, 1.0)).normalized()
 				var touch := spot.origin + b * Vector3((BOX.x - 0.012) * o, -BOX.y + 0.022, 0.0) / size
 				_bend(sk, s, touch - (f * FIST + palm * PALM) / size, _frame_from(f, (palm * o).cross(f)), left * 0.35 * o - up - ahead * 0.5, _arm[s])
+		elif high:
+			# From below and outside, the elbow out in front.
+			var palm := (b * Vector3(0.15, 0.55, 0.83)).normalized()
+			var f := (b * Vector3(0.45, 0.72, -0.5)).normalized()
+			f = (f - palm * f.dot(palm)).normalized()
+			var touch := spot.origin + b * Vector3(BOX.x * 0.42, -BOX.y * 0.55, -BOX.z - 0.004) / size
+			_bend(sk, "l", touch - (f * FIST + palm * PALM) / size, _frame_from(f, palm.cross(f)), ahead * 0.8 + left * 0.5 - up * 0.6, _arm.l)
 		else:
 			var palm := Vector3(-0.35, 0.93, 0).normalized()
 			var f := Vector3(-0.45, -0.1, 0.9).normalized()
@@ -680,6 +742,9 @@ func _arms(sk: Skeleton3D, size: float, dt: float) -> void:
 	elif slinging:
 		var at := _now(bag, sk, size).origin
 		_bend(sk, "l", at, _frame_from(at - sk.get_bone_global_pose(_bones.upperarm_l).origin, ahead), left - ahead * 0.5, _arm.l)
+	elif minding:
+		var at := _now(bag, sk, size).origin
+		_bend(sk, "l", at + (up * (FIST - 0.01) + left * 0.01) / size, _frame_from(-up + ahead * 0.15, ahead), left * 0.6 - ahead, _arm.l)
 	elif in_hand:
 		_hang(sk, size, up, ahead, left)
 	for s in (["l"] if _closed > 0.0 else []):
@@ -701,6 +766,10 @@ func _hang(sk: Skeleton3D, size: float, up: Vector3, ahead: Vector3, left: Vecto
 	if bag.taken and bag.t < 1.0:  # out to it, and back with it
 		var at := _source(bag, sk).origin - way.normalized() * FIST / size
 		to = to.lerp(at, smoothstep(0.0, 1.0, bag.t / 0.4) if bag.t < 0.4 else 1.0 - smoothstep(0.0, 1.0, (bag.t - 0.4) / 0.6))
+	if _out > 0.0 and bag.to != null and is_instance_valid(bag.to):  # held out to somebody
+		var them := (sk.global_transform.affine_inverse() * bag.to.global_position - hips) * (Vector3.ONE - up)
+		them = (them.normalized() + ahead * 0.6).normalized()
+		to = to.lerp(shoulder + (them * 0.74 + left * 0.1 - up * 0.62).normalized() * reach * 0.97, smoothstep(0.0, 1.0, _out))
 	var fingers := (to - shoulder).normalized().lerp(-up, 0.6)
 	_bend(sk, "l", to, _frame_from(fingers, ahead), -ahead * 0.9 + left * 0.35, _arm.l)
 

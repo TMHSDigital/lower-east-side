@@ -432,8 +432,9 @@ func _cars_and_fence() -> void:
 		placed.fence.use(p)
 		_log("sold")
 		dt._check(p.carrying == "" and GameState.cash > cash_before, "the fence buys the item")
-		await _tree.create_timer(0.1).timeout
+		await _tree.create_timer(2.3).timeout
 		dt._check(not p._load.bag.node.visible, "and the bag is no longer on them")
+		dt._check(is_instance_valid(placed.fence._guy.get_meta("taker").thing), "the fence has it now")
 	dt._calm_down()
 	# #52: the fence pays double for the item it wants right now.
 	var want: String = placed.fence.wanted()
@@ -1137,7 +1138,7 @@ func _courier() -> void:
 			await _tree.process_frame
 			await _tree.process_frame
 			var dwp := _tree.get_first_node_in_group("waypoint")
-			dt._check(p._load.box.on, "the package is seen in their arms")
+			dt._check(p._load.box.on, "the package is seen on them")
 			dt._check(dwp != null and dwp.target == "job", "the waypoint points to the drop-off while the job is on")
 			dt._check(hud.job_label.visible and ":" in hud.job_label.text, "the HUD shows the objective and time left: " + hud.job_label.text)
 			var cash_pkg := GameState.cash
@@ -1154,6 +1155,7 @@ func _courier() -> void:
 			await _tree.process_frame  # process_frame fires before _process, so wait two
 			await _tree.process_frame
 			dt._check(GameState.job.is_empty() and not hud.job_label.visible and not jobs.marker.visible, "the job ends and its line goes")
+			await _tree.create_timer(2.3).timeout
 			dt._check(not p._load.box.node.visible, "and the package is out of their hands")
 			dt._check("come back" in courier.prompt(p).to_lower(), "the courier waits out a cooldown before the next run")
 		dt._calm_down()

@@ -61,7 +61,7 @@ func use(player) -> void:
 	if player.carrying == "":
 		return
 	var item: String = player.carrying
-	player.carry("", _guy.global_position if _guy else global_position)
+	player.carry("", _guy)
 	GameState.goods_sold += 1
 	GameState.add_rep_for(&"hustle")
 	GameState.add_cash(_price(item), "sold " + item)

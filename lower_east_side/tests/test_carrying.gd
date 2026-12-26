@@ -1,10 +1,12 @@
 extends RefCounted
 ## What the player carries, as it is seen (scripts/carrying.gd): stolen goods in a duffel bag, a
-## package in both arms, each somewhere sensible whatever they do, and gone when it is gone.
+## package on the shoulder, each somewhere sensible whatever they do, and gone when it is gone.
 
 const GROUP := "carrying"
 const Player := preload("res://scripts/player.gd")
 const Carrying := preload("res://scripts/carrying.gd")
+const Taker := preload("res://scripts/taker.gd")
+const Crowd := preload("res://scripts/crowd.gd")
 const Credits := preload("res://scripts/ui/credits.gd")
 const Spot := Carrying.Spot
 const KB := {"bag.glb": 300, "parcel.glb": 80, "bag.webp": 80, "bag_n.webp": 120, "parcel.webp": 60, "parcel_n.webp": 80}
@@ -81,22 +83,53 @@ static func _carried(t: SceneTree, base: String) -> void:
 	p.blocking = false
 	GameState.job = {"package": true}
 	await _frames(t, 0.4)
-	t._check(c.box.node.visible and c.box.spot == Spot.FRONT and c.bag.spot == Spot.BACK, "a package is in both arms and the bag stays on the back (%s)" % base)
-	t._check(c.box.node.global_position.z > 0.2, "in front of them (%s)" % base)
+	t._check(c.box.node.visible and c.box.spot == Spot.SHOULDER and c.bag.spot == Spot.BACK, "a package is on the left shoulder and the bag goes on the back (%s)" % base)
+	t._check(c.box.node.global_position.y > 1.4 and c.box.node.global_position.x > 0.15, "up beside the head, where it is seen from behind (%s)" % base)
 	p._in_hand = "handgun"
 	await _frames(t, 0.4)
 	t._check(c.box.spot == Spot.ARM and c.box.node.global_position.x > 0.15, "and under the left arm with a gun out (%s)" % base)
 	p._in_hand = ""
 	GameState.job = {}
-	p.carry("", Vector3(0, 0, 1.4))
+	p.carry("")
 	await _frames(t)
 	t._check(not c.bag.node.visible and not c.box.node.visible, "sold and delivered, they are gone from the figure (%s)" % base)
+	await _given(t, p, c, base)
 	t._check(t.root.find_children("*", "SkeletonModifier3D", true, false).filter(func(n): return n is Carrying and n.player == p and not n.is_queued_for_deletion()).size() == 1, "one figure, one set of things (%s)" % base)
 	p.free()
 	await _frames(t)
-	for n in t.root.get_children():
-		if n is Node3D and n.find_child("handle_l", true, false):
-			n.free()
+
+## Sold: somebody a step away comes for it, and has it in their own hand; and one who is passed
+## by gets it off the sidewalk.
+static func _given(t: SceneTree, p: Node3D, c, base: String) -> void:
+	for far in [1.6, 2.6]:
+		var guy := Crowd.person(Crowd.STREET.fence)
+		t.root.add_child(guy)
+		guy.global_position = Vector3(0, 0, far)
+		guy.rotation.y = PI
+		p.carry("pager")
+		await _frames(t, 0.35)
+		p.carry("", guy)
+		var taker = guy.get_meta("taker")
+		if far > 2.0:  # they run on
+			p.velocity = Vector3(0, 0, -5)
+			p.global_position = Vector3(0, 0, -0.4)
+		await _frames(t, 0.1)
+		t._check(c.bag.node.visible or is_instance_valid(taker.thing), "it doesn't vanish when it is sold (%s, %.1f m)" % [base, far])
+		await _frames(t, 1.6 if far < 2.0 else 4.2)
+		var got: bool = not c.bag.node.visible and is_instance_valid(taker.thing) and taker.state == Taker.HAVE
+		t._check(got, "and whoever buys it has it (%s, %.1f m)" % [base, far])
+		if got:
+			t._check(taker.thing.global_position.distance_to(guy.global_position) < 1.0 and taker.thing.global_position.y > 0.5, "in the hand (%s, %.1f m)" % [base, far])
+		if far > 2.0:  # left lying, and then nobody is near any more
+			taker._to(Taker.FETCH)
+			p.global_position = Vector3(0, 0, -60)
+			taker.thing.global_position = Vector3(0, 0, -50)
+			await _frames(t, 0.3)
+			t._check(taker.thing == null or not is_instance_valid(taker.thing), "and it is cleared away once the player is far off (%s)" % base)
+		p.velocity = Vector3.ZERO
+		p.global_position = Vector3.ZERO
+		guy.free()
+		await _frames(t)
 
 static func _grip(c, wrist: Node3D) -> Vector3:
 	var f: Basis = c._frame_of(wrist.global_transform, "l")
