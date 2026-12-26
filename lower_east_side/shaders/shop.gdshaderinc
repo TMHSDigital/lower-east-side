@@ -7,13 +7,18 @@ vec3 to_lin(vec3 c) { return pow(c, vec3(2.2)); }
 // Pictures of the goods: a row for each kind of shop, eight in a row, each standing on the lower
 // edge of its cell.
 uniform sampler2D goods_tex : source_color, filter_linear_mipmap, repeat_disable;
-const vec2 GOODS_GRID = vec2(8.0, 12.0);
+const vec2 GOODS_GRID = vec2(8.0, 24.0);
+
+// Food is cooked or laid out here: white tiles, a steel counter and a menu.
+bool cooks(int kind) {
+	return kind == 4 || (kind >= 13 && kind <= 16);
+}
 
 // The walls of a shop of a kind, and its lamps: the same through the window and the door.
 vec3 shop_room(int kind) {
 	float k = float(kind);
 	vec3 paint = to_lin(vec3(0.42, 0.39, 0.34) + 0.045 * vec3(hash(vec2(k, 3.0)), hash(vec2(k, 5.0)), hash(vec2(k, 7.0))));
-	return kind == 4 || kind == 5 || kind == 6 ? paint * 1.35 : paint;
+	return cooks(kind) || kind == 5 || kind == 6 || kind == 24 ? paint * 1.35 : paint;
 }
 
 vec3 shop_lamps(int kind) {
@@ -40,7 +45,7 @@ vec3 shop_floor(int kind, vec2 at, float px) {
 
 // How wide a piece of each kind of goods is on a shelf, in meters.
 float goods_size(int kind) {
-	return kind == 2 ? 0.34 : kind == 3 ? 0.42 : kind == 7 ? 0.34 : kind == 8 ? 0.32 : kind == 9 ? 0.5 : kind == 12 ? 0.36 : kind == 10 ? 0.30 : 0.27;
+	return kind == 2 ? 0.34 : kind == 3 ? 0.42 : kind == 7 ? 0.34 : kind == 8 ? 0.32 : kind == 9 ? 0.5 : kind == 12 ? 0.36 : kind == 4 ? 0.36 : kind == 10 ? 0.30 : kind == 16 ? 0.46 : kind == 13 || kind == 14 ? 0.32 : 0.27;
 }
 
 // Goods side by side on a board: `a` meters along it, `y` meters over it, each `size` wide.
@@ -56,7 +61,7 @@ vec4 goods(int kind, float a, float y, float size, float seed, float px) {
 	if (one < 0.09) {
 		return vec4(0.0);  // sold
 	}
-	vec2 cell = vec2(floor(three * (kind == 4 ? 3.999 : 7.999)), float(min(kind, 12) - 1));
+	vec2 cell = vec2(floor(three * 7.999), float(kind - 1));
 	float lod = clamp(log2(px * 128.0 / size), 0.0, 4.0);
 	float edge = 0.5 * exp2(lod) / 128.0;  // not into the next picture
 	vec4 c = textureLod(goods_tex, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / GOODS_GRID, lod);
@@ -86,15 +91,15 @@ vec3 shop_rail(float a, float y, float cell, float seed, vec3 room) {
 	return mix(c, vec3(0.06, 0.045, 0.03), box2(y, 1.86, 1.9));
 }
 
-// A kitchen: steel counter, white tiles, and the menu lit up over it.
-vec3 shop_kitchen(float a, float y, float cell, float seed) {
+// A kitchen: steel counter, white tiles, and the menu lit up over it. `pans`: 1 if they hang there.
+vec3 shop_kitchen(float pans, float a, float y, float cell, float seed) {
 	if (y < 1.02) {
 		return vec3(0.16, 0.165, 0.17) * (0.55 + 0.45 * y) * (1.0 - 0.5 * step(fract(a / 0.9), 0.02)) + 0.2 * box2(y, 0.97, 1.02);
 	}
 	vec2 tile = vec2(fract(a / 0.15), fract(y / 0.15));
 	vec3 c = vec3(0.26, 0.255, 0.23) * (0.7 + 0.3 * step(0.07, tile.x) * step(0.07, tile.y));
 	float pan = fract(a / 0.7);
-	c = mix(c, vec3(0.09, 0.09, 0.095), step(length(vec2((pan - 0.5) * 0.7, y - 1.02) * vec2(1.0, 1.3)), 0.2) * step(0.35, hash(vec2(floor(a / 0.7), cell))));
+	c = mix(c, vec3(0.09, 0.09, 0.095), step(length(vec2((pan - 0.5) * 0.7, y - 1.02) * vec2(1.0, 1.3)), 0.2) * step(0.35, hash(vec2(floor(a / 0.7), cell))) * pans);
 	if (y > 1.55 && y < 2.12) {
 		float n = floor(a / 1.1);
 		float x = fract(a / 1.1);
@@ -105,7 +110,7 @@ vec3 shop_kitchen(float a, float y, float cell, float seed) {
 		float word = step(0.25, hash(vec2(floor(x * 22.0), floor((y - 1.55) / 0.095) + n * 9.0)));
 		board = mix(board, ink, box2(row, 0.3, 0.65) * box2(x, 0.4, 0.92) * word * box2(y, 1.6, 2.06));
 		float dish = length(vec2((x - 0.2) * 1.1, y - 1.83));
-		board = mix(board, mix(vec3(0.45, 0.17, 0.04), vec3(0.7, 0.68, 0.6), step(0.1, dish)), step(dish, 0.14));
+		board = mix(board, mix(vec3(0.45, 0.17, 0.04), vec3(0.7, 0.68, 0.6), step(0.1, dish)), step(dish, 0.14) * pans);
 		c = mix(vec3(0.02), board * 1.5, box2(x, 0.03, 0.97) * box2(y, 1.58, 2.09));
 	}
 	return c;
@@ -142,7 +147,7 @@ vec3 shop_mirrors(float a, float y, float cell, float shop, vec3 room) {
 	return mix(c, vec3(0.3), step(abs(x), 0.05) * box2(y, 0.12, 0.45) + step(abs(x), 0.24) * box2(y, 0.08, 0.13));
 }
 
-// Pictures and notices in frames over a glass case: travel, tattoos, checks cashed, spectacles.
+// Pictures and notices in frames over a glass case: travel, tattoos, checks cashed.
 vec3 shop_pictures(float a, float y, float cell, float seed, vec3 room) {
 	if (y < 1.0) {
 		float thing = hash(vec2(floor(a / 0.11), cell + 3.0));
@@ -245,13 +250,13 @@ vec3 shop_shelves(int kind, float a, float y, float cell, float seed, vec3 room,
 vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, vec3 room, vec2 lean, float px) {
 	if (kind == 3) {
 		return shop_rail(a, y, cell, seed, room);
-	} else if (kind == 4) {
-		return shop_kitchen(a, y, cell, seed);
+	} else if (cooks(kind)) {
+		return shop_kitchen(kind == 15 || kind == 16 ? 0.0 : 1.0, a, y, cell, seed);
 	} else if (kind == 5) {
 		return shop_washers(a, y, cell, room);
-	} else if (kind == 6) {
+	} else if (kind == 6 || kind == 24) {
 		return shop_mirrors(a, y, cell, shop, room);
-	} else if (kind == 7 && shop < 0.5) {
+	} else if (kind == 25) {
 		return shop_pictures(a, y, cell, seed, room);
 	} else if (kind == 8) {
 		return shop_records(a, y, cell, room);

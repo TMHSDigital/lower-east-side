@@ -111,7 +111,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	vec3 tn = min(ta, tb);
 	vec3 tf = min(max(ta, tb), vec3(s));
 	float sc = max(tn.x, max(tn.y, tn.z));
-	if (kind != 5 && kind != 6 && sc < min(tf.x, min(tf.y, tf.z))) {
+	if (kind != 5 && kind != 6 && kind != 24 && sc < min(tf.x, min(tf.y, tf.z))) {
 		h = p + d * sc;
 		if (sc == tn.y) {
 			c = vec3(0.17, 0.15, 0.12);  // the top, under the lamps
@@ -121,7 +121,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 			vec3 wood = mix(vec3(0.10, 0.052, 0.026), vec3(0.055, 0.07, 0.075), step(0.5, fract(shop * 7.0)));
 			c = wood * (0.75 + 0.35 * step(0.03, fract(along / 0.55)) * step(0.06, up)) * step(0.05, up);
 			c = mix(c, vec3(0.2, 0.18, 0.15), step(0.94, up));
-			if (sc == tn.z && shop < 0.7 && up > 0.42 && up < 0.88) {  // a glass case
+			if (sc == tn.z && shop < 0.7 && kind != 25 && up > 0.42 && up < 0.88) {  // a glass case
 				c = vec3(0.05, 0.047, 0.04) * (0.6 + up);
 				vec4 g = goods(kind, h.x + 0.4 * d.x, up - 0.43, 0.3, cell + 71.0, px);
 				c = mix(c, g.rgb * 0.8, g.a);
@@ -132,7 +132,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	float ledge = y0 + 0.24;
 	float deep = 0.62;
 	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
-	float full = kind == 5 ? 0.0 : kind == 4 ? 0.55 : 1.0;  // a laundromat has nothing to show, a kitchen little
+	float full = kind == 5 || kind == 25 ? 0.0 : cooks(kind) ? 0.75 : 1.0;  // a laundromat has nothing to show
 	float sl = (ledge - p.y) / (abs(d.y) < 1e-4 ? -1e-4 : d.y);
 	if (full > 0.0 && p.y < ledge) {
 		c = room * 0.55 * (0.8 + 0.2 * step(0.04, fract(p.x / 0.9)));  // the board under it
@@ -271,11 +271,11 @@ void fragment() {
 					glass = 1.0;
 					bool lit = hash(vec2(id6, seed + 9.0)) > 0.25;  // the rest are closed, with what daylight falls in
 					{
-						// Under a sign it is what the sign says; the rest have one of the thirteen.
+						// Under a sign it is what the sign says; the rest have any of them.
 						vec2 middle = wpos.xz + t * (0.5 - fx6) * 6.0;
 						int kind = int(texelFetch(shop_kinds, ivec2(floor((middle - kinds_from) / KIND_CELL)), 0).r * 255.0 + 0.5);
 						if (kind == 0) {
-							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 11.99);
+							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}
 						vec3 inside = shop_interior(kind, u, v, normalize(wpos - CAMERA_POSITION_WORLD), t, n2, seed, floor_h, fw, max(distance(wpos, CAMERA_POSITION_WORLD), 0.5));
 						vec3 light = shop_lamps(kind);

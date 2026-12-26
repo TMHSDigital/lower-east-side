@@ -171,7 +171,9 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 		pictures.decompress()
 	var cell := pictures.get_width() / 8
 	var none := []
-	for kind in range(1, 13):
+	for kind in Signs.KINDS.values():
+		if kind == 5 or kind == 25:  # washers, and a counter with nothing on it
+			continue
 		for i in 8:
 			var seen := 0
 			for x in range(4, cell, 8):
@@ -179,7 +181,7 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 					seen += 1 if pictures.get_pixel(i * cell + x, (kind - 1) * cell + y).a > 0.5 else 0
 			if seen < 6:
 				none.append([kind, i, seen])
-	t._check(pictures.get_height() == 12 * cell and none.is_empty(), "each kind of shop has eight pictures of its goods (%s)" % [none])
+	t._check(pictures.get_height() == 24 * cell and none.is_empty(), "each kind of shop has eight pictures of its goods (%s)" % [none])
 	t._check(Signs.SHOP_NAMES.all(func(n): return int(Signs.KINDS.get(n, 0)) > 0), "every shop name has its goods")
 	var mat := ShaderMaterial.new()
 	Signs.stock(mat, fronts, cb.shop_edges)

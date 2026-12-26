@@ -8,14 +8,16 @@ const SHOP_NAMES := ["DELI", "LAUNDROMAT", "NAIL SALON", "99c STORE", "CHECK CAS
 	"THRIFT", "FISH MARKET", "BOTANICA", "DISCOUNT", "CANDY & NUTS", "TAQUERIA", "OPTICAL",
 	"SHOE REPAIR", "WINES", "COFFEE SHOP", "TRAVEL AGENCY", "FURNITURE", "PAWN", "GROCERY"]
 
-## What is in the window under each name (shaders/facade.gdshader, shop_wall): 1 packages, 2 bottles,
-## 3 clothes, 4 a kitchen, 5 washers, 6 mirrors, 7 pictures and a glass case, 8 records, 9 sofas,
-## 10 bread, 11 tools, 12 shoes.
-const KINDS := {"DELI": 1, "LAUNDROMAT": 5, "NAIL SALON": 6, "99c STORE": 1, "CHECK CASHING": 7, "PIZZA": 4,
-	"TAILOR": 3, "LIQUORS": 2, "PHARMACY": 1, "HARDWARE": 11, "BARBER": 6, "DUMPLINGS": 4, "CHINESE FOOD": 4,
-	"BAGELS": 10, "BEEPERS": 7, "LOCKSMITH": 11, "TATTOO": 7, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
-	"THRIFT": 3, "FISH MARKET": 4, "BOTANICA": 2, "DISCOUNT": 1, "CANDY & NUTS": 1, "TAQUERIA": 4, "OPTICAL": 7,
-	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 4, "TRAVEL AGENCY": 7, "FURNITURE": 9, "PAWN": 7, "GROCERY": 1}
+## What is in the window under each name (shaders/shop.gdshaderinc, goods; facade.gdshader): 1 cleaners
+## and cans, 2 bottles, 3 clothes, 4 pizza, 5 washers, 6 mirrors, 7 secondhand things, 8 records, 9 sofas,
+## 10 bread, 11 tools, 12 shoes, 13 dumplings and noodles, 14 tacos, 15 coffee and donuts, 16 fish on
+## ice, 17 groceries, 18 medicine, 19 candles and herbs, 20 jars of candy and nuts, 21 glasses, 22 beepers,
+## 23 locks and keys, 24 nail polish, 25 nothing: a counter, with pictures on the walls.
+const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "CHECK CASHING": 25, "PIZZA": 4,
+	"TAILOR": 3, "LIQUORS": 2, "PHARMACY": 18, "HARDWARE": 11, "BARBER": 6, "DUMPLINGS": 13, "CHINESE FOOD": 13,
+	"BAGELS": 10, "BEEPERS": 22, "LOCKSMITH": 23, "TATTOO": 25, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
+	"THRIFT": 3, "FISH MARKET": 16, "BOTANICA": 19, "DISCOUNT": 1, "CANDY & NUTS": 20, "TAQUERIA": 14, "OPTICAL": 21,
+	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
 
