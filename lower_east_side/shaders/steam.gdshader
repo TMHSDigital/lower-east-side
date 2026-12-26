@@ -36,8 +36,9 @@ void fragment() {
 	float n = vnoise(q + vnoise(q * 1.7 + TIME * 0.1)) * 0.6 + vnoise(q * 2.7 + 9.0) * 0.4;
 	float x = abs(UV.x - 0.5) * 2.0;
 	float body = (1.0 - smoothstep(0.25, 1.0, x)) * smoothstep(0.0, 0.06, UV.y) * (1.0 - smoothstep(0.25, 1.0, UV.y));
-	float a = body * smoothstep(0.22, 0.75, n + 0.12) * 0.62;
-	a *= smoothstep(1.2, 4.0, far) * (1.0 - smoothstep(60.0, 85.0, far));
+	float a = body * smoothstep(0.22, 0.75, n + 0.12) * 0.52;
+	// Gone by the time one is near: from the camera behind a car it would hide half the street.
+	a *= smoothstep(6.0, 17.0, far) * (1.0 - smoothstep(60.0, 85.0, far));
 	float d = texture(depth_tex, SCREEN_UV).r;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	a *= smoothstep(0.0, 0.5, -v.z / v.w + VERTEX.z);
