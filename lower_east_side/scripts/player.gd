@@ -983,7 +983,22 @@ func _foot_prompt() -> String:
 	var car := nearest_car()
 	if car != null:
 		parts.append(EnterExit.prompt(car))
-	return "    ".join(parts)
+	return prompt_lines(parts)
+
+const PROMPT_LINES := 3
+const BESIDE := 44  # letters: a line this short has room for the car beside it
+
+## What there is to do here and the car in reach, in no more than PROMPT_LINES lines.
+static func prompt_lines(parts: Array[String]) -> String:
+	var lines: PackedStringArray = "\n".join(parts.filter(func(s): return s != "")).split("\n")
+	if parts.size() > 1 and lines.size() > 1:
+		var car := lines[-1]
+		for i in lines.size() - 1:
+			if lines[i].length() <= BESIDE:
+				lines[i] += "    " + car
+				lines.remove_at(lines.size() - 1)
+				break
+	return "\n".join(lines)
 
 # ---------------------------------------------------------------- cars
 

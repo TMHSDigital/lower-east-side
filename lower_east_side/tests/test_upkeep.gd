@@ -116,7 +116,7 @@ static func _business(t: SceneTree, gs: Node) -> void:
 	gs.elapsed = 5.0 * DAY
 	up.charge()
 	t._check(biz.register == 0 and biz.upkeep_owed() == 72, "a short register is emptied and the rest owed")
-	t._check("$72 upkeep owed" in biz.prompt(null) and "$42 a minute after upkeep" in biz.prompt(null), "the prompt says so: %s" % biz.prompt(null))
+	t._check("$72 upkeep owed" in biz.prompt(null), "the prompt says so: %s" % biz.prompt(null))
 	var snap := Ledger.snapshot(t)
 	t._check(snap.businesses.size() == 1 and snap.businesses[0].per_min == 42 and snap.businesses[0].owed == 72, "so does the ledger's snapshot (%s)" % [snap.businesses])
 	for i in 5:
@@ -124,7 +124,7 @@ static func _business(t: SceneTree, gs: Node) -> void:
 	t._check(biz.register == 0 and biz.upkeep_owed() == 2, "five ticks of $14 go to the debt (%d)" % biz.upkeep_owed())
 	biz._process(biz.tick)
 	t._check(biz.register == 12 and biz.upkeep_owed() == 0, "the sixth clears it and keeps the rest (%d)" % biz.register)
-	t._check(not "owed" in biz.prompt(null), "and the prompt drops it")
+	t._check(not "owed" in biz.prompt(null) and "$42 a minute after upkeep" in biz.prompt(null), "and the prompt drops it")
 	t._check(gs.cash == 0 and gs.stash == 500, "none of it touched the cash on you or the stash")
 	# Frames don't add up to a tick exactly: what is over carries on.
 	biz.register = 0
@@ -222,7 +222,7 @@ static func _notice(t: SceneTree) -> void:
 	hud.show_toast(Upkeep.toast_text(40, 72))
 	var live: Array = hud.toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion()).map(func(c): return c.text)
 	t._check(live == ["The notice", "Upkeep: $40 paid, $72 owed"], "both are up (%s)" % [live])
-	# A business of yours can have seven lines to its prompt: all of them stay on screen.
+	# Should a prompt ever get long, all of it stays on screen.
 	hud.set_prompt("\n".join(range(7).map(func(i): return "Line %d" % i)))
 	await _frames(t)
 	var box: Rect2 = hud.prompt_label.get_global_rect()

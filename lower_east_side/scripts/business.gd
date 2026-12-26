@@ -116,20 +116,20 @@ func prompt(player) -> String:
 		if GameState.cash < price:
 			return "%s for sale: $%d (you have $%d)" % [business_name, price, GameState.cash] + income_line()
 		return "%s: Buy the %s for $%d" % [Controls.use_key(), business_name.to_lower(), price] + income_line()
-	var text := "Register is empty. Come back later." if register <= 0 else "%s: Collect $%d from the register" % [Controls.use_key(), register]
-	text += income_line()
+	# Three short lines: the register, the next level, the stash.
+	var text := "Register is empty" if register <= 0 else "%s: Collect $%d" % [Controls.use_key(), register]
 	if GameState.heat > 0.0:
 		var near := StreetRules.cop_within(player.global_position, StreetRules.LAY_LOW_COP_DIST, get_tree().get_nodes_in_group("cops"))
-		text += "\nCops too close to lay low" if near else "\nLaying low, heat cooling"
+		text += ". Cops too close to lay low" if near else ". Laying low, heat cooling"
+	elif upkeep_owed() > 0:
+		text += ". $%d upkeep owed" % upkeep_owed()
+	else:
+		text += ". Makes $%d a minute after upkeep" % income_per_minute()
 	return text + upgrade_line() + SafeSpot.stash_lines()
 
-## The income line of the prompt: what it makes once its upkeep is paid, and a second
-## line for any upkeep it still owes.
+## What it would make once its upkeep is paid, for the prompt before you buy.
 func income_line() -> String:
-	var text := "\nMakes $%d a minute after upkeep" % income_per_minute()
-	if upkeep_owed() > 0:
-		text += "\n$%d upkeep owed, paid from what it makes next" % upkeep_owed()
-	return text
+	return "\nMakes $%d a minute after upkeep" % income_per_minute()
 
 ## The upgrade line of the prompt: the next level, its price and what it does, or
 ## that the business is at the top. Cash on you and the stash both count here.
@@ -139,8 +139,8 @@ func upgrade_line() -> String:
 	var cost := upgrade_cost()
 	var what := BusinessCatalog.upgrade_blurb(level + 1)
 	if GameState.cash_total() < cost:
-		return "\nUpgrade to level %d: $%d (%s). You have $%d" % [level + 1, cost, what, GameState.cash_total()]
-	return "\nHold %s: Upgrade to level %d for $%d (%s)" % [Controls.use_key(), level + 1, cost, what]
+		return "\nLevel %d: $%d (%s). You have $%d" % [level + 1, cost, what, GameState.cash_total()]
+	return "\nHold %s: Level %d for $%d (%s)" % [Controls.use_key(), level + 1, cost, what]
 
 ## What the next level costs, or -1 at the top.
 func upgrade_cost() -> int:

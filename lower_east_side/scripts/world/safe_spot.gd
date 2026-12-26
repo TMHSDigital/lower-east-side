@@ -45,16 +45,16 @@ static func _mat(c: Color, rough: float) -> StandardMaterial3D:
 	m.roughness = rough
 	return m
 
-## The stash lines for any place you can stash at (this door and the businesses you
+## The stash line for any place you can stash at (this door and the businesses you
 ## own): what pressing the key does now, and the hold to withdraw. "" when there is
 ## nothing to move either way.
 static func stash_lines() -> String:
-	var out := ""
+	var out: Array[String] = []
 	if GameState.cash > 0:
-		out += "\n%s: Stash $%d" % [Controls.stash_key(), GameState.cash]
+		out.append("%s: Stash $%d" % [Controls.stash_key(), GameState.cash])
 	if GameState.stash > 0:
-		out += "\nHold %s: take out the $%d stash" % [Controls.stash_key(), GameState.stash]
-	return out
+		out.append("Hold %s: Take out $%d" % [Controls.stash_key(), GameState.stash])
+	return "\n" + "    ".join(out) if not out.is_empty() else ""
 
 ## You can always stash here.
 func can_stash() -> bool:

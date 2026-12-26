@@ -48,7 +48,7 @@ static func run(t: SceneTree) -> void:
 	t._check(not biz.can_hold_use(), "holding use at a business for sale does nothing (no upgrade straight after buying)")
 	biz.use(null)
 	t._check(biz.owned and biz.level == 1 and gs.cash == 400, "bought at level 1")
-	t._check(biz.can_hold_use() and "Upgrade to level 2 for $300" in biz.upgrade_line(), "the prompt offers level 2 for $300: %s" % biz.upgrade_line())
+	t._check(biz.can_hold_use() and "Level 2 for $300" in biz.upgrade_line(), "the prompt offers level 2 for $300: %s" % biz.upgrade_line())
 	t._check("register x1.5, income x1.25" in biz.upgrade_line(), "and says what it does")
 	var lay1: float = biz.lay_low_rate()
 	t._check(is_equal_approx(lay1, gs.HEAT_DECAY_PER_SEC * 4.0) and is_equal_approx(lay1, biz.LAY_LOW_RATE), "level 1 lays low at 4x")
