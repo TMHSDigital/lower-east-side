@@ -32,7 +32,8 @@ const KIT := 85.0  # and to where a pay phone or a sofa is
 const BLACK_IRON := Color(0.6, 0.6, 0.6, 0.12)
 const CELL := 40.0  # meters: what is drawn many at once is drawn by squares of this
 const FADE := 12.0  # and is gone by its distance over so many
-const NEAR_IRON := 42.0  # and within which a fire escape has all its bars
+const NEAR_IRON := 62.0  # and within which a fire escape has all its bars
+const IRON_FADE := 9.0  # meters over which the flat ones come in, and then the bars go
 const ROOF_SEEN := {"tank": 420.0, "hut": 300.0, "chimney": 200.0, "antenna": 110.0, "vent": 90.0, "dish": 90.0}
 const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' line begins behind it (pedestrian.gd)
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
@@ -738,9 +739,13 @@ func _fire_escapes(node: Node3D, all: Array) -> void:
 			if near:
 				near.name = "Escape"
 				near.visibility_range_end = NEAR_IRON
+				near.visibility_range_end_margin = IRON_FADE
+				near.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		for mi in [_many(node, _landing(true), at, [], 200.0), _many(node, _landing(false), top, [], 200.0)]:
 			if mi:
-				mi.visibility_range_begin = NEAR_IRON
+				mi.visibility_range_begin = NEAR_IRON - IRON_FADE * 2.0
+				mi.visibility_range_begin_margin = IRON_FADE
+				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 ## Air conditioners in the windows, as the shader lays those out (facade.gdshader), and a dish
 ## here and there; none behind a fire escape.

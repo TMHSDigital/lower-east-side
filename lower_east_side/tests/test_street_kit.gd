@@ -120,6 +120,10 @@ static func _walls(t: SceneTree) -> void:
 	t._check(coolers > 60 and low == 0, "there are air conditioners in the windows, over everybody's head (%d)" % coolers)
 	for e in d.find_children("Escape*", "MultiMeshInstance3D", true, false):
 		caught += 1 if _lowest(e) < 2.4 else 0
+	# From the bars to the flat ones and back, one of the two is always there in full.
+	var near: MultiMeshInstance3D = d.find_children("Escape*", "MultiMeshInstance3D", true, false)[0]
+	var flat: MultiMeshInstance3D = near.get_parent().get_children().filter(func(n): return n is MultiMeshInstance3D and n.visibility_range_begin > 0.0)[0]
+	t._check(flat.visibility_range_begin + flat.visibility_range_begin_margin <= near.visibility_range_end - near.visibility_range_end_margin, "a fire escape is never half gone")
 	t._check(caught == 0, "no fire escape hangs down to where people walk (%d)" % caught)
 	var kinds := {}
 	for r in b.roof_things:

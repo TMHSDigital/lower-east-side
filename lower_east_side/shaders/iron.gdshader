@@ -14,6 +14,9 @@ varying vec3 wpos;
 void vertex() {
 	kind = COLOR.r;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (determinant(mat3(MODEL_MATRIX)) < 0.0) {  // every other floor is mirrored, and its light with it
+		NORMAL = -NORMAL;
+	}
 }
 
 float bar(float x, float each, float half_w, float fw) {
@@ -45,5 +48,6 @@ void fragment() {
 	ALBEDO = mix(c, vec3(0.13, 0.06, 0.035), smoothstep(0.6, 1.0, rust) * 0.6);
 	EMISSION = ALBEDO * street_glow(wpos.xz) * 0.7 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0));
 	ROUGHNESS = 0.7;
+	SPECULAR = kind > 0.5 && kind < 0.7 ? 0.5 : 0.06;  // dull black, like the bars near by (BLACK_IRON)
 	ALPHA = a;
 }
