@@ -24,15 +24,18 @@ const Boarding := preload("res://scripts/vehicles/boarding.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const HEAD_ROOM := 0.42  # a camera closer than this to the middle of the figure is inside it
 const TIGHT := [0.6, 2.8]  # meters the camera has behind you: all the way beside you, not at all
-const WALL_VIEW := Vector3(1.0, 0.4, 0.22)  # with a wall right behind: how far to the side, up and back it is
+const WALL_VIEW := Vector3(0.8, 0.4, 0.22)  # with a wall right behind: how far to the side, up and back it is
 const WALL_VIEW_FOV := 80.0
-const AT_SIDE := 0.7  # radians off the middle at which it still shows you; it turns in for the rest
+const OFF_WALL := 0.45  # there you are drawn this far off the wall, or it would have to turn in twice as far
+const OFF_PACE := 1.8  # meters a second at which you take that step
+const FREE_AHEAD := 0.95  # with something closer than this in front of you, you don't
+const AT_SIDE := 0.52  # radians off the middle at which it still shows you; it turns in for the rest
 const DOWN := 0.1  # and how much further down it looks, in radians
 const TURNING := 0.9  # radians a second it turns in and out at the most...
 const AIM_TURNING := 2.4  # ...and to look straight ahead for an aim
 const SIDEWAYS := 0.6  # seconds it takes to the side
 const HOLDING := 0.5  # seconds a gap in the wall has to last before it goes back into it
-const CLOSE_AIM := Vector2(0.46, 86.0)  # aiming there: how far to the side, and the field of view
+const CLOSE_AIM := Vector3(0.46, 80.0, 86.0)  # aiming there: how far to the side, the field of view, and that with no room for the step
 const CLOSE_AIM_UP := 0.21
 const CARRIED := Vector3(-0.33, 0.78, -0.06)  # where the bag hangs
 const STICK_DEADZONE := 0.15
@@ -179,6 +182,7 @@ var _cam_dist := ARM_LENGTH
 var _left := 0.0  # 1 when it looks over the left shoulder, for want of room on the right
 var _side := 0.0  # how far to the right the camera is
 var _turned := Vector2.ZERO  # how far it has turned in (left) and down with a wall behind
+var _off_wall := 0.0  # how far in front of where you stand you are drawn
 var _open := 0.0  # seconds there has been more room behind than the camera takes
 var _tight := 0.0  # how far the camera has come beside you, 0 to 1
 var _arm_ready := false  # the arm measures in the physics step, so wait for its first one
@@ -535,13 +539,12 @@ func _end_tick() -> void:
 
 ## Draws the body and puts the camera at drawn, the position between physics steps.
 func _place_camera(delta: float, drawn: Vector3) -> void:
+	var pivot := Transform3D(global_transform.basis, drawn) * _pivot.transform
 	if _arm_ready:
 		var room := _arm.get_hit_length()
 		_open = _open + delta if room > _cam_dist + 0.05 else 0.0
 		if room <= _cam_dist or _tight < 0.5 or _open > HOLDING:  # not into every doorway you pass
 			_cam_dist = arm_distance(_cam_dist, room, delta)
-	_visual.position = global_transform.basis.inverse() * (drawn - global_position)
-	var pivot := Transform3D(global_transform.basis, drawn) * _pivot.transform
 	# Aiming moves the camera in, over the right shoulder (as far as a wall there allows).
 	var dist := lerpf(_cam_dist, minf(_cam_dist, AIM_ARM), _aim_blend)
 	_leaning = move_toward(_leaning, 1.0 if lean_in else 0.0, delta * 1.6)
@@ -550,6 +553,9 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	# and yourself.
 	_tight = move_toward(_tight, tightness(_cam_dist), delta / SIDEWAYS)
 	var tight := 1.0 - (1.0 - _tight) * (1.0 - _tight)  # quickly out of the head, then gently
+	_off_wall = move_toward(_off_wall, _step_off(pivot) * tight, OFF_PACE * delta)
+	var step := -(pivot.basis.z * Vector3(1, 0, 1)).normalized() * _off_wall
+	_visual.position = global_transform.basis.inverse() * (drawn + step - global_position)
 	_move_aside(pivot, lerpf(WALL_VIEW.x * tight, lerpf(SHOULDER, CLOSE_AIM.x, tight), _aim_blend), WALL_VIEW.x if tight > 0.0 else SHOULDER, delta)
 	var up := 0.0
 	if tight > 0.0:
@@ -559,11 +565,10 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 		var way := (pivot.basis * _arm.transform.basis).z
 		var from := pivot * Vector3(_side, up, 0)
 		dist = _way_back(from, way, dist, tight)
-		if tight > 0.0 and dist < 1.0 and _hidden(pivot, from + way * dist):  # a pier or the edge of a house
+		if tight > 0.0 and dist < 1.0 and _hidden(pivot.translated(step), from + way * dist):  # a pier or the edge of a house
 			dist = 0.05
 	var still := tight * (1.0 - _aim_blend)
-	# It begins to turn before it has to, or you would be out of the picture for a while.
-	var turn := Vector2(maxf(0.6 * absf(_side) / WALL_VIEW.x, atan2(absf(_side), dist) - AT_SIDE) * signf(_side), minf(DOWN, maxf(0.0, _arm.rotation.x + 1.2))) * still
+	var turn := Vector2(maxf(0.0, atan2(absf(_side), dist + _off_wall) - AT_SIDE) * signf(_side), minf(DOWN, maxf(0.0, _arm.rotation.x + 1.2))) * still
 	_turned += ((turn - _turned) * (1.0 - exp(-8.0 * delta))).limit_length(lerpf(TURNING, AIM_TURNING, _aim_blend) * delta)
 	_cam.global_transform = Transform3D(pivot.basis * Basis(Vector3.UP, _turned.x) * _arm.transform.basis * Basis(Vector3.RIGHT, -_turned.y),
 		pivot * (Vector3(_side, up, 0) + _arm.transform.basis.z * dist))
@@ -579,17 +584,28 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 		_cam.global_transform = _steady * Transform3D(Basis.from_euler(Vector3(sin(at * 83.0) * SHAKE.x * much + _kick,
 			sin(at * 71.0 + 1.0) * SHAKE.y * much, sin(at * 59.0 + 2.0) * SHAKE.z * much)), Vector3.ZERO)
 	# Where it has no room to go up either, it ends up in the head: better to see past it.
-	var from_me := _steady.origin - drawn
+	var from_me := _steady.origin - drawn - step
 	_visual.visible = from_me.distance_to(Vector3(0, clampf(from_me.y, 0.3, 1.65), 0)) > HEAD_ROOM
 	# A slight widening of the view at a sprint, for a sense of speed (#67), and with a wall at
 	# your back; narrower to aim, but not there, or all you see of yourself is a hand.
 	var hs := Vector2(velocity.x, velocity.z).length()
-	var want := lerpf(lerpf(sprint_fov(hs, walk_speed, sprint_speed), WALL_VIEW_FOV, tight), lerpf(AIM_FOV, CLOSE_AIM.y, tight), _aim_blend)
+	var want := lerpf(lerpf(sprint_fov(hs, walk_speed, sprint_speed), WALL_VIEW_FOV, tight), lerpf(AIM_FOV, lerpf(CLOSE_AIM.z, CLOSE_AIM.y, _off_wall / OFF_WALL), tight), _aim_blend)
 	_cam.fov = lerpf(_cam.fov, want, clampf(delta * 6.0, 0.0, 1.0)) if _aim_blend < 0.01 else want
 
 ## 1 with a wall right behind the player, 0 with room for the camera there.
 static func tightness(behind: float) -> float:
 	return 1.0 - smoothstep(TIGHT[0], TIGHT[1], behind)
+
+## How far you can be drawn in front of where you stand: not into somebody or something there, and
+## not while you are busy with your hands.
+func _step_off(pivot: Transform3D) -> float:
+	if not is_inside_tree() or _tight <= 0.0 or frozen or errand != null or _boarding != null or _rising > 0.0:
+		return 0.0
+	var from := pivot.origin - Vector3(0, 0.9, 0)
+	var way := -(pivot.basis.z * Vector3(1, 0, 1)).normalized()
+	var q := PhysicsRayQueryParameters3D.create(from, from + way * (FREE_AHEAD + OFF_WALL), collision_mask | Gun.SHOT_MASK, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return OFF_WALL if hit.is_empty() else clampf(from.distance_to(hit.position) - FREE_AHEAD, 0.0, OFF_WALL)
 
 ## `dist`, or less with something in the way back from the shoulder. With a wall right behind the
 ## camera goes nearer to it.

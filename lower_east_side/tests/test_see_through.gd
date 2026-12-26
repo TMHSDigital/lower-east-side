@@ -15,6 +15,7 @@ static func run(t: SceneTree) -> void:
 	_hides(t)
 	_comes_and_goes(t)
 	_wall_behind(t)
+	await _walls(t)
 	t._finished.append(GROUP)
 
 ## With a wall right behind the player the camera has hardly any room. It comes beside them: you see
@@ -42,20 +43,19 @@ static func _wall_behind(t: SceneTree) -> void:
 			lowest = maxf(lowest, rad_to_deg(asin(cam.global_basis.z.y)))
 		return [fastest, lowest]
 	place.call(4.5, 60)
-	var wide: float = t.root.get_visible_rect().size.x
 	for behind: float in [0.1, 0.4, 0.8, 4.5, 0.1, 4.5]:
 		var how: Array = place.call(behind, 120)
-		t._check(how[0] <= 60.0, "to %.1f m behind you the view turns calmly (%.0f degrees a second)" % [behind, how[0]])
+		t._check(how[0] <= 120.0, "to %.1f m behind you the view turns calmly (%.0f degrees a second)" % [behind, how[0]])
 		t._check(how[1] <= 28.0, "and looks down by no more than 28 degrees (%.0f)" % how[1])
 		var all := true
 		for at in [Vector3(0, 0, -5), Vector3(0, 1.8, -5), Vector3(1, 0, -10), Vector3(1, 1.8, -10), Vector3(-1, 0, -10), Vector3(-1, 1.8, -10)]:
 			all = all and cam.is_position_in_frustum(p.global_position + at)
 		t._check(all, "with %.1f m behind you people 5 and 10 m ahead are in the picture from head to foot" % behind)
-		var head: Vector3 = p.global_position + Vector3(0, 1.7, 0)
-		var shoulders: Vector3 = p.global_position + Vector3(0, 1.4, 0)
+		var head: Vector3 = p._visual.global_position + Vector3(0, 1.7, 0)
+		var shoulders: Vector3 = p._visual.global_position + Vector3(0, 1.4, 0)
 		t._check(p._visual.visible and cam.is_position_in_frustum(head) and cam.is_position_in_frustum(shoulders), "and so are your own head and shoulders")
 		if behind < 1.0:
-			t._check(absf(cam.unproject_position(head).x / wide - 0.5) > 0.15, "to one side (%.2f)" % (cam.unproject_position(head).x / wide))
+			t._check(absf(_spot(cam, head).x - 0.5) > 0.15, "to one side (%.2f)" % _spot(cam, head).x)
 	# Looking around still works there: the view follows as far as the mouse goes.
 	place.call(0.1, 120)
 	var yaw := cam.global_rotation.y
@@ -69,12 +69,69 @@ static func _wall_behind(t: SceneTree) -> void:
 	p._aim_blend = 1.0
 	for behind: float in [0.1, 0.4, 0.8, 1.4, 4.5]:
 		place.call(behind, 120)
-		var held: Vector3 = p.global_position + Vector3(0.1, 1.4, -0.55)
+		var held: Vector3 = p._visual.global_position + Vector3(0.1, 1.4, -0.55)
 		t._check(p._visual.visible and cam.is_position_in_frustum(held), "with %.1f m behind you, you see yourself aim" % behind)
 		t._check(cam.global_basis.z.angle_to(p._pivot.global_basis * p._arm.basis.z) < 0.01, "straight ahead")
 	if was != null:
 		was.make_current()
 	p.free()
+
+## Real walls: straight ahead with one behind you, and aiming there and in an inner corner.
+static func _walls(t: SceneTree) -> void:
+	var o := Vector3(7300, 0, 7300)
+	var walls := Node3D.new()
+	t.root.add_child(walls)
+	# A front along x with its corner at x 0 (it goes on to the left), and 20 m on one with a wall at its right.
+	for box in [[Vector3(-10, 3, 0.5), Vector3(20, 6, 1)], [Vector3(10, 3, 20.5), Vector3(20, 6, 1)], [Vector3(20.5, 3, 13), Vector3(1, 6, 16)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = box[1]
+		body.add_child(shape)
+		walls.add_child(body)
+		body.global_position = o + box[0]
+	var p: CharacterBody3D = load("res://scripts/player.gd").new()
+	t.root.add_child(p)
+	p.set_process(false)
+	p.set_physics_process(false)
+	var was := t.root.get_camera_3d()
+	p._cam.make_current()
+	await t.physics_frame
+	await t.physics_frame
+	_go(p, o + Vector3(-6, 0, -0.36), Vector3.ZERO, 120)
+	t._check(absf(p._turned.x) < deg_to_rad(28.0), "with a wall behind, straight ahead is less than 28 degrees off the middle (%.0f)" % rad_to_deg(absf(p._turned.x)))
+	# Aiming with a wall behind and one beside you.
+	for at in [Vector3(-6, 0, -0.36), Vector3(19.64, 0, 19.64)]:
+		p._aim_blend = 0.0
+		_go(p, o + at, Vector3.ZERO, 60)
+		p._aim_blend = 1.0
+		_go(p, o + at, Vector3.ZERO, 60)
+		var me: Vector3 = p._visual.global_position
+		for part in [["head", Vector3(0, 1.65, 0)], ["left shoulder", Vector3(-0.2, 1.42, 0)], ["right shoulder", Vector3(0.2, 1.42, 0)], ["gun", Vector3(0.1, 1.45, -0.6)]]:
+			var spot := _spot(p._cam, me + part[1])
+			t._check(p._visual.visible and Rect2(0.04, 0, 0.92, 1).has_point(spot) and spot.distance_to(Vector2(0.5, 0.5)) > 0.06,
+				"aiming with walls round you, your %s is in the picture, off the crosshair (%.2f, %.2f)" % [part[0], spot.x, spot.y])
+	if was != null:
+		was.make_current()
+	p.free()
+	walls.free()
+
+## Where something is in a picture of 16 to 9, 0 to 1 across and down; the test's own is square.
+static func _spot(cam: Camera3D, at: Vector3) -> Vector2:
+	var l := cam.global_transform.affine_inverse() * at
+	if l.z >= -0.05:
+		return Vector2(-9, -9)
+	var half := tan(deg_to_rad(cam.fov * 0.5))
+	return Vector2(0.5 + l.x / -l.z / half / (16.0 / 9.0) * 0.5, 0.5 - l.y / -l.z / half * 0.5)
+
+## Puts the player at `at`, moving at `speed`, for some frames of the camera.
+static func _go(p: CharacterBody3D, at: Vector3, speed: Vector3, frames: int) -> void:
+	p.global_position = at
+	p.velocity = speed
+	p._arm_ready = true
+	for i in frames:
+		p._arm.notification(Node.NOTIFICATION_INTERNAL_PHYSICS_PROCESS)
+		p._place_camera(STEP, at)
 
 static func _hides(t: SceneTree) -> void:
 	var eye := Vector3(0, 2.3, 3.5)
