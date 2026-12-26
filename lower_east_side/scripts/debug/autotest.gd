@@ -491,7 +491,7 @@ func _cards_and_dice() -> void:
 		dp.roll = func() -> int: return faces.pop_front()
 		dp.roll_dice()
 		var t := 0.0
-		while placed.dice.panel != null and t < 6.0:
+		while placed.dice.panel != null and t < 9.0:
 			await _tree.create_timer(0.1).timeout
 			t += 0.1
 		_log("dice game %s" % [game[0]])

@@ -7,15 +7,20 @@ const Controls := preload("res://scripts/controls.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
 const DiceRules := preload("res://scripts/dice_rules.gd")
 
-const TUMBLE_SECS := 0.45  # the dice tumble...
-const ROLL_SECS := 1.1     # ...then show where they landed until the next roll
+signal rolled(pair: Array)  # a throw begins, and this is how it will land
+
+const TUMBLE_SECS := 1.15  # picked up, thrown, tumbling (street_dice.gd shows it)...
+const ROLL_SECS := 2.0     # ...then there to see until the next roll
 const DONE_SECS := 1.6     # the result stays up this long
+const WIDE := 330.0
 
 var stakes: Array = []
 var stake_i := 0
 var game := {}  # the decided game, once rolled
 var state := "stake"  # stake, rolling, done, closed
 var roll := func() -> int: return randi_range(1, 6)  # tests swap in fixed dice
+var hold := Callable()  # true while the player isn't down at the dice yet: the throw waits
+var _told := false
 var _cb: Callable
 var _i := 0  # the roll being shown
 var _t := 0.0
@@ -42,11 +47,14 @@ func _build() -> void:
 	sb.set_corner_radius_all(4)
 	sb.set_content_margin_all(14)
 	add_theme_stylebox_override("panel", sb)
-	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	offset_left = -270
-	offset_right = 270
-	offset_top = -330
-	offset_bottom = -150
+	# At the right edge, half way up: the player and the dice are in the middle.
+	set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	offset_left = -16 - WIDE
+	offset_right = -16
+	offset_top = -100
+	offset_bottom = 90
+	add_to_group("on_hud")
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
@@ -78,11 +86,15 @@ func _build() -> void:
 	_line = Label.new()
 	_line.add_theme_font_size_override("font_size", 20)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_line.custom_minimum_size.y = 58  # two lines: the panel doesn't jump
+	_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	box.add_child(_line)
 	_help = Label.new()
 	_help.add_theme_font_size_override("font_size", 15)
 	_help.add_theme_color_override("font_color", Color(0.75, 0.75, 0.72))
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_help)
 
 func stake() -> int:
@@ -146,6 +158,11 @@ func _process(delta: float) -> void:
 
 ## Plays the decided game forward by delta seconds.
 func advance(delta: float) -> void:
+	if state == "rolling" and not _told:
+		if hold.is_valid() and hold.call():
+			return
+		_told = true
+		rolled.emit(game.rolls[_i])
 	_t += delta
 	if state == "rolling":
 		var pair: Array = game.rolls[_i]
@@ -161,6 +178,7 @@ func advance(delta: float) -> void:
 		_t = 0.0
 		if _i < game.rolls.size() - 1:
 			_i += 1
+			_told = false
 		else:
 			state = "done"
 	elif state == "done" and _t >= DONE_SECS:
