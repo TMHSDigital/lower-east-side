@@ -8,8 +8,13 @@ extends Node3D
 ## triangles within its four wheels (Cars.MODELS says where they are) become wheels of their own.
 ## All cars of a kind draw the same parts; one that takes a dent gets a body of its own. A car in
 ## traffic further off than NEAR is drawn in one piece again and stands still on its springs.
+##
+## The front doors open (open_door()). The models mark which corners belong to a door in their
+## vertex colors, red the driver's and green the passenger's; only while one is open are the two
+## drawn apart from the rest.
 
 const Cars := preload("res://scripts/cars.gd")
+const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
 
 const ROLL := 0.0085  # radians of lean for each m/s² sideways...
 const PITCH := 0.0042  # ...and of dip or squat for each m/s² along
@@ -30,6 +35,9 @@ const WHEELBASE := 2.7
 const HOP := 0.35  # metres: a car that moves on more than this at once changed lanes at a corner...
 const HOP_MOST := 7.0  # ...and more than this, it was put somewhere else
 const FOLLOWS := 4.5  # how fast what is seen of it catches up after a corner, a share a second
+
+const DOOR_OPEN := 1.12  # radians a door swings out...
+const DOOR_RATE := 4.6  # ...and how many a second
 
 static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh]}
 
@@ -57,6 +65,9 @@ var _was_yaw := 0.0
 var _was_speed := 0.0
 var _behind := Vector3.ZERO  # metres, in the world, that what is seen is behind the car after a corner
 var _behind_yaw := 0.0  # and radians
+var _doors: Array[Node3D] = []  # while they are apart: the driver's and the passenger's, at their hinges
+var _open := [0.0, 0.0]  # radians
+var _open_to := [0.0, 0.0]
 var _rest := Transform3D.IDENTITY  # where it is on its car otherwise
 var _turning := 0.0  # radians it has turned that its body hasn't leaned for yet
 
@@ -206,10 +217,125 @@ func _wear(mesh: Mesh) -> void:
 	for i in coats.size():
 		_shell.set_surface_override_material(i, coats[i])
 
+# ---------------------------------------------------------------- the doors
+
+## The front door on this side (+1 the driver's, on +X): its hinge, how far back it reaches and
+## how far out the car goes there. A guess where the model has none.
+func door(side: float) -> Dictionary:
+	var kind := _split()
+	return kind.doors[0 if side > 0.0 else 1] if not kind.is_empty() else {"hinge": Vector3(side * 0.85, 0, 0.4), "back": -0.8, "out": 0.9}
+
+func open_door(side: float, on: bool) -> void:
+	var k := 0 if side > 0.0 else 1
+	if on and _doors.is_empty() and not _split().is_empty():
+		_doors_off()
+	if on != (_open_to[k] > 0.0):
+		_open_to[k] = DOOR_OPEN if on else 0.0
+		if on and _open[k] == 0.0:
+			CrashFx.play(self, "door", -8.0, 1.15)
+
+## How far a door is open, 0 to 1.
+func door_open(side: float) -> float:
+	return _open[0 if side > 0.0 else 1] / DOOR_OPEN
+
+func _doors_step(delta: float) -> void:
+	for k in 2:
+		var was: float = _open[k]
+		_open[k] = move_toward(was, _open_to[k], DOOR_RATE * delta)
+		_doors[k].rotation.y = -_open[k] if k == 0 else _open[k]
+		if was > 0.0 and _open[k] == 0.0:
+			CrashFx.play(self, "door", -8.0)
+	if _open[0] == 0.0 and _open[1] == 0.0 and _open_to[0] == 0.0 and _open_to[1] == 0.0:
+		_doors_on()
+
+## Both doors as they are, in one piece with the body again.
+func _doors_on() -> void:
+	for d in _doors:
+		d.queue_free()
+	_doors.clear()
+	_open = [0.0, 0.0]
+	_open_to = [0.0, 0.0]
+	_wear(_mesh_from(_arrays, _whole) if _dents > 0 else _parts.body)
+
+func _doors_off() -> void:
+	for d in _doors:
+		d.queue_free()
+	_doors.clear()
+	var kind := _split()
+	var rest := []
+	for i in _arrays.size():
+		var a: Array = _arrays[i].duplicate()
+		a[Mesh.ARRAY_INDEX] = kind.rest[i]
+		rest.append(a)
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var m := ArrayMesh.new()
+		mi.mesh = m
+		for i in _arrays.size():
+			var idx: PackedInt32Array = kind.doors[k].idx[i]
+			if idx.is_empty():
+				continue
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(_arrays[i], idx, kind.doors[k].hinge))
+			mi.set_surface_override_material(m.get_surface_count() - 1, _shell.get_surface_override_material(i))
+		var at := Node3D.new()
+		at.position = kind.doors[k].hinge
+		at.rotation.y = -_open[k] if k == 0 else _open[k]
+		at.add_child(mi)
+		sprung.add_child(at)
+		_doors.append(at)
+	_wear(_mesh_from(rest, _whole))
+
+## Which triangles of its kind are doors, worked out the first time one opens.
+func _split() -> Dictionary:
+	if _shell == null:
+		return {}
+	if _parts.has("split"):
+		return _parts.split
+	var out := {"rest": [], "doors": [{"idx": []}, {"idx": []}]}
+	var low := [Vector3.INF, Vector3.INF]
+	var high := [-Vector3.INF, -Vector3.INF]
+	for i in _parts.rest.size():
+		var a: Array = _parts.rest[i]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var own := [PackedInt32Array(), PackedInt32Array()]
+		var keep := PackedInt32Array()
+		if a[Mesh.ARRAY_COLOR] == null:
+			keep = idx
+		else:
+			var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var paint: bool = _whole.surface_get_material(i).resource_name == "car_paint"
+			for n in range(0, idx.size(), 3):
+				var c := col[idx[n]]
+				var k := 0 if c.r > 0.5 and c.g < 0.5 else 1 if c.g > 0.5 and c.r < 0.5 else -1
+				if k < 0:
+					keep.append_array(idx.slice(n, n + 3))
+					continue
+				own[k].append_array(idx.slice(n, n + 3))
+				if paint:
+					for j in 3:
+						low[k] = low[k].min(v[idx[n + j]])
+						high[k] = high[k].max(v[idx[n + j]])
+		out.rest.append(keep)
+		for k in 2:
+			out.doors[k].idx.append(own[k])
+	if low[0] == Vector3.INF or low[1] == Vector3.INF:
+		out = {}
+	else:
+		for k in 2:
+			var far: float = high[0].x if k == 0 else -low[1].x
+			out.doors[k].hinge = Vector3((far - 0.05) * (1.0 if k == 0 else -1.0), 0.0, high[k].z - 0.02)
+			out.doors[k].back = low[k].z
+			out.doors[k].out = far
+	_parts.split = out
+	return out
+
 ## The model once more, dents and all, for a car that takes this one's place.
 func copy_model() -> Node3D:
 	if _model == null:
 		return null
+	if not _doors.is_empty():
+		_doors_on()
 	var out := _model.duplicate() as Node3D
 	var under := get_node_or_null("Under")
 	if under:
@@ -224,6 +350,8 @@ func mend() -> void:
 		_dents = 0
 		_arrays = _parts.rest
 		_wear(_whole if _far else _parts.body)
+		if not _doors.is_empty():
+			_doors_off()
 
 ## Still on its springs, wherever it is now.
 func settle() -> void:
@@ -321,8 +449,10 @@ func bump(up: float) -> void:
 func tilt() -> Vector2:
 	return _tilt
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	sprung.transform = lean()
+	if not _doors.is_empty():
+		_doors_step(delta)
 	for k in _wheels.size():
 		_wheels[k].basis = Basis(Vector3.UP, steer if k < 2 else 0.0) * Basis(Vector3.RIGHT, _spun)
 
@@ -364,6 +494,8 @@ func dent(at: Vector3, way: Vector3, hard: float) -> bool:
 			a[Mesh.ARRAY_NORMAL] = nm
 			_arrays[i] = a
 	_wear(_mesh_from(_arrays, _whole))
+	if not _doors.is_empty():
+		_doors_off()
 	for hub in _wheels:
 		hub.visible = true
 	return true
