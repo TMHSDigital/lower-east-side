@@ -100,6 +100,11 @@ static func _titles_make_way(t: SceneTree) -> void:
 		i.make_landmark(4.0)
 		all.append(i)
 	await t.process_frame
+	var sign: Label3D = load("res://scripts/signs.gd")._shop_sign({"text": "NAIL SALON", "xz": Vector2.ZERO, "n": Vector2.DOWN, "yaw": 0.0})
+	var over: Label3D = all[0].label
+	t._check(mini(over.render_priority, over.outline_render_priority) > maxi(sign.render_priority, sign.outline_render_priority),
+		"a title is drawn over a shop sign behind it, its outline too")
+	sign.free()
 	var titles: Node = load("res://scripts/ui/titles.gd").new()
 	t.root.add_child(titles)
 	titles._process(0.0)

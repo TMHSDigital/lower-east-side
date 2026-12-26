@@ -83,8 +83,8 @@ static func make_bubble() -> Label3D:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.no_depth_test = true
-	l.render_priority = 4
-	l.outline_render_priority = 3
+	l.render_priority = 6  # over the titles (interactable.gd)
+	l.outline_render_priority = 5
 	l.visible = false
 	return l
 
