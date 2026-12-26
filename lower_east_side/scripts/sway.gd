@@ -51,9 +51,9 @@ func lean(over: Vector2) -> void:
 	if over.distance_to(_lean) > 0.002:
 		set_process(true)
 
-## The knees give on landing, by the speed of the fall.
+## The body gives a little on landing on the run, by the speed of the fall; no more, or the feet go into the ground.
 func land(speed: float) -> void:
-	_dip_v -= minf(speed * 0.16, 1.5)
+	_dip_v -= minf(speed * 0.05, 0.4)
 	set_process(true)
 
 ## The moves stand still for a blink.
@@ -85,7 +85,7 @@ func step(delta: float) -> void:
 		_rock_v += (-_rock * STIFF - _rock_v * DAMP) * d
 		_rock = (_rock + _rock_v * d).limit_length(MOST)
 		_dip_v += (-_dip * STIFF - _dip_v * DAMP) * d
-		_dip = clampf(_dip + _dip_v * d, -0.14, 0.02)
+		_dip = clampf(_dip + _dip_v * d, -0.03, 0.02)
 	_lean = _lean.lerp(_want, 1.0 - exp(-LEAN_RATE * delta))
 	var o := over()
 	_figure.basis = Basis.from_euler(Vector3(o.y, 0.0, -o.x)) * _base

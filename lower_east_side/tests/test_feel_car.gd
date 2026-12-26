@@ -227,5 +227,13 @@ static func _in_and_out(t: SceneTree) -> void:
 	c.free()
 	p._step_out(DT, p.global_position)
 	t._check(p._boarding == null, "the car gone from under them: on their feet")
+	# A landing is never drawn in the ground.
+	p.global_position = at + Vector3(0, 1.2, 0)
+	p.velocity = Vector3(0, -5.0, 0)
+	var lowest := INF
+	for i in 40:
+		await t.physics_frame
+		lowest = minf(lowest, p._tick_to.y)
+	t._check(p.is_on_floor() and lowest > -0.02, "down from a jump the feet stay on the ground (%.3f m)" % lowest)
 	p.free()
 	ground.free()

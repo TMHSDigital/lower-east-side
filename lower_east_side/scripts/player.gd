@@ -155,6 +155,8 @@ var _cam: Camera3D  # placed in world space each frame, at the drawn position
 var _visual: Node3D  # the body, model and carried box, drawn between physics steps
 var _tick_from := Vector3.ZERO  # where the body was at the last two physics steps
 var _tick_to := Vector3.ZERO
+var _tick_at := Vector3.INF  # where it really was at the last one, a landing goes a little too deep
+var _flew := false  # off the floor at the last step
 var _cam_dist := ARM_LENGTH
 var _arm_ready := false  # the arm measures in the physics step, so wait for its first one
 var _body: MeshInstance3D
@@ -488,7 +490,7 @@ static func arm_distance(current: float, hit: float, delta: float) -> float:
 ## step's position to this one's. Something that moved the player from outside the
 ## physics step (a respawn, a bust, a debug pose) shows at once, not slid to.
 func drawn_position(frac: float) -> Vector3:
-	if not global_position.is_equal_approx(_tick_to):
+	if not global_position.is_equal_approx(_tick_to) and not global_position.is_equal_approx(_tick_at):
 		_tick_from = global_position
 		_tick_to = global_position
 	return _tick_from.lerp(_tick_to, clampf(frac, 0.0, 1.0))
@@ -496,6 +498,14 @@ func drawn_position(frac: float) -> Vector3:
 ## Called at the end of each physics step, once the body has moved.
 func _end_tick() -> void:
 	var now := global_position
+	_tick_at = now
+	if (_flew or not is_on_floor()) and velocity.y <= 0.0 and is_inside_tree():
+		# The physics lets a fast fall into the floor for a step or two before it pushes back.
+		var ray := PhysicsRayQueryParameters3D.create(now + Vector3(0, 0.6, 0), now, collision_mask, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty() and hit.normal.y > 0.7:
+			now.y = hit.position.y
+	_flew = not is_on_floor()
 	_tick_from = _tick_to if now.distance_to(_tick_to) <= TELEPORT else now
 	_tick_to = now
 
@@ -1348,10 +1358,10 @@ func _in_air(hs: float) -> bool:
 		return _leapt or _air_t > 0.25
 	if _fall < -2.5:
 		var sway := Sway.of(_model)
-		if sway:
-			sway.land(-_fall)
 		if hs <= Look.STILL and ap.current_animation in ["jump", "jump_air", ""]:
 			Art.play(_model, &"jump_land", 1.0, 0.05)
+		elif sway:
+			sway.land(-_fall)
 	_fall = 0.0
 	return false
 
