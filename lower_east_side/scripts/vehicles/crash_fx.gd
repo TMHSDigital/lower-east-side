@@ -1,13 +1,14 @@
 extends RefCounted
-## What a crash looks and sounds like: crumpling metal, breaking glass and flying splinters. And the
-## sounds of a car door. The sounds are made in code; a headless run makes none.
+## What a crash looks and sounds like: crumpling metal, breaking glass and flying splinters, and what
+## a car knocks over: ringing metal, wood, something soft and coins. And the sounds of a car door. The sounds are made in code; a headless run makes none.
 
 const RATE := 22050
+const LONG := {"crunch": 0.75, "glass": 0.9, "door": 0.28, "clang": 0.8, "clatter": 0.6, "thump": 0.35, "coins": 0.9}  # seconds
 static var _sounds := {}
 static var _splinter: QuadMesh
 
-## Plays `name` (crunch, glass, door) at `at`, on a player of its own that goes when done.
-static func play(on: Node3D, name: String, db: float, pitch := 1.0) -> void:
+## Plays `name` (one of LONG) at `at`, or where `on` is, on a player of its own that goes when done.
+static func play(on: Node3D, name: String, db: float, pitch := 1.0, at := Vector3.INF) -> void:
 	if DisplayServer.get_name() == "headless" or not on.is_inside_tree():
 		return
 	var p := AudioStreamPlayer3D.new()
@@ -17,6 +18,8 @@ static func play(on: Node3D, name: String, db: float, pitch := 1.0) -> void:
 	p.unit_size = 9.0
 	p.max_distance = 90.0
 	on.add_child(p)
+	if at != Vector3.INF:
+		p.global_position = at
 	p.play()
 	p.finished.connect(p.queue_free)
 
@@ -28,7 +31,7 @@ static func sound(name: String) -> AudioStreamWAV:
 static func _make(name: String) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
-	var secs: float = {"crunch": 0.75, "glass": 0.9, "door": 0.28}[name]
+	var secs: float = LONG[name]
 	var out := PackedFloat32Array()
 	out.resize(int(secs * RATE))
 	# Each is a handful of short rings: [start, pitch, how fast it dies, how loud].
@@ -42,6 +45,18 @@ static func _make(name: String) -> AudioStreamWAV:
 				rings.append([pow(rng.randf(), 1.7) * 0.6, rng.randf_range(2300.0, 7800.0), rng.randf_range(24.0, 70.0), rng.randf_range(0.03, 0.13)])
 		"door":  # the latch, and the door behind it
 			rings = [[0.0, 95.0, 22.0, 0.7], [0.0, 210.0, 34.0, 0.3], [0.035, 1450.0, 95.0, 0.12], [0.05, 140.0, 30.0, 0.35]]
+		"clang":  # a sheet metal box: it booms, rattles and hits the ground once more
+			for hit in [[0.0, 1.0], [0.16, 0.4], [0.27, 0.22]]:
+				for f in [148.0, 233.0, 391.0, 547.0, 878.0, 1310.0, 1985.0]:
+					rings.append([hit[0], f * rng.randf_range(0.96, 1.05), rng.randf_range(9.0, 15.0) + f * 0.008, hit[1] * 0.2 * pow(200.0 / f, 0.35)])
+		"clatter":  # wood and plastic, tumbling
+			for i in 13:
+				rings.append([pow(rng.randf(), 1.4) * 0.38, rng.randf_range(240.0, 1250.0), rng.randf_range(38.0, 75.0), rng.randf_range(0.14, 0.38)])
+		"thump":  # a full bag, a cushion
+			rings = [[0.0, 78.0, 21.0, 0.6], [0.0, 121.0, 30.0, 0.3], [0.09, 92.0, 34.0, 0.2]]
+		"coins":  # a meter's quarters on the sidewalk
+			for i in 26:
+				rings.append([0.08 + pow(rng.randf(), 1.3) * 0.6, rng.randf_range(3100.0, 6900.0), rng.randf_range(16.0, 34.0), rng.randf_range(0.03, 0.1)])
 	for r in rings:
 		var from := int(r[0] * RATE)
 		var step: float = TAU * r[1] / RATE
@@ -70,6 +85,15 @@ static func _make(name: String) -> AudioStreamWAV:
 			"door":
 				low += 0.12 * (x - low)
 				v += low * 1.4 * exp(-t * 40.0)
+			"clang":
+				low += 0.2 * (x - low)
+				v += low * 1.1 * exp(-t * 30.0)
+			"clatter":
+				low += 0.25 * (x - low)
+				v += low * 0.9 * exp(-t * 34.0)
+			"thump":
+				low += 0.06 * (x - low)
+				v += low * 3.0 * exp(-t * 19.0)
 		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
