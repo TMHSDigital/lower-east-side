@@ -13,8 +13,19 @@ const UNSEEN_DIST := 8.0  # metres: no nearer than this does a cop go missing, e
 const HOSTILE_LEVEL := 2  # Wanted: the level from which cops come for you
 const ARMED_LEVEL := 4  # Manhunt: the level at which cops draw handguns
 const POLICE := "police"
+# Five of them with handguns put down someone who stands in the open in about 7 seconds (5 with
+# all of them close, 9 at 12 m) and a runner in 10 or more: time to reach cover or a car
+# (test_police_fire.gd). They shoot one after another, not in volleys.
+const TURN := 0.45  # seconds between two cops' shots at you, and up to TURN_MORE on top
+const TURN_MORE := 0.15
+const POLICE_REST := 0.4  # seconds between a cop's own shots, on top of the gun's rate
+const POLICE_SPREAD := 4.2  # degrees their shots stray by...
+const UNSURE := 1.4  # ...times this for the first one at you...
+const SURE_AFTER := 2.5  # ...until it has had you in sight this many seconds
+const RUNNER := 0.35  # degrees more for each m/s you move across their line
 
 var _catch := 0.0
+var _on_you := 0.0  # seconds it has had you in sight, lost again as fast
 ## Not needed any more (cop_director.gd): walks off, and makes no arrest.
 var dismissed := false
 var _stuck_t := 0.0
@@ -70,6 +81,7 @@ func recall() -> void:
 ## The fighter's tick, then the arrest: within CATCH_DIST of a standing player for
 ## CATCH_TIME while Wanted is a bust. Also gives up a chase it is wedged out of.
 func step(delta: float) -> void:
+	_on_you = clampf(_on_you + (delta if _sees else -delta), 0.0, SURE_AFTER)
 	super.step(delta)
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
@@ -114,6 +126,26 @@ func think() -> void:
 			_leaving = false
 			_enter(State.FIGHT)
 	super.think()
+
+## One at a time: while this one takes aim, the others after `t` hold their fire a moment.
+func _gun_up(t: Node3D) -> void:
+	for c in get_tree().get_nodes_in_group("cops"):
+		if c != self and c.target == t:
+			c.hold_fire(TURN + _rng.randf() * TURN_MORE)
+
+func hold_fire(seconds: float) -> void:
+	_cool = maxf(_cool, seconds)
+
+func _shot_rest() -> float:
+	return POLICE_REST
+
+## Wild at first, better the longer you stay in sight, and worse at a runner.
+func _spread(t: Node3D, _dist: float) -> float:
+	var spread := POLICE_SPREAD * lerpf(UNSURE, 1.0, _on_you / SURE_AFTER)
+	if t is CharacterBody3D:
+		var line := _flat(t.global_position - global_position)
+		spread += RUNNER * absf((t as CharacterBody3D).velocity.dot(line.cross(Vector3.UP)))
+	return spread
 
 func _arm(level: int) -> void:
 	var want: String = loadout_for(level).gun

@@ -368,6 +368,7 @@ func _gun_fight(delta: float, t: Node3D) -> void:
 		if _cool > 0.0:
 			return
 		_aim_t = AIM_WIND_UP
+		_gun_up(t)
 		if _model:
 			Art.play(_model, &"pistol_aim", 1.0, 0.1)
 		return
@@ -376,7 +377,7 @@ func _gun_fight(delta: float, t: Node3D) -> void:
 		return
 	_aim_t = -1.0
 	_fire(t, w, dist)
-	_cool = float(w.rate) + SHOT_REST + _rng.randf() * 0.4
+	_cool = float(w.rate) + _shot_rest() + _rng.randf() * 0.4
 	_rounds -= 1
 	if _rounds <= 0:
 		_rounds = int(w.mag)
@@ -384,10 +385,22 @@ func _gun_fight(delta: float, t: Node3D) -> void:
 		if _model:
 			Art.play(_model, &"pistol_reload", 1.66 / Gun.RELOAD_TIME, 0.1)
 
+## The gun is coming up for a shot at `t`.
+func _gun_up(_t: Node3D) -> void:
+	pass
+
+## Seconds of rest after a shot, on top of the gun's rate.
+func _shot_rest() -> float:
+	return SHOT_REST
+
+## Degrees a shot at `t`, `dist` metres off, strays by.
+func _spread(_t: Node3D, dist: float) -> float:
+	return SPREAD_BASE + SPREAD_PER_M * dist
+
 func _fire(t: Node3D, w: Dictionary, dist: float) -> void:
 	var from := global_position + CHEST + _facing() * 0.4
 	var dir := (Targeting.aim_point(t) - from).normalized()
-	var spread := deg_to_rad(SPREAD_BASE + SPREAD_PER_M * dist)
+	var spread := deg_to_rad(_spread(t, dist))
 	dir = dir.rotated(Vector3.UP, _rng.randfn(0.0, spread))
 	var side := dir.cross(Vector3.UP)
 	if side.length() > 0.01:

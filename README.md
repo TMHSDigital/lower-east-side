@@ -124,7 +124,7 @@ Every crime raises your **heat**. It starts to cool 6 seconds after your last on
 | 25 to 49 | **Noticed** | People are starting to look. |
 | 50 to 74 | **Wanted** | Two cops on foot come looking for you, with batons. |
 | 75 to 99 | **Hunted** | Four cops in the area. |
-| 100 and up | **Manhunt** | Five cops, and they draw handguns. |
+| 100 and up | **Manhunt** | Five cops, and they draw handguns. In the open they put you down in 6 to 8 seconds, longer if you run; their first shots are the wildest. |
 
 Ordinary crimes stop short of a Manhunt. Hitting a cop, or shooting at one, is a **Manhunt** at once; killing one sends the heat to the top (150), so it lasts. Gunshots (28 heat each, day or night) and killings (40) can push you into one too.
 
