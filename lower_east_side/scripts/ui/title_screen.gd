@@ -31,6 +31,8 @@ const EYE := 2.3  # the camera stands at the start, this high, a little over a p
 const PAN := 0.38  # ...and turns this far to either side of the view along the street...
 const PAN_SECS := 75.0  # ...there and back in this long
 const SHORT_WINDOW := 800.0  # below this height the title moves up, so Quit stays clear of the footer
+const FOOTER := 104.0  # the hint and the credit at the bottom edge, with a little air over them
+const SMALLEST := 0.6  # of the full size; the letters get no smaller
 const TILT := 0.09  # looking up a little, at the houses
 const CREAM := Color(0.96, 0.93, 0.86)  # the banner art's title colour
 const GREEN := Color(0.22, 0.68, 0.36)  # the banner art's rule under the title
@@ -57,6 +59,7 @@ var hint_label: Label
 var _menu: VBoxContainer
 var _column: VBoxContainer  # the name, the tagline and the menu
 var _gap: Control  # between the tagline and the menu
+var _sized := {}  # the big lettering -> its full size, for fit_to()
 var _center := Vector3.ZERO
 var _angle := 0.0
 var _along := 0.0  # the direction of the view along the street
@@ -77,9 +80,23 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _fit() -> void:
-	var short := get_viewport().get_visible_rect().size.y < SHORT_WINDOW
+	if is_inside_tree():
+		fit_to(get_viewport().get_visible_rect().size.y)
+
+## Makes the name and the menu smaller, only as far as it takes, until Quit ends above the footer.
+func fit_to(height: float) -> void:
+	var short := height < SHORT_WINDOW
 	_column.position.y = 40.0 if short else 96.0
 	_gap.custom_minimum_size.y = 8.0 if short else 40.0
+	var room := height - FOOTER - _column.position.y
+	var k := 1.0
+	while true:
+		for l: Control in _sized:
+			l.add_theme_font_size_override("font_size", roundi(_sized[l] * k))
+		if k <= SMALLEST or _column.get_combined_minimum_size().y <= room:
+			break
+		k -= 0.04
+	_column.reset_size()
 
 func is_built() -> bool:
 	return _menu != null
@@ -122,7 +139,8 @@ func build() -> void:
 	var display := Art.display_font()
 	if display:
 		title.add_theme_font_override("font", display)
-	title.add_theme_font_size_override("font_size", 132 if display else 88)
+	_sized[title] = 132 if display else 88
+	title.add_theme_font_size_override("font_size", _sized[title])
 	title.add_theme_color_override("font_color", CREAM)
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	title.add_theme_constant_override("shadow_offset_x", 3)
@@ -206,7 +224,8 @@ func _menu_button(text: String, action: Callable) -> Button:
 	var display := Art.display_font()
 	if display:
 		b.add_theme_font_override("font", display)
-	b.add_theme_font_size_override("font_size", 46 if display else 32)
+	_sized[b] = 46 if display else 32
+	b.add_theme_font_size_override("font_size", _sized[b])
 	var plain := StyleBoxFlat.new()
 	plain.bg_color = Color(0, 0, 0, 0)
 	plain.content_margin_left = 22
@@ -333,6 +352,7 @@ func refresh() -> void:
 	continue_button.focus_mode = Control.FOCUS_NONE if unreadable else Control.FOCUS_ALL
 	summary_label.text = Strings.t("title_unreadable") if unreadable else notice if notice != "" else summary
 	summary_label.get_parent().visible = unreadable or notice != "" or (has_save and summary != "")
+	_fit()
 	if _ready_to_play and not confirm.visible:
 		# With a save that can't be opened, restarting may help: not New Empire by default.
 		_focus(quit_button if unreadable else continue_button if has_save else new_button)
