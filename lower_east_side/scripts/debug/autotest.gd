@@ -795,6 +795,12 @@ func _outcomes() -> void:
 	dt._check(GameState.cash == 300 and GameState.stash == 1000, "knocked out: a quarter of the cash is gone, the stash is not (cash %d)" % GameState.cash)
 	dt._check(p.carrying == "" and p.inventory.gun == "handgun", "knocked out: the goods are gone, the gun is kept")
 	dt._check(not p.frozen and p.global_position.distance_to(fell) < 1.0, "knocked out: they get up where they fell")
+	p.health.take(500.0, 1, rival)
+	dt._check(p.health.hp == 50.0 and p.health.is_out(), "knocked out: nothing hurts them while they get up")
+	for i in 40:
+		if not p.health.is_out():
+			break
+		await _tree.create_timer(0.1).timeout
 	p.carry("goods")
 	p.health.take(500.0, 1, rival)
 	await _tree.create_timer(0.8).timeout
