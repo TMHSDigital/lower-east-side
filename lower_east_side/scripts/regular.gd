@@ -50,6 +50,7 @@ func _ready() -> void:
 	_ap = Art.anim_player(_model)
 	var lib := load(MOVES % ("f" if who.contains("Female") else "m")) as AnimationLibrary
 	if _ap and lib:
+		_ap.stop()  # Godot 4.5 can crash if a library comes in while a move plays
 		_ap.add_animation_library("street", lib)
 	var sk: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0] if not _model.find_children("*", "Skeleton3D", true, false).is_empty() else null
 	if sk:
