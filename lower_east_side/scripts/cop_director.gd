@@ -48,7 +48,7 @@ var _seen_near := false
 
 var _t := 0.0
 ## --pose=patrol / patrol_lights: park the patrol car in view for a screenshot. Set by
-## main.gd from DebugTools.read_switches(), which is empty in release builds (#11, #81).
+## main.gd from switches.gd, which is empty in release builds (#11, #81).
 var pose := ""
 
 func _physics_process(delta: float) -> void:

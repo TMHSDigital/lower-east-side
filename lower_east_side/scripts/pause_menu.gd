@@ -12,14 +12,14 @@ const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const Controls := preload("res://scripts/controls.gd")
 const KeyBindings := preload("res://scripts/key_bindings.gd")
-const DebugTools := preload("res://scripts/debug/debug_tools.gd")
+const Switches := preload("res://scripts/switches.gd")
 const Ledger := preload("res://scripts/ui/ledger.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 
 const LEDGER_STEP := 60  # pixels
 
 var panel: PanelContainer
-var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "headless", DebugTools.read_switches())  # tests turn it on
+var pause_on_focus_loss := pauses_on_focus_loss(DisplayServer.get_name() == "headless", Switches.read())  # tests turn it on
 
 ## Whether losing window focus should pause: in a real windowed game, yes; headless,
 ## or in a debug run (a screenshot, a pose, a benchmark), no, or another window

@@ -56,6 +56,7 @@ var summary_label: Label
 var notice := ""  # set_notice()
 var status_label: Label
 var hint_label: Label
+var version_label: Label
 var _menu: VBoxContainer
 var _column: VBoxContainer  # the name, the tagline and the menu
 var _gap: Control  # between the tagline and the menu
@@ -208,6 +209,18 @@ func build() -> void:
 	credit.add_theme_font_size_override("font_size", 14)
 	credit.add_theme_color_override("font_color", Color(0.7, 0.7, 0.68))
 	foot.add_child(credit)
+	version_label = Label.new()  # small, in the bottom right corner
+	version_label.text = Strings.t("title_version") % ProjectSettings.get_setting("application/config/version", "")
+	version_label.add_theme_font_size_override("font_size", 14)
+	version_label.add_theme_color_override("font_color", CREAM)
+	version_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	version_label.add_theme_constant_override("outline_size", 4)
+	version_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	version_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	version_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	version_label.offset_right = -28
+	version_label.offset_bottom = -28
+	root.add_child(version_label)
 	_show_hint()
 
 	_build_confirm(root)

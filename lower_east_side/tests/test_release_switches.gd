@@ -1,7 +1,6 @@
 extends RefCounted
 ## Debug switches only work in debug builds (#11). Every script must get them from
-## DebugTools.read_switches(), which is empty in a release build, never from the raw
-## command line: the patrol-car pose once did, and stayed live in releases (#81).
+## switches.gd, which is empty in a release build, never from the raw command line: the patrol-car pose once did, and stayed live in releases (#81).
 
 const GROUP := "release_switches"
 
@@ -18,12 +17,12 @@ static func _scripts(dir: String, rel := "") -> Array[String]:
 static func run(t: SceneTree) -> void:
 	var readers: Array[String] = []
 	for f in _scripts("res://scripts"):
-		if f == "debug/debug_tools.gd":
+		if f == "switches.gd":
 			continue
 		var src := FileAccess.get_file_as_string("res://scripts/" + f)
 		if "get_cmdline_user_args" in src or "get_cmdline_args" in src:
 			readers.append(f)
-	t._check(readers.is_empty(), "only debug/debug_tools.gd reads the command line (also: %s)" % ", ".join(readers))
+	t._check(readers.is_empty(), "only switches.gd reads the command line (also: %s)" % ", ".join(readers))
 	t._check(_scripts("res://scripts").has("debug/debug_tools.gd"), "the scan reaches scripts in subfolders")
 	var CD = load("res://scripts/cop_director.gd")
 	var cd: Node = CD.new()

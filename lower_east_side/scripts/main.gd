@@ -133,7 +133,8 @@ const Placement := preload("res://scripts/placement.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Signs := preload("res://scripts/signs.gd")
 const CopDirector := preload("res://scripts/cop_director.gd")
-const DebugTools := preload("res://scripts/debug/debug_tools.gd")
+const Switches := preload("res://scripts/switches.gd")
+const DEBUG_TOOLS := "res://scripts/debug/debug_tools.gd"  # loaded only when a switch asks for it: a release build leaves scripts/debug out
 const QuietRun := preload("res://scripts/quiet_run.gd")
 const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Waypoint := preload("res://scripts/waypoint.gd")
@@ -152,7 +153,7 @@ const AUTOSAVE_SECS := 30.0
 const UI_BASE := Vector2(1600, 900)  # the window size the HUD and menus are laid out for
 
 func _ready() -> void:
-	var switches := DebugTools.read_switches()
+	var switches := Switches.read()
 	QuietRun.engage(switches)  # tests, screenshots and benchmarks: muted, unfocused, off-screen
 	get_window().size_changed.connect(_fit_ui)
 	_fit_ui()
@@ -171,7 +172,7 @@ func _ready() -> void:
 	elif _rain_switch >= 0.0:
 		_heat_switch = 0.0
 	if switches.has("--continue-check"):
-		DebugTools.begin_continue_check()  # saves to a scratch file, never the player's
+		load(DEBUG_TOOLS).begin_continue_check()  # saves to a scratch file, never the player's
 	var creating := GameState.start_mode == &"create"
 	var on_title := not creating and shows_title(switches, GameState.start_mode)
 	GameState.start_mode = &""
@@ -206,7 +207,7 @@ func _ready() -> void:
 	results.record = _saving and not SaveGame.locked and not switches.has("--continue-check")
 	add_child(results)
 	if not switches.is_empty():
-		_debug_tools = DebugTools.new()
+		_debug_tools = load(DEBUG_TOOLS).new()
 		_debug_tools.switches = switches
 		_debug_tools.player = _player
 		_debug_tools.hud = hud

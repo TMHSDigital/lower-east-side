@@ -41,8 +41,8 @@ extends Node
 ## The checks live beside this file: autotest.gd, continue_check.gd, poses.gd and
 ## bench.gd, each run from here; this file keeps the switches, the watchdog and the
 ## error catcher.
-## main.gd adds this node only when read_switches() finds something, and
-## read_switches() finds nothing in release builds, so exported games ignore them.
+## main.gd loads this script only when switches.gd finds a switch, and it finds none in
+## a release build, which leaves this whole folder out (export_presets.cfg).
 
 const Autotest := preload("res://scripts/debug/autotest.gd")
 const Bench := preload("res://scripts/debug/bench.gd")
@@ -107,16 +107,6 @@ class ErrorCatcher extends Logger:
 
 func _is_check_run() -> bool:
 	return switches.has("--autotest") or switches.has("--continue-check")
-
-static func read_switches() -> Dictionary:
-	var out := {}
-	if not OS.is_debug_build():
-		return out
-	for a in OS.get_cmdline_user_args():
-		out[a.get_slice("=", 0)] = a.get_slice("=", 1) if "=" in a else true
-	if OS.has_environment("SIGNPROBE"):
-		out["SIGNPROBE"] = OS.get_environment("SIGNPROBE")
-	return out
 
 func _ready() -> void:
 	set_process(switches.has("--screenshot") or switches.has("--bench"))

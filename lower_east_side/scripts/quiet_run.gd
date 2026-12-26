@@ -4,7 +4,7 @@ extends RefCounted
 ## bus is muted, the saved fullscreen setting is ignored, the mouse is never captured,
 ## and a window, if there is one, never takes focus and is moved off every screen.
 ## Nothing here changes a normal run with no switches, or a release export
-## (DebugTools.read_switches() is empty there).
+## (switches.gd reads none there).
 
 const SWITCHES := ["--autotest", "--continue-check", "--screenshot", "--bench", "--pose",
 	"--time", "--rain", "--heat", "--balance", "--bake-world", "--glare", "SIGNPROBE"]

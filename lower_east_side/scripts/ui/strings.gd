@@ -44,6 +44,7 @@ const TEXT := {
 	"title_hint_keys": "Arrow keys or mouse to choose   Enter to select",
 	"title_hint_pad": "D-pad to choose   A to select",
 	"title_credit": "Map data (c) OpenStreetMap contributors",
+	"title_version": "Version %s",
 	"title_summary": "%s on you   %s stashed\nRep level %d   %s   %s\n%s played",
 	"save_failed": "Your run couldn't be saved. The game will keep trying.",
 	"no_zones": "The turf map is missing or damaged, so this run can't be saved.\nYour saved run hasn't been touched. Reinstall the game to get back to it.",
