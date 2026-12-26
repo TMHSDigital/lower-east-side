@@ -99,7 +99,8 @@ static func _lift(t: SceneTree, gs: Node, p: CharacterBody3D) -> void:
 		await t.process_frame
 		secs += 1.0 / 60.0
 	t._check(gs.cash >= pick.PAY_MIN and secs < 1.6, "a hand goes to the pocket and takes it (%.1f s)" % secs)
-	t._check(p.errand == null and w.global_position.distance_to(p.global_position) < 1.0, "from close behind")
+	t._check(w.global_position.distance_to(p.global_position) < 0.8, "from close behind (%.2f m)" % w.global_position.distance_to(p.global_position))
+	t._check(await _until(t, 0.6, func(): return p.errand == null) and gs.cash <= pick.PAY_MAX, "once, and the hand comes back")
 	pick.cooldown = 0.0
 	gs.cash = 0
 	p.global_position = w.global_position - w.heading3() * 1.2

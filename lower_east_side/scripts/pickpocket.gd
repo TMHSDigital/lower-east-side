@@ -128,14 +128,17 @@ func use(player) -> void:
 	_errand = player.send(_behind.bind(player), _pocket.bind(player), CREEP)
 	_thief = player
 	_arm = null
+	_got = -1.0
 
 const CREEP := 3.8  # m/s: a little faster than anybody strolls
-const BACK_OFF := 0.38  # meters behind or beside them the thief makes for; they walk on, so it ends at about 0.55
-const TOUCH := 0.13  # the hand is this close to the pocket when the wallet goes
+const BACK_OFF := 0.3  # meters behind or beside them the thief makes for; they walk on, so it ends at about 0.55
+const TOUCH := 0.1  # the hand is this close to the pocket when the wallet goes
+const DRAW := 0.16  # seconds the hand stays with the pocket, pulling it out
 const LIFT_TIME := 1.5  # seconds the whole thing may take; after that the hand is quick or the chance gone
 var _errand = null  # the thief's steps up to them (errand.gd), while it lasts
 var _thief: Node3D
 var _arm = null  # the hand going out (reach.gd)
+var _got := -1.0  # when in the errand the wallet was got; below 0 not yet
 
 ## Where the thief stands for it: on the side they come from, never in front.
 func _behind(player: Node3D) -> Vector3:
@@ -149,7 +152,7 @@ func _behind(player: Node3D) -> Vector3:
 ## The pocket: at the hip, toward the thief.
 func _pocket(player: Node3D) -> Vector3:
 	var from := (player.global_position - victim.global_position) * Vector3(1, 0, 1)
-	return victim.global_position + from.normalized() * 0.15 + Vector3(0, 0.95, 0)
+	return victim.global_position + from.normalized() * 0.09 + Vector3(0, 0.95, 0)
 
 ## The steps up and the hand going out; the wallet is taken when the hand is there.
 func _lifting() -> void:
@@ -165,9 +168,11 @@ func _lifting() -> void:
 		return
 	if _arm == null and victim.global_position.distance_to(_thief.global_position) < BACK_OFF + 0.45:
 		_arm = _thief.reach(_pocket.bind(_thief))
-	if (_arm != null and _arm.fist().distance_to(_pocket(_thief)) < TOUCH) or _errand.secs > LIFT_TIME:
-		_errand = null
+	if _got < 0.0 and ((_arm != null and _arm.fist().distance_to(_pocket(_thief)) < TOUCH) or _errand.secs > LIFT_TIME):
+		_got = _errand.secs
 		_take(_thief)
+	elif _got >= 0.0 and _errand.secs > _got + DRAW:
+		_errand = null
 		_thief.let_go()
 
 func _take(player) -> void:
