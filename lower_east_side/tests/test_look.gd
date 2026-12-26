@@ -117,6 +117,15 @@ static func _gaits(t: SceneTree) -> void:
 static func _poses(t: SceneTree, sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	var up := sk.global_transform
 	var y := func(bone: String) -> float: return (up * sk.get_bone_global_pose(sk.find_bone(bone))).origin.y
+	var high := 0.0  # the lowest part of them, at its highest, in the roll out of a car
+	ap.play(&"roll", 0.0)
+	for k in 30:
+		ap.seek(ap.get_animation(&"roll").length * k / 30.0, true)
+		var low := INF
+		for b in range(1, sk.get_bone_count()):
+			low = minf(low, (up * sk.get_bone_global_pose(b)).origin.y)
+		high = maxf(high, low)
+	t._check(high < 0.25, "a roll stays on the ground (%.2f m off it at most)" % high)
 	for n in [&"idle", &"walk", &"punch_1", &"swing_1", &"block", &"pistol_aim", &"pistol_reload", &"fall_ko", &"fall_dead"]:
 		var falls: bool = String(n).begins_with("fall")
 		ap.play(n, 0.0)
