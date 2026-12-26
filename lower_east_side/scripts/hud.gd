@@ -20,6 +20,9 @@ const PERFECT_WIDTH := 16.0
 const ASSIST_SPEED := 0.65  # card game assist: needle at 65% speed...
 const ASSIST_ZONE := 1.4  # ...and a zone 40% wider
 const TIMING_TEXT := "Press %s with the card in the zone. Between the ticks pays more."  # fits the 500 px bar
+const HEAT_TOP := 84.0  # the heat bar and its label, from the top...
+const HEAT_LABEL_TOP := 102.0
+const STASH_ROW := 20.0  # ...and how far they and the lines below move down for the stash line
 const TOAST_BOTTOM := 242.0  # the toasts' bottom edge, from the bottom of the screen: clear of the minimap
 
 var cash_label: Label
@@ -93,7 +96,7 @@ func _ready() -> void:
 	heat_bar = ProgressBar.new()
 	heat_bar.show_percentage = false
 	heat_bar.max_value = GameState.HEAT_MAX
-	_anchor(heat_bar, Control.PRESET_TOP_RIGHT, Vector2(-260, 84), Vector2(240, 14))  # clear of the cash digits
+	_anchor(heat_bar, Control.PRESET_TOP_RIGHT, Vector2(-260, HEAT_TOP), Vector2(240, 14))  # clear of the cash digits
 	_heat_fill = StyleBoxFlat.new()
 	_heat_fill.bg_color = HEAT_COLORS[0]
 	heat_bar.add_theme_stylebox_override("fill", _heat_fill)
@@ -114,7 +117,7 @@ func _ready() -> void:
 	heat_label = _label(18, Color(1, 0.8, 0.7))
 	# As wide as the goal line, so the longest level ("Manhunt: armed police  (cooling)")
 	# fits; anything longer grows leftward, never off the right edge of the screen.
-	_anchor(heat_label, Control.PRESET_TOP_RIGHT, Vector2(-440, 102), Vector2(HEAT_LABEL_W, 24))
+	_anchor(heat_label, Control.PRESET_TOP_RIGHT, Vector2(-440, HEAT_LABEL_TOP), Vector2(HEAT_LABEL_W, 24))
 	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	heat_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	job_label = _label(20, Color(1, 0.85, 0.45))
@@ -124,7 +127,7 @@ func _ready() -> void:
 	job_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	job_label.visible = false
 	stash_label = _label(16, Color(0.75, 0.9, 1.0))
-	_anchor(stash_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 62), Vector2(240, 20))
+	_anchor(stash_label, Control.PRESET_TOP_RIGHT, Vector2(-260, 80), Vector2(240, 20))  # a row of its own, under the cash digits
 	stash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stash_label.visible = false
 	weapon_label = _label(26, Color(0.95, 0.92, 0.8))
@@ -270,6 +273,12 @@ func _on_rep(rep: int) -> void:
 ## The stash line under the cash, hidden at $0. The goal line counts it too.
 func _on_stash(amount: int) -> void:
 	stash_label.visible = amount > 0
+	var down := STASH_ROW if amount > 0 else 0.0
+	for c: Control in [heat_bar, heat_label]:
+		var top: float = (HEAT_TOP if c == heat_bar else HEAT_LABEL_TOP) + down
+		c.offset_bottom += top - c.offset_top
+		c.offset_top = top
+	_layout_column()
 	stash_label.text = "STASH $%s" % _commas(amount)
 
 ## Cash changes count up or down to the new figure, with a pulse: green and a sound for
@@ -420,7 +429,7 @@ func _show_tags(n: Vector2i) -> void:
 ## Stacks the right-hand column under the heat: the goal, the job's objective, then
 ## the tags, each only while it has something to say.
 func _layout_column() -> void:
-	var top := 128.0
+	var top := 128.0 + (STASH_ROW if stash_label.visible else 0.0)
 	for l in [goal_label, job_label, tags_label]:
 		if not l.visible:
 			continue
