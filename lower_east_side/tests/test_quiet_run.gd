@@ -9,7 +9,7 @@ static func run(t: SceneTree) -> void:
 	var Q = load("res://scripts/quiet_run.gd")
 	var S = load("res://scripts/settings.gd")
 	# Which runs are quiet.
-	for s in ["--autotest", "--continue-check", "--screenshot", "--bench", "--pose", "--time", "--rain", "SIGNPROBE"]:
+	for s in ["--autotest", "--continue-check", "--screenshot", "--bench", "--pose", "--time", "--rain", "--glare", "SIGNPROBE"]:
 		t._check(Q.is_quiet_run({s: true}), "%s makes the run quiet" % s)
 	t._check(Q.is_quiet_run({"--screenshot": "out.png", "--pose": "street"}), "a screenshot with a pose is quiet")
 	t._check(not Q.is_quiet_run({}), "a normal run (no switches) is not quiet")

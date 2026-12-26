@@ -303,6 +303,7 @@ Run every test, screenshot and benchmark through `tools/test.ps1` (PowerShell 7,
 ./tools/test.ps1 -Screenshot shots/title.png -Pose title -Time dusk   # the title screen
 ./tools/test.ps1 -Screenshot shots/creator.png -Pose creator_mirror   # the character creator (also creator_street, _shop, _build, _hair, _skin; visit_barber and visit_thrift are the shops of a run)
 ./tools/test.ps1 -Screenshot shots/keys.png -Pose pause_keys -Size 1280x720   # a smaller window
+./tools/test.ps1 -Glare shots/glare  # pictures down long streets at night; fails if there is a ball of white light in one
 ./tools/test.ps1 -Balance            # the economy by numbers: cash a minute from hustles, jobs and businesses
 ./tools/test.ps1 -BakeWorld          # add places that aren't in data/places.json yet, and turf zones for ground that has none to data/zones.json; draw data/streets.bin again if the streets changed
 ./tools/test.ps1 -Autotest -Runs 1 -WorldSeed 2   # try another layout, drawn from the map (-Unbaked: from the usual seed)

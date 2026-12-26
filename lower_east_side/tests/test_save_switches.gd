@@ -8,7 +8,7 @@ static func run(t: SceneTree) -> void:
 	var M = load("res://scripts/main.gd")
 	t._check(M.saves_run({}), "a normal launch reads and writes the save")
 	t._check(M.saves_run({"--continue-check": true}), "--continue-check saves (to its scratch file)")
-	for s in ["--bench", "--time", "--rain", "--autotest", "--screenshot", "--pose", "SIGNPROBE", "--unbaked", "--world-seed", "--bake-world"]:
+	for s in ["--bench", "--time", "--rain", "--autotest", "--screenshot", "--pose", "SIGNPROBE", "--unbaked", "--world-seed", "--bake-world", "--glare"]:
 		t._check(not M.saves_run({s: true}), "%s never touches the player's save" % s)
 	t._check(not M.saves_run({"--bench": true, "--time": "night"}), "-Bench -Time night never touches the save")
 	# --seed=N replays a run's weather, alarms and fence item (#96, #77); anything but a whole number is ignored.

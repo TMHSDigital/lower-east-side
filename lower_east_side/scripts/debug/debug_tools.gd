@@ -35,6 +35,8 @@ extends Node
 ##   --bench              after warm-up, average frame time, GPU time and draw calls
 ##                        over 300 frames (30 s for fast_drive), and the worst frame, print
 ##                        them and quit; --bench=settled waits 15 s and times 15 s
+##   --glare=folder       look down long streets for balls of light, print what is
+##                        found, write the pictures and quit (glare.gd; tools/test.ps1 -Glare)
 ##   SIGNPROBE=<n> (env)  stand in front of shop sign n
 ## The checks live beside this file: autotest.gd, continue_check.gd, poses.gd and
 ## bench.gd, each run from here; this file keeps the switches, the watchdog and the
@@ -44,6 +46,7 @@ extends Node
 
 const Autotest := preload("res://scripts/debug/autotest.gd")
 const Bench := preload("res://scripts/debug/bench.gd")
+const Glare := preload("res://scripts/debug/glare.gd")
 const ContinueCheck := preload("res://scripts/debug/continue_check.gd")
 const Poses := preload("res://scripts/debug/poses.gd")
 const Balance := preload("res://scripts/debug/balance.gd")
@@ -62,6 +65,7 @@ var _poses: Poses
 var _auto: Autotest
 var _continue: ContinueCheck
 var _bench: Bench
+var _glare: Glare
 
 ## A check run that hasn't finished by then fails with the last step it reached,
 ## well inside CI's 300 s limit, rather than being killed without a reason.
@@ -220,6 +224,9 @@ func after_spawn(placed: Dictionary, street_samples: Array, bmax: Vector2, place
 		_continue = ContinueCheck.new()
 		_continue.run(self)
 	_poses.run(self)
+	if switches.has("--glare"):
+		_glare = Glare.new()
+		_glare.run(self, street_samples)
 	if switches.has("--balance"):
 		_run_balance()
 	if switches.has("--bake-world"):

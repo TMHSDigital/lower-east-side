@@ -34,6 +34,7 @@
   ./tools/test.ps1 -Bench -Settled -Pose drive   # waits 15 s and times 15 s, to compare builds
   ./tools/test.ps1 -Autotest -Runs 1 -Unbaked [-WorldSeed 2]   # draw the layout from the map instead of the baked files; also for -Continue, -Screenshot and -Bench
   ./tools/test.ps1 -BakeWorld   # add places that aren't baked yet to data/places.json, and zones for ground that has none to data/zones.json (scripts/debug/bake.gd); never changes what is there
+  ./tools/test.ps1 -Glare shots/glare   # looks down long streets at night, writes the pictures there and fails if there is a ball of white light in one (scripts/debug/glare.gd)
   ./tools/test.ps1 -Balance   # the economy by numbers (scripts/debug/balance.gd), headless
 #>
 [CmdletBinding()]
@@ -46,6 +47,7 @@ param(
 	[string]$Screenshot,
 	[switch]$Bench,
 	[switch]$Settled,
+	[string]$Glare,
 	[switch]$Balance,
 	[switch]$BakeWorld,
 	[switch]$Unbaked,
@@ -183,7 +185,7 @@ function Invoke-Windowed([string[]]$UserArgs, [string]$Label) {
 	try {
 		Set-Content -Path $override -Encoding utf8 -Value @($marker, '[display]', 'window/size/no_focus=true')
 		# Starts at 160x90, so at most a small corner shows; the game grows it to 1600x900 off-screen.
-		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^(BENCH|STARTUP|POSE) '
+		Invoke-Godot (@('--audio-driver', 'Dummy', '--windowed', '--resolution', '160x90', '--position', $pos, '--path', $project, '--') + $UserArgs) $Label '^(BENCH|STARTUP|POSE|GLARE) '
 	} finally {
 		Remove-Item $override -ErrorAction SilentlyContinue
 	}
@@ -235,7 +237,7 @@ if (-not (Test-Path (Join-Path $project '.godot'))) {
 	Invoke-Headless @('--import') 'import (first run)' '^$^'
 }
 
-$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Balance -or $BakeWorld)
+$all = -not ($Unit -or $Autotest -or $Continue -or $Screenshot -or $Bench -or $Glare -or $Balance -or $BakeWorld)
 try {
 	if ($BakeWorld) { Invoke-Headless @('--', '--bake-world') 'bake the layout' '^BAKE ' }
 	if ($Unit -or $all) { Invoke-Headless @('--script', 'res://tests/run_tests.gd') 'unit tests' '^(TESTS|TIMES) ' }
@@ -259,6 +261,13 @@ try {
 		Write-Host "saved $shot"
 	}
 	if ($Bench) { Invoke-Windowed (@($(if ($Settled) { '--bench=settled' } else { '--bench' })) + (Get-PoseArgs)) 'bench' }
+	if ($Glare) {
+		$folder = if ([IO.Path]::IsPathRooted($Glare)) { $Glare } else { Join-Path (Get-Location) $Glare }
+		$folder = [IO.Path]::GetFullPath($folder)
+		New-Item -ItemType Directory -Force -Path $folder | Out-Null
+		if (-not $Time) { $Time = 'night' }
+		Invoke-Windowed (@("--glare=$($folder -replace '\\', '/')") + (Get-PoseArgs)) 'glare'
+	}
 	if ($Balance) { Invoke-Headless @('--', '--balance') 'balance' '^BALANCE ' }
 } catch {
 	Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red

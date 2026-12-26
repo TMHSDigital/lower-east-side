@@ -164,7 +164,7 @@ func _ready() -> void:
 	# --rain (or --rain=0.5) holds a shower; screenshot poses and benchmarks stay dry without it.
 	if switches.has("--rain"):
 		_rain_switch = 1.0 if switches["--rain"] is bool else clampf(float(switches["--rain"]), 0.0, 1.0)
-	elif switches.has("--screenshot") or switches.has("--pose") or switches.has("--bench"):
+	elif switches.has("--screenshot") or switches.has("--pose") or switches.has("--bench") or switches.has("--glare"):
 		_rain_switch = 0.0
 	if switches.has("--heat"):  # holds a hot day, with the same exception
 		_heat_switch = 1.0
