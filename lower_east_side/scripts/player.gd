@@ -838,7 +838,7 @@ func shoot() -> Dictionary:
 	var res := Gun.fire(muzzle, dir, get_world_3d().direct_space_state, [get_rid()], w, self)
 	_face(dir)
 	if _model:
-		Art.play(_model, &"pistol_fire", 1.4, 0.0)
+		Art.play(_model, &"pistol_fire", 1.0, 0.0)
 	Gun.effects(get_parent(), Held.muzzle(_model, muzzle + Vector3(dir.x, 0, dir.z).normalized() * 0.45), res.point)
 	_kick = GUN_KICK
 	jolt(0.3)

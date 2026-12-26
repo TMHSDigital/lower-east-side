@@ -393,7 +393,7 @@ func _fire(t: Node3D, w: Dictionary, dist: float) -> void:
 	var res := Gun.fire(from, dir, get_world_3d().direct_space_state, [get_rid()], w, self)
 	shots_fired += 1
 	if _model:
-		Art.play(_model, &"pistol_fire", 1.4, 0.0)
+		Art.play(_model, &"pistol_fire", 1.0, 0.0)
 	if get_parent() != null:
 		Gun.effects(get_parent(), Held.muzzle(_model, from), res.point)
 	Gun.play_shot(self)

@@ -37,6 +37,16 @@ static func run(t: SceneTree) -> void:
 	t._check(is_equal_approx(Gun.damage_at(hg, 40.0), 12.0), "half at the 40 m range")
 	t._check(Gun.damage_at(hg, 40.5) == 0.0, "nothing past the range")
 
+	# What is seen of a shot: a thin faint streak that flies off, and a light too weak to bleach a face.
+	var seen := Node3D.new()
+	t.root.add_child(seen)
+	Gun.effects(seen, Vector3.ZERO, Vector3(0, 0, 30))
+	var streak: MeshInstance3D = seen.get_child(0)
+	var glow: Array = seen.find_children("*", "OmniLight3D", true, false)
+	t._check((streak.mesh as BoxMesh).size.x < 0.02 and streak.scale.z < 4.0 and ((streak.mesh as BoxMesh).material as StandardMaterial3D).albedo_color.a < 0.5, "a tracer is short, thin and faint")
+	t._check(glow.size() == 1 and glow[0].light_energy < 1.0 and glow[0].position.z > 0.4, "the flash lights the street in front more than the face behind it")
+	seen.free()
+
 	# Hitscan: a wall stops the shot; the first body on the line is hit.
 	var wall := StaticBody3D.new()
 	wall.collision_layer = 1
