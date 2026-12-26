@@ -138,6 +138,7 @@ static func _dress(id: String, model: Node) -> void:
 			if was.resource_name in ["opacity", "glasses"]:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.render_priority = -1  # see_through.gd
 			mi.mesh.surface_set_material(i, m)
 
 static var _second := {}

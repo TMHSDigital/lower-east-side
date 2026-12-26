@@ -1,0 +1,84 @@
+extends RefCounted
+## Who stands between the camera and the player goes faint (see_through.gd) and comes back whole:
+## smoothly, without flickering, their shadow and anybody else's looks untouched.
+
+const GROUP := "see_through"
+const SeeThrough := preload("res://scripts/see_through.gd")
+const STEP := 1.0 / 60.0
+
+## A player with just what see_through.gd asks for.
+class Stub extends Node3D:
+	var _cam: Camera3D
+	var vehicle: Node3D
+
+static func run(t: SceneTree) -> void:
+	_hides(t)
+	_comes_and_goes(t)
+	t._finished.append(GROUP)
+
+static func _hides(t: SceneTree) -> void:
+	var eye := Vector3(0, 2.3, 3.5)
+	var me := Vector3.ZERO
+	t._check(SeeThrough.hides(eye, me, Vector3(0, 0, 1.5)), "somebody in the line of sight hides the player")
+	t._check(SeeThrough.hides(eye, me, Vector3(0.1, 0, 2.6)), "and so does somebody close to the camera")
+	t._check(not SeeThrough.hides(eye, me, Vector3(0, 0, -1.0)), "nobody behind the player")
+	t._check(not SeeThrough.hides(eye, me, Vector3(1.1, 0, 0.1)) and not SeeThrough.hides(eye, me, Vector3(1.1, 0, 1.5)), "nor beside them")
+	t._check(not SeeThrough.hides(eye, me, Vector3(0, 0, 4.5)), "nor behind the camera")
+	t._check(not SeeThrough.hides(eye, me, Vector3(0, 0, 2.6), SeeThrough.LYING), "nor somebody on the ground under it")
+	var aim := Vector3(0.6, 1.7, 2.0)  # over the right shoulder
+	t._check(not SeeThrough.hides(aim, me, Vector3(0.6, 0, -3.0)), "nor the one they aim at")
+
+static func _comes_and_goes(t: SceneTree) -> void:
+	var p := Stub.new()
+	t.root.add_child(p)
+	p.position = Vector3(7000, 0, 7000)
+	p._cam = Camera3D.new()
+	p.add_child(p._cam)
+	p._cam.position = Vector3(0, 2.3, 3.5)
+	var was := t.root.get_camera_3d()
+	p._cam.make_current()
+	var s: Node = SeeThrough.new()
+	p.add_child(s)
+	s.set_process(false)
+	var guy := Node3D.new()
+	t.root.add_child(guy)
+	var f := load("res://scripts/crowd.gd").person("Male_Adult_18") as Node3D
+	guy.add_child(f)
+	var body: MeshInstance3D = f.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name != "ContactShadow")[0]
+	var shadow: MeshInstance3D = f.find_child("ContactShadow", true, false)
+	guy.global_position = p.position + Vector3(0, 0, 1.5)
+	var most := 0.0
+	var last := 0.0
+	for i in 60:
+		s._process(STEP)
+		most = maxf(most, absf(body.transparency - last))
+		last = body.transparency
+	t._check(is_equal_approx(last, SeeThrough.FAINT) and most < 0.15, "somebody in the way goes faint, not all at once (%.2f, %.2f a frame at most)" % [last, most])
+	t._check(shadow.transparency == 0.0 and shadow.material_overlay == null and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "their shadows stay as they were")
+	# In and out of the way five times a second: they stay faint.
+	var least := 1.0
+	for i in 120:
+		guy.global_position = p.position + Vector3(0.0 if i / 6 % 2 == 0 else 1.2, 0, 1.5)
+		s._process(STEP)
+		least = minf(least, body.transparency)
+	t._check(is_equal_approx(least, SeeThrough.FAINT), "at the edge nobody flickers (%.2f)" % least)
+	guy.global_position = p.position + Vector3(3, 0, 1.5)
+	for i in 90:
+		s._process(STEP)
+	t._check(body.transparency == 0.0 and body.material_overlay == null and s._faint.is_empty(), "out of the way they are whole again")
+	guy.global_position = p.position + Vector3(0, 0, 1.5)
+	for i in 30:
+		s._process(STEP)
+	p.vehicle = guy  # got into a car
+	for i in 90:
+		s._process(STEP)
+	t._check(body.transparency == 0.0, "nor does anybody stay faint when the player gets into a car")
+	p.vehicle = null
+	for i in 30:
+		s._process(STEP)
+	guy.free()
+	s._process(STEP)
+	t._check(s._faint.is_empty(), "somebody who is gone is forgotten")
+	if was != null:
+		was.make_current()
+	p.free()

@@ -382,6 +382,7 @@ static func _part(path: String) -> MeshInstance3D:
 
 static func _holder(model: Node3D, clips: String) -> Node3D:
 	var holder := Node3D.new()
+	holder.add_to_group("figures")  # see_through.gd
 	holder.add_child(model)
 	var shadow := Art.contact_shadow()
 	shadow.set_script(FigureShadow)
@@ -443,6 +444,7 @@ static func _material(n: String, part: Dictionary, look: Dictionary) -> Material
 		m.albedo_color = dye.lerp(Color(gray, gray, gray).linear_to_srgb(), 0.25)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.render_priority = -1  # see_through.gd
 		m.roughness = 0.6
 	else:  # lashes
 		m.albedo_texture = _pic(part.own)

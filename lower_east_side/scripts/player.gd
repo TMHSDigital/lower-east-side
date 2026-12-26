@@ -57,6 +57,7 @@ const LOCK_PULL_DECAY := 300.0  # pixels a second the pull forgets, so slow smal
 const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per second
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
+const SeeThrough := preload("res://scripts/see_through.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
 const VIEW_OUT := 0.7  # seconds the view takes from behind the car to behind them
@@ -275,6 +276,7 @@ func _ready() -> void:
 	_tick_from = global_position
 	_tick_to = global_position
 	_place_camera(0.0, global_position)
+	add_child(SeeThrough.new())
 
 	_carry_mesh = MeshInstance3D.new()
 	# A canvas bag at the hip, for whatever is carried.
