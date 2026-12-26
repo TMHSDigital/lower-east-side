@@ -204,6 +204,7 @@ func _ready() -> void:
 	# Above the minimap (ui/minimap.gd), which has the bottom-left corner.
 	_anchor(toast_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -TOAST_BOTTOM - 240.0), Vector2(600, 240))
 	toast_box.alignment = BoxContainer.ALIGNMENT_END
+	toast_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(toast_box)
 
 	center_label = _label(72 if display else 44, Color(1, 0.9, 0.6))
@@ -467,6 +468,7 @@ func set_spray(frac: float) -> void:
 
 const MAX_TOASTS := 4
 const TOAST_SECS := 3.0
+const TOAST_W := 560.0  # no message is wider: clear of whoever stands in the middle of the screen
 var toast_log: Array[String] = []  # the last 20 toasts shown, for checks that a notice came up
 var _last_toast := ""
 var _last_toast_t := -10.0
@@ -495,6 +497,10 @@ func show_toast(text: String, secs := TOAST_SECS) -> void:
 	l.add_theme_font_size_override("font_size", 22)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 5)
+	# A long one goes on in the next line instead of off the screen.
+	if l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 20.0 > TOAST_W:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = TOAST_W
 	# At most MAX_TOASTS at once, so a burst never runs off the bottom of the screen
 	# (#84): the oldest goes first.
 	var live := toast_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
