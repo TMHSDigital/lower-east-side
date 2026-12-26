@@ -14,7 +14,33 @@ class Stub extends Node3D:
 static func run(t: SceneTree) -> void:
 	_hides(t)
 	_comes_and_goes(t)
+	_wall_behind(t)
 	t._finished.append(GROUP)
+
+## With a wall right behind the player the camera has hardly any room: they stay in the picture.
+static func _wall_behind(t: SceneTree) -> void:
+	var P = load("res://scripts/player.gd")
+	t._check(P.tightness(0.3) == 1.0 and P.tightness(P.ARM_LENGTH) == 0.0 and P.tightness(P.AIM_ARM) == 0.0, "the camera goes up over you only with a wall behind")
+	var p: CharacterBody3D = P.new()
+	t.root.add_child(p)
+	p.set_process(false)
+	p.set_physics_process(false)
+	p.global_position = Vector3(7100, 0, 7100)
+	var was := t.root.get_camera_3d()
+	p._cam.make_current()
+	p._arm_ready = false
+	for aiming in [0.0, 1.0]:
+		for behind in [0.1, 0.4, 0.8, 1.4, 4.5]:
+			p._cam_dist = behind
+			p._aim_blend = aiming
+			for i in 60:
+				p._place_camera(STEP, p.global_position)
+			# The head, or what is held out in front of them to aim.
+			var seen: Vector3 = p.global_position + (p.global_transform.basis * Vector3(0.1, 1.4, -0.55) if aiming > 0.0 else Vector3(0, 1.6, 0))
+			t._check(p._visual.visible and p._cam.is_position_in_frustum(seen), "with %.1f m behind them you see the player%s" % [behind, " aim" if aiming > 0.0 else ""])
+	if was != null:
+		was.make_current()
+	p.free()
 
 static func _hides(t: SceneTree) -> void:
 	var eye := Vector3(0, 2.3, 3.5)
