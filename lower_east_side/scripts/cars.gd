@@ -33,6 +33,7 @@ const PLATES := 8000 * 10000
 static var _mats := {}
 static var _plates := 0  # how many next_plate() has given out
 static var _under: PlaneMesh
+static var _lamps := {}  # model -> tail_lamps()
 static var _roofs := {}  # model -> the middle of its roof
 
 ## A car of a model from `of`, picked by `roll` and `coat` (whole numbers, random unless given).
@@ -133,6 +134,54 @@ static func wash(car: Node3D) -> void:
 static func about(car: Node) -> Dictionary:
 	var id: String = car.get_meta("car", "sedan80") if car else "sedan80"
 	return MODELS[COATS.get(id, id)]
+
+## The glass of a car's own tail lamps, as a mesh in its own space, to be lit when it brakes; null
+## for a plain box. One for each model.
+static func tail_lamps(car: Node3D) -> ArrayMesh:
+	var id: String = car.get_meta("car", "") if car else ""
+	if id == "":
+		return null
+	if not _lamps.has(id):
+		var at: Array = about(car).tail
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var any := false
+		for mi in _meshes(car):
+			var to := Transform3D()
+			var n: Node = mi
+			while n != car and n is Node3D:
+				to = (n as Node3D).transform * to
+				n = n.get_parent()
+			for i in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_material(i).resource_name != "car_trim":
+					continue
+				var a: Array = mi.mesh.surface_get_arrays(i)
+				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+				for k in range(0, idx.size(), 3):
+					var on := true  # all of it within the lamp, or it is trim beside it
+					for j in 3:
+						var p := to * v[idx[k + j]]
+						on = on and absf(absf(p.x) - at[0]) < at[3] * 0.5 + 0.12 and absf(p.y - at[1]) < at[4] * 0.5 + 0.08 and p.z < at[2] + 0.35
+					if not on:
+						continue
+					any = true
+					for j in 3:
+						st.set_normal(to.basis * a[Mesh.ARRAY_NORMAL][idx[k + j]])
+						st.set_uv(a[Mesh.ARRAY_TEX_UV][idx[k + j]])
+						st.add_vertex(to * v[idx[k + j]])
+		_lamps[id] = st.commit() if any else null
+		if any:
+			_lamps[id].surface_set_material(0, _brake_lamp())
+	return _lamps[id]
+
+static func _brake_lamp() -> ShaderMaterial:
+	if not _mats.has("brake lamp"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/brake_lamp.gdshader")
+		m.set_shader_parameter("trim_tex", load(DIR + "car_trim.webp"))
+		_mats["brake lamp"] = m
+	return _mats["brake lamp"]
 
 ## The middle of its roof, in its own space.
 static func roof(car: Node3D) -> Vector3:

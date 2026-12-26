@@ -13,6 +13,7 @@ const DT := 1.0 / 60.0
 
 static func run(t: SceneTree) -> void:
 	_plates(t)
+	_brake_lamps(t)
 	await _rides(t)
 	await _corner(t)
 	_far_off(t)
@@ -20,6 +21,28 @@ static func run(t: SceneTree) -> void:
 	await _crash(t)
 	await _at_the_curb(t)
 	t._finished.append(GROUP)
+
+## By day the brakes light the car's own lamps: every model has them, two and two alike, and they
+## stand out no further than the car itself.
+static func _brake_lamps(t: SceneTree) -> void:
+	for id: String in Cars.MODELS:
+		var car := Cars.make(id)
+		var lamps := Cars.tail_lamps(car)
+		t._check(lamps != null and lamps == Cars.tail_lamps(car), "%s has brake lamps of its own, made once" % id)
+		if lamps != null:
+			var a := lamps.get_aabb()
+			var body := AABB()
+			for mi in Cars._meshes(car):
+				var to := Transform3D()
+				var n: Node = mi
+				while n != car:
+					to = (n as Node3D).transform * to
+					n = n.get_parent()
+				var b: AABB = to * mi.mesh.get_aabb()
+				body = b if body.size == Vector3.ZERO else body.merge(b)
+			t._check(body.grow(0.01).encloses(a) and a.end.z < 0.0, "%s: they are on the car, at the back (%s in %s)" % [id, a, body])
+			t._check(absf(a.position.x + a.end.x) < 0.1 and a.size.y < 0.6, "%s: one on either side, no taller than a lamp (%s)" % [id, a])
+		car.free()
 
 static func _plates(t: SceneTree) -> void:
 	var seen := {}

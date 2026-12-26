@@ -348,6 +348,8 @@ func _ready() -> void:
 	for k in signals.size():
 		var mi := MeshInstance3D.new()
 		mi.mesh = signals[k]
+		if k == 0 and Cars.tail_lamps(holder):
+			mi.mesh = Cars.tail_lamps(holder)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		chassis.sprung.add_child(mi)

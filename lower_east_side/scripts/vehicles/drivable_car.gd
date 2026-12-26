@@ -204,7 +204,8 @@ func _ready() -> void:
 	_light_mesh.visible = false
 	body.sprung.add_child(_light_mesh)
 	_brake_mesh = MeshInstance3D.new()
-	_brake_mesh.mesh = TrafficCar.signal_meshes(box_of, Cars.about(model))[0]
+	var lamps := Cars.tail_lamps(model)
+	_brake_mesh.mesh = lamps if lamps else TrafficCar.signal_meshes(box_of, Cars.about(model))[0]
 	_brake_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_mesh.visible = false
 	body.sprung.add_child(_brake_mesh)

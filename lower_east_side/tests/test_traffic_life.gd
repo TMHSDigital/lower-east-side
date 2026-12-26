@@ -138,7 +138,7 @@ static func run(t: SceneTree) -> void:
 	for i in 180:
 		car._physics_process(dt)
 	t._check(car._speed > Car.CRUISE * 0.9 and not car.braking and not car.brake_mesh.visible, "the way clear, it drives off with the brake lights off (speed %.1f)" % car._speed)
-	t._check(car.brake_mesh.get_parent() == car.chassis.sprung and car.brake_mesh.get_active_material(0) == mats[3], "the brake lights use the shared material, none of their own")
+	t._check(car.brake_mesh.get_parent() == car.chassis.sprung and car.brake_mesh.mesh == load("res://scripts/cars.gd").tail_lamps(car.model_holder) and car.brake_mesh.mesh != null, "the brake lights are the model's own lamps, the same mesh for all of its kind")
 	car.free()
 	player.free()
 
