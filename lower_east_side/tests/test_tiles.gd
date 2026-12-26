@@ -189,6 +189,26 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	var from: Vector2 = mat.get_shader_parameter("kinds_from")
 	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text])
 	t._check(odd.size() * 100 <= fronts.size(), "the windows know their signs (%d of %d don't)" % [odd.size(), fronts.size()])
+	# A place of the game's own has its goods in every window it took the sign from, whichever
+	# part of a storefront it stands before.
+	var alone := 0
+	for i in 13:
+		var f: Dictionary = fronts[i * 200]
+		var along := Vector2(-f.n.y, f.n.x)
+		var place: Vector2 = f.xz + f.n * 0.45 + along * (i * 0.5 - 3.0)
+		var own := [[place, 7, f.n]]
+		var mine := Signs.own_fronts(cb.shop_edges, own)
+		Signs.stock(mat, fronts, cb.shop_edges, own)
+		var now: Image = mat.get_shader_parameter("shop_kinds").get_image()
+		var base: Vector2 = mat.get_shader_parameter("kinds_from")
+		var ok := not mine.is_empty()
+		for x in [-3.0, 0.0, 3.0]:  # the windows at its door and to both sides
+			var u: float = (place + along * x).dot(along)
+			var mid: Vector2 = f.xz + along * ((floorf(u / 6.0) + 0.5) * 6.0 - f.xz.dot(along))
+			if mid.distance_to(place) < Signs.CLEAR:
+				ok = ok and now.get_pixelv(Vector2i(((mid - base) / Signs.KIND_CELL).floor())).r8 == 7 + Signs.OPEN
+		alone += int(ok)
+	t._check(alone == 13, "a place of the game's own has only its own goods beside its door (%d of 13)" % alone)
 	t._check(fronts.size() > 3000 and fronts.all(func(f): return f.xz is Vector2 and f.n is Vector2 and f.text != ""), "every shop front in the city is known as data (%d)" % fronts.size())
 	var who := Node3D.new()
 	city.add_child(who)

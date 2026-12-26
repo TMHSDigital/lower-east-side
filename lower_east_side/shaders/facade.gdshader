@@ -42,10 +42,12 @@ float vnoise(vec2 p) {
 float span(float x, float a, float b, float fw) {
 	return clamp((x - a) / fw + 0.5, 0.0, 1.0) * clamp((b - x) / fw + 0.5, 0.0, 1.0);
 }
-// What each storefront sells (signs.gd, kinds_map): one texel to KIND_CELL metres from kinds_from.
+// What each storefront sells (signs.gd, stock()): one texel to KIND_CELL metres from kinds_from.
+// OPEN more than that: a place of the game's own, always open.
 uniform sampler2D shop_kinds : hint_default_black, filter_nearest, repeat_disable;
 uniform vec2 kinds_from = vec2(0.0);
 const float KIND_CELL = 2.0;
+const int OPEN = 128;
 uniform vec2 open_shops[5];  // where main.gd put doors to shops (catalog/shops.gd)
 
 void vertex() {
@@ -232,10 +234,14 @@ void fragment() {
 			float fx6 = fract(u / 6.0);
 			float id6 = floor(u / 6.0);
 			bool pier = fx6 < 0.06;
-			float shut = step(0.52, hash(vec2(id6, seed * 13.0)));
+			vec2 middle = wpos.xz + t * (0.5 - fx6) * 6.0;
+			int kind = int(texelFetch(shop_kinds, ivec2(floor((middle - kinds_from) / KIND_CELL)), 0).r * 255.0 + 0.5);
+			bool open = kind >= OPEN;
+			kind -= open ? OPEN : 0;
 			for (int i = 0; i < 5; i++) {
-				shut *= step(2.8, distance(wpos.xz, open_shops[i]));  // these are open for business
+				open = open || distance(middle, open_shops[i]) < 1.0;
 			}
+			float shut = open ? 0.0 : step(0.52, hash(vec2(id6, seed * 13.0)));
 			if (!pier && fy > 0.1 && fy < 0.72) {
 				if (shut > 0.5) {
 					// A roll-down gate: slats with light on their upper edges, rust, and paint on it.
@@ -269,11 +275,9 @@ void fragment() {
 					col = vec3(0.02, 0.022, 0.026);
 					rough = 0.18;
 					glass = 1.0;
-					bool lit = hash(vec2(id6, seed + 9.0)) > 0.25;  // the rest are closed, with what daylight falls in
+					bool lit = open || hash(vec2(id6, seed + 9.0)) > 0.25;  // the rest are closed, with what daylight falls in
 					{
 						// Under a sign it is what the sign says; the rest have any of them.
-						vec2 middle = wpos.xz + t * (0.5 - fx6) * 6.0;
-						int kind = int(texelFetch(shop_kinds, ivec2(floor((middle - kinds_from) / KIND_CELL)), 0).r * 255.0 + 0.5);
 						if (kind == 0) {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}

@@ -20,6 +20,8 @@ const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "
 	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
+const CLEAR := 5.0  # metres from a place of the game's own to the next shop's sign
+const OPEN := 128  # added to a kind: always open, as in the shader
 
 const PLATE := Color(0.05, 0.4, 0.22)
 ## Far-off signs are a few pixels tall but still cost a draw call each (two for an
@@ -131,7 +133,7 @@ static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
 				continue  # a few fronts stay blank
 			var near := false
 			for q in avoid:
-				if q.distance_to(p) < 5.0:
+				if q.distance_to(p) < CLEAR:
 					near = true
 					break
 			if near:
@@ -140,28 +142,33 @@ static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
 	print("SHOP_SIGNS placed=%d edges=%d" % [out.size(), shop_edges.size()])
 	return out
 
-## Tells the storefronts' material what is sold where: under each of `fronts` (shop_fronts) what
-## its sign says, and at the front nearest to each of `own` ([[Vector2, kind]], the businesses
-## to buy, which have signs of their own) that.
-static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := []) -> void:
-	var at := []
-	for f in fronts:
-		at.append([f.xz, int(KINDS.get(f.text, 0))])
+## The storefronts behind each of `own`, the places with a front of their own over the wall
+## ([[Vector2, kind, the way it faces]]): [[a storefront's middle, kind]]. All of those that
+## shop_fronts() gives no sign because of the place, so that nobody else's goods stand beside
+## its door.
+static func own_fronts(shop_edges: Array, own: Array) -> Array:
+	var out := []
 	for o in own:
-		var best = null
 		for e in shop_edges:
-			if Geometry2D.get_closest_point_to_segment(o[0], e[0], e[1]).distance_to(o[0]) > FRONT:
+			if e[2].dot(o[2]) < 0.7 or Geometry2D.get_closest_point_to_segment(o[0], e[0], e[1]).distance_to(o[0]) > FRONT:
 				continue
 			var t := Vector2(-e[2].y, e[2].x)
 			var ua: float = e[0].dot(t)
 			var ub: float = e[1].dot(t)
-			var lo := int(floorf(minf(ua, ub) / FRONT))
-			for k in range(lo, int(ceilf(maxf(ua, ub) / FRONT))):
+			for k in range(floori(minf(ua, ub) / FRONT), ceili(maxf(ua, ub) / FRONT)):
 				var p: Vector2 = e[0] + t * ((k + 0.5) * FRONT - ua)
-				if best == null or p.distance_to(o[0]) < best.distance_to(o[0]):
-					best = p
-		if best != null:
-			at.append([best, o[1]])
+				if p.distance_to(o[0]) < CLEAR:
+					out.append([p, o[1]])
+	return out
+
+## Tells the storefronts' material what is sold where: under each of `fronts` (shop_fronts) what
+## its sign says, and behind each of `own` (own_fronts) what that place sells, open and lit.
+static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := []) -> void:
+	var at := []
+	for f in fronts:
+		at.append([f.xz, int(KINDS.get(f.text, 0))])
+	for f in own_fronts(shop_edges, own):
+		at.append([f[0], f[1] + OPEN])
 	if at.is_empty():
 		return
 	var box := Rect2(at[0][0], Vector2.ZERO)

@@ -8,6 +8,7 @@ const PRICES := {"car stereo": 140, "camcorder": 220, "cassette player": 90, "su
 # What three of them were called in older saves; each kept its price.
 const ONCE := {"laptop bag": "camcorder", "GPS unit": "cassette player", "phone": "pager"}
 # Every few minutes of play the fence asks for one item and pays double for it.
+const SELLS := 7  # pawn goods, in the windows (signs.gd, KINDS)
 const WANTED_EVERY := 180.0  # seconds of play per wanted item
 
 var _guy: Node3D  # the fence himself
@@ -43,7 +44,7 @@ func _ready() -> void:
 	marker.visible = false
 	# Keep the floating title well clear of the shop's own sign board.
 	make_landmark(5.4, Color(1.0, 0.85, 0.4))
-	var front := Art.bodega_front("PAWN  &  GOLD", Color(0.1, 0.1, 0.12), Color(0.08, 0.08, 0.1), false, 7)
+	var front := Art.bodega_front("PAWN  &  GOLD", Color(0.1, 0.1, 0.12), Color(0.08, 0.08, 0.1), false, SELLS)
 	front.position.z = -0.4
 	add_child(front)
 	var guy := Crowd.person(Crowd.STREET.fence)

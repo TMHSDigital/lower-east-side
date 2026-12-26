@@ -811,9 +811,11 @@ func _spawn_gameplay() -> void:
 	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots())
 	if _builder.facade_material:
 		var own := []
-		for k in [["bodega", 1], ["laundromat", 5], ["pizzeria", 4]]:
-			if placed.has(k[0]):
-				own.append([Vector2(placed[k[0]].position.x, placed[k[0]].position.z), k[1]])
+		var sells := Business.SELLS.merged({"fence": Fence.SELLS})
+		for key in sells:
+			if placed.has(key):
+				var z: Vector3 = placed[key].global_basis.z
+				own.append([Vector2(placed[key].position.x, placed[key].position.z), sells[key], Vector2(z.x, z.z)])
 		Signs.stock(_builder.facade_material, _shop_fronts, _builder.shop_edges, own)
 	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
 	placed["tags"] = _place_tags(corners)
