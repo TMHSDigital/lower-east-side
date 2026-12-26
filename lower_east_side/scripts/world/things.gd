@@ -42,21 +42,21 @@ static func mesh(of: String) -> Mesh:
 	return _meshes.get(of)
 
 ## `what`: 1 a shop's door, with a shop of `kind` (signs.gd, KINDS) to be seen behind the glass,
-## 2 what the lamps over a sign shine on (shaders/thing.gdshader).
+## 2 what the lamps over a sign shine on (shaders/thing.gdshaderinc).
 static func look(tint := Color.WHITE, fades := false, what := 0, kind := 1) -> ShaderMaterial:
 	var key := "%s %s %d %d" % [tint.to_html(), fades, what, kind]
 	if not _looks.has(key):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/thing.gdshader")
+		m.shader = load("res://shaders/%s.gdshader" % ("thing_door" if what == 1 else "thing_over" if what == 2 or fades else "thing"))
 		m.set_shader_parameter("sheet", Art.res(DIR + "places.webp"))
 		m.set_shader_parameter("sheet_n", Art.res(DIR + "places_n.webp"))
 		m.set_shader_parameter("sheet_arm", Art.res(DIR + "places_arm.webp"))
 		if what == 1:
 			m.set_shader_parameter("goods_tex", Art.res(Art.TEX + "shop_goods.webp"))
+			m.set_shader_parameter("sells", kind)
 		m.set_shader_parameter("tint", tint)
 		m.set_shader_parameter("fades", fades)
 		m.set_shader_parameter("what", what)
-		m.set_shader_parameter("sells", kind)
 		StreetGlow.join(m)
 		_looks[key] = m
 	return _looks[key]

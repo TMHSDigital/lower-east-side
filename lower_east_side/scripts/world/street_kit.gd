@@ -21,7 +21,10 @@ const SOLID := {
 }
 
 static var _meshes := {}  # name -> Mesh
-static var _look: ShaderMaterial
+## The pieces without an open edge, whose insides needn't be drawn.
+const CLOSED := ["phone", "mailbox", "news0", "news1", "news2", "meter", "bench", "mattress", "hut", "chimney"]
+
+static var _looks := {}
 
 ## A piece's mesh with its material on it, or null without the file.
 static func mesh(of: String) -> Mesh:
@@ -30,20 +33,21 @@ static func mesh(of: String) -> Mesh:
 		for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
 			var m: Mesh = mi.mesh.duplicate()
 			for i in m.get_surface_count():
-				m.surface_set_material(i, look())
+				m.surface_set_material(i, look(String(mi.name) in CLOSED))
 			_meshes[String(mi.name)] = m
 		all.free()
 	return _meshes.get(of)
 
-static func look() -> ShaderMaterial:
-	if _look == null:
-		_look = ShaderMaterial.new()
-		_look.shader = load("res://shaders/thing.gdshader")
-		_look.set_shader_parameter("sheet", Art.res(DIR + "street.webp"))
-		_look.set_shader_parameter("sheet_n", Art.res(DIR + "street_n.webp"))
-		_look.set_shader_parameter("sheet_arm", Art.res(DIR + "street_arm.webp"))
-		StreetGlow.join(_look)
-	return _look
+static func look(closed := false) -> ShaderMaterial:
+	if not _looks.has(closed):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/%s.gdshader" % ("thing_closed" if closed else "thing"))
+		m.set_shader_parameter("sheet", Art.res(DIR + "street.webp"))
+		m.set_shader_parameter("sheet_n", Art.res(DIR + "street_n.webp"))
+		m.set_shader_parameter("sheet_arm", Art.res(DIR + "street_arm.webp"))
+		StreetGlow.join(m)
+		_looks[closed] = m
+	return _looks[closed]
 
 ## What stops the player at a piece that stands at `at`.
 static func body(of: String, at: Transform3D) -> StaticBody3D:

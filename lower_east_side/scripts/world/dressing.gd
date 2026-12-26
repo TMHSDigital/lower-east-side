@@ -30,6 +30,8 @@ const SEEN := 150.0  # meters to where a parked car is drawn
 const SMALL := 70.0  # and to where a trash bag is
 const KIT := 85.0  # and to where a pay phone or a sofa is
 const BLACK_IRON := Color(0.6, 0.6, 0.6, 0.12)
+const CELL := 40.0  # meters: what is drawn many at once is drawn by squares of this
+const FADE := 12.0  # and is gone by its distance over so many
 const NEAR_IRON := 42.0  # and within which a fire escape has all its bars
 const ROOF_SEEN := {"tank": 420.0, "hut": 300.0, "chimney": 200.0, "antenna": 110.0, "vent": 90.0, "dish": 90.0}
 const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' line begins behind it (pedestrian.gd)
@@ -183,9 +185,9 @@ func _take(n: Node) -> void:
 	if n.has_meta("piece"):
 		var which: Array = n.get_meta("piece")  # [name, its number among them, all of them]
 		which[2][which[1]] = which[2][which[1]].scaled_local(Vector3.ZERO)
-		var drawn := n.get_parent().get_node_or_null("Kit_" + which[0]) as MultiMeshInstance3D
-		if drawn:
-			drawn.multimesh.set_instance_transform(which[1], which[2][which[1]])
+		var drawn: Array = n.get_parent().get_meta("Kit_" + which[0], [])  # [who draws it, as which of theirs]
+		if not drawn.is_empty():
+			drawn[which[1]][0].multimesh.set_instance_transform(drawn[which[1]][1], which[2][which[1]])
 	n.queue_free()
 
 ## Dresses the ground round a point now, all of it (a screenshot, a test).
@@ -258,9 +260,9 @@ func _dress(tile: Vector2i) -> void:
 	_jobs.append([tile, func():
 		for kind in small:
 			if StreetKit.SOLID.has(kind):
-				_kit(node, kind, small[kind], KIT)
+				_spread(node, "Kit_" + kind, StreetKit.mesh(kind), small[kind], [], KIT)
 			else:
-				_many(node, _prop(kind), small[kind], [], SMALL if kind != "hydrant" else 110.0)])
+				_spread(node, "Prop_" + kind, _prop(kind), small[kind], range(small[kind].size()).map(func(i): return Color(fposmod(i * 0.37, 1.0), 0, 0)), SMALL if kind != "hydrant" else 110.0)])
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
 	_jobs.append([tile, _on_the_walls.bind(node, _walls.get(tile, []), _escapes.get(tile, []))])
@@ -404,6 +406,32 @@ func _room(p: Vector2, r: float) -> bool:
 	return true
 
 ## The pieces of one kind from the street kit on a tile, seen up to `seen` meters.
+## Many of a piece, drawn together by the squares of CELL meters they stand in. A whole tile's in one
+## go is slower: all of them are worked on when one is in sight, and in full detail, since the nearest
+## counts for all. It is the triangles that the furniture costs, not the draw calls.
+func _spread(node: Node3D, as_name: String, mesh: Mesh, at: Array, colors: Array, seen: float) -> void:
+	if mesh == null:
+		return
+	var cells := {}
+	for i in at.size():
+		var c := Vector2i(floori(at[i].origin.x / CELL), floori(at[i].origin.z / CELL))
+		if not cells.has(c):
+			cells[c] = []
+		cells[c].append(i)
+	var drawn := []
+	drawn.resize(at.size())
+	for c in cells:
+		var here: Array = cells[c].map(func(i): return at[i])
+		var mi := _many(node, mesh, here, cells[c].map(func(i): return colors[i] if i < colors.size() else Color.WHITE), 0.0)
+		mi.name = "%s_%d_%d" % [as_name, c.x, c.y]
+		mi.visibility_range_end = seen + CELL * 0.5  # measured from the middle of them all
+		mi.visibility_range_end_margin = FADE
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		mi.set_meta("at", here)
+		for k in cells[c].size():
+			drawn[cells[c][k]] = [mi, k]
+	node.set_meta(as_name, drawn)
+
 func _kit(node: Node3D, kind: String, at: Array, seen: float, tints := []) -> MultiMeshInstance3D:
 	var mesh := StreetKit.mesh(kind)
 	if mesh == null:
@@ -744,10 +772,8 @@ func _on_the_walls(node: Node3D, walls: Array, escapes: Array) -> void:
 					continue
 				at.append(Transform3D(turn.scaled_local(Vector3(minf(0.52, wide * 0.36) * 2.0 / 1.02, 1, 1)), Vector3(p.x, fl * 3.3 + 0.88, p.y)))
 				tints.append(Color.WHITE.lerp(Color(0.62, 0.55, 0.42), rng.randf()).darkened(rng.randf() * 0.3))
-	var mi := _kit(node, "ac", at, 110.0, tints)
-	if mi:
-		mi.name = "Coolers"
-	_kit(node, "dish", dishes, 80.0)
+	_spread(node, "Coolers", StreetKit.mesh("ac"), at, tints, 110.0)
+	_spread(node, "Dishes", StreetKit.mesh("dish"), dishes, [], 80.0)
 
 static func _landing(steps: bool) -> Mesh:
 	var key := "landing %s" % steps
@@ -784,9 +810,7 @@ func _roofs(tanks: Array, things: Array) -> void:
 				kinds[t.kind] = []
 			kinds[t.kind].append(Transform3D(Basis(Vector3.UP, t.turn).scaled(Vector3.ONE * t.size), t.p))
 		for kind in kinds:
-			var mi := _kit(self, kind, kinds[kind], ROOF_SEEN[kind])
-			if mi:
-				mi.name = "Roof_%s_%d_%d" % [kind, tile.x, tile.y]
+			_spread(self, "Roof_" + kind, StreetKit.mesh(kind), kinds[kind], [], ROOF_SEEN[kind])
 
 func _steam() -> void:
 	var at := []

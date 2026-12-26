@@ -16,7 +16,7 @@ static func run(t: SceneTree) -> void:
 		var m := StreetKit.mesh(id)
 		var box := m.get_aabb() if m else AABB()
 		var size: Vector3 = StreetKit.SOLID[id]
-		t._check(m != null and m.surface_get_material(0) == StreetKit.look(), "%s is in the file and shares the one material" % id)
+		t._check(m != null and m.surface_get_material(0) == StreetKit.look(id in StreetKit.CLOSED), "%s is in the file and shares its material" % id)
 		t._check(absf(box.position.y) < 0.03 and absf(box.size.x - size.x) < 0.15 and box.size.y > size.y - 0.05 and absf(box.size.z - size.z) < 0.16, "%s stands on the ground and is as big as its shape (%s, %s)" % [id, box.size, size])
 	for id in ["ac", "dish", "antenna", "hut", "chimney", "vent", "tank", "landing", "landing_top", "ladder"]:
 		t._check(StreetKit.mesh(id) != null, "%s is in the file" % id)
@@ -68,8 +68,12 @@ static func _laid(t: SceneTree) -> void:
 	# What is taken away goes out of the picture too, and what stands next to it stays.
 	var one: Node3D = all[0]
 	var which: Array = one.get_meta("piece")
-	var drawn: MultiMeshInstance3D = one.get_parent().get_node("Kit_" + which[0])
-	t._check(drawn.multimesh.instance_count == which[2].size(), "each of them is drawn once")
+	var drawn: Array = one.get_parent().get_meta("Kit_" + which[0])
+	var by := {}
+	for k in drawn:
+		by[k[0]] = by.get(k[0], 0) + 1
+	t._check(drawn.size() == which[2].size() and by.keys().all(func(mi): return mi.multimesh.instance_count == by[mi]), "each of them is drawn once")
+	t._check(range(drawn.size()).all(func(i): return drawn[i][0].get_meta("at")[drawn[i][1]] == which[2][i]), "and each where it stands")
 	d.clear_around(Vector2(one.position.x, one.position.z), Dressing.PULL_OUT)
 	var left := _pieces(d).filter(func(n): return n.position.distance_to(one.position) < Dressing.PULL_OUT)
 	t._check(one.is_queued_for_deletion() and which[2][which[1]].basis.x.length() < 0.01, "one that is in the way goes, with its picture")
