@@ -8,6 +8,7 @@ const Crowd := preload("res://scripts/crowd.gd")
 const GROUP := "anims"
 const NAMES: Array[StringName] = [&"idle", &"walk", &"run", &"punch_1", &"punch_2", &"punch_3",
 	&"swing_1", &"swing_2", &"baton_1", &"baton_2", &"idle_fight", &"idle_bat", &"block", &"hit", &"hit_head", &"fall_ko", &"get_up", &"fall_dead",
+	&"fall_front", &"get_up_front",
 	&"pistol_idle", &"pistol_aim", &"pistol_fire", &"pistol_reload", &"car_enter", &"car_exit", &"sit_drive"]
 const LOOPS: Array[StringName] = [&"idle", &"walk", &"run", &"idle_fight", &"idle_bat", &"pistol_idle", &"pistol_aim", &"sit_drive"]
 
@@ -61,7 +62,7 @@ static func _poses(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
 		var fy := minf((sk.global_transform * sk.get_bone_global_pose(balls[0])).origin.y, (sk.global_transform * sk.get_bone_global_pose(balls[1])).origin.y)
 		t._check(hy > py + 0.4 and py > 0.45 and absf(fy) < 0.15,
 			"'%s' stands upright with a foot on the floor (head %.2f, hips %.2f, toe %.2f)" % [n, hy, py, fy])
-	for n in [&"fall_ko", &"fall_dead"]:
+	for n in [&"fall_ko", &"fall_dead", &"fall_front"]:
 		ap.play(n, 0.0)
 		ap.seek(ap.get_animation(n).length, true)
 		var hy := (sk.global_transform * sk.get_bone_global_pose(head)).origin.y
@@ -70,7 +71,10 @@ static func _poses(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
 	t._check(toes.y > 0.1 and _at(sk, ap, &"fall_ko", 1.0, head).z < toes.z, "knocked out: on the back, toes up")
 	toes = (_at(sk, ap, &"fall_dead", 1.0, balls[0]) + _at(sk, ap, &"fall_dead", 1.0, balls[1])) * 0.5
 	t._check(_at(sk, ap, &"fall_dead", 1.0, head).z > toes.z, "dead: forward, on the face")
+	toes = (_at(sk, ap, &"fall_front", 1.0, balls[0]) + _at(sk, ap, &"fall_front", 1.0, balls[1])) * 0.5
+	t._check(_at(sk, ap, &"fall_front", 1.0, head).z > toes.z + 1.0, "struck from behind: forward, on the face")
 	for b in [head, pelvis]:
+		t._check(_at(sk, ap, &"fall_front", 1.0, b).distance_to(_at(sk, ap, &"get_up_front", 0.0, b)) < 0.15, "...and up from there")
 		t._check(_at(sk, ap, &"fall_ko", 1.0, b).distance_to(_at(sk, ap, &"get_up", 0.0, b)) < 0.15, "getting up starts where the fall ended")
 	# No move is another one over again, forward or backward.
 	var hands := [sk.find_bone("Bip01 L Hand"), sk.find_bone("Bip01 R Hand"), head]
