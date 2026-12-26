@@ -599,7 +599,7 @@ func leaving() -> float:
 	return _boarding.total() - _boarding.t if _boarding else 0.0
 
 func _step_out(delta: float) -> void:
-	var car: Node3D = _boarding.car
+	var car = _boarding.car  # untyped: it may be gone
 	if is_instance_valid(car) and not car.is_queued_for_deletion() and not is_down():
 		_boarding.step(delta)
 	else:

@@ -218,6 +218,14 @@ static func _in_and_out(t: SceneTree) -> void:
 		await t.physics_frame
 	c._process(1.0)
 	t._check(c.is_on_floor() and absf(c.seen_transform().origin.y) < 0.02, "the wheels stand on the ground (%.2f m)" % c.seen_transform().origin.y)
+	# A car that is gone while they get out of it leaves them standing.
+	p.global_position = c.global_position + Vector3(1.9, 0.15, 0)
+	t._check(p.enter_car(c), "in once more")
+	while p._boarding != null:
+		p._climb_in(DT)
+	t._check(p.exit_car() and p._boarding != null, "and on the way out")
 	c.free()
+	p._step_out(DT, p.global_position)
+	t._check(p._boarding == null, "the car gone from under them: on their feet")
 	p.free()
 	ground.free()

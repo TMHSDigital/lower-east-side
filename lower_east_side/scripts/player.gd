@@ -1130,7 +1130,7 @@ func _climb_out(car: Node3D, spot: Vector3, show: bool, leaping: bool) -> void:
 
 ## Where the body is seen on the way out of `car`, between its seat and where they stand.
 func _step_out(delta: float, drawn: Vector3) -> void:
-	var car: Node3D = _boarding.car
+	var car = _boarding.car  # untyped: it may be gone
 	if not is_instance_valid(car) or car.is_queued_for_deletion() or health.is_down() or _rising <= 0.0 and not _boarding.leap:
 		_boarding.t = INF
 	else:
