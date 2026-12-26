@@ -578,7 +578,7 @@ static func materials() -> Array:
 static func _look(what: int) -> ShaderMaterial:
 	var key := "look %d" % what
 	if not _kept.has(key):
-		var m := _material("dressing")
+		var m := _material("awning" if what == 1 else "dressing")
 		m.set_shader_parameter("what", what)
 		var pic: Resource = Art.first([DIR + "props.webp"]) if what == 0 else Art.first([DIR + "neon.webp"]) if what == 2 else null
 		if pic:
