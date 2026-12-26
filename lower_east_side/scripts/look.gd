@@ -349,11 +349,16 @@ static func size_of(holder: Node) -> float:
 ## are. `seat` is the height of the car's seat point, where the holder is, and `cab` says how high
 ## its floor is and how much room there is above it (cars.gd).
 static func sit(holder: Node3D, seat: float, cab: Dictionary) -> void:
+	var fit := seated(holder, seat, cab)
+	holder.scale = Vector3.ONE * fit.x
+	holder.position.y = fit.y
+	Art.play(holder, &"sit_drive", 1.0, 0.0)
+
+## How large they are drawn at the wheel, and how high above the seat point.
+static func seated(holder: Node3D, seat: float, cab: Dictionary) -> Vector2:
 	var size := size_of(holder)
 	var k := minf(1.0, cab.room / ((SIT_HIGH - SIT_LOW) * size))
-	holder.scale = Vector3.ONE * k
-	holder.position.y = cab.floor - seat - SIT_LOW * size * k
-	Art.play(holder, &"sit_drive", 1.0, 0.0)
+	return Vector2(k, cab.floor - seat - SIT_LOW * size * k)
 
 static func stand(holder: Node3D) -> void:
 	holder.scale = Vector3.ONE

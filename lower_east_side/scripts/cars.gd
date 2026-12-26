@@ -6,15 +6,15 @@ extends RefCounted
 
 const DIR := "res://assets/cars/"
 ## `head` and `tail`: [how far from the middle, height, how far along, width, height of the lamp].
-## `floor` and `room`: the height of the floor under the driver's feet, and from there to the roof. `wheels`: [how far from the middle, their radius, the front axle, the rear axle].
+## `floor` and `room`: the height of the floor under the driver's feet, and from there to the roof. `seat`: how far along whoever drives has their feet under them. `wheels`: [how far from the middle, their radius, the front axle, the rear axle].
 const MODELS := {
-	"sedan80": {"head": [0.56, 0.66, 2.24, 0.33, 0.15], "tail": [0.62, 0.66, -2.27, 0.23, 0.22], "floor": 0.12, "room": 1.16, "wheels": [0.71, 0.298, 1.39, -1.165]},
-	"wagon84": {"head": [0.59, 0.71, 2.08, 0.29, 0.1], "tail": [0.66, 0.71, -2.29, 0.12, 0.27], "floor": 0.12, "room": 1.2, "wheels": [0.73, 0.31, 1.379, -1.209]},
-	"sedan88": {"head": [0.55, 0.67, 2.21, 0.44, 0.12], "tail": [0.48, 0.72, -2.27, 0.59, 0.12], "floor": 0.12, "room": 1.16, "wheels": [0.74, 0.326, 1.301, -1.31]},
-	"sedan86": {"head": [0.59, 0.68, 2.03, 0.21, 0.12], "tail": [0.56, 0.79, -2.11, 0.42, 0.11], "floor": 0.12, "room": 1.18, "wheels": [0.718, 0.3, 1.355, -1.164]},
-	"van92": {"head": [0.66, 1.03, 2.41, 0.31, 0.1], "tail": [0.75, 0.97, -2.42, 0.16, 0.21], "floor": 0.5, "room": 1.4, "wheels": [0.817, 0.357, 1.771, -1.364]},
-	"box95": {"head": [0.79, 0.9, 3.0, 0.61, 0.25], "tail": [0.83, 0.65, -3.06, 0.39, 0.11], "floor": 0.8, "room": 1.4, "wheels": [0.945, 0.405, 1.9, -1.653]},
-	"pickup89": {"head": [0.56, 0.79, 2.25, 0.32, 0.17], "tail": [0.67, 0.78, -2.25, 0.08, 0.24], "floor": 0.4, "room": 1.2, "wheels": [0.653, 0.352, 1.571, -1.1435]},
+	"sedan80": {"head": [0.56, 0.66, 2.24, 0.33, 0.15], "tail": [0.62, 0.66, -2.27, 0.23, 0.22], "floor": 0.12, "room": 1.16, "seat": 0.35, "wheels": [0.71, 0.298, 1.39, -1.165]},
+	"wagon84": {"head": [0.59, 0.71, 2.08, 0.29, 0.1], "tail": [0.66, 0.71, -2.29, 0.12, 0.27], "floor": 0.12, "room": 1.2, "seat": 0.33, "wheels": [0.73, 0.31, 1.379, -1.209]},
+	"sedan88": {"head": [0.55, 0.67, 2.21, 0.44, 0.12], "tail": [0.48, 0.72, -2.27, 0.59, 0.12], "floor": 0.12, "room": 1.16, "seat": 0.4, "wheels": [0.74, 0.326, 1.301, -1.31]},
+	"sedan86": {"head": [0.59, 0.68, 2.03, 0.21, 0.12], "tail": [0.56, 0.79, -2.11, 0.42, 0.11], "floor": 0.12, "room": 1.18, "seat": 0.4, "wheels": [0.718, 0.3, 1.355, -1.164]},
+	"van92": {"head": [0.66, 1.03, 2.41, 0.31, 0.1], "tail": [0.75, 0.97, -2.42, 0.16, 0.21], "floor": 0.5, "room": 1.4, "seat": 1.36, "wheels": [0.817, 0.357, 1.771, -1.364]},
+	"box95": {"head": [0.79, 0.9, 3.0, 0.61, 0.25], "tail": [0.83, 0.65, -3.06, 0.39, 0.11], "floor": 0.8, "room": 1.4, "seat": 2.06, "wheels": [0.945, 0.405, 1.9, -1.653]},
+	"pickup89": {"head": [0.56, 0.79, 2.25, 0.32, 0.17], "tail": [0.67, 0.78, -2.25, 0.08, 0.24], "floor": 0.4, "room": 1.2, "seat": 0.54, "wheels": [0.653, 0.352, 1.571, -1.1435]},
 }
 ## The same car in another coat: the model it takes its lamps and its seat from.
 const COATS := {"taxi80": "sedan80", "cop80": "sedan80"}

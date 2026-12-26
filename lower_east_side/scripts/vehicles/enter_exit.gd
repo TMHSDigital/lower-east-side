@@ -8,6 +8,7 @@ extends RefCounted
 
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Thrown := preload("res://scripts/thrown.gd")
 const Controls := preload("res://scripts/controls.gd")
 
 const REACH := 1.6  # metres from a car's side within which you can get in
@@ -82,7 +83,7 @@ static func take(car: Node3D, player: Node3D) -> Node3D:
 			GameState.toast.emit("Stole a car.%s Heat's up." % (" The alarm went off!" if car.alarm else ""))
 		_:
 			d = _spawn(car, car.model_copy())
-			_driver_flees(car, player)
+			_driver_flees(car, player, d)
 			car.respawn_away(Vector2(player.global_position.x, player.global_position.z))
 			GameState.add_heat_event(&"carjack")
 			Pedestrian.react_to_crime(tree, d.global_position)
@@ -102,9 +103,10 @@ static func _spawn(from: Node3D, model: Node3D) -> Node3D:
 	from.get_parent().add_child(d)
 	return d
 
-## The carjacked driver: a walker on the sidewalk on the car's right, running from the
-## player for a good while, who leaves once the player is far off.
-static func _driver_flees(tc: Node3D, player: Node3D) -> void:
+## The carjacked driver: gets out by the door away from the player (by the player's own, first,
+## if there is no room on the other side), runs to the sidewalk and along it for a good while, and
+## leaves once the player is far off. `d` is the car they get out of.
+static func _driver_flees(tc: Node3D, player: Node3D, d: Node3D) -> void:
 	if tc.path.size() < 2:
 		return
 	var walk: Array = [tc.path, tc.half_width] if tc.street.get("foot", true) else _verge(tc)
@@ -125,6 +127,14 @@ static func _driver_flees(tc: Node3D, player: Node3D) -> void:
 		var t: float = tc._t if tc._dir == 1 else seg_len - tc._t
 		ped.start(tc.path, tc.half_width, seg, 1.0 if tc._dir == 1 else -1.0, tc._dir, clampf(t, 0.0, seg_len))
 	ped.flee_from(player.global_position, Pedestrian.GET_UP_FLEE)
+	var near := 1.0 if (d.global_transform.affine_inverse() * player.global_position).x >= -0.2 else -1.0
+	for side in [-near, near]:
+		var spot: Vector3 = d.door_spot(side)
+		if d.spot_ok(spot) or side == near:
+			ped.leave_car(d, side, spot)
+			if side == near:
+				d.set_meta("driver_out", ped.leaving())
+			return
 
 const VERGE_BACK := 10.0  # metres
 const VERGE_ON := 45.0
@@ -136,6 +146,7 @@ static func _verge(tc: Node3D) -> Array:
 	var e: Array = tc.seg_ends()
 	var fwd: Vector2 = (e[1] - e[0]).normalized()
 	var here := Vector2(tc.global_position.x, tc.global_position.z)
+	var behind := []  # the nearest, if there is a railing or a wall before every one
 	for off in range(6, 26):
 		for side in [1.0, -1.0]:
 			var a: Vector2 = here + fwd.orthogonal() * float(off) * side - fwd * VERGE_BACK
@@ -146,6 +157,13 @@ static func _verge(tc: Node3D) -> Array:
 				if (DrivableCar.roads != null and DrivableCar.roads.on_road(p, 0.5)) or (tc.open_check.is_valid() and not tc.open_check.call(p)):
 					clear = false
 					break
-			if clear:
-				return [PackedVector2Array([a, b]), -Pedestrian.CURB]
-	return []
+			if not clear:
+				continue
+			var line := [PackedVector2Array([a, b]), -Pedestrian.CURB]
+			var to: Vector2 = here + fwd.orthogonal() * float(off) * side
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(here.x, 0.6, here.y), Vector3(to.x, 0.6, to.y), Thrown.HARD, [tc.get_rid()] if tc is CollisionObject3D else [])
+			if tc.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				return line
+			if behind.is_empty():
+				behind = line
+	return behind

@@ -26,6 +26,8 @@ const Damage := preload("res://scripts/combat/damage.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
 const Steps := preload("res://scripts/steps.gd")
 const Thrown := preload("res://scripts/thrown.gd")
+const Cars := preload("res://scripts/cars.gd")
+const Boarding := preload("res://scripts/vehicles/boarding.gd")
 
 const SPEED := 1.4  # m/s, a stroll
 const CURB := 1.8  # metres outside the roadway edge
@@ -48,6 +50,8 @@ const UMBRELLA_SHARE := 0.5  # share of walkers who carry an umbrella
 const UMBRELLA_UP := 0.25  # rain strength at which they put it up...
 const UMBRELLA_DOWN := 0.1  # ...and below which they fold it again
 const UMBRELLA_COLORS := [Color(0.06, 0.06, 0.07), Color(0.1, 0.14, 0.3), Color(0.45, 0.08, 0.08), Color(0.12, 0.25, 0.16)]
+const OVER_TIME := 0.6  # seconds to get over a barrier...
+const OVER_HIGH := 0.8  # ...and how high they go, meters
 const MAX_HP := 30.0
 const STAGGER_TIME := 1.0  # seconds a walker stays open to a takedown after a blow
 const KO_GET_UP := 6.0  # seconds a knocked-out walker lies there
@@ -99,6 +103,9 @@ var _body: StaticBody3D
 var leave_when_far := false  # a carjacked driver: gone once far behind the player, not moved near them
 var _throw: Thrown  # hit by a car and not come to rest yet
 var _face_down := false  # fell forward, struck from behind
+var _boarding = null  # getting out of a car that was taken from them (vehicles/boarding.gd)
+var _spot := Vector3.ZERO  # where they stand after it
+var _over := 0.0  # seconds left of climbing over a barrier
 var _back := false  # up again off their line, on the way back to it
 var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
 
@@ -386,6 +393,9 @@ func _physics_process(delta: float) -> void:
 	if _parked:
 		_retry_respawn(delta)
 		return
+	if _boarding != null:
+		_step_out(delta)
+		return
 	if is_down():
 		if _throw:
 			_fly(delta)
@@ -571,6 +581,44 @@ func _fall(forward: bool) -> void:
 	if _model:
 		Art.play(_model, &"fall_dead" if health.outcome() == &"killed" else &"fall_front" if forward else &"fall_ko", 1.0, 0.1)
 
+## Out of `car`, their own until now, by the door on `door_side`, to stand at `spot`; from there
+## they run to their line.
+func leave_car(car: Node3D, door_side: float, spot: Vector3) -> void:
+	if _model == null:
+		return
+	_boarding = Boarding.out_of(car, _model, door_side)
+	_spot = Vector3(spot.x, 0.0, spot.z)
+	_model.position.y = 0.0
+	add_to_group("lying")  # traffic waits for them
+	Look.sit(_model, car.seat().y, Cars.about(car.model))
+	_model.position.y = 0.0
+	_step_out(0.0)
+
+## Seconds until they are out of the car.
+func leaving() -> float:
+	return _boarding.total() - _boarding.t if _boarding else 0.0
+
+func _step_out(delta: float) -> void:
+	var car: Node3D = _boarding.car
+	if is_instance_valid(car) and not car.is_queued_for_deletion() and not is_down():
+		_boarding.step(delta)
+	else:
+		_boarding.t = INF
+	if _boarding.done():
+		if is_instance_valid(car):
+			car.body.open_door(_boarding.side, false)
+		_boarding = null
+		Look.stand(_model)
+		rotation = Vector3(0.0, rotation.y, 0.0)
+		_put(_spot)
+		_model.position.y = Ground.height_at(Vector2(_spot.x, _spot.z))
+		_find_line()
+		_back = true
+		_anim = -2.0
+		return
+	var there := Transform3D(Basis(Vector3.UP, car.global_rotation.y + _boarding.side * PI * 0.5), _spot + Vector3(0, Ground.height_at(Vector2(_spot.x, _spot.z)), 0))
+	global_transform = (car.seen_transform() * car.body.lean() * _boarding.pose()).interpolate_with(there, _boarding.landed())
+
 ## The stretch of sidewalk nearest to where they are now is their line from here on, and they go to it.
 func _find_line() -> void:
 	var here := Vector2(position.x, position.z)
@@ -602,7 +650,9 @@ func _go_back(delta: float) -> void:
 		var side_step := on.cross(Vector3.UP) * 0.35
 		var space := get_world_3d().direct_space_state
 		for s in [side_step, -side_step]:
-			if space.intersect_ray(PhysicsRayQueryParameters3D.create(from + s, from + s + on * 1.1, Thrown.HARD)):
+			if _over <= 0.0 and _boxed(space, from + s, on * 1.1) and not _boxed(space, from + Vector3(0, OVER_HIGH, 0), on * 2.5):
+				_over = OVER_TIME  # a barrier no higher than their chest: over it
+			if _over <= 0.0 and space.intersect_ray(PhysicsRayQueryParameters3D.create(from + s, from + s + on * 1.1, Thrown.HARD)):
 				way = Vector2(heading3().x, heading3().z)
 				_t = clampf(_t + _dir * RUN_SPEED * delta, 0.0, _seg_len())
 				if _t <= 0.0 or _t >= _seg_len():
@@ -615,11 +665,17 @@ func _go_back(delta: float) -> void:
 	if _model:
 		Look.move(_model, RUN_SPEED)
 		Ground.follow(_model, position, delta)
+		if _over > 0.0:
+			_over = maxf(0.0, _over - delta)
+			_model.position.y = OVER_HIGH * sin(PI * (1.0 - _over / OVER_TIME))
 	_anim = RUN_SPEED
 	if _dodge.length() < 0.15:
 		_back = false
 		_hit_from = Vector3(way.x, 0.0, way.y)  # turned into their way gently, not in one frame
 		remove_from_group("lying")
+
+static func _boxed(space: PhysicsDirectSpaceState3D, from: Vector3, by: Vector3) -> bool:
+	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + by, Thrown.HARD)).is_empty()
 
 func _struck(source: Node) -> void:
 	if source is Node3D and source.is_inside_tree() and is_inside_tree():

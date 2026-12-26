@@ -745,7 +745,7 @@ static func _by_the_railing(t: SceneTree, city: Node3D) -> void:
 		player.free()
 		car.free()
 
-## A driver carjacked on the FDR runs off beside it, not along it.
+## A driver carjacked on the FDR gets out, runs off it the short way and on beside it, not along it.
 static func _driver_runs(t: SceneTree, b, city: Node3D, places) -> void:
 	var player := Node3D.new()
 	city.add_child(player)
@@ -760,16 +760,26 @@ static func _driver_runs(t: SceneTree, b, city: Node3D, places) -> void:
 		car.start(tp.pts, tp.w * 0.5, tp.pts.size() / 2 - 1, 1)
 		player.global_position = car.global_position + Vector3(2, 0, 0)
 		var before := t.get_nodes_in_group("pedestrians")
-		EnterExit._driver_flees(car, player)
+		var taken: Node3D = EnterExit._spawn(car, car.model_copy())
+		EnterExit._driver_flees(car, player, taken)
 		for ped in t.get_nodes_in_group("pedestrians"):
 			if ped in before:
 				continue
 			ran += 1
-			for i in 90:
+			t._check(ped._boarding != null and EnterExit.box_distance(taken, ped.global_position) == 0.0, "they start out in their seat")
+			var off := 0  # steps on their line beside the road; the way there may cross a median
+			for i in 720:
 				ped._physics_process(1.0 / 60.0)
-				if b.roads.on_road(Vector2(ped.position.x, ped.position.z), 0.0):
-					bad.append(ped.position.round())
+				var there := Vector2(ped.position.x, ped.position.z)
+				if not ped._back and ped._boarding == null and not b.roads.on_road(there, 0.0):
+					off += 1
+				elif off > 0 or i == 719:
+					bad.append([ped.position.round(), i, off])
+					break
+				if off > 90:
+					break
 			ped.free()
+		taken.free()
 		car.free()
 	t._check(ran > 2 and bad.is_empty(), "a driver carjacked on the FDR runs along beside it (%d ran, on the road at %s)" % [ran, bad.slice(0, 3)])
 	player.free()

@@ -176,16 +176,40 @@ static func _in_and_out(t: SceneTree) -> void:
 	p.set_process(false)
 	await t.physics_frame
 	await t.physics_frame
-	t._check(p.enter_car(c) and Art.anim_player(p._model).current_animation == "car_enter", "getting in has a move of its own")
+	t._check(p.enter_car(c) and p._boarding != null, "getting in has a move of its own")
 	Input.action_press("move_forward")
 	t._check(p.drive_controls() == [0.0, 0.0, true], "no driving off before sitting")
 	var frames := 0
-	while p._climb > 0.0 and frames < 100:
+	var roof: float = Cars.about(c.model).floor + Cars.about(c.model).room
+	var sk: Skeleton3D = p._model.find_children("*", "Skeleton3D", true, false)[0]
+	var through := 0.0  # meters a head was above the roof while it was under it
+	var wide := 0.0
+	while p._boarding != null and frames < 200:
 		p._climb_in(DT)
+		c.body._process(DT)
+		p._seat_visual()
+		Art.anim_player(p._model).advance(DT)
+		var head: Vector3 = c.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))).origin
+		if absf(head.x) < 0.6:
+			through = maxf(through, head.y + 0.12 - roof)
+		wide = maxf(wide, c.body.door_open(1.0))
 		frames += 1
-	t._check(frames * DT < 0.5 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
+	t._check(wide == 1.0 and through <= 0.0, "through the open door, with the head never through the roof (%.2f m over it)" % through)
+	for i in 60:
+		c.body._process(DT)
+	t._check(c.body.door_open(1.0) == 0.0 and c.body._doors.is_empty(), "the door is shut behind them, and the car in one piece again")
+	t._check(frames * DT < 1.8 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
 	Input.action_release("move_forward")
-	t._check(p.exit_car() and Art.anim_player(p._model).current_animation == "car_exit" and p.global_position.distance_to(at) > 1.2, "and out again beside it")
+	t._check(p.exit_car() and Art.anim_player(p._model).current_animation == "sit_drive" and p.global_position.distance_to(at) > 1.2 and p._rising > 0.5, "and out again beside it, from the seat")
+	frames = 0
+	var seen: Vector3 = p._visual.global_position
+	var jump := 0.0
+	while p._boarding != null and frames < 200:
+		p._step_out(DT, p.global_position)
+		jump = maxf(jump, p._visual.global_position.distance_to(seen) if frames > 0 else 0.0)
+		seen = p._visual.global_position
+		frames += 1
+	t._check(frames * DT < 2.0 and jump < 0.12 and p._visual.global_position.distance_to(p.global_position) < 0.05, "on their feet where they stand after %.2f s, without a jump (%.2f m in a step)" % [frames * DT, jump])
 	p.free()
 	c.free()
 	ground.free()

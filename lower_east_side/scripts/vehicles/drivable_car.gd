@@ -75,8 +75,9 @@ const CURB_SEEN := 80.0  # and this far from the curb it was taken from, where i
 const EXIT_SIDE := 1.75  # metres from the middle to where you stand after getting out
 const EXIT_SEARCH := 4.0  # how far around the car a free spot is looked for
 const NO_SPOT := Vector3(INF, INF, INF)
-## Where the driver sits (car space, +Z forward, the driver on the left at +X).
-const SEAT := Vector3(0.38, 0.15, -0.1)
+## Where the driver sits (car space, +Z forward, the driver on the left at +X); how far along is
+## the model's own (Cars.MODELS), so seat() is the one to ask.
+const SEAT := Vector3(0.38, 0.15, 0.35)
 
 ## The outline cars stay inside (world/outline.gd; main.gd sets it); empty for no edge.
 static var edge := PackedVector2Array()
@@ -336,11 +337,19 @@ func vacate(force := false) -> Vector3:
 func exit_spot() -> Vector3:
 	var curb := curb_side()
 	for s in [curb, -curb]:
-		var p := global_transform * Vector3(s * EXIT_SIDE, 0, SEAT.z)
-		p.y = global_position.y
+		var p := door_spot(s)
 		if spot_ok(p):
 			return p
 	return _search_spot(EXIT_SEARCH)
+
+func seat() -> Vector3:
+	return Vector3(SEAT.x, SEAT.y, Cars.about(model).seat)
+
+## Where whoever got out by the door on this side stands, clear of it while it is open.
+func door_spot(side: float) -> Vector3:
+	var p := global_transform * Vector3(side * EXIT_SIDE, 0, body.door(side).back - 0.2)
+	p.y = global_position.y
+	return p
 
 ## Which side of the car is the curb: +1 (the driver's side, +X) or -1. The side whose
 ## pavement is off the street, by the road grid; the passenger's side if both or neither.
@@ -453,6 +462,10 @@ func drawn_transform() -> Transform3D:
 		_tick_to = global_transform
 	return _tick_from.interpolate_with(_tick_to, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
 
+## ...and as it is seen, on a roadway that lies lower than the physics' ground.
+func seen_transform() -> Transform3D:
+	return drawn_transform().translated(Vector3(0, _drop, 0))
+
 func _end_tick() -> void:
 	var now := global_transform
 	_tick_from = _tick_to if now.origin.distance_to(_tick_to.origin) < 3.0 else now
@@ -461,7 +474,7 @@ func _end_tick() -> void:
 func _process(delta: float) -> void:
 	if _visual:
 		_drop = move_toward(_drop, Ground.height_at(Vector2(global_position.x, global_position.z)) if is_on_floor() else _drop, delta * 0.9)
-		_visual.transform = global_transform.affine_inverse() * drawn_transform().translated(Vector3(0, _drop, 0))
+		_visual.transform = global_transform.affine_inverse() * seen_transform()
 	var night := TrafficCar.lit > 0.01
 	if _light_mesh:
 		_light_mesh.visible = night and occupant != null and not is_wrecked()
@@ -664,7 +677,7 @@ func _after_move(delta: float) -> void:
 	if absf(speed) > 1.0:
 		_people(delta)
 	if occupant != null and is_instance_valid(occupant):
-		occupant.global_transform = global_transform * Transform3D(Basis(), SEAT)
+		occupant.global_transform = global_transform * Transform3D(Basis(), seat())
 
 ## True if the car is inside a building (it was pushed or placed into one): a roof over
 ## it, and walls round it at car height on all four sides, met from outside (building

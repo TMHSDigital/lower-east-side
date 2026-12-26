@@ -6,6 +6,7 @@ extends Camera3D
 ## the camera in front of it. Placed every frame at the car's drawn position (between
 ## physics steps), so it is smooth at any frame rate.
 
+const Thrown := preload("res://scripts/thrown.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const NEAR_DIST := 6.2  # metres behind the car at a standstill...
 const FAR_DIST := 8.8  # ...and at top speed
@@ -17,7 +18,8 @@ const FOLLOW := 4.0  # how fast the view swings round after the car's heading, p
 const LOOK_RETURN := 1.5  # seconds after the last look before the view eases back
 const SHAKE := Vector3(0.022, 0.016, 0.035)  # radians at the worst: nod, turn, tip
 const SHAKE_FADE := 2.2  # per second
-const GET_IN := 0.45  # seconds the view takes from the sidewalk to behind the car
+const VIEW_IN := 1.0  # seconds, at least, the view takes round the car to behind it...
+const ROUND_AT := 3.6  # ...and how far it stays from its middle on the way
 const RADIUS := 0.3  # the camera keeps this far off walls
 
 var car: Node3D  # drivable_car.gd
@@ -28,7 +30,8 @@ var _idle := 99.0  # seconds since the last look
 var _snapped := false
 var _shake := 0.0  # a knock, 1 for the worst, dying away
 var _from := Transform3D()  # where the view was before the player got in...
-var _blend := 0.0  # ...and how much of it is left
+var _blend := 0.0  # ...how much of it is left...
+var _in := VIEW_IN  # ...and how long that takes
 
 ## Distance behind, height and field of view for a speed (m/s) out of `top`.
 static func framing(speed: float, top: float) -> Vector3:
@@ -41,7 +44,7 @@ func _ready() -> void:
 	fov = SLOW_FOV
 
 ## Starts following a car, straight behind it.
-func follow(c: Node3D, from := Transform3D()) -> void:
+func follow(c: Node3D, from := Transform3D(), secs := VIEW_IN) -> void:
 	if car != null and is_instance_valid(car) and car.jolted.is_connected(jolt):
 		car.jolted.disconnect(jolt)
 	car = c
@@ -49,6 +52,7 @@ func follow(c: Node3D, from := Transform3D()) -> void:
 	_shake = 0.0
 	_from = from
 	_blend = 0.0 if from == Transform3D() else 1.0
+	_in = maxf(secs, VIEW_IN)
 	_snapped = false
 	_look = 0.0
 	_tilt = 0.0
@@ -63,6 +67,25 @@ func look(dyaw: float, dpitch: float) -> void:
 	_look = wrapf(_look + dyaw, -PI, PI)
 	_tilt = clampf(_tilt + dpitch, -0.5, 0.6)
 	_idle = 0.0
+
+## Getting in: from where the view was round the car to where it goes, `k` of the way, never
+## over its roof or through it.
+func _come_round(mid: Vector3, k: float, space: PhysicsDirectSpaceState3D, skip: Array[RID]) -> void:
+	var a := _from.origin - mid
+	var b := global_position - mid
+	var flat_a := Vector2(a.x, a.z)
+	var flat_b := Vector2(b.x, b.z)
+	var yaw := lerp_angle(flat_a.angle(), flat_b.angle(), k)
+	var far := lerpf(flat_a.length(), flat_b.length(), k)
+	far = maxf(far, lerpf(flat_a.length(), ROUND_AT, minf(k * 4.0, 1.0)))
+	var at := mid + Vector3(cos(yaw) * far, lerpf(a.y, b.y, k), sin(yaw) * far)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid, at, Thrown.HARD | Waterfront.OVERHEAD, skip))
+	if not hit.is_empty() and k > 0.0:  # not through a truck next to it either
+		at = (hit.position + (mid - at).normalized() * RADIUS).lerp(at, smoothstep(0.8, 1.0, k))
+	var aim := (_from.origin - _from.basis.z * a.length()).lerp(global_position - global_basis.z * b.length(), k)
+	global_position = at
+	if aim.distance_to(at) > 0.1:
+		look_at(aim, Vector3.UP)
 
 func _process(delta: float) -> void:
 	if car == null or not is_instance_valid(car) or not current:
@@ -97,8 +120,8 @@ func _process(delta: float) -> void:
 		look_at(aim, Vector3.UP)
 	fov = lerpf(fov, f.z, 1.0 - exp(-3.0 * delta))
 	if _blend > 0.0:
-		_blend = maxf(0.0, _blend - delta / GET_IN)
-		global_transform = global_transform.interpolate_with(_from, smoothstep(0.0, 1.0, _blend))
+		_blend = maxf(0.0, _blend - delta / _in)
+		_come_round(xf.origin + Vector3(0, 1.1, 0), smoothstep(0.0, 1.0, 1.0 - _blend), space, skip)
 	if _shake > 0.0:
 		_shake = move_toward(_shake, 0.0, SHAKE_FADE * delta)
 		var at := Time.get_ticks_msec() * 0.001

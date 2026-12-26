@@ -19,6 +19,7 @@ const TURN := 14.0  # how fast the body turns to where you go, per second
 @export var ground_decel := 30.0  # a sprint stops in about a quarter of a second
 @export var air_accel := 8.0  # a jump can be steered a little, but not turned around
 
+const Boarding := preload("res://scripts/vehicles/boarding.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const HEAD_ROOM := 0.75  # a camera closer than this is inside the figure
 const CARRIED := Vector3(-0.33, 0.78, -0.06)  # where the bag hangs
@@ -57,7 +58,7 @@ const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, ab
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
-const CLIMB_TIME := 0.45  # seconds to get in
+const VIEW_OUT := 0.8  # seconds the view takes from behind the car to behind them
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -184,8 +185,7 @@ var _trigger := false  # the pad's trigger is past the point where it fires
 var _lock_pull := 0.0  # mouse travel sideways since the lock was taken, to pull off it
 var vehicle: Node3D = null  # the drivable car being driven (vehicles/drivable_car.gd), or null on foot
 var _shape: CollisionShape3D  # off while in a car
-var _climb := 0.0  # 1 beside the car to 0 in the seat
-var _climb_from := Vector3.ZERO  # where they stood, in the car's space
+var _boarding = null  # getting into the car or out of it (vehicles/boarding.gd), while it lasts
 var _out := 0.0  # how much is left of the view from behind the car, getting out
 var _out_from := Transform3D()
 var _car_cam: Camera3D  # vehicles/car_camera.gd, made on first getting in
@@ -304,7 +304,7 @@ func dress(look: Dictionary) -> void:
 	_body.visible = false
 	_in_hand = ""
 	if vehicle != null:
-		Look.sit(_model, vehicle.SEAT.y, Cars.about(vehicle.model))
+		Look.sit(_model, vehicle.seat().y, Cars.about(vehicle.model))
 
 func _footsteps(hs: float) -> void:
 	if _steps == null:
@@ -506,7 +506,7 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var side := _shoulder_room(pivot) * _aim_blend if _aim_blend > 0.01 else 0.0
 	_cam.global_transform = pivot * Transform3D(Basis(), Vector3(side, 0, 0)) * _arm.transform * Transform3D(Basis(), Vector3(0, 0, dist))
 	if _out > 0.0:
-		_out = maxf(0.0, _out - delta / CLIMB_TIME)
+		_out = maxf(0.0, _out - delta / VIEW_OUT)
 		_cam.global_transform = _cam.global_transform.interpolate_with(_out_from, smoothstep(0.0, 1.0, _out))
 	_steady = _cam.global_transform
 	_shake = move_toward(_shake, 0.0, SHAKE_FADE * delta)
@@ -934,6 +934,8 @@ func _process(delta: float) -> void:
 			hud.set_prompt("%s: Get out%s" % [Controls.drive_key(), " (wrecked)" if vehicle.is_wrecked() else ""])
 		return
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
+	if _boarding != null:
+		_step_out(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	if hud:
 		if hud.inventory != inventory:
 			hud.bind_player(inventory, health)
@@ -942,7 +944,7 @@ func _process(delta: float) -> void:
 
 ## The weapon in hand is there to see, but for at the wheel.
 func _show_weapon() -> void:
-	var want: String = "" if vehicle != null else inventory.current
+	var want: String = "" if vehicle != null or _boarding != null else inventory.current
 	if want != _in_hand and _model:
 		_in_hand = want
 		Held.show(_model, want)
@@ -1032,32 +1034,35 @@ func enter_car(car: Node3D) -> bool:
 	if d is PhysicsBody3D:
 		(d as PhysicsBody3D).add_collision_exception_with(self)
 	velocity = Vector3.ZERO
-	_climb = 1.0
-	_climb_from = d.global_transform.affine_inverse() * global_position
+	var from := d.global_transform.affine_inverse() * global_position
+	var facing := angle_difference(d.global_rotation.y, _model.global_rotation.y if _model else 0.0)
 	_nearby.clear()
 	_footsteps(0.0)
-	global_transform = d.global_transform * Transform3D(Basis(), d.SEAT)
+	global_transform = d.global_transform * Transform3D(Basis(), d.seat())
 	if _car_cam == null:
 		_car_cam = CarCamera.new()
 		_car_cam.name = "CarCamera"
 		add_child(_car_cam)
-	_car_cam.follow(d, _cam.global_transform)
-	_car_cam.current = true
 	_body.rotation.y = 0.0
 	if _model:
 		_model.rotation.y = 0.0
 		var sway := Sway.of(_model)
 		if sway:
 			sway.lean(Vector2.ZERO)
-		Art.play(_model, &"car_enter", 1.29 / CLIMB_TIME, 0.08)
-	CrashFx.play(d, "door", -8.0, 1.15)
+		_model.position.y = 0.0
+		_boarding = Boarding.into(d, _model, from, facing)
+		if d.has_meta("driver_out"):  # they come out of this door first
+			_boarding.wait = d.get_meta("driver_out")
+			d.remove_meta("driver_out")
+	_car_cam.follow(d, _cam.global_transform, _boarding.total() if _boarding else 0.5)
+	_car_cam.current = true
 	_seat_visual()
 	return true
 
 ## Gets out of the car onto open ground beside it (drivable_car.gd's vacate). With
 ## `force` (a bust or a knockout) a spot is always found. False if there is no room
 ## (still in the car) or not in one.
-func exit_car(force := false) -> bool:
+func exit_car(force := false, show := true) -> bool:
 	if vehicle == null:
 		return false
 	var car := vehicle
@@ -1065,6 +1070,7 @@ func exit_car(force := false) -> bool:
 	if spot == car.NO_SPOT:
 		GameState.toast.emit("No room to get out here.")
 		return false
+	var seated := _boarding == null
 	var going: Vector3 = car.global_basis.z * float(car.speed) if not force and "speed" in car else Vector3.ZERO
 	vehicle = null
 	if car is PhysicsBody3D:
@@ -1086,8 +1092,9 @@ func exit_car(force := false) -> bool:
 	if _model:
 		Look.stand(_model)
 		_model.rotation.y = _body.rotation.y
-		Art.play(_model, &"car_exit", 1.6, 0.1)
-	CrashFx.play(car, "door", -8.0)
+		_model.position.y = Ground.height_at(Vector2(spot.x, spot.z))
+		Look.move(_model, 0.0)
+		_climb_out(car, spot, seated and show, going.length() > TUMBLE_FROM)
 	if _car_cam:
 		_out = 1.0
 		_out_from = _car_cam.global_transform
@@ -1095,6 +1102,37 @@ func exit_car(force := false) -> bool:
 	if going.length() > TUMBLE_FROM:
 		_roll(going, (spot - car.global_position) * Vector3(1, 0, 1))
 	return true
+
+## Out by the door they now stand beside, if there is one; the feet are theirs once they are out.
+func _climb_out(car: Node3D, spot: Vector3, show: bool, leaping: bool) -> void:
+	if _boarding != null:  # still on the way in
+		car.body.open_door(_boarding.side, false)
+		_boarding = null
+	var at := car.global_transform.affine_inverse() * spot
+	if not show or health.is_down() or absf(at.z) > 2.0 or absf(at.x) > car.EXIT_SIDE + 0.1:
+		return
+	_boarding = Boarding.out_of(car, _model, signf(at.x), leaping)
+	_model.position.y = 0.0
+	_rising = _boarding.total()
+
+## Where the body is seen on the way out of `car`, between its seat and where they stand.
+func _step_out(delta: float, drawn: Vector3) -> void:
+	var car: Node3D = _boarding.car
+	if not is_instance_valid(car) or car.is_queued_for_deletion() or health.is_down() or _rising <= 0.0 and not _boarding.leap:
+		_boarding.t = INF
+	else:
+		_boarding.step(delta)
+	if _boarding.done():
+		if is_instance_valid(car):
+			car.body.open_door(_boarding.side, false)
+		_boarding = null
+		_visual.transform = Transform3D(Basis(), _visual.position)
+		Look.stand(_model)
+		_model.position.y = Ground.height_at(Vector2(global_position.x, global_position.z))
+		return
+	var there := Transform3D(_model.basis.orthonormalized(), drawn + Vector3(0, Ground.height_at(Vector2(drawn.x, drawn.z)), 0))
+	var at: Transform3D = car.seen_transform() * car.body.lean() * _boarding.pose()
+	_visual.global_transform = at.interpolate_with(there, _boarding.landed()) * Transform3D(_model.basis.orthonormalized().inverse(), Vector3.ZERO)
 
 ## What jumping out at `speed` m/s costs, in health.
 static func tumble_hurt(speed: float) -> float:
@@ -1138,7 +1176,7 @@ func _forget_floor() -> void:
 
 ## Out of the car whatever happens: for a bust, a knockout or a death in the driving seat.
 func force_exit() -> void:
-	exit_car(true)
+	exit_car(true, false)
 
 ## F: out of the car if in one, else into the car in reach. A wreck always lets you
 ## out (forced), even with no clear spot beside it: it won't drive you anywhere else.
@@ -1152,7 +1190,7 @@ func toggle_car() -> bool:
 ## handbrake]. Forward/back keys or the left stick, plus the triggers on a controller
 ## (RT gas, LT brake), and the handbrake key.
 func drive_controls() -> Array:
-	if _climb > 0.0:
+	if _boarding != null:
 		return [0.0, 0.0, true]
 	var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 	throttle += Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
@@ -1164,16 +1202,16 @@ func _seat_visual() -> void:
 	_visual.visible = true
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
-	var at: Vector3 = vehicle.SEAT.lerp(_climb_from, smoothstep(0.0, 1.0, _climb))
-	_visual.transform = global_transform.affine_inverse() * vehicle.drawn_transform() * vehicle.body.lean() * Transform3D(Basis(), at)
+	var at: Transform3D = _boarding.pose() if _boarding else Transform3D(Basis(), vehicle.seat())
+	_visual.global_transform = vehicle.seen_transform() * vehicle.body.lean() * at
 
-## Getting in: from beside the car into the seat, in CLIMB_TIME.
+## Getting in: from beside the car into the seat.
 func _climb_in(delta: float) -> void:
-	if _climb <= 0.0:
+	if _boarding == null:
 		return
-	_climb = maxf(0.0, _climb - delta / CLIMB_TIME)
-	if _climb == 0.0 and _model:
-		Look.sit(_model, vehicle.SEAT.y, Cars.about(vehicle.model))
+	_boarding.step(delta)
+	if _boarding.done():
+		_boarding = null
 
 ## Where the camera looks, in radians.
 func look_yaw() -> float:
@@ -1192,7 +1230,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_trigger = fires
 		fires = fires and not was
 	if event.is_action_pressed("enter_vehicle") and not frozen:
-		toggle_car()
+		if _boarding == null:  # one thing at a time
+			toggle_car()
 		return
 	if vehicle != null:
 		# Driving: the car reads the move keys itself; the mouse looks around.
@@ -1335,6 +1374,8 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0
 		if _tumble > 0.0:
 			_tumble_step(delta)
+			if _model and _boarding == null:
+				Ground.follow(_model, global_position, delta)
 		move_and_slide()
 		_stay_in()
 		_footsteps(0.0)
