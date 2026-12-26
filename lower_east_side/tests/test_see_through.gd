@@ -76,7 +76,7 @@ static func _wall_behind(t: SceneTree) -> void:
 		was.make_current()
 	p.free()
 
-## Real walls: straight ahead with one behind you, and aiming there and in an inner corner.
+## Real walls: backing up to one, rounding a shop's corner, and aiming in an inner corner.
 static func _walls(t: SceneTree) -> void:
 	var o := Vector3(7300, 0, 7300)
 	var walls := Node3D.new()
@@ -98,7 +98,8 @@ static func _walls(t: SceneTree) -> void:
 	p._cam.make_current()
 	await t.physics_frame
 	await t.physics_frame
-	_go(p, o + Vector3(-6, 0, -0.36), Vector3.ZERO, 120)
+	for way in [["backing up to a wall", Vector3(-6, 0, -2.8), Vector3(-6, 0, -0.36)], ["rounding a shop's corner", Vector3(4, 0, -0.36), Vector3(-3, 0, -0.36)]]:
+		_go_there(t, p, o + way[1], o + way[2], way[0])
 	t._check(absf(p._turned.x) < deg_to_rad(28.0), "with a wall behind, straight ahead is less than 28 degrees off the middle (%.0f)" % rad_to_deg(absf(p._turned.x)))
 	# Aiming with a wall behind and one beside you.
 	for at in [Vector3(-6, 0, -0.36), Vector3(19.64, 0, 19.64)]:
@@ -132,6 +133,35 @@ static func _go(p: CharacterBody3D, at: Vector3, speed: Vector3, frames: int) ->
 	for i in frames:
 		p._arm.notification(Node.NOTIFICATION_INTERNAL_PHYSICS_PROCESS)
 		p._place_camera(STEP, at)
+
+## Runs from one place to the other: you stay in the picture, clear of the minimap, and the view turns calmly.
+static func _go_there(t: SceneTree, p: CharacterBody3D, from: Vector3, to: Vector3, what: String) -> void:
+	p._arm_ready = false
+	p._cam_dist = p.ARM_LENGTH
+	var speed := (to - from).normalized() * 4.5
+	_go(p, from, Vector3.ZERO, 90)
+	var gone := 0
+	var off := 0
+	var fastest := 0.0
+	var leap := 0.0
+	var at := from
+	for i in 150:
+		var last: Transform3D = p._cam.global_transform
+		var was := at
+		at = at.move_toward(to, 4.5 * STEP)
+		_go(p, at, speed if at != to else Vector3.ZERO, 1)
+		var head: Vector3 = p._visual.global_position + Vector3(0, 1.65, 0)
+		var spot := _spot(p._cam, head)
+		if not Rect2(0, 0, 1, 1).has_point(spot) or spot.x < 0.175 and spot.y > 0.67:
+			gone += 1
+		if not p._visual.visible:
+			off += 1
+		fastest = maxf(fastest, rad_to_deg(last.basis.get_rotation_quaternion().angle_to(p._cam.global_basis.get_rotation_quaternion())) / STEP)
+		leap = maxf(leap, ((p._cam.global_position - at) - (last.origin - was)).length())
+	t._check(gone == 0, "%s, your head stays in the picture and off the minimap (gone for %d frames)" % [what, gone])
+	t._check(off == 0, "%s, you never blink out (%d frames)" % [what, off])
+	t._check(fastest <= 120.0, "%s, the view turns by no more than 120 degrees a second (%.0f)" % [what, fastest])
+	t._check(leap < 1.2, "%s, the camera does not leap (%.1f m in a frame)" % [what, leap])
 
 static func _hides(t: SceneTree) -> void:
 	var eye := Vector3(0, 2.3, 3.5)

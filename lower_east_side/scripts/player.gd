@@ -31,9 +31,11 @@ const OFF_PACE := 1.8  # meters a second at which you take that step
 const FREE_AHEAD := 0.95  # with something closer than this in front of you, you don't
 const AT_SIDE := 0.52  # radians off the middle at which it still shows you; it turns in for the rest
 const DOWN := 0.1  # and how much further down it looks, in radians
-const TURNING := 0.9  # radians a second it turns in and out at the most...
-const AIM_TURNING := 2.4  # ...and to look straight ahead for an aim
-const SIDEWAYS := 0.6  # seconds it takes to the side
+const TURNING := 2.0  # radians a second it turns in and out at the most
+const TURN_EASE := 10.0  # how quickly it gets going and comes to rest
+const SIDEWAYS := 0.4  # seconds it takes to the side
+const LOOK_AHEAD := 0.7  # seconds it looks ahead on your way for a wall that will be behind you...
+const GLIDE := 8.0  # ...and the meters a second at which it comes closer for that
 const HOLDING := 0.5  # seconds a gap in the wall has to last before it goes back into it
 const CLOSE_AIM := Vector3(0.46, 80.0, 86.0)  # aiming there: how far to the side, the field of view, and that with no room for the step
 const CLOSE_AIM_UP := 0.21
@@ -181,7 +183,11 @@ var _flew := false  # off the floor at the last step
 var _cam_dist := ARM_LENGTH
 var _left := 0.0  # 1 when it looks over the left shoulder, for want of room on the right
 var _side := 0.0  # how far to the right the camera is
+var _side_to := 0.0  # and is on its way to
 var _turned := Vector2.ZERO  # how far it has turned in (left) and down with a wall behind
+var _turn_speed := Vector2.ZERO
+var _way_on := Vector3.ZERO  # how far you get in LOOK_AHEAD seconds, going on as you do
+var _behind_soon := ARM_LENGTH  # and the room behind you a third of a second on
 var _off_wall := 0.0  # how far in front of where you stand you are drawn
 var _open := 0.0  # seconds there has been more room behind than the camera takes
 var _tight := 0.0  # how far the camera has come beside you, 0 to 1
@@ -540,8 +546,15 @@ func _end_tick() -> void:
 ## Draws the body and puts the camera at drawn, the position between physics steps.
 func _place_camera(delta: float, drawn: Vector3) -> void:
 	var pivot := Transform3D(global_transform.basis, drawn) * _pivot.transform
+	_way_on = _find_way_on(pivot)
+	_behind_soon = ARM_LENGTH
 	if _arm_ready:
+		# Round a corner the wall is there all at once: the camera comes closer before that.
+		var soon := _room_soon(pivot)
 		var room := _arm.get_hit_length()
+		if soon < _cam_dist:
+			_cam_dist = maxf(_cam_dist - GLIDE * delta, soon)
+		room = minf(room, maxf(soon, _cam_dist))
 		_open = _open + delta if room > _cam_dist + 0.05 else 0.0
 		if room <= _cam_dist or _tight < 0.5 or _open > HOLDING:  # not into every doorway you pass
 			_cam_dist = arm_distance(_cam_dist, room, delta)
@@ -567,9 +580,15 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 		dist = _way_back(from, way, dist, tight)
 		if tight > 0.0 and dist < 1.0 and _hidden(pivot.translated(step), from + way * dist):  # a pier or the edge of a house
 			dist = 0.05
-	var still := tight * (1.0 - _aim_blend)
-	var turn := Vector2(maxf(0.0, atan2(absf(_side), dist + _off_wall) - AT_SIDE) * signf(_side), minf(DOWN, maxf(0.0, _arm.rotation.x + 1.2))) * still
-	_turned += ((turn - _turned) * (1.0 - exp(-8.0 * delta))).limit_length(lerpf(TURNING, AIM_TURNING, _aim_blend) * delta)
+	# It turns for where it will be in a moment, or you would be at the edge until it has caught up.
+	if not is_inside_tree() or _arm.get_hit_length() < ARM_LENGTH - 0.05:
+		_behind_soon = minf(_behind_soon, maxf(dist - maxf(velocity.dot(pivot.basis.z), 0.0) * 0.35, 0.0))
+	var tight_soon := maxf(tight, tightness(_behind_soon))
+	var still := tight_soon * (1.0 - _aim_blend)
+	var beside := move_toward(_side, clampf(_side_to * tight_soon / maxf(tight, 0.2), -WALL_VIEW.x, WALL_VIEW.x), 0.75)
+	var turn := Vector2(maxf(0.0, atan2(absf(beside), maxf(minf(dist, _behind_soon), minf(dist, WALL_VIEW.z)) + _off_wall) - AT_SIDE) * signf(beside), minf(DOWN, maxf(0.0, _arm.rotation.x + 1.2))) * still
+	_turn_speed = (_turn_speed + ((turn - _turned) * TURN_EASE - _turn_speed * 2.0) * TURN_EASE * delta).limit_length(TURNING)
+	_turned += _turn_speed * delta
 	_cam.global_transform = Transform3D(pivot.basis * Basis(Vector3.UP, _turned.x) * _arm.transform.basis * Basis(Vector3.RIGHT, -_turned.y),
 		pivot * (Vector3(_side, up, 0) + _arm.transform.basis.z * dist))
 	if _out > 0.0:
@@ -595,6 +614,29 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 ## 1 with a wall right behind the player, 0 with room for the camera there.
 static func tightness(behind: float) -> float:
 	return 1.0 - smoothstep(TIGHT[0], TIGHT[1], behind)
+
+func _find_way_on(pivot: Transform3D) -> Vector3:
+	var way := Vector3(velocity.x, 0, velocity.z) * LOOK_AHEAD
+	if way.length() < 0.2 or not is_inside_tree():
+		return Vector3.ZERO
+	var hit := _in_the_way(pivot.origin, pivot.origin + way + way.normalized() * 0.35)
+	return way if hit.is_empty() else way.normalized() * maxf(pivot.origin.distance_to(hit.position) - 0.35, 0.0)
+
+## How long the arm may be now for what will be behind you in a moment.
+func _room_soon(pivot: Transform3D) -> float:
+	var room := ARM_LENGTH
+	if _way_on == Vector3.ZERO:
+		return room
+	var back := (pivot.basis * _arm.transform.basis).z
+	for i: int in [1, 2, 3, 4]:  # the wall may begin right after the one before
+		var from: Vector3 = pivot.origin + _way_on * i / 4.0
+		var hit := _in_the_way(from, from + back * (ARM_LENGTH + CAMERA_RADIUS))
+		if not hit.is_empty():
+			var there := maxf(from.distance_to(hit.position) - CAMERA_RADIUS, 0.0)
+			if i <= 2:
+				_behind_soon = minf(_behind_soon, there)
+			room = minf(room, there + GLIDE * LOOK_AHEAD * (i - 1) / 4.0)
+	return room
 
 ## How far you can be drawn in front of where you stand: not into somebody or something there, and
 ## not while you are busy with your hands.
@@ -636,6 +678,7 @@ func _move_aside(pivot: Transform3D, want: float, most: float, delta: float) -> 
 	if want < 0.01 and absf(_side) < 0.01:
 		_left = 0.0
 		_side = 0.0
+		_side_to = 0.0
 		return
 	var right := _shoulder_room(pivot, 1.0, most)
 	var left := _shoulder_room(pivot, -1.0, most) if right < most or _left > 0.0 else 0.0
@@ -644,6 +687,7 @@ func _move_aside(pivot: Transform3D, want: float, most: float, delta: float) -> 
 		over = 1.0  # beside a wall it stays on the side it is on, to aim it would rather be on the right
 	_left = over if absf(_side) < 0.05 else move_toward(_left, over, delta * (6.0 if _aim_blend > 0.5 else 2.5))
 	var to := lerpf(minf(right, want), -minf(left, want), smoothstep(0.0, 1.0, _left))
+	_side_to = -minf(left, want) if over > 0.5 else minf(right, want)
 	# At once out of the way of something, but gently back.
 	_side = to if absf(to) < absf(_side) or _aim_blend > 0.01 else move_toward(_side, to, delta * 3.0)
 
