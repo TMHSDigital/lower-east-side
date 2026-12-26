@@ -99,7 +99,7 @@ func use(player) -> void:
 	marker.mesh.material.albedo_color = _paint.darkened(0.5)
 	var pool: Array = ALARM_LOOT if alarm else LOOT
 	var item: String = pool[randi() % pool.size()]
-	player.carry(item)
+	player.carry(item, _reach_in(player))
 	GameState.cars_hit += 1
 	_light.visible = false
 	# People nearby run off; anyone who saw it close up is a witness. One small
@@ -111,6 +111,13 @@ func use(player) -> void:
 		GameState.toast.emit("The alarm is going off! Grabbed a %s. Get it to the fence.%s" % [item, told])
 	else:
 		GameState.toast.emit("Grabbed a %s. Take it to the fence.%s" % [item, told])
+
+## Where a hand goes in for the goods: the side window nearest to `who`.
+func _reach_in(who: Node) -> Vector3:
+	if not who is Node3D or not is_inside_tree():
+		return Vector3.INF
+	var at: Vector3 = global_transform.affine_inverse() * (who as Node3D).global_position
+	return global_transform * Vector3(0.55 * signf(at.x), 0.9, clampf(at.z, -0.5, 0.5))
 
 ## A copy of the car's fitted model, for the drivable car that replaces it; null if
 ## the car is the plain marker box (no car models installed).

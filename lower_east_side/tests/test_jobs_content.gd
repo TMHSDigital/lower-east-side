@@ -259,7 +259,7 @@ static func _roll(t: SceneTree, gs: Node) -> void:
 static func _beat_down(t: SceneTree, gs: Node) -> void:
 	var Jobs = load("res://scripts/catalog/jobs.gd")
 	var player_script := GDScript.new()
-	player_script.source_code = "extends Node3D\nvar carrying := \"\"\nfunc carry(_what) -> void:\n\tpass\n"
+	player_script.source_code = "extends Node3D\nvar carrying := \"\"\nfunc carry(_what, _at := Vector3.INF) -> void:\n\tpass\n"
 	player_script.reload()
 	var player: Node3D = player_script.new()
 	player.add_to_group("player")

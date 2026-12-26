@@ -9,6 +9,7 @@ const ONCE := {"laptop bag": "camcorder", "GPS unit": "cassette player", "phone"
 # Every few minutes of play the fence asks for one item and pays double for it.
 const WANTED_EVERY := 180.0  # seconds of play per wanted item
 
+var _guy: Node3D  # the fence himself
 var _slot := -1  # the time slot whose wanted item was last announced
 
 ## What the fence buys an item from a save as: older saves have older names. "" if he doesn't.
@@ -48,6 +49,7 @@ func _ready() -> void:
 	if guy:
 		guy.position = Vector3(0.9, 0, 0.3)
 		add_child(guy)
+		_guy = guy
 
 func prompt(player) -> String:
 	if player.carrying == "":
@@ -59,7 +61,7 @@ func use(player) -> void:
 	if player.carrying == "":
 		return
 	var item: String = player.carrying
-	player.carry("")
+	player.carry("", _guy.global_position if _guy else global_position)
 	GameState.goods_sold += 1
 	GameState.add_rep_for(&"hustle")
 	GameState.add_cash(_price(item), "sold " + item)

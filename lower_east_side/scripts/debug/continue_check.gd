@@ -243,6 +243,7 @@ func _second_pass(dt: Node, biz) -> void:
 	# Task 27: the milestones come back, and loading them shows no banner again, even
 	# after a few of GameState's checks.
 	await dt.get_tree().create_timer(GameState.MILESTONE_POLL * 3.0).timeout
+	dt._check(player.carrying == "pager" and player._load.bag.node.visible and not player._load.box.on, "and the goods are seen in their hand")
 	dt._check(GameState.milestones == want.milestones and not want.milestones.is_empty(),
 		"the milestones reached survive the restart (%s, saved %s)" % [GameState.milestones, want.milestones])
 	dt._check(hud != null and hud.milestone_log.is_empty(), "no milestone banner fires again on load (%s)" % [hud.milestone_log if hud else "no hud"])

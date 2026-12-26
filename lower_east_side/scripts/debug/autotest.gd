@@ -420,6 +420,8 @@ func _cars_and_fence() -> void:
 		car.use(p)
 		_log("car -> carrying '%s'" % p.carrying)
 		dt._check(p.carrying != "", "breaking into a car gives an item")
+		await _tree.create_timer(0.6).timeout
+		dt._check(p._load.bag.node.is_visible_in_tree(), "and it is seen on them, in the bag")
 		dt._check(GameState.heat > heat_before, "breaking into a car raises heat")
 		p.global_position = placed.fence.global_position + Vector3(0, 0.5, 0)
 		await _tree.create_timer(0.3).timeout
@@ -430,6 +432,8 @@ func _cars_and_fence() -> void:
 		placed.fence.use(p)
 		_log("sold")
 		dt._check(p.carrying == "" and GameState.cash > cash_before, "the fence buys the item")
+		await _tree.create_timer(0.1).timeout
+		dt._check(not p._load.bag.node.visible, "and the bag is no longer on them")
 	dt._calm_down()
 	# #52: the fence pays double for the item it wants right now.
 	var want: String = placed.fence.wanted()
@@ -1133,6 +1137,7 @@ func _courier() -> void:
 			await _tree.process_frame
 			await _tree.process_frame
 			var dwp := _tree.get_first_node_in_group("waypoint")
+			dt._check(p._load.box.on, "the package is seen in their arms")
 			dt._check(dwp != null and dwp.target == "job", "the waypoint points to the drop-off while the job is on")
 			dt._check(hud.job_label.visible and ":" in hud.job_label.text, "the HUD shows the objective and time left: " + hud.job_label.text)
 			var cash_pkg := GameState.cash
@@ -1149,6 +1154,7 @@ func _courier() -> void:
 			await _tree.process_frame  # process_frame fires before _process, so wait two
 			await _tree.process_frame
 			dt._check(GameState.job.is_empty() and not hud.job_label.visible and not jobs.marker.visible, "the job ends and its line goes")
+			dt._check(not p._load.box.node.visible, "and the package is out of their hands")
 			dt._check("come back" in courier.prompt(p).to_lower(), "the courier waits out a cooldown before the next run")
 		dt._calm_down()
 	await _contacts()

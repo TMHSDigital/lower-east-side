@@ -347,7 +347,7 @@ func _test_glitches() -> void:
 	gs.free()
 	# #10: a looted car gets its exact colour back when it respawns.
 	var fake := GDScript.new()
-	fake.source_code = "extends Node3D\nvar carrying := \"\"\nfunc carry(item): carrying = item\n"
+	fake.source_code = "extends Node3D\nvar carrying := \"\"\nfunc carry(item, _at := Vector3.INF): carrying = item\n"
 	fake.reload()
 	var player: Node3D = fake.new()
 	var car: Node3D = load("res://scripts/car_target.gd").new()
@@ -986,7 +986,7 @@ func _test_run_counts() -> void:
 	var state: Node = root.get_node("GameState")
 	var saved := [state.cars_hit, state.goods_sold, state.cash, state.heat]
 	var fake := GDScript.new()
-	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String) -> void:\n\tcarrying = item\n"
+	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String, _at := Vector3.INF) -> void:\n\tcarrying = item\n"
 	fake.reload()
 	var player: Node = fake.new()
 	var car: Node3D = load("res://scripts/car_target.gd").new()
@@ -1274,7 +1274,7 @@ func _test_car_fence() -> void:
 	var state: Node = root.get_node("GameState")
 	var saved := [state.cash, state.heat, state.cars_hit, state.goods_sold]
 	var fake := GDScript.new()
-	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String) -> void:\n\tcarrying = item\n"
+	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String, _at := Vector3.INF) -> void:\n\tcarrying = item\n"
 	fake.reload()
 	var player: Node = fake.new()
 	var car: Node3D = load("res://scripts/car_target.gd").new()
@@ -1434,7 +1434,7 @@ func _test_car_alarm() -> void:
 	var state: Node = root.get_node("GameState")
 	var saved := [state.heat, state.cars_hit]
 	var fake := GDScript.new()
-	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String) -> void:\n\tcarrying = item\n"
+	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String, _at := Vector3.INF) -> void:\n\tcarrying = item\n"
 	fake.reload()
 	var player: Node = fake.new()
 	var car: Node3D = CarTargetScript.new()
@@ -1530,7 +1530,7 @@ func _test_fence_wanted() -> void:
 	var state: Node = root.get_node("GameState")
 	var saved := [state.cash, state.elapsed, state.run_seed, state.goods_sold]
 	var fake := GDScript.new()
-	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String) -> void:\n\tcarrying = item\n"
+	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String, _at := Vector3.INF) -> void:\n\tcarrying = item\n"
 	fake.reload()
 	var player: Node = fake.new()
 	var fence: Node3D = FenceScript.new()
@@ -1933,7 +1933,7 @@ func _test_witnesses() -> void:
 	mid.free()
 	# A break-in: witnesses add WITNESS_HEAT once, however many, scaled down at night.
 	var fake := GDScript.new()
-	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String) -> void:\n\tcarrying = item\n"
+	fake.source_code = "extends Node\nvar carrying := \"\"\nfunc carry(item: String, _at := Vector3.INF) -> void:\n\tcarrying = item\n"
 	fake.reload()
 	var player: Node = fake.new()
 	var car: Node3D = load("res://scripts/car_target.gd").new()

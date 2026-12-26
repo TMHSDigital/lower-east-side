@@ -39,7 +39,6 @@ const GLIDE := 8.0  # ...and the meters a second at which it comes closer for th
 const HOLDING := 0.5  # seconds a gap in the wall has to last before it goes back into it
 const CLOSE_AIM := Vector3(0.46, 80.0, 86.0)  # aiming there: how far to the side, the field of view, and that with no room for the step
 const CLOSE_AIM_UP := 0.21
-const CARRIED := Vector3(-0.33, 0.78, -0.06)  # where the bag hangs
 const STICK_DEADZONE := 0.15
 const LOOK_CURVE := 2.0  # right-stick push is raised to this power: fine aim near the middle
 const ARM_LENGTH := 4.5
@@ -88,6 +87,7 @@ const Errand := preload("res://scripts/errand.gd")
 const Reach := preload("res://scripts/reach.gd")
 const Held := preload("res://scripts/held.gd")
 const Steps := preload("res://scripts/steps.gd")
+const Carrying := preload("res://scripts/carrying.gd")
 const CLOSE := 0.55  # of a weapon's reach: how near a swing steps up to its target...
 const LUNGE := 6.0  # ...at this many m/s at most
 const SWING_SLOW := 0.35  # share of the speed you keep while a swing is on its way back
@@ -175,7 +175,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _pivot: Node3D
 var _arm: SpringArm3D  # finds how far back the camera can go; the camera itself is placed in _process
 var _cam: Camera3D  # placed in world space each frame, at the drawn position
-var _visual: Node3D  # the body, model and carried box, drawn between physics steps
+var _visual: Node3D  # the body and the model, drawn between physics steps
 var _tick_from := Vector3.ZERO  # where the body was at the last two physics steps
 var _tick_to := Vector3.ZERO
 var _tick_at := Vector3.INF  # where it really was at the last one, a landing goes a little too deep
@@ -194,7 +194,7 @@ var _open := 0.0  # seconds there has been more room behind than the camera take
 var _tight := 0.0  # how far the camera has come beside you, 0 to 1
 var _arm_ready := false  # the arm measures in the physics step, so wait for its first one
 var _body: MeshInstance3D
-var _carry_mesh: MeshInstance3D
+var _load: SkeletonModifier3D  # what they carry, as it is seen (carrying.gd); null on a stand-in
 var _look := {}  # what _model wears
 var _dress_queued := false
 var _model: Node3D
@@ -305,19 +305,6 @@ func _ready() -> void:
 	_place_camera(0.0, global_position)
 	add_child(SeeThrough.new())
 
-	_carry_mesh = MeshInstance3D.new()
-	# A canvas bag at the hip, for whatever is carried.
-	var cb := CapsuleMesh.new()
-	cb.radius = 0.13
-	cb.height = 0.52
-	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.16, 0.14, 0.10)
-	cm.roughness = 0.95
-	cb.material = cm
-	_carry_mesh.mesh = Art.laid(cb)
-	_carry_mesh.position = CARRIED
-	_carry_mesh.visible = false
-	_visual.add_child(_carry_mesh)
 	add_to_group("player")
 
 	if QuietRun.may_capture_mouse():
@@ -344,6 +331,7 @@ func dress(look: Dictionary) -> void:
 	_visual.add_child(_model)
 	_body.visible = false
 	_in_hand = ""
+	_load = Carrying.on(self, _model)
 	if vehicle != null:
 		Look.sit(_model, vehicle.seat().y, Cars.about(vehicle.model))
 
@@ -380,9 +368,14 @@ const SPRINT_FOV := 76.0
 static func sprint_fov(speed: float, walk: float, sprint: float) -> float:
 	return lerpf(FOV, SPRINT_FOV, clampf((speed - walk) / maxf(sprint - walk, 0.01), 0.0, 1.0))
 
-func carry(item: String) -> void:
+## Goods in hand, or none with "". `at` is where they come from or go to, for the move to be seen.
+func carry(item: String, at := Vector3.INF) -> void:
 	carrying = item
-	_carry_mesh.visible = item != ""
+	if _load and at != Vector3.INF:
+		if item != "":
+			_load.take_goods(at)
+		else:
+			_load.give_goods(at)
 
 ## The nearest thing in reach where cash can be stashed (a business you own, the
 ## lockup), or null.
@@ -1684,6 +1677,9 @@ func _physics_process(delta: float) -> void:
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-TURN * delta))
 		if _model:
 			_model.rotation.y = _body.rotation.y
+	elif _load and _load.turning() and dir == Vector3.ZERO and _since_swing >= SWING_BACK:
+		var to: Vector3 = _load.face - global_position
+		_face(Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y)).slerp((to * Vector3(1, 0, 1)).normalized(), 1.0 - exp(-TURN * delta)))
 	move_and_slide()
 	_stay_in()
 	var hs := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z).length()
@@ -1696,7 +1692,6 @@ func _physics_process(delta: float) -> void:
 		Ground.follow(_model, global_position, delta)
 		if is_on_floor():
 			Steps.walk(_model, Vector2(velocity.x, velocity.z).length())
-	_carry_mesh.transform = Transform3D(Basis(Vector3.UP, _body.rotation.y), Basis(Vector3.UP, _body.rotation.y) * CARRIED)
 	_footsteps(hs)
 
 	if is_on_floor():
