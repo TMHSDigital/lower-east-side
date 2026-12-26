@@ -55,6 +55,22 @@ static func run(t: SceneTree) -> void:
 	var needs: int = 2 * (number_after.call("IMPORT_SECS: ") + 10) + number_after.call("run: timeout ") + 120
 	var given: int = number_after.call("timeout-minutes: ") * 60
 	t._check(needs > 720 and needs <= given, "two tries at the import and a test fit CI's job (%d of %d s)" % [needs, given])
+	# v0.1.0 failed at its very last step: GitHub doesn't find an annotated tag as tags/NAME, only
+	# by its full name. So the step is one script, which every run rehearses before the long jobs.
+	var publish := _read("tools/publish.ps1")
+	var release := _read(".github/workflows/release.yml")
+	t._check("/commits/$FullRef\"" in publish and "-notlike 'refs/*'" in publish, "refs are looked up by their full name")
+	for text in [publish, release]:
+		t._check(not "commits/tags/" in text and not "commits/heads/" in text, "and never by a short one")
+	t._check(publish.count("@options") == 2 and "'--verify-tag'" in publish, "the rehearsal and the release take the same options")
+	t._check("if (-not $Rehearse -and $Ref -notlike 'refs/tags/v*')" in publish, "only a tag can be released")
+	t._check("$nowhere = 'v0.0.0-rehearsal'" in publish, "the rehearsal asks for a tag that isn't there")
+	t._check(not "gh release" in release and not "gh api" in release, "release.yml leaves all of it to the script")
+	var publishing := release.get_slice("\n  publish:\n", 1)
+	var before := release.get_slice("\n  publish:\n", 0)
+	t._check("publish.ps1" in before.get_slice("\n  tests:\n", 0) and "-Rehearse\n" in before, "the first job rehearses the release")
+	t._check(not "contents: write" in before and "contents: write" in publishing, "and only the last one may write")
+	t._check("publish.ps1" in publishing and not "-Rehearse" in publishing and "if: github.event_name == 'push' && github.ref_type == 'tag'" in publishing, "which creates it, for a pushed tag only")
 	t._finished.append(GROUP)
 
 ## Every script of the game itself, the debug ones left out.

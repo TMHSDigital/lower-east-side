@@ -3,7 +3,7 @@
 # The Windows build is made and tried here and thrown away with the machine. The game is
 # sold and this repository is public, so never upload the build: not to the release, not
 # as a workflow artifact, not into a cache.
-# Started by hand it is a dry run: everything but the release.
+# Started by hand it is a dry run: everything but the release, which is only rehearsed.
 name: Release
 
 on:
@@ -56,6 +56,17 @@ jobs:
           ./tools/release.ps1 -Notes $version
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      # The last job's step, tried now against the real GitHub: a mistake in it shows in the
+      # first minute and in every dry run. This job can only read, so it can't create anything.
+      - name: Rehearse the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./tools/publish.ps1 -Version $env:VERSION -Ref $env:REF -Rehearse
+
   tests:
     name: Tests
     needs: check
@@ -95,16 +106,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
           VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          # The tag must still be on the commit that was tested.
-          $now = gh api "repos/$env:GH_REPO/commits/tags/$env:TAG" --jq .sha
-          if ($LASTEXITCODE -ne 0 -or $now -ne (git rev-parse HEAD)) { throw 'the tag has moved since the checks' }
-          $notes = ./tools/release.ps1 -Notes $env:VERSION
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          Set-Content notes.md $notes
-          $options = @('--verify-tag', '--title', "Lower East Side $env:VERSION", '--notes-file', 'notes.md')
-          if ($env:VERSION.StartsWith('0.')) { $options += '--prerelease' }
-          gh release create $env:TAG @options
-          exit $LASTEXITCODE
+        run: ./tools/publish.ps1 -Version $env:VERSION -Ref $env:REF

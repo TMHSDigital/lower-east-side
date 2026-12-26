@@ -12,7 +12,7 @@ You need Windows and PowerShell 7, on a clean `main` that is the same as on GitH
 
 1. `./tools/release.ps1 -Prepare 0.2.0` sets the version and moves the Unreleased entries under it. It refuses if something isn't right, and commits nothing. (0.1.0 is prepared already: start at step 3.)
 2. Read the changes with `git diff`, commit both files and push `main`.
-3. Wait until the tests on `main` have passed. To be sure of the rest, start the **Release** workflow by hand on `main` (Actions, Release, Run workflow): that is a dry run, which does everything except create the release.
+3. Wait until the tests on `main` have passed. To be sure of the rest, start the **Release** workflow by hand on `main` (Actions, Release, Run workflow): that is a dry run, which does everything except create the release. That last step is rehearsed against GitHub, with the same script (`tools/publish.ps1`) and nothing created.
 4. Tag the commit and push the tag. This is what starts the release:
 
    ```sh
@@ -29,6 +29,7 @@ The workflow checks that the tag fits the version and the changelog and that the
 Nothing has been published: the release is created last, in one step.
 
 - **A hiccup** (a download, a machine): open the run and choose "Re-run failed jobs".
+- **The workflow itself was broken:** running the jobs again doesn't help, because a run always uses the files of the tagged commit. Fix it on `main` and go on as for a broken build, below.
 - **The tag was wrong** (it doesn't fit the version, or the commit isn't on `main`): delete it with `git push origin :refs/tags/v0.2.0` and `git tag -d v0.2.0`, and tag the right commit.
 - **Something in the game or the build is broken:** delete the tag the same way, fix it on `main`, wait for the tests, and tag the new commit. The number can stay, because nobody has seen it.
 - **The release is out and turns out to be bad:** leave the tag and the release as they are, and bring out the next number.

@@ -17,6 +17,7 @@ tools/*
 !tools/test.ps1
 !tools/make_map.py
 !tools/release.ps1
+!tools/publish.ps1
 !tools/release_check.gd
 !tools/godot_notices.gd
 backup_*/
