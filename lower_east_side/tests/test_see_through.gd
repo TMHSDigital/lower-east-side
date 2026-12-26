@@ -17,10 +17,11 @@ static func run(t: SceneTree) -> void:
 	_wall_behind(t)
 	t._finished.append(GROUP)
 
-## With a wall right behind the player the camera has hardly any room: they stay in the picture.
+## With a wall right behind the player the camera has hardly any room. It comes beside them: you see
+## them to one side and the street ahead, it hardly looks further down, and it turns calmly.
 static func _wall_behind(t: SceneTree) -> void:
 	var P = load("res://scripts/player.gd")
-	t._check(P.tightness(0.3) == 1.0 and P.tightness(P.ARM_LENGTH) == 0.0 and P.tightness(P.AIM_ARM) == 0.0, "the camera goes up over you only with a wall behind")
+	t._check(P.tightness(0.3) == 1.0 and P.tightness(P.ARM_LENGTH) == 0.0, "the camera comes beside you only with a wall behind")
 	var p: CharacterBody3D = P.new()
 	t.root.add_child(p)
 	p.set_process(false)
@@ -29,15 +30,48 @@ static func _wall_behind(t: SceneTree) -> void:
 	var was := t.root.get_camera_3d()
 	p._cam.make_current()
 	p._arm_ready = false
-	for aiming in [0.0, 1.0]:
-		for behind in [0.1, 0.4, 0.8, 1.4, 4.5]:
+	var cam: Camera3D = p._cam
+	var place := func(behind: float, frames: int) -> Array:  # the fastest turn, degrees a second, and the lowest look
+		var fastest := 0.0
+		var lowest := 0.0
+		for i in frames:
+			var last := cam.global_basis.get_rotation_quaternion()
 			p._cam_dist = behind
-			p._aim_blend = aiming
-			for i in 60:
-				p._place_camera(STEP, p.global_position)
-			# The head, or what is held out in front of them to aim.
-			var seen: Vector3 = p.global_position + (p.global_transform.basis * Vector3(0.1, 1.4, -0.55) if aiming > 0.0 else Vector3(0, 1.6, 0))
-			t._check(p._visual.visible and p._cam.is_position_in_frustum(seen), "with %.1f m behind them you see the player%s" % [behind, " aim" if aiming > 0.0 else ""])
+			p._place_camera(STEP, p.global_position)
+			fastest = maxf(fastest, rad_to_deg(last.angle_to(cam.global_basis.get_rotation_quaternion())) / STEP)
+			lowest = maxf(lowest, rad_to_deg(asin(cam.global_basis.z.y)))
+		return [fastest, lowest]
+	place.call(4.5, 60)
+	var wide: float = t.root.get_visible_rect().size.x
+	for behind: float in [0.1, 0.4, 0.8, 4.5, 0.1, 4.5]:
+		var how: Array = place.call(behind, 120)
+		t._check(how[0] <= 60.0, "to %.1f m behind you the view turns calmly (%.0f degrees a second)" % [behind, how[0]])
+		t._check(how[1] <= 28.0, "and looks down by no more than 28 degrees (%.0f)" % how[1])
+		var all := true
+		for at in [Vector3(0, 0, -5), Vector3(0, 1.8, -5), Vector3(1, 0, -10), Vector3(1, 1.8, -10), Vector3(-1, 0, -10), Vector3(-1, 1.8, -10)]:
+			all = all and cam.is_position_in_frustum(p.global_position + at)
+		t._check(all, "with %.1f m behind you people 5 and 10 m ahead are in the picture from head to foot" % behind)
+		var head: Vector3 = p.global_position + Vector3(0, 1.7, 0)
+		var shoulders: Vector3 = p.global_position + Vector3(0, 1.4, 0)
+		t._check(p._visual.visible and cam.is_position_in_frustum(head) and cam.is_position_in_frustum(shoulders), "and so are your own head and shoulders")
+		if behind < 1.0:
+			t._check(absf(cam.unproject_position(head).x / wide - 0.5) > 0.15, "to one side (%.2f)" % (cam.unproject_position(head).x / wide))
+	# Looking around still works there: the view follows as far as the mouse goes.
+	place.call(0.1, 120)
+	var yaw := cam.global_rotation.y
+	p._pivot.rotation.y += 0.5
+	p._tilt(-0.3)
+	var up := cam.global_rotation.x
+	place.call(0.1, 1)
+	t._check(absf(wrapf(cam.global_rotation.y - yaw, -PI, PI) - 0.5) < 0.05 and absf(cam.global_rotation.x - up - 0.3) < 0.05, "the mouse turns and tilts the view there too")
+	p._pivot.rotation.y = 0.0
+	p._tilt(0.3)
+	p._aim_blend = 1.0
+	for behind: float in [0.1, 0.4, 0.8, 1.4, 4.5]:
+		place.call(behind, 120)
+		var held: Vector3 = p.global_position + Vector3(0.1, 1.4, -0.55)
+		t._check(p._visual.visible and cam.is_position_in_frustum(held), "with %.1f m behind you, you see yourself aim" % behind)
+		t._check(cam.global_basis.z.angle_to(p._pivot.global_basis * p._arm.basis.z) < 0.01, "straight ahead")
 	if was != null:
 		was.make_current()
 	p.free()
