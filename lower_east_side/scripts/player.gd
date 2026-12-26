@@ -1438,10 +1438,10 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_stay_in()
 	var hs := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z).length()
-	if _model and not blocking and not aiming and not _in_air(hs):
+	if _model and _boarding == null and not blocking and not aiming and not _in_air(hs):
 		var gun := gun_in_hand()
 		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else Melee.stance(inventory.current))
-	if _model:
+	if _model and _boarding == null:  # who is still getting out is seen in the car
 		Ground.follow(_model, global_position, delta)
 		if is_on_floor():
 			Steps.walk(_model, Vector2(velocity.x, velocity.z).length())

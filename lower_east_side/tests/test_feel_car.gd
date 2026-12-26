@@ -201,6 +201,9 @@ static func _in_and_out(t: SceneTree) -> void:
 	t._check(frames * DT < 1.8 and Art.anim_player(p._model).current_animation == "sit_drive" and p.drive_controls()[0] == 1.0, "sitting, with the pedals answering, after %.2f s" % (frames * DT))
 	Input.action_release("move_forward")
 	t._check(p.exit_car() and Art.anim_player(p._model).current_animation == "sit_drive" and p.global_position.distance_to(at) > 1.2 and p._rising > 0.5, "and out again beside it, from the seat")
+	for i in 3:
+		p._physics_process(1.0 / 60.0)
+	t._check(Art.anim_player(p._model).current_animation == "sit_drive" and p._model.position.y == 0.0, "they stay seated until the door is open")
 	frames = 0
 	var seen: Vector3 = p._visual.global_position
 	var jump := 0.0
