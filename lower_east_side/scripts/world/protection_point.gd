@@ -15,6 +15,7 @@ const CAP := 60  # what it holds before it stops filling
 var zone_id := ""
 ## The street the point is on, for its title ("" if unknown).
 var street := ""
+var corner := ""  # the street that crosses it nearest
 ## How many zones you hold, which share MOST; pushes.gd keeps it right.
 var zones_held := 1
 var _part := 0.0  # the part of a dollar paid in so far

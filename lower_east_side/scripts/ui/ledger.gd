@@ -41,18 +41,36 @@ static func snapshot(tree: SceneTree) -> Dictionary:
 			continue
 		var push_left := -1.0
 		var street := ""
+		var corner := ""
+		var at_x := 0.0
 		if pushes != null:
 			if String(pushes.active.get("zone", "")) == id:
 				push_left = pushes.time_left()
 			var point = pushes.points.get(id)
 			if point != null and is_instance_valid(point):
 				street = point.street
-		zones.append({"id": id, "name": street, "control": float(st.get("control", 0.0)), "push_left": push_left})
+				corner = point.corner
+				at_x = point.position.x
+		zones.append({"id": id, "name": street, "corner": corner, "x": at_x, "control": float(st.get("control", 0.0)), "push_left": push_left})
 		waiting += int(GameState.protection.get(id, 0))
 	zones.sort_custom(func(a, b): return a.id.naturalnocasecmp_to(b.id) < 0)
 	return {"businesses": biz, "zones": zones, "protection": waiting,
 		"protection_per_min": roundi(zones.size() * ProtectionPoint.rate_for(zones.size())),
 		"cash": GameState.cash, "stash": GameState.stash}
+
+## What a zone is called: its street, with the next corner when two of them are on one street,
+## and east or west when even that is the same.
+static func zone_name(z: Dictionary, zones: Array) -> String:
+	if String(z.name) == "":
+		return "A block"
+	var same := zones.filter(func(o): return o.id != z.id and o.name == z.name)
+	if same.is_empty() or String(z.get("corner", "")) == "":
+		return z.name
+	var out := "%s at %s" % [z.name, z.corner]
+	var twin := same.filter(func(o): return o.corner == z.corner)
+	if not twin.is_empty():
+		out += ", east" if z.x > twin[0].x else ", west"
+	return out
 
 ## The ledger's rows from a snapshot, top to bottom. Each row is {kind, cells}: kind
 ## &"title" (a section), &"head" (column names), &"row", &"owed" (what the business above
@@ -82,7 +100,7 @@ static func rows(snap: Dictionary) -> Array:
 		else:
 			out.append({"kind": &"head", "cells": ["", "Control", "Push", ""]})
 			for z in zones:
-				var name := "%s (%s)" % [z.name, z.id] if String(z.name) != "" else "Zone %s" % z.id
+				var name := zone_name(z, zones)
 				var push := "none"
 				if float(z.push_left) >= 0.0:
 					push = "%s left" % clock(float(z.push_left))

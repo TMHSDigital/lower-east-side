@@ -120,8 +120,12 @@ static func run(t: SceneTree) -> void:
 	var owing := r.filter(func(x): return x.cells[0] == Ledger.OWED)
 	t._check(owing.size() == 1 and owing[0].cells[3] == "$72" and r.find(owing[0]) == r.find_custom(func(x): return x.cells[0] == "Laundromat") + 1,
 		"upkeep owed has its own line under the business that owes it, and no other (%s)" % [owing])
-	t._check(_cells(r, "Orchard St (z3)") == ["Orchard St (z3)", "100", "none", ""], "a zone you hold: its control, no push (%s)" % [_cells(r, "Orchard St (z3)")])
-	t._check(_cells(r, "Zone z7") == ["Zone z7", "62", "1:06 left", ""], "a zone under a push: its control and the time left (%s)" % [_cells(r, "Zone z7")])
+	t._check(_cells(r, "Orchard St") == ["Orchard St", "100", "none", ""], "a zone you hold: its street, no code, its control, no push (%s)" % [_cells(r, "Orchard St")])
+	var twins := [{"id": "a", "name": "Hester Street", "corner": "Allen Street", "x": 1.0}, {"id": "b", "name": "Hester Street", "corner": "Allen Street", "x": 5.0},
+		{"id": "c", "name": "Hester Street", "corner": "Essex Street", "x": 9.0}, {"id": "d", "name": "Pike Street", "corner": "Cherry Street", "x": 9.0}]
+	t._check(twins.map(func(z): return Ledger.zone_name(z, twins)) == ["Hester Street at Allen Street, west", "Hester Street at Allen Street, east",
+		"Hester Street at Essex Street", "Pike Street"], "two zones on one street are told apart by the corner")
+	t._check(_cells(r, "A block") == ["A block", "62", "1:06 left", ""], "a zone under a push: its control and the time left (%s)" % [_cells(r, "A block")])
 	t._check(_cells(r, "Protection waiting")[3] == "$135", "protection money waiting")
 	t._check(_cells(r, "Stash")[3] == "$900" and _cells(r, "Cash on you")[3] == "$250", "totals: the cash on you and the stash")
 	t._check(_cells(r, "Income after upkeep")[3] == "$111/min", "total income: businesses and protection a minute (%s)" % [_cells(r, "Income after upkeep")])

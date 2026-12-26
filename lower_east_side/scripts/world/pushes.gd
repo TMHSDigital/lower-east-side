@@ -324,12 +324,12 @@ func gather_point(zone_id: String) -> Vector2:
 	return best
 
 ## The name of the street nearest a point ("" if the map has none).
-func street_near(at: Vector2) -> String:
+func street_near(at: Vector2, not_this := "") -> String:
 	var best := ""
 	var best_d := INF
 	for s in sign_spots:
 		var d: float = at.distance_squared_to(s.p)
-		if d < best_d:
+		if d < best_d and String(s.name) != not_this:
 			best_d = d
 			best = String(s.name)
 	return best
@@ -362,6 +362,7 @@ func _make_point(zone_id: String) -> void:
 	pp.zone_id = zone_id
 	var at: Vector2 = spot[0]
 	pp.street = street_near(at)
+	pp.corner = street_near(at, pp.street)
 	pp.position = Vector3(at.x, 0.0, at.y)
 	var face: Vector2 = spot[1]
 	pp.rotation.y = atan2(face.x, face.y)
