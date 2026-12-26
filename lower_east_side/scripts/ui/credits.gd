@@ -13,7 +13,7 @@ const ENTRIES := [
 	["The map", "Map data (c) OpenStreetMap contributors, available under the Open Database License (ODbL).\nopenstreetmap.org/copyright, opendatacommons.org/licenses/odbl/1-0"],
 	["The people", "Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft, MIT License. Changed for this game: clothes recolored, prints painted over, pictures made smaller. The license text comes with the game's files (assets/people/LICENSE-Rocketbox.txt).\nYour own character: MakeHuman and its community, CC0."],
 	["The cars", "By Daniel Zhabotinsky (sketchfab.com/DanielZhabotinsky), CC BY 4.0 (creativecommons.org/licenses/by/4.0): \"Fairheaven LT '80\", \"Fairheaven SW '84\", \"Riverside '88\", \"Kiri '86\", \"Shvan '92\", \"LCT 3000 '95\", \"Conquer '89 Pickup\". Changed for this game: badges and lettering removed or replaced, parts left out, simplified, repainted; the taxi and the patrol car are made from them."],
-	["Movement", "Universal Animation Library by Quaternius, CC0. Standing, sitting and talking: Microsoft Rocketbox, MIT License, as above."],
+	["Movement", "Universal Animation Library 1 and 2 by Quaternius and Mesh2Motion (mesh2motion.org), CC0. Standing, sitting and talking: Microsoft Rocketbox, MIT License, as above."],
 	["Sky, street and props", "Poly Haven (polyhaven.com) and ambientCG (ambientcg.com), CC0."],
 	["Sound", "Kenney (kenney.nl), CC0. The radio on the steps and the hydrant: made for this game."],
 	["Lettering", "League Gothic by The League of Moveable Type and Atkinson Hyperlegible by the Braille Institute, SIL Open Font License 1.1."],

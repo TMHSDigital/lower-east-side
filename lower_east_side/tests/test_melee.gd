@@ -88,6 +88,7 @@ static func run(t: SceneTree) -> void:
 	t._check(not Melee.is_staggered(plain), "a target with no stagger (the player) is never staggered")
 	plain.free()
 	t._check(Melee.swing_anim("bat", 1) == &"swing_2" and Melee.swing_anim("fists", 2) == &"punch_3", "bats swing, fists punch")
+	t._check(Melee.swing_anim("baton", 0) == &"baton_1" and Melee.swing_anim("baton", 1) == &"baton_2", "a baton is swung with one hand")
 
 	for n in [ahead, far, side, behind, wall, past, clear, d, e]:
 		n.queue_free()

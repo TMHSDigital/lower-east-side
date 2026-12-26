@@ -37,7 +37,7 @@ static func _contact(t: SceneTree, who: Node3D, name: String) -> void:
 	var sk: Skeleton3D = who.find_children("*", "Skeleton3D", true, false)[0]
 	for anim: StringName in Melee.BLOWS:
 		var from: float = Melee.BLOWS[anim][0]
-		var hand := "l" if anim == &"punch_1" else "r"
+		var hand := "l" if anim == &"punch_2" else "r"
 		var bone := maxi(sk.find_bone("hand_" + hand), sk.find_bone("Bip01 %s Hand" % hand.to_upper()))
 		var far := -INF
 		var when := 0.0

@@ -15,8 +15,8 @@ const WORLD_MASK := 1  # buildings, walls, parked cars: what blocks a swing's li
 const SOUND_RATE := 22050
 ## For each blow's clip: [where it starts (the slow wind-up before is left out), where the fist or
 ## the bat arrives], in seconds of the clip. Measured on the skeleton.
-const BLOWS := {&"punch_1": [0.06, 0.2], &"punch_2": [0.08, 0.27], &"punch_3": [0.09, 0.31],
-	&"swing_1": [0.2, 0.43], &"swing_2": [0.2, 0.47]}
+const BLOWS := {&"punch_1": [0.0, 0.13], &"punch_2": [0.0, 0.14], &"punch_3": [0.0, 0.165],
+	&"swing_1": [0.0, 0.207], &"swing_2": [0.0, 0.29], &"baton_1": [0.0, 0.19], &"baton_2": [0.03, 0.155]}
 const QUICK := 1.45  # the player's blows run this much faster than the clips
 const HOLD := 0.055  # seconds both stand still when a blow lands...
 const HOLD_HARD := 0.085  # ...and when it staggers or fells
@@ -122,11 +122,15 @@ static func _alarm(target: Object, source: Node) -> void:
 		load("res://scripts/street_rules.gd").fight(at.get_tree(), at.global_position)
 
 ## The animation for a swing: punches for fists and knuckles, alternating swings for
-## a bat or a baton.
+## a bat, held in both hands, or a baton, held in one.
 static func swing_anim(weapon_id: String, step: int) -> StringName:
 	if weapon_id == "bat" or weapon_id == "baton":
-		return &"swing_1" if step % 2 == 0 else &"swing_2"
+		return StringName("%s_%d" % ["swing" if weapon_id == "bat" else "baton", step % 2 + 1])
 	return StringName("punch_%d" % (step + 1))
+
+## How somebody with this weapon in hand stands ready to fight.
+static func stance(weapon_id: String) -> StringName:
+	return &"idle_bat" if weapon_id == "bat" else &"idle_fight"
 
 ## Seconds from the start of a swing to the moment it lands, with the clip at `speed`.
 static func contact_after(anim: StringName, speed := QUICK) -> float:
@@ -139,6 +143,12 @@ static func swing(figure: Node3D, anim: StringName, after: float) -> void:
 		return
 	Art.play(figure, anim, (BLOWS[anim][1] - BLOWS[anim][0]) / after, 0.05)
 	ap.seek(BLOWS[anim][0], true)
+
+## The blow is done, landed or not: the arm comes back at its own speed, however slowly it was raised.
+static func follow_through(figure: Node3D, anim: StringName) -> void:
+	var ap := Art.anim_player(figure) if figure else null
+	if ap != null and ap.current_animation == String(anim):
+		ap.speed_scale = 1.0
 
 ## What a landed blow looks like: both hold still for a blink, the one who is hit rocks away
 ## from it and is shoved back. `hard` for one that staggers or fells.

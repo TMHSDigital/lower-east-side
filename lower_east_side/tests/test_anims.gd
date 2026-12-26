@@ -7,9 +7,9 @@ extends RefCounted
 const Crowd := preload("res://scripts/crowd.gd")
 const GROUP := "anims"
 const NAMES: Array[StringName] = [&"idle", &"walk", &"run", &"punch_1", &"punch_2", &"punch_3",
-	&"swing_1", &"swing_2", &"block", &"hit", &"fall_ko", &"get_up", &"fall_dead",
+	&"swing_1", &"swing_2", &"baton_1", &"baton_2", &"idle_fight", &"idle_bat", &"block", &"hit", &"hit_head", &"fall_ko", &"get_up", &"fall_dead",
 	&"pistol_idle", &"pistol_aim", &"pistol_fire", &"pistol_reload", &"car_enter", &"car_exit", &"sit_drive"]
-const LOOPS: Array[StringName] = [&"idle", &"walk", &"run", &"pistol_idle", &"pistol_aim", &"sit_drive"]
+const LOOPS: Array[StringName] = [&"idle", &"walk", &"run", &"idle_fight", &"idle_bat", &"pistol_idle", &"pistol_aim", &"sit_drive"]
 
 static func run(t: SceneTree) -> void:
 	var holder := Crowd.person("Male_Adult_07")
@@ -53,7 +53,7 @@ static func _poses(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
 	var head := sk.find_bone("Bip01 Head")
 	var pelvis := sk.find_bone("Bip01 Pelvis")
 	var balls := [sk.find_bone("Bip01 L Toe0"), sk.find_bone("Bip01 R Toe0")]
-	for n in [&"walk", &"punch_1", &"swing_1", &"block", &"pistol_aim", &"pistol_reload"]:
+	for n in [&"walk", &"punch_1", &"swing_1", &"swing_2", &"baton_1", &"baton_2", &"idle_fight", &"idle_bat", &"block", &"pistol_aim", &"pistol_reload"]:
 		ap.play(n, 0.0)
 		ap.seek(ap.get_animation(n).length * 0.5, true)
 		var hy := (sk.global_transform * sk.get_bone_global_pose(head)).origin.y
@@ -66,3 +66,27 @@ static func _poses(t: SceneTree, holder: Node3D, ap: AnimationPlayer) -> void:
 		ap.seek(ap.get_animation(n).length, true)
 		var hy := (sk.global_transform * sk.get_bone_global_pose(head)).origin.y
 		t._check(hy < 0.5, "'%s' ends lying down (head at %.2f m)" % [n, hy])
+	var toes := (_at(sk, ap, &"fall_ko", 1.0, balls[0]) + _at(sk, ap, &"fall_ko", 1.0, balls[1])) * 0.5
+	t._check(toes.y > 0.1 and _at(sk, ap, &"fall_ko", 1.0, head).z < toes.z, "knocked out: on the back, toes up")
+	toes = (_at(sk, ap, &"fall_dead", 1.0, balls[0]) + _at(sk, ap, &"fall_dead", 1.0, balls[1])) * 0.5
+	t._check(_at(sk, ap, &"fall_dead", 1.0, head).z > toes.z, "dead: forward, on the face")
+	for b in [head, pelvis]:
+		t._check(_at(sk, ap, &"fall_ko", 1.0, b).distance_to(_at(sk, ap, &"get_up", 0.0, b)) < 0.15, "getting up starts where the fall ended")
+	# No move is another one over again, forward or backward.
+	var hands := [sk.find_bone("Bip01 L Hand"), sk.find_bone("Bip01 R Hand"), head]
+	for pair in [[&"punch_1", &"punch_2"], [&"punch_1", &"punch_3"], [&"punch_2", &"punch_3"], [&"swing_1", &"swing_2"],
+			[&"baton_1", &"baton_2"], [&"fall_ko", &"fall_dead"], [&"fall_ko", &"get_up"]]:
+		var same := 0.0
+		var back := 0.0
+		for k in 11:
+			for b in hands:
+				var p := _at(sk, ap, pair[0], k / 10.0, b)
+				same = maxf(same, p.distance_to(_at(sk, ap, pair[1], k / 10.0, b)))
+				back = maxf(back, p.distance_to(_at(sk, ap, pair[1], 1.0 - k / 10.0, b)))
+		t._check(same > 0.3 and back > 0.3, "'%s' and '%s' are different moves (%.2f m apart, %.2f backward)" % [pair[0], pair[1], same, back])
+
+## Where a bone is in the world, `part` of the way through a clip.
+static func _at(sk: Skeleton3D, ap: AnimationPlayer, clip: StringName, part: float, bone: int) -> Vector3:
+	ap.play(clip, 0.0)
+	ap.seek(ap.get_animation(clip).length * part, true)
+	return (sk.global_transform * sk.get_bone_global_pose(bone)).origin

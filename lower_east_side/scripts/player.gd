@@ -62,6 +62,7 @@ const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
 const Controls := preload("res://scripts/controls.gd")
+const GET_UP_TIME := 1.45  # seconds getting up off the ground takes
 const FIGHT_STANCE := 4.0  # seconds after a swing or a shot the player still stands ready to fight
 const Sway := preload("res://scripts/sway.gd")
 const Held := preload("res://scripts/held.gd")
@@ -90,6 +91,7 @@ const GUN_KICK := 0.022  # radians the view jumps up with a shot
 signal blow_landed(result: StringName)
 
 var _tumble := 0.0  # seconds of the roll left
+var _rising := 0.0  # seconds of getting up left: no steps and no blows until then
 var _tumble_way := Vector3.ZERO
 var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
 var _lunge := Vector3.ZERO
@@ -576,7 +578,8 @@ func _finish_down(outcome: StringName, cost: Dictionary) -> void:
 	frozen = false
 	_down_handled = false
 	if _model:
-		Art.play(_model, &"get_up", 1.0, 0.1)
+		Art.play(_model, &"get_up", 1.0, 0.0 if outcome == &"killed" else 0.1)
+		_rising = GET_UP_TIME
 
 ## Where a killed player wakes: in front of the nearest business you own, else the
 ## lockup, else where you last stood.
@@ -620,7 +623,7 @@ func _sync_inventory() -> void:
 ## of a second later; blow_landed then says what it did. Returns &"swing", or &"" if no swing
 ## could start (down, blocking, aiming, or the last swing isn't over).
 func attack() -> StringName:
-	if frozen or blocking or aiming or vehicle != null or _swing_cool > 0.0 or not _blow.is_empty():
+	if frozen or blocking or aiming or _rising > 0.0 or vehicle != null or _swing_cool > 0.0 or not _blow.is_empty():
 		return &""
 	var w := WeaponCatalog.by_id(inventory.current)
 	if w.is_empty() or w.kind != "melee":
@@ -717,7 +720,7 @@ func _swing_facing() -> Vector3:
 ## Raises or drops the guard. While it is up, melee blows land at half and you move
 ## slowly and can't swing; the block pose holds until you let go.
 func set_blocking(on: bool) -> void:
-	if on and (frozen or aiming or vehicle != null):
+	if on and (frozen or aiming or _rising > 0.0 or vehicle != null):
 		return
 	if on == blocking:
 		return
@@ -737,7 +740,7 @@ func gun_in_hand() -> bool:
 ## raising it drops a guard and snaps a lock to the nearest target in view
 ## (Targeting.best), or leaves free aim with the crosshair if there is none.
 func set_aiming(on: bool) -> void:
-	on = on and not frozen and vehicle == null and gun_in_hand()
+	on = on and not frozen and _rising <= 0.0 and vehicle == null and gun_in_hand()
 	if on == aiming:
 		return
 	aiming = on
@@ -1273,7 +1276,7 @@ func _leap(delta: float) -> void:
 	else:
 		_air_t += delta
 		velocity.y -= _gravity * PULL * delta
-	if _jump_asked > 0.0 and not frozen and not _leapt and _air_t <= JUMP_LATE:
+	if _jump_asked > 0.0 and not frozen and _rising <= 0.0 and not _leapt and _air_t <= JUMP_LATE:
 		_jump_asked = 0.0
 		_leapt = true
 		velocity.y = jump_velocity
@@ -1287,7 +1290,7 @@ func _in_air(hs: float) -> bool:
 		return false
 	if not is_on_floor():
 		_fall = velocity.y
-		if (_leapt or _air_t > 0.25) and (not ap.is_playing() or not ap.current_animation in ["jump", "jump_air", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "hit", "hit_head"]):
+		if (_leapt or _air_t > 0.25) and (not ap.is_playing() or not ap.current_animation in ["jump", "jump_air", "punch_1", "punch_2", "punch_3", "swing_1", "swing_2", "baton_1", "baton_2", "hit", "hit_head"]):
 			ap.play(&"jump_air", 0.25)
 			ap.speed_scale = 1.0
 		return _leapt or _air_t > 0.25
@@ -1337,7 +1340,8 @@ func _physics_process(delta: float) -> void:
 		_footsteps(0.0)
 		_end_tick()
 		return
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	_rising = maxf(0.0, _rising - delta)
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if _rising <= 0.0 else Vector2.ZERO
 	var dir := (_pivot.global_transform.basis * Vector3(input.x, 0, input.y))
 	dir.y = 0
 	# Keep how far the stick is pushed: a slight tilt walks slowly (#67). Keys give 1.
@@ -1380,7 +1384,7 @@ func _physics_process(delta: float) -> void:
 	var hs := Vector2(velocity.x - _shoved.x, velocity.z - _shoved.z).length()
 	if _model and not blocking and not aiming and not _in_air(hs):
 		var gun := gun_in_hand()
-		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else &"idle_fight")
+		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else Melee.stance(inventory.current))
 	if _model:
 		Ground.follow(_model, global_position, delta)
 		if is_on_floor():

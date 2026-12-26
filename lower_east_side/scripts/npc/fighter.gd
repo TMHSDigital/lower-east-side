@@ -55,7 +55,7 @@ const FLEE_GONE_DIST := 60.0  # ... and this far off, gone whatever
 const KO_GET_UP := 15.0  # seconds a knocked-out fighter lies there
 const KILLED_FADE := 20.0  # seconds a killed fighter lies there before fading
 const FADE_TIME := 1.0
-const GET_UP_TIME := 1.2  # seconds the get-up animation holds them still
+const GET_UP_TIME := 1.5  # seconds the get-up animation holds them still
 const CALL_FRIENDS_RADIUS := 20.0
 const SWING_WIND_UP := 0.25  # seconds from the start of a swing to the fist arriving, so it can be blocked
 const STEP_UP := 2.0  # m/s a swing steps up to its target at most
@@ -299,7 +299,7 @@ func _act(delta: float) -> void:
 			_melee_fight(delta, t)
 	if _model and _swing_t < 0.0 and _aim_t < 0.0 and not staggered and _hold_t <= 0.0:
 		var hs := minf(Vector2(velocity.x, velocity.z).length(), going)
-		Look.move(_model, hs, state in [State.FIGHT, State.THREATEN], &"pistol_idle" if _has_gun() else &"idle_fight")
+		Look.move(_model, hs, state in [State.FIGHT, State.THREATEN], &"pistol_idle" if _has_gun() else Melee.stance(String(loadout.get("melee", ""))))
 	_show_weapon()
 
 ## Whoever squares up or fights has their weapon out; the rest of the time it is put away.
@@ -321,6 +321,7 @@ func _melee_fight(delta: float, t: Node3D) -> void:
 		_swing_t -= delta
 		if _swing_t <= 0.001:
 			_swing_t = -1.0
+			Melee.follow_through(_model, Melee.swing_anim(String(w.id), _combo))
 			_land_swing(t, w)
 		return
 	if _cool > 0.0 or _is_down(t) or _flat_dist(t) > float(w.range) * 0.95:
@@ -450,7 +451,7 @@ func stagger(seconds: float) -> void:
 	_swing_t = -1.0
 	_aim_t = -1.0
 	if _model:
-		Art.play(_model, &"hit_head", 0.8, 0.05)
+		Art.play(_model, &"hit_head", 0.8, 0.08)
 
 func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 	if kind == Health.DamageKinds.GUN and source is Node3D:
