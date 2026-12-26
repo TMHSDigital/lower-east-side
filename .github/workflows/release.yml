@@ -65,7 +65,7 @@ jobs:
     name: Windows build, made, tried and thrown away
     needs: check
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60 # two tries at the import, 10 minutes each, have to fit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

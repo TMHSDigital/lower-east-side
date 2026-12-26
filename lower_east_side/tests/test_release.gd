@@ -49,6 +49,12 @@ static func run(t: SceneTree) -> void:
 		for line in flow.split("\n"):
 			if "uses: " in line and not "uses: ./" in line:
 				t._check(RegEx.create_from_string("@[0-9a-f]{40} ").search(line) != null, "%s pins its actions: %s" % [f, line.strip_edges()])
+	# A frozen import is tried twice: both tries, the slowest test's limit and two minutes for the rest fit the job.
+	var tests := _read(".github/workflows/tests.yml")
+	var number_after := func(what: String) -> int: return tests.get_slice(what, 1).get_slice(" ", 0).to_int()
+	var needs: int = 2 * (number_after.call("IMPORT_SECS: ") + 10) + number_after.call("run: timeout ") + 120
+	var given: int = number_after.call("timeout-minutes: ") * 60
+	t._check(needs > 720 and needs <= given, "two tries at the import and a test fit CI's job (%d of %d s)" % [needs, given])
 	t._finished.append(GROUP)
 
 ## Every script of the game itself, the debug ones left out.

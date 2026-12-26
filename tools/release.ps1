@@ -199,7 +199,7 @@ function Invoke-Quiet([string]$Exe, [string[]]$Arguments, [string]$Label, [strin
 		} finally { $env:APPDATA = $mine }
 		$null = $p.Handle  # keeps ExitCode readable after the process ends
 		$ended = $p.WaitForExit($TimeoutSec * 1000)
-		if ($ended) { $p.WaitForExit() } else { & taskkill /PID $p.Id /T /F *> $null }
+		if ($ended) { $p.WaitForExit() } else { & taskkill /PID $p.Id /T /F *> $null; $null = $p.WaitForExit(5000) }
 		$log = @(Get-Content $out) + @(Get-Content $err)
 		$log | Where-Object { $_ -match $Show } | Write-Host
 		# The engine now and then lists a few resources as still in use while it shuts down, after
@@ -209,12 +209,25 @@ function Invoke-Quiet([string]$Exe, [string[]]$Arguments, [string]$Label, [strin
 		$errors = @($log | Where-Object { $_ -match '^\s*(SCRIPT ERROR|SHADER ERROR|USER ERROR|ERROR|Parse Error)\b' -and $_ -notmatch $leftover })
 		if (-not $ended -or $p.ExitCode -ne 0 -or $errors) {
 			$log | Select-Object -Last 60 | Write-Host
-			throw "$Label $(if (-not $ended) { "took over $TimeoutSec s" } elseif ($errors) { "logged $($errors.Count) error(s), first: $($errors[0])" } else { "failed with exit code $($p.ExitCode)" })"
+			if (-not $ended) { throw [TimeoutException]::new("$Label took over $TimeoutSec s") }
+			throw "$Label $(if ($errors) { "logged $($errors.Count) error(s), first: $($errors[0])" } else { "failed with exit code $($p.ExitCode)" })"
 		}
 		if ($Needs -and $Needs -cnotin $log) { throw "$Label ended without '$Needs'" }
 	} finally {
 		if ($p -and -not $p.HasExited) { & taskkill /PID $p.Id /T /F *> $null }  # also on Ctrl+C
 		Remove-Item $out, $err -ErrorAction SilentlyContinue
+	}
+}
+
+## Imports the project. Godot froze in an import once, so a try that runs out of time is made
+## once more, from a clean .godot; an import that ends with an error fails at once.
+function Invoke-Import([string]$Godot, [string]$Project, [string]$UserData, [int]$TimeoutSec = 600) {
+	$arguments = @('--headless', '--audio-driver', 'Dummy', '--path', $Project, '--import')
+	try { Invoke-Quiet $Godot $arguments 'import' $UserData -TimeoutSec $TimeoutSec }
+	catch [TimeoutException] {
+		Write-Warning "$($_.Exception.Message); trying once more from a clean .godot"
+		Remove-Folder (Join-Path $Project '.godot')
+		Invoke-Quiet $Godot $arguments 'import, second try' $UserData -TimeoutSec $TimeoutSec
 	}
 }
 
@@ -302,7 +315,7 @@ function Invoke-Build {
 		# The committed version, in case the file here has another.
 		if ([IO.File]::ReadAllText((Join-Path $project 'project.godot')) -notmatch "(?m)^config/version=`"$([regex]::Escape($version))`"") { throw 'the version in project.godot is not committed' }
 		$quiet = @('--headless', '--audio-driver', 'Dummy', '--path', $project)
-		Invoke-Quiet $godot ($quiet + '--import') 'import' $userData
+		Invoke-Import $godot $project $userData
 		Invoke-Quiet $godot ($quiet + @('--export-release', 'Windows', (Join-Path $game $exeName))) 'export' $userData
 		if (-not (Test-Path (Join-Path $game $exeName))) { throw 'the export wrote no exe' }
 

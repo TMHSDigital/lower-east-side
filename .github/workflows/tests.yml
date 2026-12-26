@@ -19,7 +19,7 @@ jobs:
   test:
     name: Godot ${{ matrix.godot }}, ${{ matrix.check }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20 # two tries at the import and the slowest test have to fit (test_release.gd)
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +49,26 @@ jobs:
           godot --version
 
       - name: Import assets
-        run: godot --headless --path lower_east_side --import
+        env:
+          IMPORT_SECS: 360 # it takes 100 to 170 s
+        run: |
+          # Godot froze here once. Only a try that runs out of time is made again, from a
+          # clean .godot; an import that ends with an error fails at once.
+          for try in 1 2; do
+            SECONDS=0
+            code=0
+            timeout --kill-after=10 "$IMPORT_SECS" godot --headless --path lower_east_side --import || code=$?
+            if [ "$code" -eq 0 ]; then exit 0; fi
+            # timeout gives 124, or 137 if it had to kill; 137 before the limit is something else.
+            if [ "$code" -ne 124 ] && { [ "$code" -ne 137 ] || [ "$SECONDS" -lt "$IMPORT_SECS" ]; }; then
+              echo "::error::The import failed with exit code $code."
+              exit "$code"
+            fi
+            echo "::warning::Import try $try of 2 ran out of time after $IMPORT_SECS s."
+            rm -rf lower_east_side/.godot
+          done
+          echo "::error::The import ran out of time twice."
+          exit 1
 
       - name: Unit tests
         if: matrix.check == 'unit'
