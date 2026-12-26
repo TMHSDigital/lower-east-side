@@ -22,6 +22,7 @@ const Turf := preload("res://scripts/world/turf.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
+const DayNight := preload("res://scripts/day_night.gd")
 const DriveRoute := preload("res://scripts/debug/drive_route.gd")
 const HELD_UP := 40  # seconds the drive to the bridge may stand still at a time (26 s at most in 48 drives)
 const GET_ON := 60  # seconds in which the drive has to get at least GET_ON_M further: no circling, no creeping
@@ -57,7 +58,6 @@ var _turns0: Array
 var _peds: Array  # walkers at the start, to see them walk
 var _p0: Array
 var _laundromat  # null if the run has none
-var _real_elapsed := 0.0  # the clock before the night checks moved it
 var _taken_zone := ""  # the crew zone the turf section took, for the pushes section
 
 ## Logs a step and remembers it, so the watchdog can say where a stalled run stopped.
@@ -85,10 +85,10 @@ func run(debug_tools: Node, parts: Array[String]) -> void:
 func _core() -> void:
 	if not await _placement():
 		return
-	await _cars_and_fence()
+	await _by_day(_cars_and_fence)
 	await _cards_and_dice()
-	await _cops()
-	await _bodega()
+	await _by_day(_cops)
+	await _by_day(_bodega)
 	await _laundromat_buy()
 	_traffic_and_walkers()
 	await _milestones()
@@ -98,16 +98,16 @@ func _core() -> void:
 	await _night()
 	await _courier()
 	await _pickpocket()
-	await _tags()
+	await _by_day(_tags)
 	await _camera_by_wall()
-	await _witnesses()
+	await _by_day(_witnesses)
 	await _lamps()
 	await _pigeons()
 	await _outcomes()
 	await _melee()
 	await _gun()
 	await _fighter()
-	await _bystanders()
+	await _by_day(_bystanders)
 	await _cops_fight()
 	await _turf()
 	await _pushes()
@@ -120,6 +120,23 @@ func _core() -> void:
 	# #100: no street leads a car into a building, so none had to be moved out of one.
 	var rescues: int = load("res://scripts/vehicles/drivable_car.gd").rescues
 	dt._check(rescues == 0, "no car had to be rescued from inside a building (%d were)" % rescues)
+
+const SUN_OUT := 10.0  # seconds into the first day: broad daylight, and the clouds are open
+
+## Runs a section whose checks count on daylight (a crime draws less heat after dark) in the
+## morning, however late a slow machine has made it. Then the clock goes on from where it was.
+func _by_day(section: Callable) -> void:
+	var clock := GameState.elapsed
+	var morning := Upkeep.day(clock) * DayNight.CYCLE + SUN_OUT
+	await _set_clock(morning)
+	await section.call()
+	await _set_clock(clock + maxf(GameState.elapsed - morning, 0.0))
+
+## Sets the time of the run and lets the light follow.
+func _set_clock(to: float) -> void:
+	GameState.elapsed = to
+	await _tree.process_frame
+	await _tree.process_frame
 
 ## The city past the first blocks: down the FDR and South St by car, into the railing, and
 ## over a footbridge to the river. Two seconds of the game go by in each second, in the same
@@ -1085,24 +1102,23 @@ func _cops_fight() -> void:
 	p.health.revive(1.0)
 	p.inventory.current = "fists"
 
-## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat.
+## #54: jump the clock to night: the sun dims, windows light, crimes draw less heat. Measured
+## against a sunny morning: under clouds the day's sun is hardly brighter than the night's.
 func _night() -> void:
 	var sun: DirectionalLight3D = dt.get_parent().get_node("Sun")
-	await _tree.process_frame
+	var clock := GameState.elapsed
+	await _set_clock(SUN_OUT)
 	var day_sun := sun.light_energy
-	_real_elapsed = GameState.elapsed
-	GameState.elapsed = 480.0 * 0.7
-	await _tree.process_frame
-	await _tree.process_frame
+	await _set_clock(480.0 * 0.7)
 	_log("night: sun %.2f (day %.2f), heat scale %.2f" % [sun.light_energy, day_sun, GameState.heat_scale])
 	dt._check(sun.light_energy < day_sun * 0.5 and GameState.heat_scale < 1.0, "at night the sun dims and crimes draw less heat")
 	dt._calm_down()
 	GameState.add_heat(20.0)
 	dt._check(GameState.heat < 20.0, "a crime at night adds less heat (%.1f of 20)" % GameState.heat)
 	dt._calm_down()
-	GameState.elapsed = _real_elapsed
-	await _tree.process_frame
+	await _set_clock(SUN_OUT)
 	dt._check(absf(sun.light_energy - day_sun) < 0.15 and GameState.heat_scale == 1.0, "back in daylight the light and heat are normal")
+	await _set_clock(clock)
 
 ## Package runs, through the job framework: talk to the courier, take the delivery
 ## job, follow the arrow, reach the drop-off for the pay.
@@ -1357,19 +1373,15 @@ func _lamps() -> void:
 		var bad: Array = lamps.spots.filter(func(sp): return not dt._places.is_open(sp.p) or dt._places.on_road(sp.p, 0.0))
 		dt._check(bad.is_empty(), "no street lamp stands in the road or a building (%d do)" % bad.size())
 		var lit_cars := func() -> int: return _tcars.filter(func(c): return is_instance_valid(c) and c.light_mesh.visible).size()
-		GameState.elapsed = 480.0 * 0.1  # mid-morning, whatever the clock says by now
-		await _tree.process_frame
-		await _tree.process_frame
+		var clock := GameState.elapsed
+		await _set_clock(480.0 * 0.1)  # mid-morning, whatever the clock says by now
 		dt._check(not lamps.burning() and lit_cars.call() == 0, "by day the lamps and car lights are off")
-		GameState.elapsed = 480.0 * 0.7
-		await _tree.process_frame
-		await _tree.process_frame
+		await _set_clock(480.0 * 0.7)
 		var real: int = lamps.lit_count()
 		_log("night lights: %d lamps, %d real lights, %d cars lit" % [lamps.spots.size(), real, lit_cars.call()])
 		dt._check(lamps.burning() and real > 0 and real <= lamps.REAL_LIGHTS, "at night the lamps glow, with only a few real lights")
 		dt._check(_tcars.is_empty() or lit_cars.call() > 0, "at night the cars have their lights on")
-		GameState.elapsed = _real_elapsed
-		await _tree.process_frame
+		await _set_clock(clock)
 
 ## Pigeons: flocks peck on open sidewalk near the player, stay put while the player
 ## stands a way off, and scatter into the air when the player sprints through one. No

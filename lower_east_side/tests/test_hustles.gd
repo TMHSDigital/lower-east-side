@@ -63,11 +63,28 @@ static func _dice(t: SceneTree) -> void:
 			d.throw([a, b], func(): return d.to_global(Vector3(-0.3, 0.3, 0.6)))
 			for i in 90:
 				d._process(1.0 / 60.0)
-			if d.shows(0) != a or d.shows(1) != b or d.dice[0].position.distance_to(d.dice[1].position) < Dice.SIZE:
+			if d.shows(0) != a or d.shows(1) != b or d.dice[0].position.distance_to(d.dice[1].position) < Dice.SIZE * sqrt(2.0):
 				wrong += 1
 			if absf(d.dice[0].position.y - Dice.SIZE * 0.5) > 0.002:
 				wrong += 1
 	t._check(wrong == 0, "the dice come to rest on the ground, showing what was rolled (%d of 36 wrong)" % wrong)
+	# Chance puts them too close about once in some hundred throws, so: many resting places.
+	d.rng.seed = 1
+	var closest := INF
+	var pushed := 0
+	var astray := 0
+	for i in 5000:
+		var at: Array[Transform3D] = d._resting([i % 6 + 1, i / 6 % 6 + 1])
+		var gap := at[0].origin.distance_to(at[1].origin)
+		closest = minf(closest, gap)
+		pushed += 1 if gap < Dice.APART + 0.0001 else 0
+		for k in 2:
+			var off := at[k].origin - Dice.LIE[k]
+			if absf(off.y - Dice.SIZE * 0.5) > 0.0001 or Vector2(off.x, off.z).length() > 0.09:
+				astray += 1
+	t._check(closest > Dice.SIZE * sqrt(2.0) and closest > Dice.APART - 0.0001 and pushed > 0,
+		"however they lie, they never touch (%.4f m apart at the least in 5000, %d moved apart)" % [closest, pushed])
+	t._check(astray == 0, "and stay on the ground by their places (%d didn't)" % astray)
 	d.free()
 
 static func _reach(t: SceneTree, p: CharacterBody3D) -> void:

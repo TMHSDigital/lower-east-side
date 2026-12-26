@@ -6,6 +6,7 @@ const SIZE := 0.05  # large for dice, or nobody would see them from the camera
 const TAKE := 0.4  # seconds until they are in the hand...
 const LEAVE := 0.68  # ...and leave it...
 const REST := 1.1  # ...and lie still
+const APART := 0.075  # between their middles at rest: turned any way, they touch up to SIZE * sqrt(2)
 const LIE: Array[Vector3] = [Vector3(-0.06, 0, 0.57), Vector3(0.08, 0, 0.48)]
 ## Which way each face looks on a die that hasn't been turned, 1 to 6; opposite faces make seven.
 const FACES: Array[Vector3] = [Vector3.UP, Vector3.RIGHT, Vector3.BACK, Vector3.FORWARD, Vector3.LEFT, Vector3.DOWN]
@@ -26,13 +27,27 @@ static var _mesh: ArrayMesh
 
 func _ready() -> void:
 	rng.randomize()
+	var at := _resting([3, 4])
 	for i in 2:
 		var d := MeshInstance3D.new()
 		d.mesh = mesh()
 		d.visibility_range_end = 40.0
 		add_child(d)
 		dice.append(d)
-		d.transform = _lying(i, [3, 4][i])
+		d.transform = at[i]
+
+## Where the two come to rest showing `pair`: each at its place, or a little further apart where
+## chance put them too close.
+func _resting(pair: Array) -> Array[Transform3D]:
+	var at: Array[Transform3D] = [_lying(0, pair[0]), _lying(1, pair[1])]
+	var way := at[1].origin - at[0].origin
+	if way.length() < APART:
+		if way.length() < 0.001:
+			way = LIE[1] - LIE[0]
+		var more := way.normalized() * (APART - (at[1].origin - at[0].origin).length()) * 0.5
+		at[0].origin -= more
+		at[1].origin += more
+	return at
 
 ## A die lying at its place with `face` up, turned any way round.
 func _lying(i: int, face: int) -> Transform3D:
@@ -52,7 +67,7 @@ func throw(pair: Array, from: Callable) -> void:
 	hand = from
 	_t = 0.0
 	_was = [dice[0].transform, dice[1].transform]
-	_end = [_lying(0, pair[0]), _lying(1, pair[1])]
+	_end = _resting(pair)
 	_off = _was.duplicate()
 	_spin = []
 	for i in 2:
