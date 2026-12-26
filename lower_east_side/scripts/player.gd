@@ -65,6 +65,7 @@ const Controls := preload("res://scripts/controls.gd")
 const FIGHT_STANCE := 4.0  # seconds after a swing or a shot the player still stands ready to fight
 const Sway := preload("res://scripts/sway.gd")
 const Held := preload("res://scripts/held.gd")
+const Steps := preload("res://scripts/steps.gd")
 const CLOSE := 0.55  # of a weapon's reach: how near a swing steps up to its target...
 const LUNGE := 6.0  # ...at this many m/s at most
 const SWING_SLOW := 0.35  # share of the speed you keep while a swing is on its way back
@@ -1382,6 +1383,8 @@ func _physics_process(delta: float) -> void:
 		Look.move(_model, hs, minf(_since_shot, 99.0) < FIGHT_STANCE if gun else _since_swing < FIGHT_STANCE, &"pistol_idle" if gun else &"idle_fight")
 	if _model:
 		Ground.follow(_model, global_position, delta)
+		if is_on_floor():
+			Steps.walk(_model, Vector2(velocity.x, velocity.z).length())
 	_carry_mesh.transform = Transform3D(Basis(Vector3.UP, _body.rotation.y), Basis(Vector3.UP, _body.rotation.y) * CARRIED)
 	_footsteps(hs)
 

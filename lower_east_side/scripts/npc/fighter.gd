@@ -25,6 +25,7 @@ const Health := preload("res://scripts/combat/health.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
 const Sway := preload("res://scripts/sway.gd")
 const Held := preload("res://scripts/held.gd")
+const Steps := preload("res://scripts/steps.gd")
 const Gun := preload("res://scripts/combat/gun.gd")
 const Targeting := preload("res://scripts/combat/targeting.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
@@ -282,6 +283,8 @@ func _act(delta: float) -> void:
 	move_and_slide()
 	if _model:
 		Ground.follow(_model, global_position, delta)
+		if is_on_floor():
+			Steps.walk(_model, Vector2(velocity.x, velocity.z).length())
 	var face := Vector3.ZERO
 	if t != null and state in [State.FIGHT, State.THREATEN]:
 		face = _flat(t.global_position - global_position)
