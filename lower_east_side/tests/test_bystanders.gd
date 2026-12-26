@@ -40,10 +40,43 @@ static func run(t: SceneTree) -> void:
 	_struck(t)
 	_shop_fronts(t)
 	_meeting(t)
+	_corners(t)
 	gs.heat = saved[0]
 	gs.heat_scale = saved[1]
 	gs.rep = saved[2]
 	t._finished.append(GROUP)
+
+## Where streets meet: ways that cross at once or nearly, two lines that all but lie on each other, and
+## one set down right behind another. Nobody goes through anybody, and all of them get on.
+static func _corners(t: SceneTree) -> void:
+	var e := PackedVector2Array([Vector2(6000, 6000), Vector2(6100, 6000)])
+	for kind in [["crossing at once", 40.0, 40.0, 0.0], ["crossing just before", 40.0, 40.4, 0.0], ["crossing just after", 40.4, 40.0, 0.0],
+			["coming the other way, 0.3 m to the right", 40.0, 46.0, 0.3], ["coming the other way, 0.3 m to the left", 40.0, 46.0, -0.3], ["one right behind another", 40.0, 40.25, 0.0]]:
+		var a: Node3D = load("res://scripts/pedestrian.gd").new()
+		var b: Node3D = load("res://scripts/pedestrian.gd").new()
+		t.root.add_child(a)
+		t.root.add_child(b)
+		a.start(e, 5.0, 0, 1.0, 1, kind[1])
+		var y: float = a.position.z
+		if kind[0].begins_with("crossing"):  # south to north, over a's line 5 m ahead of 40
+			var x: float = 6045.0 - 5.0 - a.CURB
+			b.start(PackedVector2Array([Vector2(x + 2.0 * (5.0 + a.CURB), y - 45.0), Vector2(x + 2.0 * (5.0 + a.CURB), y + 55.0)]), 5.0, 0, 1.0, 1, kind[2])
+			t._check(absf(b.position.x - 6045.0) < 0.01, "their ways cross where they should (%.2f)" % b.position.x)
+		else:
+			b.start(PackedVector2Array([e[0] + Vector2(0, kind[3]), e[1] + Vector2(0, kind[3])]), 5.0, 0, 1.0, -1 if kind[0].begins_with("coming") else 1, kind[2])
+		var from := [a.position, b.position]
+		var least := INF
+		var end := INF
+		for i in 60 * 10:
+			for w in [a, b]:
+				w._physics_process(1.0 / 60.0)
+			end = a.position.distance_to(b.position)
+			if i > 90 or not kind[0].begins_with("one"):
+				least = minf(least, end)
+		t._check(least > 0.5, "%s: they don't go through each other (%.2f m apart)" % [kind[0], least])
+		t._check(minf(a.position.distance_to(from[0]), b.position.distance_to(from[1])) > 9.0, "%s: and both walk on (%.1f and %.1f m in 10 s)" % [kind[0], a.position.distance_to(from[0]), b.position.distance_to(from[1])])
+		a.free()
+		b.free()
 
 ## Two on one sidewalk pass each other, each on their own right, and go back to their line; one
 ## runs round somebody slower; and nobody steps to where a wall is.

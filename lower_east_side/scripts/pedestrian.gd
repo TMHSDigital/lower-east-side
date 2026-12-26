@@ -118,6 +118,10 @@ var _bumped := 0.0  # seconds since a slow car pushed them are still less than t
 var _leap_t := 0.0  # ...and the seconds left of it and of staying there
 var _pass := 0.0  # meters to the right of the line as the path runs, for somebody they meet...
 var _pass_to := 0.0  # ...and where that is going
+var _hurry := 1.0  # and how much quicker they step for one who is close already
+var _pace := 1.0  # the share of their speed they walk at, less behind or for somebody
+var _pace_to := 1.0
+var _waited := 0.0
 var _meet_t := 0.0
 var _lean := 0.0  # radians they are turned to that side meanwhile
 var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
@@ -402,30 +406,71 @@ func _has_room(aside: float) -> bool:
 	at += round_groups(at) + _right() * aside
 	return (not open_check.is_valid() or open_check.call(at + _right() * signf(aside) * 0.2)) and not at_front(get_tree(), at)
 
-## Steps to the right for whoever comes the other way on the same line, twice as far for one who
-## stands or is slower, and back once they are by. Where there is no room they stay on it.
+## Steps aside for whoever comes the other way or stands there, and back once they are by: to the
+## right, or away from one whose line is on the right already. Where there is no room they stay on
+## their line. Behind somebody they keep a step's distance, and at a corner the one who would be
+## there second lets the other by.
 func _give_way(speed: float, delta: float) -> void:
 	_meet_t -= delta
 	if _meet_t <= 0.0 and is_inside_tree():
 		_meet_t = MEET_CHECK
 		var step := 0.0
+		var near := MEET
 		var f := heading3()
+		_pace_to = 1.0
 		for o in get_tree().get_nodes_in_group("pedestrians"):
 			if o == self or not o.visible or o.path.size() < 2:
 				continue
 			var d: Vector3 = o.position - position
 			var ahead := d.dot(f)
-			if ahead < -0.6 or ahead > MEET or absf(d.dot(Vector3(-f.z, 0, f.x))) > 1.0:
+			var across := absf(d.dot(Vector3(-f.z, 0, f.x)))
+			if absf(ahead) > MEET or across > MEET:
 				continue
-			var their: float = maxf(o._anim, 0.0) * o.heading3().dot(f)  # how fast they go my way
-			if their < -0.5:
-				step = maxf(step, PASS if o._has_room(PASS * o._dir) else PASS * 2.0)
-			elif speed - their > 0.5:
-				step = PASS * 2.0
+			var g: Vector3 = o.heading3()
+			var going: float = maxf(o._anim, 0.0)
+			if going > 0.2 and absf(g.dot(f)) < 0.7:
+				_pace_to = minf(_pace_to, wait_for(d, f, g, get_instance_id() > o.get_instance_id()))
+				continue
+			var first: bool = ahead > 0.0 or ahead == 0.0 and get_instance_id() > o.get_instance_id()
+			if first and ahead < 0.9 and across < 0.45 and g.dot(f) > 0.7:
+				_pace_to = minf(_pace_to, 0.5)
+			if ahead < -0.6 or ahead > near or across > 1.0:
+				continue
+			var their := going * g.dot(f)  # how fast they go my way
+			if their < -0.5 or speed - their > 0.5:
+				near = ahead
+				var line: Vector2 = o._line() - _line()
+				step = step_aside(line.dot(Vector2(-f.z, f.x)))
+				if their < -0.5 and o._has_room(step * o._dir):
+					step *= 0.5  # they do the other half
 		_pass_to = step * _dir
 		if _pass_to != 0.0 and not _has_room(_pass_to):
 			_pass_to = 0.0
-	_pass = move_toward(_pass, _pass_to, PASS_PACE * minf(speed / SPEED, 2.0) * delta)
+		_hurry = 2.5 if near < 1.8 else 1.0
+		_waited = _waited + MEET_CHECK if _pace_to < 0.3 else maxf(0.0, _waited - MEET_CHECK)
+		if _flee > 0.0 or _waited > 4.0:
+			_pace_to = 1.0  # nobody waits forever
+	_pace = move_toward(_pace, _pace_to, 3.0 * delta)
+	_pass = move_toward(_pass, _pass_to, PASS_PACE * _hurry * minf(speed / SPEED, 2.0) * delta)
+
+## How far to the right to step, to have two shoulders' room from somebody whose line is `line`
+## meters to the right of yours: below 0 it is to the left.
+static func step_aside(line: float) -> float:
+	return minf(line - PASS * 2.0, 0.0) if line > 0.25 else maxf(line + PASS * 2.0, 0.0)
+
+## The share of their pace, 0 to 1, at which somebody walking along f goes on when another, d away,
+## crosses their way along g: the second one there waits a step before it. `last` breaks a tie.
+static func wait_for(d: Vector3, f: Vector3, g: Vector3, last: bool) -> float:
+	var turn := f.x * g.z - f.z * g.x
+	if absf(turn) < 0.1:
+		return 1.0
+	var mine := (d.x * g.z - d.z * g.x) / turn  # meters to where the ways cross
+	var theirs := (d.x * f.z - d.z * f.x) / turn
+	if mine < 0.2 or mine > MEET or theirs < -0.8 or absf(mine - theirs) > 1.1:
+		return 1.0
+	if mine < theirs - 0.05 or mine < theirs + 0.05 and not last:
+		return 1.0
+	return clampf((mine - 0.7) * 0.5, 0.0, 0.5)
 
 ## Where people sit out on the sidewalk (world/regulars.gd), and how far out a walker goes round them:
 ## [{"at": Vector2 on the walkers' line, "along": Vector2 the wall's way, "half": meters, "by": Vector2}].
@@ -455,6 +500,8 @@ func respawn_near(pp: Vector2) -> bool:
 		return false
 	var at := sidewalk_point(spot.pts[spot.seg], spot.pts[spot.seg + 1], spot.t, spot.w * 0.5, spot.side)
 	if (open_check.is_valid() and not open_check.call(at)) or (is_inside_tree() and at_front(get_tree(), at)):
+		return false
+	if is_inside_tree() and get_tree().get_nodes_in_group("pedestrians").any(func(o): return o != self and o.visible and Vector2(o.position.x, o.position.z).distance_to(at) < 2.0):
 		return false
 	start(spot.pts, spot.w * 0.5, spot.seg, spot.side, 1 if rng.randf() < 0.5 else -1, spot.t)
 	return true
@@ -534,18 +581,19 @@ func _physics_process(delta: float) -> void:
 		var yaw := rotation.y
 		var was := _pass
 		_give_way(speed, delta)
+		speed *= _pace
 		advance(speed * delta)
-		_lean = lerpf(_lean, atan2((was - _pass) * _dir, speed * delta), 1.0 - exp(-8.0 * delta))
+		_lean = lerpf(_lean, atan2((was - _pass) * _dir, maxf(speed, 0.7) * delta), 1.0 - exp(-8.0 * delta))
 		rotation.y += _lean
 		if _hit_from != Vector3.ZERO:  # round again to run, not in one frame
 			var ahead := rotation.y
 			rotation.y = lerp_angle(yaw, ahead, 1.0 - exp(-14.0 * delta))
 			if absf(angle_difference(rotation.y, ahead)) < 0.1:
 				_hit_from = Vector3.ZERO
-	var pace := speed if speed > 0.0 else -1.0
+	var pace := maxf(snappedf(speed, 0.1), 0.1) if speed > 0.05 else -1.0
 	if _model and (pace != _anim or _moves == null or not _moves.is_playing()):
 		_moves = Art.anim_player(_model)
-		Look.move(_model, speed)
+		Look.move(_model, maxf(pace, 0.0))
 	_anim = pace
 	if _model:
 		Ground.follow(_model, position, delta)
