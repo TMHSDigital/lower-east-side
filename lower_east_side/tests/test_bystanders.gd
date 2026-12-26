@@ -39,10 +39,44 @@ static func run(t: SceneTree) -> void:
 	_respawn_retry(t)
 	_struck(t)
 	_shop_fronts(t)
+	_meeting(t)
 	gs.heat = saved[0]
 	gs.heat_scale = saved[1]
 	gs.rep = saved[2]
 	t._finished.append(GROUP)
+
+## Two on one sidewalk pass each other, each on their own right, and go back to their line; one
+## runs round somebody slower; and nobody steps to where a wall is.
+static func _meeting(t: SceneTree) -> void:
+	var line := PackedVector2Array([Vector2(6000, 6000), Vector2(6100, 6000)])
+	for kind in ["meet", "run", "wall"]:
+		var a: Node3D = load("res://scripts/pedestrian.gd").new()
+		var b: Node3D = load("res://scripts/pedestrian.gd").new()
+		t.root.add_child(a)
+		t.root.add_child(b)
+		a.start(line, 5.0, 0, 1.0, 1, 40.0)
+		b.start(line, 5.0, 0, 1.0, 1 if kind == "run" else -1, 46.0)
+		var on: float = a.position.z
+		if kind == "run":
+			a._flee = 60.0
+		if kind == "wall":
+			a.open_check = func(p: Vector2) -> bool: return p.y < on + 0.1
+		var least := INF
+		var most_turn := 0.0
+		for i in 60 * 6:
+			var was: Vector3 = a.position
+			for w in [a, b]:
+				w._physics_process(1.0 / 60.0)
+			least = minf(least, a.position.distance_to(b.position))
+			most_turn = maxf(most_turn, absf(a.position.z - was.z) * 60.0)
+		if kind == "wall":
+			t._check(is_equal_approx(a.position.z, on) and least > 0.6, "one with a wall beside them stays on the line, the other steps aside for both (%.2f m)" % least)
+		else:
+			t._check(least > 0.6, "%s: they don't go through each other (%.2f m apart)" % [kind, least])
+			t._check(a.position.x > b.position.x and absf(a.position.z - on) < 0.05 and absf(b.position.z - on) < 0.05, "%s: and are back on their line after it" % kind)
+			t._check(most_turn < 1.3, "%s: stepping aside is a walk, not a jump (%.2f m/s)" % [kind, most_turn])
+		a.free()
+		b.free()
 
 static func _radii(t: SceneTree) -> void:
 	var near: Node3D = _walker(t, 14.0)

@@ -64,6 +64,10 @@ const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
 const OFF_LINE := 1.2  # meters off their line from which somebody who got up goes back to it on foot
 const DODGE_PACE := 6.0  # metres a second as they jump
 const DODGE_STAY := 1.2  # seconds they stay there
+const MEET := 4.5  # meters ahead at which one who comes the other way is seen...
+const PASS := 0.33  # ...and how far each steps to their own right for the other
+const PASS_PACE := 0.5  # meters a second to that side
+const MEET_CHECK := 0.2  # seconds between looks
 const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
 
 var height := 0.0  # meters tall; 0 = as it comes
@@ -112,6 +116,10 @@ var _back := false  # up again off their line, on the way back to it
 var _leap := Vector2.ZERO  # where such a jump takes them...
 var _bumped := 0.0  # seconds since a slow car pushed them are still less than this
 var _leap_t := 0.0  # ...and the seconds left of it and of staying there
+var _pass := 0.0  # meters to the right of the line as the path runs, for somebody they meet...
+var _pass_to := 0.0  # ...and where that is going
+var _meet_t := 0.0
+var _lean := 0.0  # radians they are turned to that side meanwhile
 var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
 
 # One set of umbrella meshes and materials for everyone: a cheap cone and a stick.
@@ -219,6 +227,7 @@ func start(pts: PackedVector2Array, hw: float, seg: int, s: float, dir: int, t :
 	_t = t if t >= 0.0 else (0.0 if _dir == 1 else _seg_len())
 	_flee = 0.0
 	_dodge = Vector2.ZERO
+	_pass = 0.0
 	_leap_t = 0.0
 	_place()
 
@@ -379,10 +388,44 @@ func blocked_by(pos: Vector3) -> bool:
 
 func _place() -> void:
 	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side)
-	p += round_groups(p) + _dodge
+	p += round_groups(p) + _dodge + _right() * _pass
 	position = Vector3(p.x, 0.0, p.y)
 	var f := heading3()
 	rotation.y = atan2(f.x, f.z)
+
+func _right() -> Vector2:
+	return -segment_dir().orthogonal()
+
+## Whether they could walk this far to the side of their line, with a shoulder to spare.
+func _has_room(aside: float) -> bool:
+	var at := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side)
+	at += round_groups(at) + _right() * aside
+	return (not open_check.is_valid() or open_check.call(at + _right() * signf(aside) * 0.2)) and not at_front(get_tree(), at)
+
+## Steps to the right for whoever comes the other way on the same line, twice as far for one who
+## stands or is slower, and back once they are by. Where there is no room they stay on it.
+func _give_way(speed: float, delta: float) -> void:
+	_meet_t -= delta
+	if _meet_t <= 0.0 and is_inside_tree():
+		_meet_t = MEET_CHECK
+		var step := 0.0
+		var f := heading3()
+		for o in get_tree().get_nodes_in_group("pedestrians"):
+			if o == self or not o.visible or o.path.size() < 2:
+				continue
+			var d: Vector3 = o.position - position
+			var ahead := d.dot(f)
+			if ahead < -0.6 or ahead > MEET or absf(d.dot(Vector3(-f.z, 0, f.x))) > 1.0:
+				continue
+			var their: float = maxf(o._anim, 0.0) * o.heading3().dot(f)  # how fast they go my way
+			if their < -0.5:
+				step = maxf(step, PASS if o._has_room(PASS * o._dir) else PASS * 2.0)
+			elif speed - their > 0.5:
+				step = PASS * 2.0
+		_pass_to = step * _dir
+		if _pass_to != 0.0 and not _has_room(_pass_to):
+			_pass_to = 0.0
+	_pass = move_toward(_pass, _pass_to, PASS_PACE * minf(speed / SPEED, 2.0) * delta)
 
 ## Where people sit out on the sidewalk (world/regulars.gd), and how far out a walker goes round them:
 ## [{"at": Vector2 on the walkers' line, "along": Vector2 the wall's way, "half": meters, "by": Vector2}].
@@ -489,7 +532,11 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	if speed > 0.0:
 		var yaw := rotation.y
+		var was := _pass
+		_give_way(speed, delta)
 		advance(speed * delta)
+		_lean = lerpf(_lean, atan2((was - _pass) * _dir, speed * delta), 1.0 - exp(-8.0 * delta))
+		rotation.y += _lean
 		if _hit_from != Vector3.ZERO:  # round again to run, not in one frame
 			var ahead := rotation.y
 			rotation.y = lerp_angle(yaw, ahead, 1.0 - exp(-14.0 * delta))
@@ -655,6 +702,7 @@ func _step_out(delta: float) -> void:
 
 ## The stretch of sidewalk nearest to where they are now is their line from here on, and they go to it.
 func _find_line() -> void:
+	_pass = 0.0
 	var here := Vector2(position.x, position.z)
 	var best := INF
 	for i in path.size() - 1:
