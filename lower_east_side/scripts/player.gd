@@ -182,6 +182,7 @@ var _tick_at := Vector3.INF  # where it really was at the last one, a landing go
 var _flew := false  # off the floor at the last step
 var _cam_dist := ARM_LENGTH
 var _left := 0.0  # 1 when it looks over the left shoulder, for want of room on the right
+var _to_left := false  # that shoulder is the one it wants
 var _side := 0.0  # how far to the right the camera is
 var _side_to := 0.0  # and is on its way to
 var _turned := Vector2.ZERO  # how far it has turned in (left) and down with a wall behind
@@ -573,6 +574,8 @@ func _place_camera(delta: float, drawn: Vector3) -> void:
 	var up := 0.0
 	if tight > 0.0:
 		up = _room_above(pivot * Vector3(_side, 0, 0), lerpf(WALL_VIEW.y, CLOSE_AIM_UP, _aim_blend)) * tight
+		# Passing behind you it stays low, or all it would see is your back.
+		up *= lerpf(1.0, lerpf(0.3, 1.0, clampf(absf(_side) / WALL_VIEW.x, 0.0, 1.0)), _off_wall / OFF_WALL * (1.0 - _aim_blend))
 		dist = maxf(dist, WALL_VIEW.z * tight)
 	if absf(_side) > 0.01:  # in a corner there is less room behind the shoulder than behind the head
 		var way := (pivot.basis * _arm.transform.basis).z
@@ -677,14 +680,22 @@ func _in_the_way(from: Vector3, to: Vector3) -> Dictionary:
 func _move_aside(pivot: Transform3D, want: float, most: float, delta: float) -> void:
 	if want < 0.01 and absf(_side) < 0.01:
 		_left = 0.0
+		_to_left = false
 		_side = 0.0
 		_side_to = 0.0
 		return
 	var right := _shoulder_room(pivot, 1.0, most)
-	var left := _shoulder_room(pivot, -1.0, most) if right < most or _left > 0.0 else 0.0
-	var over := 1.0 if right < most * 0.5 and left > right else 0.0
-	if _left >= 0.5 and (left >= most * 0.5 if _aim_blend < 0.5 else right < most * 0.9 and left > right):
-		over = 1.0  # beside a wall it stays on the side it is on, to aim it would rather be on the right
+	# It changes shoulders before you are in the corner, while there is room to pass behind you.
+	var soon := pivot.translated(_way_on)
+	var right_soon := right if _way_on == Vector3.ZERO else minf(right, _shoulder_room(soon, 1.0, most))
+	var left := _shoulder_room(pivot, -1.0, most) if right_soon < most or _left > 0.0 or _to_left else 0.0
+	var left_soon := left if _way_on == Vector3.ZERO or left == 0.0 else minf(left, _shoulder_room(soon, -1.0, most))
+	# Beside a wall it stays on the side it has chosen, but to aim it would rather be on the right.
+	if _to_left:
+		_to_left = left_soon >= most * 0.5 or left_soon > right_soon if _aim_blend < 0.5 else right_soon < most * 0.9 and left_soon > right_soon
+	else:
+		_to_left = right_soon < most * 0.5 and left_soon > right_soon
+	var over := 1.0 if _to_left else 0.0
 	_left = over if absf(_side) < 0.05 else move_toward(_left, over, delta * (6.0 if _aim_blend > 0.5 else 2.5))
 	var to := lerpf(minf(right, want), -minf(left, want), smoothstep(0.0, 1.0, _left))
 	_side_to = -minf(left, want) if over > 0.5 else minf(right, want)

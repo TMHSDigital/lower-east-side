@@ -76,7 +76,7 @@ static func _wall_behind(t: SceneTree) -> void:
 		was.make_current()
 	p.free()
 
-## Real walls: backing up to one, rounding a shop's corner, and aiming in an inner corner.
+## Real walls: backing up to one, rounding a shop's corner, running into an inner corner, and aiming there.
 static func _walls(t: SceneTree) -> void:
 	var o := Vector3(7300, 0, 7300)
 	var walls := Node3D.new()
@@ -98,7 +98,8 @@ static func _walls(t: SceneTree) -> void:
 	p._cam.make_current()
 	await t.physics_frame
 	await t.physics_frame
-	for way in [["backing up to a wall", Vector3(-6, 0, -2.8), Vector3(-6, 0, -0.36)], ["rounding a shop's corner", Vector3(4, 0, -0.36), Vector3(-3, 0, -0.36)]]:
+	for way in [["backing up to a wall", Vector3(-6, 0, -2.8), Vector3(-6, 0, -0.36)], ["rounding a shop's corner", Vector3(4, 0, -0.36), Vector3(-3, 0, -0.36)],
+			["running into an inner corner", Vector3(14, 0, 19.64), Vector3(19.64, 0, 19.64)], ["running out of it", Vector3(19.64, 0, 19.64), Vector3(14, 0, 19.64)]]:
 		_go_there(t, p, o + way[1], o + way[2], way[0])
 	t._check(absf(p._turned.x) < deg_to_rad(28.0), "with a wall behind, straight ahead is less than 28 degrees off the middle (%.0f)" % rad_to_deg(absf(p._turned.x)))
 	# Aiming with a wall behind and one beside you.
