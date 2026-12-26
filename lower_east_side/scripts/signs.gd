@@ -8,6 +8,17 @@ const SHOP_NAMES := ["DELI", "LAUNDROMAT", "NAIL SALON", "99c STORE", "CHECK CAS
 	"THRIFT", "FISH MARKET", "BOTANICA", "DISCOUNT", "CANDY & NUTS", "TAQUERIA", "OPTICAL",
 	"SHOE REPAIR", "WINES", "COFFEE SHOP", "TRAVEL AGENCY", "FURNITURE", "PAWN", "GROCERY"]
 
+## What is in the window under each name (shaders/facade.gdshader, shop_wall): 1 packages, 2 bottles,
+## 3 clothes, 4 a kitchen, 5 washers, 6 mirrors, 7 pictures and a glass case, 8 records, 9 sofas,
+## 10 bread, 11 tools, 12 shoes.
+const KINDS := {"DELI": 1, "LAUNDROMAT": 5, "NAIL SALON": 6, "99c STORE": 1, "CHECK CASHING": 7, "PIZZA": 4,
+	"TAILOR": 3, "LIQUORS": 2, "PHARMACY": 1, "HARDWARE": 11, "BARBER": 6, "DUMPLINGS": 4, "CHINESE FOOD": 4,
+	"BAGELS": 10, "BEEPERS": 7, "LOCKSMITH": 11, "TATTOO": 7, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
+	"THRIFT": 3, "FISH MARKET": 4, "BOTANICA": 2, "DISCOUNT": 1, "CANDY & NUTS": 1, "TAQUERIA": 4, "OPTICAL": 7,
+	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 4, "TRAVEL AGENCY": 7, "FURNITURE": 9, "PAWN": 7, "GROCERY": 1}
+const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
+const FRONT := 6.0  # metres, the width of a storefront
+
 const PLATE := Color(0.05, 0.4, 0.22)
 ## Far-off signs are a few pixels tall but still cost a draw call each (two for an
 ## outlined shop name), and a long view down a street sees hundreds of them through the
@@ -126,6 +137,41 @@ static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
 			out.append({"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()]})
 	print("SHOP_SIGNS placed=%d edges=%d" % [out.size(), shop_edges.size()])
 	return out
+
+## Tells the storefronts' material what is sold where: under each of `fronts` (shop_fronts) what
+## its sign says, and at the front nearest to each of `own` ([[Vector2, kind]], the businesses
+## to buy, which have signs of their own) that.
+static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := []) -> void:
+	var at := []
+	for f in fronts:
+		at.append([f.xz, int(KINDS.get(f.text, 0))])
+	for o in own:
+		var best = null
+		for e in shop_edges:
+			if Geometry2D.get_closest_point_to_segment(o[0], e[0], e[1]).distance_to(o[0]) > FRONT:
+				continue
+			var t := Vector2(-e[2].y, e[2].x)
+			var ua: float = e[0].dot(t)
+			var ub: float = e[1].dot(t)
+			var lo := int(floorf(minf(ua, ub) / FRONT))
+			for k in range(lo, int(ceilf(maxf(ua, ub) / FRONT))):
+				var p: Vector2 = e[0] + t * ((k + 0.5) * FRONT - ua)
+				if best == null or p.distance_to(o[0]) < best.distance_to(o[0]):
+					best = p
+		if best != null:
+			at.append([best, o[1]])
+	if at.is_empty():
+		return
+	var box := Rect2(at[0][0], Vector2.ZERO)
+	for a in at:
+		box = box.expand(a[0])
+	box = box.grow(KIND_CELL * 2.0)
+	var img := Image.create(ceili(box.size.x / KIND_CELL), ceili(box.size.y / KIND_CELL), false, Image.FORMAT_R8)
+	for a in at:
+		for d in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:  # on a pixel's edge: both
+			img.set_pixelv(Vector2i(((a[0] + d * 0.1 - box.position) / KIND_CELL).floor()), Color8(a[1], 0, 0))
+	material.set_shader_parameter("shop_kinds", ImageTexture.create_from_image(img))
+	material.set_shader_parameter("kinds_from", box.position)
 
 ## Makes one sign from corner_signs() or shop_fronts() under `parent`, as one child.
 static func put_up(parent: Node3D, d: Dictionary) -> void:

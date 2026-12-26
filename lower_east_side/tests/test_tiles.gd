@@ -165,6 +165,14 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	shop.tick = 0.05
 	car.restore_looted(50.0)
 	var fronts: Array = Signs.shop_fronts(cb.roads, cb.shop_edges)
+	# What is in a window goes with the name over it, and with the business that is there.
+	t._check(Signs.SHOP_NAMES.all(func(n): return int(Signs.KINDS.get(n, 0)) > 0), "every shop name has its goods")
+	var mat := ShaderMaterial.new()
+	Signs.stock(mat, fronts, cb.shop_edges)
+	var goods: Image = mat.get_shader_parameter("shop_kinds").get_image()
+	var from: Vector2 = mat.get_shader_parameter("kinds_from")
+	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text])
+	t._check(odd.size() * 100 <= fronts.size(), "the windows know their signs (%d of %d don't)" % [odd.size(), fronts.size()])
 	t._check(fronts.size() > 3000 and fronts.all(func(f): return f.xz is Vector2 and f.n is Vector2 and f.text != ""), "every shop front in the city is known as data (%d)" % fronts.size())
 	var who := Node3D.new()
 	city.add_child(who)
