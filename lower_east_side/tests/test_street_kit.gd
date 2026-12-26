@@ -18,7 +18,10 @@ static func run(t: SceneTree) -> void:
 		var size: Vector3 = StreetKit.SOLID[id]
 		t._check(m != null and m.surface_get_material(0) == StreetKit.look(), "%s is in the file and shares the one material" % id)
 		t._check(absf(box.position.y) < 0.03 and absf(box.size.x - size.x) < 0.15 and box.size.y > size.y - 0.05 and absf(box.size.z - size.z) < 0.16, "%s stands on the ground and is as big as its shape (%s, %s)" % [id, box.size, size])
+	for id in ["ac", "dish", "antenna", "hut", "chimney", "vent", "tank", "landing", "landing_top", "ladder"]:
+		t._check(StreetKit.mesh(id) != null, "%s is in the file" % id)
 	_laid(t)
+	_walls(t)
 	t._finished.append(GROUP)
 
 static func _laid(t: SceneTree) -> void:
@@ -93,6 +96,39 @@ static func _laid(t: SceneTree) -> void:
 	t._check(_pieces(d).all(func(n): return n.position.distance_to(sofa) > 0.5), "none is put where the player stands")
 	d.free()
 	who.free()
+
+## What hangs on the walls and stands on the roofs.
+static func _walls(t: SceneTree) -> void:
+	var b = t.les().builder
+	var d: Node3D = Dressing.new()
+	d.setup(b, [], [])
+	t.root.add_child(d)
+	d.set_process(false)
+	d.finish(START)
+	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
+	t._check(code.contains("mix(2.0, 2.9, seed) + 0.35") and code.contains("float y0 = 0.88") and code.contains("bay_w * 0.36"), "the shader lays the windows out as _on_the_walls takes them to be")
+	var coolers := 0
+	var low := 0
+	var caught := 0
+	for mi: MultiMeshInstance3D in d.find_children("Coolers*", "MultiMeshInstance3D", true, false):
+		coolers += mi.multimesh.instance_count
+		low += 1 if _lowest(mi) < 3.8 else 0
+	t._check(coolers > 60 and low == 0, "there are air conditioners in the windows, over everybody's head (%d)" % coolers)
+	for e in d.find_children("Escape*", "MultiMeshInstance3D", true, false):
+		caught += 1 if _lowest(e) < 2.4 else 0
+	t._check(caught == 0, "no fire escape hangs down to where people walk (%d)" % caught)
+	var kinds := {}
+	for r in b.roof_things:
+		kinds[r.kind] = kinds.get(r.kind, 0) + 1
+	t._check(kinds.size() == 5 and b.roof_things.size() > 500, "the roofs have something on them (%s)" % [kinds])
+	t._check(d.find_children("*", "StaticBody3D", true, false).all(func(n): return n.position.y < 3.0), "none of it is solid")
+	d.free()
+
+static func _lowest(mi: MultiMeshInstance3D) -> float:
+	var low := INF
+	for at: Transform3D in mi.get_meta("at"):
+		low = minf(low, (at * mi.multimesh.mesh.get_aabb()).position.y)
+	return low
 
 static func _pieces(d: Node) -> Array:
 	return d.find_children("*", "StaticBody3D", true, false).filter(func(n): return n.has_meta("piece") and not n.is_queued_for_deletion())

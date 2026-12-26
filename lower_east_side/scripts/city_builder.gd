@@ -63,6 +63,8 @@ var street_samples: Array = []
 var streets: Array = []  # what is laid as roadway: [{pts, w, fast, oneway}], for world/ground.gd
 var ground  # world/ground.gd, once built
 var escapes: Array = []  # where fire escapes could hang: [{p on the wall, n, w, floors}], for world/dressing.gd
+var upper_walls: Array = []  # walls with windows over the ground floor: [{a, along, n, l, h, seed}]
+var roof_things: Array = []  # [{kind (street_kit.gd), p: Vector3, turn, size}]
 var tanks: Array = []  # and water tanks stand: [{p: Vector3, turn, size}]
 ## The drivable streets: [{pts: PackedVector2Array, w: float, oneway: bool, fast: bool, foot: bool}].
 ## A oneway one is driven in the order of its points, traffic does TrafficCar.FAST on a fast
@@ -337,6 +339,8 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 
 	var own := Vector2(h, rng.randf())
 	_note_roof(pts, h, rng)
+	if base < 0.5:
+		_furnish_roof(pts, h, id, not tanks.is_empty() and tanks[-1].p.y == h and Geometry2D.is_point_in_polygon(Vector2(tanks[-1].p.x, tanks[-1].p.z), pts))
 	# Walls. Orientation decides which way is "outside".
 	var ccw := _signed_area(pts) > 0.0
 	var f := _faces_in(_building_faces, _tile_for(pts))
@@ -365,6 +369,8 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		# For shaders/facade.gdshader: meters along the wall and its length, the building's height
 		# and a number of its own.
 		var l := edge.length()
+		if base < 0.5 and l > 3.0 and h > 7.5:
+			upper_walls.append({"a": a, "along": edge / l, "n": n2, "l": l, "h": h, "seed": own.y})
 		if base < 0.5 and l >= 7.0 and h > 13.0 and h < 30.0 and rng.randf() < 0.42:
 			# As the shader lays out the windows: between the two in the middle.
 			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
@@ -396,6 +402,40 @@ func _note_roof(pts: PackedVector2Array, h: float, rng: RandomNumberGenerator) -
 		if not Geometry2D.is_point_in_polygon(mid + (Vector2.ZERO if k == 0 else Vector2(2.4, 0).rotated(k * PI / 2)), pts):
 			return
 	tanks.append({"p": Vector3(mid.x, h, mid.y), "turn": rng.randf() * TAU, "size": rng.randf_range(0.85, 1.25)})
+
+## What stands on a roof: the stairs' head, chimneys, vents, an antenna or a dish. Its own random
+## numbers, and all of it inside the walls. `tank`: there is a water tank in the middle.
+func _furnish_roof(pts: PackedVector2Array, h: float, id: int, tank: bool) -> void:
+	if h < 6.0 or h > 45.0 or absf(_signed_area(pts)) < 70.0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([id, "roof"])
+	var box := Rect2(pts[0], Vector2.ZERO)
+	var along := Vector2.RIGHT
+	var longest := 0.0
+	var middle := Vector2.ZERO
+	for i in pts.size():
+		box = box.expand(pts[i])
+		middle += pts[i] / pts.size()
+		var e := pts[(i + 1) % pts.size()] - pts[i]
+		if e.length() > longest:
+			longest = e.length()
+			along = e.normalized()
+	var turn := -along.angle()
+	var stood := [Vector3(middle.x, middle.y, 2.4)] if tank else []
+	for w in [["hut", 0.75, 2.2], ["chimney", 0.8, 0.8], ["chimney", 0.35, 0.8], ["vent", 0.7, 0.5], ["vent", 0.5, 0.5], ["antenna", 0.75, 0.7], ["antenna", 0.35, 0.7], ["dish", 0.3, 0.6]]:
+		if rng.randf() > w[1]:
+			continue
+		for go in 5:
+			var p := box.position + Vector2(rng.randf(), rng.randf()) * box.size
+			var quarter := rng.randi() % 4 * PI / 2
+			if not [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(0.7, 0.7), Vector2(-0.7, 0.7), Vector2(0.7, -0.7), Vector2(-0.7, -0.7)].all(func(o): return Geometry2D.is_point_in_polygon(p + o * w[2], pts)):
+				continue
+			if stood.any(func(o): return Vector2(o.x, o.y).distance_to(p) < o.z + w[2]):
+				continue
+			stood.append(Vector3(p.x, p.y, w[2]))
+			roof_things.append({"kind": w[0], "p": Vector3(p.x, h, p.y), "turn": rng.randf() * TAU if w[0] in ["antenna", "vent"] else turn + quarter, "size": rng.randf_range(0.9, 1.1)})
+			break
 
 ## Three rows of anonymous blocks just past the outline's land edges, so the city doesn't
 ## end in an empty plain; the river side stays open. A block is left out where it would

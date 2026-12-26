@@ -29,6 +29,9 @@ const FROM_CURB := 1.12  # meters from the curb to the middle of a parked car
 const SEEN := 150.0  # meters to where a parked car is drawn
 const SMALL := 70.0  # and to where a trash bag is
 const KIT := 85.0  # and to where a pay phone or a sofa is
+const BLACK_IRON := Color(0.6, 0.6, 0.6, 0.12)
+const NEAR_IRON := 42.0  # and within which a fire escape has all its bars
+const ROOF_SEEN := {"tank": 420.0, "hut": 300.0, "chimney": 200.0, "antenna": 110.0, "vent": 90.0, "dish": 90.0}
 const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' line begins behind it (pedestrian.gd)
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
 const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
@@ -52,6 +55,7 @@ var _at := Vector2i(99999, 99999)
 var _was := Vector2.INF  # where the player was last frame
 var _hurry := false  # after a jump, until all is dressed again
 var _parked := {}  # 8 m cell -> [where the middle of a parked car is]
+var _walls := {}  # tile -> its walls with windows (city_builder.gd, upper_walls)
 var _stood := {}  # 8 m cell -> [Vector3(x, y, meters round it)] of what stands along the curb
 static var _kept := {}  # meshes and materials
 
@@ -74,7 +78,9 @@ func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = []) ->
 		_sort_in(_fronts, f.xz, f)
 	for e in builder.escapes:
 		_sort_in(_escapes, e.p, e)
-	_water_tanks(builder.tanks)
+	for w in builder.upper_walls:
+		_sort_in(_walls, w.a + w.along * w.l * 0.5, w)
+	_roofs(builder.tanks, builder.roof_things)
 	_steam()
 
 func _keep_off(k: Vector3) -> void:
@@ -257,6 +263,7 @@ func _dress(tile: Vector2i) -> void:
 				_many(node, _prop(kind), small[kind], [], SMALL if kind != "hydrant" else 110.0)])
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
+	_jobs.append([tile, _on_the_walls.bind(node, _walls.get(tile, []), _escapes.get(tile, []))])
 
 # ---------------------------------------------------------------- along the curb
 
@@ -397,16 +404,17 @@ func _room(p: Vector2, r: float) -> bool:
 	return true
 
 ## The pieces of one kind from the street kit on a tile, seen up to `seen` meters.
-func _kit(node: Node3D, kind: String, at: Array, seen: float) -> MultiMeshInstance3D:
+func _kit(node: Node3D, kind: String, at: Array, seen: float, tints := []) -> MultiMeshInstance3D:
 	var mesh := StreetKit.mesh(kind)
 	if mesh == null:
 		return null
-	var white := []
-	white.resize(at.size())
-	white.fill(Color.WHITE)
-	var mi := _many(node, mesh, at, white, seen)
+	if tints.is_empty():
+		tints.resize(at.size())
+		tints.fill(Color.WHITE)
+	var mi := _many(node, mesh, at, tints, seen)
 	if mi:
 		mi.name = "Kit_" + kind
+		mi.set_meta("at", at)
 	return mi
 
 ## Whether p is beside every way from the street to a door, not in it: trash is no wall, but nobody
@@ -565,7 +573,7 @@ static func _material(shader: String) -> ShaderMaterial:
 
 ## The materials that show the street's light or get wet.
 static func materials() -> Array:
-	return [_iron(), _look(0), _look(1), _look(2), _look(3), _steam_mat()]
+	return [_iron(), _look(0), _look(1), _look(2), _steam_mat()]
 
 static func _look(what: int) -> ShaderMaterial:
 	var key := "look %d" % what
@@ -680,22 +688,66 @@ static func _blade() -> Mesh:
 ## A platform with its railing at every upper floor, and the steps between them. `p` is on the
 ## wall, between two rows of windows; `w` is how wide both together are.
 func _fire_escapes(node: Node3D, all: Array) -> void:
-	var at := []
-	var top := []
 	for e in all:
 		var street := false
 		for d in [4.0, 7.0, 10.0]:
 			street = street or _b.roads.on_road(e.p + e.n * d, 0.5)
-		if not street:
+		if not street or e.floors < 2:
 			continue
+		var at := []
 		var turn := Basis(Vector3.UP, atan2(e.n.x, e.n.y))
 		for fl in range(1, e.floors):
 			# The steps go the other way on every other floor.
 			var flip := 1.0 if fl % 2 == 0 else -1.0
 			var b := turn * Basis(Vector3(e.w / 4.4 * flip, 0, 0), Vector3.UP, Vector3(0, 0, 1))
-			(top if fl == e.floors - 1 else at).append(Transform3D(b, Vector3(e.p.x, fl * 3.3 + 0.6, e.p.y)))
-	_many(node, _landing(true), at, [], 200.0)
-	_many(node, _landing(false), top, [], 200.0)
+			at.append(Transform3D(b, Vector3(e.p.x, fl * 3.3 + 0.6, e.p.y)))
+		var top := [at.pop_back()]
+		# Bars and steps near by; from farther off flat pieces, whose bars don't flicker.
+		var ladder: Transform3D = (at + top)[0]
+		ladder.origin.y += 1.35  # drawn up, out of reach
+		for k in [["landing", at], ["landing_top", top], ["ladder", [ladder]]]:
+			var near := _kit(node, k[0], k[1], 0.0, k[1].map(func(_t): return BLACK_IRON))
+			if near:
+				near.name = "Escape"
+				near.visibility_range_end = NEAR_IRON
+		for mi in [_many(node, _landing(true), at, [], 200.0), _many(node, _landing(false), top, [], 200.0)]:
+			if mi:
+				mi.visibility_range_begin = NEAR_IRON
+
+## Air conditioners in the windows, as the shader lays those out (facade.gdshader), and a dish
+## here and there; none behind a fire escape.
+func _on_the_walls(node: Node3D, walls: Array, escapes: Array) -> void:
+	var at := []
+	var tints := []
+	var dishes := []
+	for w in walls:
+		var mid: Vector2 = w.a + w.along * w.l * 0.5
+		var off: float = -_b.ground.to_curb(mid + w.n * 1.0)
+		if off < 0.0 or off > 9.0:  # only what a street sees
+			continue
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([Vector2i((mid * 8.0).round()), "windows"])
+		var many := rng.randf_range(0.03, 0.2)
+		var bays := maxf(1.0, floorf(w.l / lerpf(2.0, 2.9, w.seed) + 0.35))
+		var wide: float = w.l / bays
+		var turn := Basis(Vector3.UP, atan2(w.n.x, w.n.y))
+		for fl in range(1, int((w.h - 1.0) / 3.3)):
+			for bay in int(bays):
+				var roll := rng.randf()
+				if roll > many:
+					continue
+				var p: Vector2 = w.a + w.along * (bay + 0.5) * wide
+				if escapes.any(func(e): return e.p.distance_to(p) < e.w * 0.5 + 0.7 and e.n.dot(w.n) > 0.9):
+					continue
+				if roll < many * 0.06:
+					dishes.append(Transform3D(turn, Vector3(p.x + w.along.x * wide * 0.5, fl * 3.3 + 1.2, p.y + w.along.y * wide * 0.5)))
+					continue
+				at.append(Transform3D(turn.scaled_local(Vector3(minf(0.52, wide * 0.36) * 2.0 / 1.02, 1, 1)), Vector3(p.x, fl * 3.3 + 0.88, p.y)))
+				tints.append(Color.WHITE.lerp(Color(0.62, 0.55, 0.42), rng.randf()).darkened(rng.randf() * 0.3))
+	var mi := _kit(node, "ac", at, 110.0, tints)
+	if mi:
+		mi.name = "Coolers"
+	_kit(node, "dish", dishes, 80.0)
 
 static func _landing(steps: bool) -> Mesh:
 	var key := "landing %s" % steps
@@ -720,37 +772,21 @@ static func _landing(steps: bool) -> Mesh:
 
 # ---------------------------------------------------------------- once for the whole city
 
-func _water_tanks(tanks: Array) -> void:
-	var at := []
-	for t in tanks:
-		at.append(Transform3D(Basis(Vector3.UP, t.turn).scaled(Vector3.ONE * t.size), t.p))
-	var mi := _many(self, _tank(), at, [], 0.0)
-	if mi:
-		mi.name = "WaterTanks"
-
-static func _tank() -> Mesh:
-	if not _kept.has("tank"):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var n := 12
-		for i in n:
-			var a := Vector3(cos(TAU * i / n), 0, sin(TAU * i / n)) * 1.75
-			var b := Vector3(cos(TAU * (i + 1) / n), 0, sin(TAU * (i + 1) / n)) * 1.75
-			var up := Vector3.UP
-			for t in [[a + up * 2.2, b + up * 5.6, b + up * 2.2], [a + up * 2.2, a + up * 5.6, b + up * 5.6], [a * 1.06 + up * 5.6, up * 6.7, b * 1.06 + up * 5.6]]:
-				st.set_normal((a + b).normalized())
-				for v: Vector3 in t:
-					st.set_uv(Vector2((i + (0.0 if v.distance_to(a + up * v.y) < 0.2 else 1.0)) / n, (v.y - 2.2) / 3.4))
-					st.add_vertex(v)
-		for x in [-1.1, 1.1]:
-			for z in [-1.1, 1.1]:
-				for turn in 2:
-					var d := Vector3(0.12, 0, 0) if turn == 0 else Vector3(0, 0, 0.12)
-					_quad(st, Vector3(x, 0, z) - d, Vector3(x, 0, z) + d, Vector3(x, 2.3, z) + d, Vector3(x, 2.3, z) - d)
-		var m := st.commit()
-		m.surface_set_material(0, _look(3))
-		_kept.tank = m
-	return _kept.tank
+## What stands on the roofs, tile by tile, each kind as far as it is made out.
+func _roofs(tanks: Array, things: Array) -> void:
+	var at := {}  # [tile, kind] -> [Transform3D]
+	for t in tanks.map(func(k): return k.merged({"kind": "tank"})) + things:
+		_sort_in(at, Vector2(t.p.x, t.p.z), t)
+	for tile in at:
+		var kinds := {}
+		for t in at[tile]:
+			if not kinds.has(t.kind):
+				kinds[t.kind] = []
+			kinds[t.kind].append(Transform3D(Basis(Vector3.UP, t.turn).scaled(Vector3.ONE * t.size), t.p))
+		for kind in kinds:
+			var mi := _kit(self, kind, kinds[kind], ROOF_SEEN[kind])
+			if mi:
+				mi.name = "Roof_%s_%d_%d" % [kind, tile.x, tile.y]
 
 func _steam() -> void:
 	var at := []

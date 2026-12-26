@@ -75,7 +75,8 @@ void fragment() {
 	vec4 arm = texture(sheet_arm, UV);
 	vec3 c = texture(sheet, UV).rgb * tint.rgb * COLOR.rgb;
 	ROUGHNESS = arm.g;
-	METALLIC = arm.b * 0.45;  // more, and it is black at night, with nothing to mirror
+	SPECULAR = 0.5 * COLOR.a;  // no alpha: dull paint, which mirrors no sky
+	METALLIC = arm.b * 0.45 * COLOR.a;  // more, and it is black at night, with nothing to mirror
 	NORMAL_MAP = texture(sheet_n, UV).rgb;
 	vec3 light = street_glow(wpos.xz) * (0.5 + 0.3 * max(up, 0.0)) / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0));
 	vec3 glow = vec3(0.0);

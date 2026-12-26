@@ -56,7 +56,7 @@ vec4 goods(int kind, float a, float y, float size, float seed, float px) {
 	if (one < 0.09) {
 		return vec4(0.0);  // sold
 	}
-	vec2 cell = vec2(floor(three * 7.999), float(min(kind, 12) - 1));
+	vec2 cell = vec2(floor(three * (kind == 4 ? 3.999 : 7.999)), float(min(kind, 12) - 1));
 	float lod = clamp(log2(px * 128.0 / size), 0.0, 4.0);
 	float edge = 0.5 * exp2(lod) / 128.0;  // not into the next picture
 	vec4 c = textureLod(goods_tex, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / GOODS_GRID, lod);
