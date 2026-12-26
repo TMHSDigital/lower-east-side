@@ -4,7 +4,7 @@ extends Interactable
 ## level; the crew's spots are shut shops instead, a storefront with no sign and its
 ## roll-down gate down, the way tagged gates line real LES blocks. A faint chalk
 ## outline on the gate and a spray can at its foot mark an untagged spot. Press E
-## to spray: it takes SPRAY_TIME seconds, cancelled if you walk off or a cop comes
+## to spray: the player steps up to it and goes along it with the can, which takes SPRAY_TIME seconds, cancelled if you walk off or a cop comes
 ## close, then pays the crew's fee (more on a wider, busier street), draws a little
 ## heat (more with a witness) and leaves the tag on the gate for the rest of the run.
 ## Tagging every spot pays a bonus. Tagged spots live in GameState.tags, so they save.
@@ -12,6 +12,7 @@ extends Interactable
 const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Held := preload("res://scripts/held.gd")
 const SHADER := preload("res://shaders/graffiti.gdshader")
 
 const CREW := "NOVA"
@@ -23,6 +24,11 @@ const WIDE := 16.0
 const SAMPLE_REACH := 25.0  # a front counts as on a street if a street sample is this close to where you stand
 const HEAT := 7.0  # a quick bit of vandalism: a touch more than a lifted wallet (4, or about 6 counting the times they notice)
 const SPRAY_TIME := 2.5
+const STEP_UP := 4.0  # seconds to get to the gate before giving up
+const AT_GATE := 0.62  # meters from the gate the player stands...
+const HAND_OFF := 0.24  # ...and the can is held
+const FROM := -2.25  # they go along the gate from here, in meters from its middle...
+const TILL := 1.6  # ...to here; the arm does the rest
 const REACH := 3.0  # metres from the spot; walk farther and the spraying stops
 const COP_STOP := StreetRules.SPRAY_COP_DIST  # a cop this close and you stop spraying
 const BONUS := 150  # for putting the crew's name on every spot
@@ -69,6 +75,9 @@ var gate: MeshInstance3D
 var can: Node3D  # the spray can marking an untagged spot
 var _mat: ShaderMaterial
 var _sprayer: Node3D  # the player, while spraying
+var _errand = null  # their steps along the gate (errand.gd), for a player who has feet
+var _at_it := false  # they have got there, and the can is going
+var _held_can: Node3D
 var _hiss_player: AudioStreamPlayer3D  # made the first time this spot is sprayed
 static var _hiss: AudioStreamWAV
 const HISS_RATE := 22050
@@ -370,8 +379,90 @@ func use(player) -> void:
 	_sprayer = player
 	progress = 0.0
 	Art.sfx(get_tree(), "click")
-	_hiss_on(true)
+	_at_it = not player.has_method("send")
+	if _at_it:
+		_hiss_on(true)
+	else:
+		_errand = player.send(_stand_at, _paint_at, 2.6)
 	_show()
+
+## How far along the gate the paint has got, in the spot's own meters.
+func _front() -> float:
+	return -GATE_SHIFT + clampf(-0.5 * GATE_W - 0.3 + progress * (GATE_W + 0.6), -0.5 * GATE_W, 0.5 * GATE_W)
+
+## Where the painter stands for that, a little to the left so that the right arm is free.
+func _stand_at() -> Vector3:
+	return to_global(Vector3(-GATE_SHIFT - 0.2 + lerpf(FROM, TILL, maxf(progress, 0.0)), 0.0, -STAND + AT_GATE))
+
+## Where they look, straight at the gate and a little ahead of themselves.
+func _paint_at() -> Vector3:
+	return to_global(Vector3(to_local(_sprayer.global_position).x + 0.12, 1.2, -STAND))
+
+## The hand with the can: up and down over the letters, along with the paint.
+func _hand_at() -> Vector3:
+	var body := to_local(_sprayer.global_position).x
+	var x := clampf(_front(), body + 0.05, body + 0.65)
+	return to_global(Vector3(x, 1.28 + 0.42 * sin(maxf(progress, 0.0) * 18.0), -STAND + HAND_OFF))
+
+## The can leaves the ground for the player's hand, with a little cloud in front of it.
+func _take_can() -> void:
+	_at_it = true
+	_hiss_on(true)
+	_sprayer.reach(_hand_at, true)
+	var st: Dictionary = STYLES[style % STYLES.size()]
+	_held_can = Node3D.new()
+	_cylinder(_held_can, 0.034, 0.15, 0.0, st.bottom)
+	_cylinder(_held_can, 0.02, 0.03, 0.09, Color(0.92, 0.92, 0.9))
+	var fog := CPUParticles3D.new()
+	fog.amount = 48
+	fog.lifetime = 0.22
+	fog.local_coords = false
+	fog.position = Vector3(0, 0.09, 0)
+	fog.direction = Vector3(0, 0, -1)
+	fog.spread = 13.0
+	fog.gravity = Vector3.ZERO
+	fog.initial_velocity_min = 0.8
+	fog.initial_velocity_max = 1.1
+	fog.scale_amount_min = 0.5
+	fog.scale_amount_max = 1.4
+	var puff := QuadMesh.new()
+	puff.size = Vector2(0.06, 0.06)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _soft_dot()
+	m.albedo_color = Color((st.top as Color).lerp(st.bottom, 0.5), 0.12)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff.material = m
+	fog.mesh = puff
+	_held_can.add_child(fog)
+	if not Held.carry(_sprayer.figure(), _held_can):
+		_held_can.free()
+		_held_can = null
+
+static var _dot: GradientTexture2D
+static func _soft_dot() -> Texture2D:
+	if _dot == null:
+		_dot = GradientTexture2D.new()
+		_dot.gradient = Gradient.new()
+		_dot.gradient.set_color(0, Color.WHITE)
+		_dot.gradient.set_color(1, Color(1, 1, 1, 0))
+		_dot.fill = GradientTexture2D.FILL_RADIAL
+		_dot.fill_from = Vector2(0.5, 0.5)
+		_dot.fill_to = Vector2(1.0, 0.5)
+		_dot.width = 32
+		_dot.height = 32
+	return _dot
+
+## The player has their hands and feet back.
+func _put_down() -> void:
+	if _held_can != null and is_instance_valid(_held_can):
+		_held_can.queue_free()
+	_held_can = null
+	if _errand != null and _sprayer != null and is_instance_valid(_sprayer) and _sprayer.errand == _errand:
+		_sprayer.let_go()
+	_errand = null
+	_at_it = false
+	_sprayer = null
 
 ## Finishes the tag: the decal stays, the crew pays, and heat goes up.
 func finish() -> void:
@@ -379,7 +470,7 @@ func finish() -> void:
 		return
 	tagged = true
 	progress = -1.0
-	_sprayer = null
+	_put_down()
 	_hiss_on(false)
 	_set_bar(-1.0)
 	_show()
@@ -399,7 +490,7 @@ func _on_downed(outcome: StringName) -> void:
 
 func _stop(why: String) -> void:
 	progress = -1.0
-	_sprayer = null
+	_put_down()
 	_hiss_on(false)
 	_set_bar(-1.0)
 	_show()
@@ -429,7 +520,7 @@ func _show() -> void:
 		return
 	_mat.set_shader_parameter("progress", 1.0 if tagged else maxf(progress, 0.0))
 	_mat.set_shader_parameter("chalk", 0.0 if tagged else 1.0)
-	can.visible = not tagged
+	can.visible = not tagged and _held_can == null
 	label.visible = not tagged
 
 func _process(delta: float) -> void:
@@ -445,6 +536,22 @@ func _process(delta: float) -> void:
 	if cop_near():
 		_stop("A cop's coming. You stop spraying.")
 		return
+	if _errand != null:
+		if _errand.over:
+			_stop("You let go of the can. The tag isn't finished.")
+			return
+		var there: bool = _errand.there(_sprayer.global_position)
+		if not _at_it:
+			_set_bar(0.0)
+			if there:
+				_take_can()
+			elif _errand.secs > STEP_UP:
+				_stop("You can't get at the gate from here.")
+			return
+		if _held_can != null:
+			_held_can.global_basis = global_basis  # upright, the nozzle to the gate
+		if not _errand.close(_sprayer.global_position):
+			return  # no paint from over there
 	progress = minf(progress + delta / SPRAY_TIME, 1.0)
 	_set_bar(progress)
 	_show()

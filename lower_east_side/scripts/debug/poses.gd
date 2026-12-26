@@ -1082,7 +1082,10 @@ func _pose_tag(dt: Node, done: bool) -> void:
 		spot.finish()
 	else:
 		spot.use(player)
-	await dt.get_tree().create_timer(0.8 if done else spot.SPRAY_TIME * 0.55).timeout
+		while spot.spraying() and spot.progress < 0.55:  # from the walk up to the gate on
+			await dt.get_tree().process_frame
+	if done:
+		await dt.get_tree().create_timer(0.8).timeout
 	_shoot(dt)
 
 ## Lenny's special order taken (rep level 1), standing on the sidewalk by the orange

@@ -1457,7 +1457,10 @@ func _tags() -> void:
 	var cash_t := GameState.cash
 	var tags_t := GameState.tags.size()
 	spot.use(p)
-	await _tree.create_timer(0.5).timeout
+	var step_up := 0.0  # to the gate first
+	while spot.progress <= 0.1 and step_up < spot.STEP_UP:
+		await _tree.create_timer(0.1).timeout
+		step_up += 0.1
 	dt._check(spot.spraying() and hud.spray_bar.visible and hud.spray_bar.value > 0.0, "spraying a tag shows its progress in the HUD")
 	dt._check(GameState.cash == cash_t and not spot.tagged, "a tag pays nothing until it's finished")
 	await _tree.create_timer(spot.SPRAY_TIME).timeout
