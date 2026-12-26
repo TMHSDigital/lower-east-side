@@ -156,6 +156,8 @@ func _look_for(target: Node3D, cars: Array) -> void:
 				_seen_near = true
 				return
 
+var _told := {}  # what was said of this response already; it ends when none are wanted
+
 ## Cops on foot wanted per heat level: none while Calm or Noticed, 2 Wanted, 4 Hunted,
 ## 5 in a Manhunt (and those armed).
 const COPS_PER_LEVEL := [0, 0, 2, 4, 5]
@@ -169,6 +171,8 @@ func _process_cops() -> void:
 	# A cop on the ground doesn't count: it gets up (and maybe comes again) or fades
 	# out on its own, and meanwhile a fresh one is sent.
 	var cops := get_tree().get_nodes_in_group("cops").filter(func(c): return not _is_down(c))
+	if want == 0:
+		_told.clear()
 	if cops.size() >= want:
 		cops.sort_custom(func(a, b): return a.global_position.distance_to(player.global_position) > b.global_position.distance_to(player.global_position))
 		for i in cops.size():
@@ -201,7 +205,9 @@ func _spawn_cop(spot: Vector2, pp: Vector2, toast: String) -> void:
 	cop.target = player
 	city.add_child(cop)
 	cop.global_position = Vector3(spot.x, 1.0, spot.y)
-	GameState.toast.emit(toast)
+	if not _told.has(toast):  # once, not for every one of them
+		_told[toast] = true
+		GameState.toast.emit(toast)
 	if verbose:
 		print("cop spawn dist=%.1f%s gun=%s" % [spot.distance_to(pp), " (patrol car)" if toast.begins_with("A patrol") else "",
 			cop.loadout.get("gun", "")])

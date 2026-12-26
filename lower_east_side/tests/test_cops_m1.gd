@@ -249,5 +249,21 @@ static func _too_many(t: SceneTree, gs: Node) -> void:
 	Melee.strike(near, WeaponCatalog.by_id("bat"), 0, p)
 	near.think()
 	t._check(gs.heat_level() == 4 and near.state == S.FIGHT and near.hostile_to_player, "hit on its way off, it is a Manhunt and fights (%s)" % near.state_name())
+	# Five of them turning up is one piece of news, until the next time.
+	var city := Node3D.new()
+	t.root.add_child(city)
+	director.city = city
+	var said: Array[String] = []
+	var hear := func(s): said.append(s)
+	gs.toast.connect(hear)
+	for i in 5:
+		director._spawn_cop(Vector2(60 + i * 3, 812), Vector2(0, 812), "Police on the block.")
+	t._check(said == ["Police on the block."], "said once for all of them (%s)" % [said])
+	gs.heat = 0.0
+	director._process_cops()
+	director._spawn_cop(Vector2(90, 812), Vector2(0, 812), "Police on the block.")
+	t._check(said.count("Police on the block.") == 2, "and again when they come the next time")
+	gs.toast.disconnect(hear)
+	city.free()
 	for n in [near, director, wall, p]:
 		n.free()
