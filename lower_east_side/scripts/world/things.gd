@@ -8,8 +8,7 @@ extends RefCounted
 ## sign board have their backs to the wall at z 0.
 
 const DIR := "res://assets/places/"
-const FADE_FROM := 1.8  # meters: an awning this near the camera is gone, as dressing.gdshader's are
-const FADE_TO := 3.6
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const CRATE_GREEN := Color(0.12, 0.36, 0.2)
 const CRATE_BLUE := Color(0.13, 0.26, 0.55)
 
@@ -42,27 +41,21 @@ static func mesh(of: String) -> Mesh:
 		all.free()
 	return _meshes.get(of)
 
-static func look(tint := Color.WHITE, fades := false) -> StandardMaterial3D:
-	var key := "%s %s" % [tint.to_html(), fades]
+## `what`: 1 a shop's door, with a shop of `kind` (signs.gd, KINDS) to be seen behind the glass,
+## 2 what the lamps over a sign shine on (shaders/thing.gdshader).
+static func look(tint := Color.WHITE, fades := false, what := 0, kind := 1) -> ShaderMaterial:
+	var key := "%s %s %d %d" % [tint.to_html(), fades, what, kind]
 	if not _looks.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = Art.res(DIR + "places.webp")
-		m.albedo_color = tint
-		m.vertex_color_use_as_albedo = true
-		var n := Art.res(DIR + "places_n.webp")
-		m.normal_enabled = n != null
-		m.normal_texture = n
-		var arm := Art.res(DIR + "places_arm.webp")  # roughness in green, metal in blue
-		m.roughness_texture = arm
-		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-		m.metallic = 0.45 if arm else 0.0  # more, and it is black at night, with nothing to mirror
-		m.metallic_texture = arm
-		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-		if fades:
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED  # cloth: seen from below too
-			m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-			m.distance_fade_min_distance = FADE_FROM
-			m.distance_fade_max_distance = FADE_TO
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/thing.gdshader")
+		m.set_shader_parameter("sheet", Art.res(DIR + "places.webp"))
+		m.set_shader_parameter("sheet_n", Art.res(DIR + "places_n.webp"))
+		m.set_shader_parameter("sheet_arm", Art.res(DIR + "places_arm.webp"))
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("fades", fades)
+		m.set_shader_parameter("what", what)
+		m.set_shader_parameter("sells", kind)
+		StreetGlow.join(m)
 		_looks[key] = m
 	return _looks[key]
 

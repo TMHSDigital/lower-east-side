@@ -256,14 +256,17 @@ static func sidewalk_board(text: String) -> Node3D:
 		n.add_child(l)
 	return n
 
-static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board := Color(0.45, 0.06, 0.06), stand := true) -> Node3D:
+static func bodega_front(title: String, awning := Color(0.85, 0.65, 0.1), board := Color(0.45, 0.06, 0.06), stand := true, kind := 1) -> Node3D:
 	var n := Node3D.new()
 	# A cloth awning on its frame, a sign board with lamps over it, a glass door, and a fruit
 	# stand on the sidewalk. The wall is 10 cm behind.
+	# `kind`: what is to be seen through the door (signs.gd, KINDS).
+	n.add_to_group("door_lamps")  # main.gd: its light falls on the sidewalk
 	var wall := Vector3(0, 0, -0.09)
-	for part in [["awning", 160.0, awning, true], ["awning_frame", 60.0, Color.WHITE, true], ["sign_board", 200.0, board, false],
-			["sign_frame", 80.0, Color.WHITE, false], ["door", 120.0, Color.WHITE, false]]:
-		var mi := Things.piece(part[0], part[1], part[2], part[3])
+	for part in [["awning", 160.0, awning, true, 2], ["awning_frame", 60.0, Color.WHITE, true, 0], ["sign_board", 200.0, board, false, 2],
+			["sign_frame", 80.0, Color.WHITE, false, 2], ["door", 120.0, Color.WHITE, false, 1]]:
+		var mi := Things.piece(part[0], part[1])
+		mi.material_override = Things.look(part[2], part[3], part[4], kind if part[4] == 1 else 1)
 		mi.position = wall + (Vector3(-0.8, 0, 0) if part[0] == "door" else Vector3.ZERO)
 		n.add_child(mi)
 	var l := Label3D.new()

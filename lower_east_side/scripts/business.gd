@@ -28,6 +28,9 @@ const LAY_LOW_RATE := 4.8  # heat per second, 4x GameState.HEAT_DECAY_PER_SEC
 ## The storefront sign's colour on an upgraded business, by level (level 1 keeps its own).
 const SIGN_TINTS := {2: Color(1.0, 0.82, 0.35), 3: Color(0.55, 1.0, 0.85)}
 
+## What is to be seen through the door (signs.gd, KINDS); groceries if it isn't here.
+const SELLS := {"laundromat": 5, "pizzeria": 4}
+
 # What the storefront covers on the ground, in metres from the business (z toward the street).
 const FRONT_WIDTH := 3.2
 const FRONT_WALL := -0.5  # the building line (places.gd's gap)
@@ -58,7 +61,7 @@ func _ready() -> void:
 	_refresh.call_deferred()  # once every business is placed, pick the landmark
 	body_entered.connect(func(b): if b.has_method("set_nearby"): _guest = b)
 	body_exited.connect(func(b): if b == _guest: _guest = null)
-	var front := Art.bodega_front(front_title, awning, board, stand)
+	var front := Art.bodega_front(front_title, awning, board, stand, SELLS.get(id, 1))
 	front.position.z = -0.4
 	add_child(front)
 	for c in front.get_children():

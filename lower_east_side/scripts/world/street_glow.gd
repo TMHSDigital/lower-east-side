@@ -7,6 +7,8 @@ const CELL := 2.0
 
 static var on := 0.0  # 0 by day, 1 at night; day_night.gd sets it through night()
 static var _materials: Array = []
+static var _joined: Array = []  # materials that several cities use, one after the other (join())
+static var _map := {}  # what give() set last
 
 var origin := Vector2.ZERO
 var size := Vector2i.ONE
@@ -45,12 +47,21 @@ func give(materials: Array) -> void:
 	var picture := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBF, _light.to_byte_array())
 	picture.convert(Image.FORMAT_RGBE9995)
 	var map := ImageTexture.create_from_image(picture)
-	_materials = materials
-	for m: ShaderMaterial in materials:
-		m.set_shader_parameter("glow_map", map)
-		m.set_shader_parameter("glow_origin", origin)
-		m.set_shader_parameter("glow_size", Vector2(size) * CELL)
-		m.set_shader_parameter("glow_on", on)
+	_materials = materials + _joined
+	_map = {"glow_map": map, "glow_origin": origin, "glow_size": Vector2(size) * CELL}
+	for m: ShaderMaterial in _materials:
+		_tell(m)
+
+static func _tell(m: ShaderMaterial) -> void:
+	for k in _map:
+		m.set_shader_parameter(k, _map[k])
+	m.set_shader_parameter("glow_on", on)
+
+## A material that is kept from one city to the next, or made while the game runs, is lit as well.
+static func join(m: ShaderMaterial) -> void:
+	_joined.append(m)
+	_materials.append(m)
+	_tell(m)
 
 static func night(d: float) -> void:
 	if d == on:

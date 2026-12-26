@@ -6,6 +6,7 @@ const GROUP := "places_things"
 const Things := preload("res://scripts/world/things.gd")
 const Stoop := preload("res://scripts/world/stoop.gd")
 const Business := preload("res://scripts/business.gd")
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const StreetDice := preload("res://scripts/street_dice.gd")
 const KB := {"places.glb": 2700, "places.webp": 420, "places_n.webp": 120, "places_arm.webp": 120}
 const MOST := {"truck": 2500, "chair": 1800, "stool": 1100, "boombox": 2700, "board": 1000, "wrench": 1000, "fruit_stand": 14500, "door": 700,
@@ -16,6 +17,7 @@ static func run(t: SceneTree) -> void:
 	_files(t)
 	_sizes(t)
 	_clear(t)
+	_lit(t)
 	t._finished.append(GROUP)
 
 static func _files(t: SceneTree) -> void:
@@ -82,3 +84,27 @@ static func _clear(t: SceneTree) -> void:
 	var solid: CollisionShape3D = steps.find_children("*", "CollisionShape3D", true, false)[0]
 	t._check(steps.position.z + solid.position.z + (solid.shape as BoxShape3D).size.z * 0.5 < StreetDice.KNEEL_AT.z - 0.45, "the steps are solid, with room to kneel in front of them")
 	dice.free()
+
+## After dark the doors, signs and steps are lit in their own shaders, without a light more.
+static func _lit(t: SceneTree) -> void:
+	var was := StreetGlow.on
+	var front := Art.bodega_front("PIZZA", Color.RED, Color.GREEN, false, 4)
+	var steps := Stoop.steps(Color(0.4, 0.3, 0.2), Color(0.1, 0.1, 0.1))
+	var made := {}  # every material on them
+	for n in [front, steps]:
+		t._check(n.is_in_group("door_lamps"), "the light of %s falls on the sidewalk" % n)
+		t._check(n.find_children("*", "Light3D", true, false).is_empty(), "with no real light")
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			made[mi.name] = mi.material_override
+	for d in [1.0, 0.0]:
+		StreetGlow.night(d)
+		t._check(made.values().all(func(m): return m is ShaderMaterial and m.get_shader_parameter("glow_on") == d), "all of it knows it is %s" % ("night" if d else "day"))
+	t._check(made.Door.get_shader_parameter("sells") == 4 and made.Door != Things.look(), "behind the glass of the pizzeria is a kitchen")
+	t._check(made.SignBoard.get_shader_parameter("what") == 2, "the lamps shine on the sign")
+	# A new city hands out a new map; what is kept from the one before must get it too.
+	var glow := StreetGlow.new(Rect2(0, 0, 8, 8))
+	glow.give([])
+	t._check(Things.look().get_shader_parameter("glow_size") == Vector2(8, 8), "things kept from one run to the next get the light of the new one")
+	StreetGlow.night(was)
+	front.free()
+	steps.free()

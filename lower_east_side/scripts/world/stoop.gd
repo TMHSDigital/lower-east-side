@@ -16,7 +16,10 @@ const DEEP := LANDING + TREAD * (STEPS - 1)
 const CRATE := Vector3(0.36, 0.42, 0.36)
 const LAYER := 32  # as world/dressing.gd's: solid to the player and the cars they drive
 
+const LAMP := Vector3(-0.74, 3.05, 0.27)  # beside the door
+
 const Things := preload("res://scripts/world/things.gd")
+const StreetGlow := preload("res://scripts/world/street_glow.gd")
 
 static var _kept := {}
 
@@ -29,18 +32,22 @@ static func seat(k: int, x: float) -> Vector3:
 static func front_of(k: int) -> float:
 	return LANDING + TREAD * (STEPS - k)
 
-static func _stone(color: Color, scale := 0.6) -> StandardMaterial3D:
-	var key := "stone %s" % color.to_html()
+static func _lit(key: String, params: Dictionary) -> ShaderMaterial:
 	if not _kept.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = load("res://assets/tex/concrete_color.jpg")
-		m.albedo_color = color
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * scale
-		m.roughness = 0.92
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/stoop.gdshader")
+		m.set_shader_parameter("lamp", LAMP)
+		for k in params:
+			m.set_shader_parameter(k, params[k])
+		StreetGlow.join(m)
 		_kept[key] = m
 	return _kept[key]
+
+static func _stone(color: Color) -> ShaderMaterial:
+	return _lit("stone " + color.to_html(), {"color": color, "stone": 1.0, "stone_tex": load("res://assets/tex/concrete_color.jpg")})
+
+static func _painted(color: Color, rough := 0.7, metal := 0.0) -> ShaderMaterial:
+	return _lit("painted " + color.to_html(), {"color": color, "rough": rough, "metal": metal})
 
 static func _paint(color: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var key := "paint %s %.2f %.2f" % [color.to_html(), rough, metal]
@@ -121,14 +128,18 @@ static func _stoop(stone: Color, door: Color, kind: String, rise: float, tread: 
 	out.add_child(_shown(_mesh(kind + "steps", _steps_mesh.bind(rise, tread, landing, wide, side)), 160.0))
 	out.get_child(0).material_override = _stone(stone)
 	out.add_child(_shown(_mesh(kind + "rails", _rails_mesh.bind(rise, tread, landing, wide, side)), 70.0))
-	out.get_child(1).material_override = _paint(Color(0.03, 0.03, 0.035), 0.5, 0.4)
+	out.get_child(1).material_override = _painted(Color(0.03, 0.03, 0.035), 0.5, 0.4)
 	out.add_child(_shown(_mesh("frame", _frame_mesh), 160.0))
 	out.get_child(2).material_override = _stone(stone.lightened(0.08))
 	out.add_child(_shown(_mesh("door", _door_mesh), 160.0))
-	out.get_child(3).material_override = _paint(door, 0.45)
+	out.get_child(3).material_override = _painted(door, 0.45)
 	out.add_child(_shown(_mesh("panes", _panes_mesh), 90.0))
-	out.get_child(4).material_override = _paint(Color(0.05, 0.06, 0.07), 0.12, 0.2)
-	for k in [2, 3, 4]:  # the frame and the door stand on the landing
+	out.get_child(4).material_override = _lit("lit panes", {"color": Color(0.05, 0.06, 0.07), "rough": 0.2, "what": 1})
+	out.add_child(_shown(_mesh("lamp", _lamp_mesh), 110.0))
+	out.get_child(5).material_override = _lit("lit lamp", {"rough": 0.4, "what": 2})
+	out.get_child(5).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.add_to_group("door_lamps")  # main.gd: its light falls on the sidewalk
+	for k in [2, 3, 4, 5]:  # the frame, the door and the lamp stand on the landing
 		out.get_child(k).position.y = (rise - RISE) * STEPS
 	return out
 
@@ -185,6 +196,20 @@ static func _door_mesh() -> Mesh:
 	_box(st, Vector3(-0.62, y + 2.28, 0.0), Vector3(0.62, y + 2.35, 0.07))
 	for x in [-0.62, -0.06, 0.5]:
 		_box(st, Vector3(x, y + 0.5, 0.0), Vector3(x + 0.12, y + 2.35, 0.07))
+	return st.commit()
+
+## A glass jar in an iron cage's place: a plate on the wall, an arm, a cap and the jar.
+static func _lamp_mesh() -> Mesh:
+	var st := _start()
+	_box(st, Vector3(LAMP.x - 0.05, LAMP.y - 0.02, 0.15), Vector3(LAMP.x + 0.05, LAMP.y + 0.2, 0.18))
+	_tube(st, Vector3(LAMP.x, LAMP.y + 0.14, 0.16), LAMP + Vector3(0, 0.14, 0), 0.015)
+	_tube(st, LAMP + Vector3(0, 0.1, 0), LAMP + Vector3(0, 0.15, 0), 0.07)
+	var jar := SphereMesh.new()
+	jar.radius = 0.06
+	jar.height = 0.17
+	jar.radial_segments = 12
+	jar.rings = 6
+	st.append_from(jar, 0, Transform3D(Basis(), LAMP + Vector3(0, 0.012, 0)))
 	return st.commit()
 
 static func _panes_mesh() -> Mesh:

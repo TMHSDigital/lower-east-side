@@ -1352,6 +1352,9 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	for h in lamps.heads:
 		glow.add(Vector2(h.x, h.z), 14.0, StreetLights.WARM, 0.95)
 	Dressing.light(glow, _shop_fronts)
+	for n: Node3D in get_tree().get_nodes_in_group("door_lamps"):  # over the steps and the player's shops
+		var p := n.to_global(Vector3(0, 0, 1.4))
+		glow.add(Vector2(p.x, p.z), 5.0, StreetLights.WARM, 0.25)
 	var shown: Array = Dressing.materials()
 	for m in _builder.street_materials + ([_builder.facade_material] if _builder.facade_material else []):
 		shown.append(m)
