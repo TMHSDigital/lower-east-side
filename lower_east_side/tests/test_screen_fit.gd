@@ -15,6 +15,12 @@ static func _arrows(t: SceneTree, hud: CanvasLayer, screen: Vector2i) -> void:
 		hud.car_bar.visible = driving
 		var figures: Array = [hud.health_bar, hud.weapon_label, hud.rep_label] + ([hud.speed_label, hud.car_bar] if driving else [])
 		var boxes: Array = hud.taken()
+		# taken() has them as one box, so whether they lie on each other is looked at here.
+		for i in figures.size():
+			for j in i:
+				var a: Rect2 = figures[i].get_global_rect()
+				var b: Rect2 = figures[j].get_global_rect()
+				t._check(a.has_area() and b.has_area() and not a.intersects(b), "the figures at the bottom right keep off each other at %s, %s (%s %s, %s %s)" % [screen, "at the wheel" if driving else "on foot", figures[i].get_class(), a, figures[j].get_class(), b])
 		var on := {}
 		for k in 720:
 			var at: Vector2 = hud.cop_alert.clear_of(hud.cop_alert.edge_point(Vector2(screen), TAU * k / 720.0), Vector2(screen), boxes)
