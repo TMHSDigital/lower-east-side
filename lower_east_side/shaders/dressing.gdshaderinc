@@ -51,7 +51,10 @@ void fragment() {
 			// Black film, drawn tight in creases to the knot.
 			c = vec3(0.010, 0.010, 0.012) + 0.035 * dot(c, vec3(0.33));
 			float near = 1.0 - smoothstep(10.0, 24.0, distance(wpos, CAMERA_POSITION_WORLD));
-			vec3 n = (inverse(VIEW_MATRIX) * vec4(NORMAL, 0.0)).xyz;
+			// With MSAA an edge pixel can be shaded for a point just outside its triangle, where the
+			// normal runs past its ends and is longer than 1. pow(1.3, 60.0) is more than a pixel
+			// holds, and the night bloom spreads that one pixel into a white ball.
+			vec3 n = normalize((inverse(VIEW_MATRIX) * vec4(NORMAL, 0.0)).xyz);
 			if (near > 0.0) {
 				float d = 0.012;
 				float h0 = creases(here);
@@ -67,7 +70,7 @@ void fragment() {
 				float l = dot(at, vec3(0.33));
 				vec2 to = vec2(dot(street_glow(wpos.xz + vec2(2.0, 0.0)), vec3(0.33)), dot(street_glow(wpos.xz + vec2(0.0, 2.0)), vec3(0.33))) - l;
 				vec3 lamp = normalize(vec3(to.x, 0.55 * length(to) + 0.15 * l + 0.001, to.y));
-				float s = max(dot(n, normalize(lamp + normalize(CAMERA_POSITION_WORLD - wpos))), 0.0);
+				float s = clamp(dot(n, normalize(lamp + normalize(CAMERA_POSITION_WORLD - wpos))), 0.0, 1.0);
 				shine = mix(at, vec3(l), 0.65) * (0.022 * pow(s, 7.0) + 0.17 * pow(s, 60.0));
 			}
 		}
@@ -98,7 +101,7 @@ void fragment() {
 	}
 	ALBEDO = c * mix(1.0, 0.75, wetness);
 	if (what != 2) {
-		EMISSION = c * (what == 0 ? 0.35 + 0.65 * max(up, 0.0) : 1.0) * street_glow(wpos.xz) * 0.9 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0)) + shine;
+		EMISSION = c * (what == 0 ? 0.35 + 0.65 * clamp(up, 0.0, 1.0) : 1.0) * street_glow(wpos.xz) * 0.9 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0)) + shine;
 	}
 	ROUGHNESS = mix(rough, 0.35, wetness * 0.7);
 }

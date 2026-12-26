@@ -2,7 +2,7 @@
 // (facade.gdshader) and through the glass of a door (thing.gdshader). Whoever includes it has
 // hash(vec2).
 
-vec3 to_lin(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 to_lin(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(2.2)); }
 
 // Pictures of the goods: a row for each kind of shop, eight in a row, each standing on the lower
 // edge of its cell.

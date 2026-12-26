@@ -45,7 +45,8 @@ void fragment() {
 	vec3 c = vec3(0.056, 0.057, 0.060) * (0.30 + 1.7 * grain) * mix(0.78, 1.18, big) * mix(0.9, 1.08, mid);
 	float rough = 0.92;
 	// Tires polish the lanes, and what drips from the cars darkens the middle of them.
-	c *= 1.0 - 0.16 * exp(-pow((d - 4.1) / 0.6, 2.0)) * (0.5 + mid);
+	float lane = (d - 4.1) / 0.6;
+	c *= 1.0 - 0.16 * exp(-lane * lane) * (0.5 + mid);
 
 	vec3 cut = cuts(q, vec2(11.0, 4.6), 0.34, fw, 1.0);
 	c = mix(c, vec3(mix(0.030, 0.105, cut.y)) * (0.6 + 0.9 * grain), cut.x * 0.8);

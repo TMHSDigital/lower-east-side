@@ -8,5 +8,5 @@ vec3 lamp_light(vec3 p, vec3 n, vec3 at, float reach) {
 	vec3 to = at - p;
 	float far = length(to);
 	float left = clamp(1.0 - far / reach, 0.0, 1.0);
-	return BULB * left * left * (0.2 + 0.8 * max(dot(n, to / max(far, 0.01)), 0.0));
+	return BULB * left * left * (0.2 + 0.8 * clamp(dot(n, to / max(far, 0.01)), 0.0, 1.0));
 }
