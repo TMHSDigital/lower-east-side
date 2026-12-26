@@ -265,3 +265,10 @@ func _process(_delta: float) -> void:
 		var biz = places[target]
 		what = ("COLLECT AT THE %s" if biz.owned else "BUY THE %s") % biz.business_name
 	Fit.say(_label, "%s  %d m" % [what, roundi(dist)], 22, WIDE)
+	queue_redraw()
+
+## Dark behind the words: the painted sign of the shop the player stands at can be right there.
+func _draw() -> void:
+	var r := words()
+	if r.has_area():
+		draw_rect(Rect2(r.position - global_position, r.size).grow_individual(10.0, 2.0, 10.0, 2.0), Color(0.03, 0.03, 0.035, 0.72))
