@@ -70,7 +70,7 @@ vec4 spray(float n, vec2 at) {
 #include "res://shaders/shop.gdshaderinc"
 
 // The colour seen through the glass at wall point (u, v) along world ray d.
-vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float seed, float fh) {
+vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float seed, float fh, float fw, float eye) {
 	float cell = floor(u / 6.0);
 	float shop = hash(vec2(cell, seed + 21.0));
 	float x0 = 0.45;
@@ -86,7 +86,8 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	float sy = abs(d.y) < 1e-4 ? 1e6 : ((d.y > 0.0 ? y1 : y0) - p.y) / d.y;
 	float s = min(sb, min(sx, sy));
 	vec3 h = p + d * s;
-	vec3 room = to_lin(vec3(0.3, 0.27, 0.24) + 0.1 * vec3(shop, fract(shop * 3.0), fract(shop * 5.0)));
+	vec3 room = shop_room(kind);
+	float px = fw * (1.0 + s / eye);
 	vec3 c;
 	if (s == sy && d.y > 0.0) {
 		// Ceiling: rows of fluorescent tubes across the room.
@@ -94,21 +95,67 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 		c = mix(room * 0.7, vec3(2.0, 1.9, 1.65), tube);
 	} else if (s == sy) {
 		// Floor tiles.
-		float chk = mod(floor(h.x / 0.4) + floor(h.z / 0.4), 2.0);
-		c = mix(vec3(0.016, 0.015, 0.014), vec3(0.03, 0.029, 0.026), chk);
+		c = shop_floor(kind, h.xz, px / max(-d.y, 0.05));
 	} else if (s == sb) {
-		c = shop_wall(kind, h.x, h.y, cell, shop, seed, room);
+		c = shop_wall(kind, h.x, h.y, cell, shop, seed, room, d.xy / d.z, px);
 	} else {
-		c = shop_wall(kind, h.z + (d.x > 0.0 ? 20.0 : 40.0), h.y, cell, shop, seed, room) * 0.75;
+		c = shop_wall(kind, h.z + (d.x > 0.0 ? 20.0 : 40.0), h.y, cell, shop, seed, room, vec2(d.z, d.y) / max(abs(d.x), 0.02) , px) * 0.8;
 	}
 	// A counter just inside the glass, up to hip height, on the left of the shop.
-	float sc = 0.7 / d.z;
-	vec3 hc = p + d * sc;
-	if (sc < s && hc.y < 1.0 && hc.x > 1.0 && hc.x < 3.2) {
-		c = vec3(0.04, 0.022, 0.012) * (0.7 + 0.3 * step(0.95, hc.y));
+	float left = shop < 0.5 ? 0.9 : 2.9;
+	vec3 lo = vec3(left, y0, 1.5);
+	vec3 hi = vec3(left + 2.2, y0 + 0.98, 2.1);
+	vec3 inv = 1.0 / mix(d, vec3(1e-4), lessThan(abs(d), vec3(1e-4)));
+	vec3 ta = (lo - p) * inv;
+	vec3 tb = (hi - p) * inv;
+	vec3 tn = min(ta, tb);
+	vec3 tf = min(max(ta, tb), vec3(s));
+	float sc = max(tn.x, max(tn.y, tn.z));
+	if (kind != 5 && kind != 6 && sc < min(tf.x, min(tf.y, tf.z))) {
+		h = p + d * sc;
+		if (sc == tn.y) {
+			c = vec3(0.17, 0.15, 0.12);  // the top, under the lamps
+		} else {
+			float up = h.y - y0;
+			float along = sc == tn.z ? h.x : h.z;
+			vec3 wood = mix(vec3(0.10, 0.052, 0.026), vec3(0.055, 0.07, 0.075), step(0.5, fract(shop * 7.0)));
+			c = wood * (0.75 + 0.35 * step(0.03, fract(along / 0.55)) * step(0.06, up)) * step(0.05, up);
+			c = mix(c, vec3(0.2, 0.18, 0.15), step(0.94, up));
+			if (sc == tn.z && shop < 0.7 && up > 0.42 && up < 0.88) {  // a glass case
+				c = vec3(0.05, 0.047, 0.04) * (0.6 + up);
+				vec4 g = goods(kind, h.x + 0.4 * d.x, up - 0.43, 0.3, cell + 71.0, px);
+				c = mix(c, g.rgb * 0.8, g.a);
+			}
+		}
 	}
-	// Light: dimmer low down, and toward the sides of the room.
-	c *= mix(0.6, 1.0, smoothstep(y0, y1, h.y));
+	// The window itself: two rows of goods on a ledge behind the glass, dearest to the front.
+	float ledge = y0 + 0.24;
+	float deep = 0.62;
+	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
+	float full = kind == 5 ? 0.0 : kind == 4 ? 0.55 : 1.0;  // a laundromat has nothing to show, a kitchen little
+	float sl = (ledge - p.y) / (abs(d.y) < 1e-4 ? -1e-4 : d.y);
+	if (full > 0.0 && p.y < ledge) {
+		c = room * 0.55 * (0.8 + 0.2 * step(0.04, fract(p.x / 0.9)));  // the board under it
+		h = p;
+	} else if (full > 0.0) {
+		if (sl > 0.0 && sl * d.z < deep && sl < s) {
+			h = p + d * sl;
+			c = room * (1.15 - 0.5 * h.z / deep);
+		}
+		for (int i = 1; i >= 0; i--) {
+			float z = i == 0 ? 0.16 : 0.44;
+			vec3 g3 = p + d * (z / d.z);
+			float at = g3.x + (i == 0 ? 0.0 : big * 0.5);
+			float n = floor(at / big);
+			if (g3.x > x0 + 0.05 && g3.x < x1 - 0.05 && hash(vec2(n + cell * 3.0, seed * 7.0 + float(i))) < full * (i == 0 ? 0.62 : 0.85)) {
+				vec4 g = goods(kind, at, g3.y - ledge, big, cell * 5.0 + seed * 17.0 + float(i) * 9.0, px);
+				c = mix(c, g.rgb * (i == 0 ? 1.05 : 0.85), g.a);
+				h.y = mix(h.y, y1, g.a);
+			}
+		}
+	}
+	// Light: dimmer low down.
+	c *= mix(0.62, 1.0, smoothstep(y0, y1, h.y));
 	return c;
 }
 
@@ -218,22 +265,23 @@ void fragment() {
 					col = vec3(0.012);
 					rough = 0.6;
 				} else {
-					// Plain dark shop glass; most with a lit room behind it.
+					// Plain dark shop glass; with a room behind it, in most of them lit.
 					col = vec3(0.02, 0.022, 0.026);
 					rough = 0.18;
 					glass = 1.0;
-					if (hash(vec2(id6, seed + 9.0)) > 0.25) {
+					bool lit = hash(vec2(id6, seed + 9.0)) > 0.25;  // the rest are closed, with what daylight falls in
+					{
 						// Under a sign it is what the sign says; the rest have one of the thirteen.
 						vec2 middle = wpos.xz + t * (0.5 - fx6) * 6.0;
 						int kind = int(texelFetch(shop_kinds, ivec2(floor((middle - kinds_from) / KIND_CELL)), 0).r * 255.0 + 0.5);
 						if (kind == 0) {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 11.99);
 						}
-						vec3 inside = shop_interior(kind, u, v, normalize(wpos - CAMERA_POSITION_WORLD), t, n2, seed, floor_h);
-						// Bare tubes in one, warm bulbs in the next.
-						vec3 light = mix(vec3(1.0, 0.78, 0.5), vec3(0.82, 1.0, 0.92), hash(vec2(id6, seed + 31.0)));
+						vec3 inside = shop_interior(kind, u, v, normalize(wpos - CAMERA_POSITION_WORLD), t, n2, seed, floor_h, fw, max(distance(wpos, CAMERA_POSITION_WORLD), 0.5));
+						vec3 light = shop_lamps(kind);
 						col = inside * 0.12;
-						glow = inside * light * mix(0.8, 1.35, night);
+						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
+						glow = lit ? glow : min(glow, vec3(0.08));  // its tubes are off
 					}
 				}
 				brick = 0.0;

@@ -51,6 +51,8 @@ static func look(tint := Color.WHITE, fades := false, what := 0, kind := 1) -> S
 		m.set_shader_parameter("sheet", Art.res(DIR + "places.webp"))
 		m.set_shader_parameter("sheet_n", Art.res(DIR + "places_n.webp"))
 		m.set_shader_parameter("sheet_arm", Art.res(DIR + "places_arm.webp"))
+		if what == 1:
+			m.set_shader_parameter("goods_tex", Art.res(Art.TEX + "shop_goods.webp"))
 		m.set_shader_parameter("tint", tint)
 		m.set_shader_parameter("fades", fades)
 		m.set_shader_parameter("what", what)

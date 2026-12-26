@@ -34,6 +34,7 @@ static func facade_material() -> ShaderMaterial:
 	if g:
 		m.set_shader_parameter("graffiti_tex", g)
 		m.set_shader_parameter("has_graffiti", true)
+	m.set_shader_parameter("goods_tex", first([TEX + "shop_goods.webp"]))
 	return m
 
 ## The material of the roadway ("street"), the sidewalk or the paint on the road ("road_paint"),

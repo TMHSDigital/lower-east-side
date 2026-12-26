@@ -166,6 +166,20 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	car.restore_looted(50.0)
 	var fronts: Array = Signs.shop_fronts(cb.roads, cb.shop_edges)
 	# What is in a window goes with the name over it, and with the business that is there.
+	var pictures: Image = load("res://assets/tex/shop_goods.webp").get_image()
+	if pictures.is_compressed():
+		pictures.decompress()
+	var cell := pictures.get_width() / 8
+	var none := []
+	for kind in range(1, 13):
+		for i in 8:
+			var seen := 0
+			for x in range(4, cell, 8):
+				for y in range(cell / 2, cell, 8):
+					seen += 1 if pictures.get_pixel(i * cell + x, (kind - 1) * cell + y).a > 0.5 else 0
+			if seen < 6:
+				none.append([kind, i, seen])
+	t._check(pictures.get_height() == 12 * cell and none.is_empty(), "each kind of shop has eight pictures of its goods (%s)" % [none])
 	t._check(Signs.SHOP_NAMES.all(func(n): return int(Signs.KINDS.get(n, 0)) > 0), "every shop name has its goods")
 	var mat := ShaderMaterial.new()
 	Signs.stock(mat, fronts, cb.shop_edges)

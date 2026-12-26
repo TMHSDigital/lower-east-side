@@ -40,7 +40,7 @@ void vertex() {
 }
 
 // The room behind the door, from p on the glass along d.
-vec3 behind(vec3 p, vec3 d) {
+vec3 behind(vec3 p, vec3 d, float eye) {
 	float cell = mod(stands.x + stands.y * 3.0, 50.0);
 	float shop = hash(vec2(cell, 21.0));
 	float in_z = max(-d.z, 0.02);
@@ -50,16 +50,17 @@ vec3 behind(vec3 p, vec3 d) {
 	float sy = abs(d.y) < 1e-4 ? 1e6 : ((d.y > 0.0 ? 2.4 : 0.04) - p.y) / d.y;
 	float s = min(sb, min(sx, sy));
 	vec3 h = vec3(p.xy + d.xy * s, in_z * s);
-	vec3 room = to_lin(vec3(0.3, 0.27, 0.24) + 0.1 * vec3(shop, fract(shop * 3.0), fract(shop * 5.0)));
+	vec3 room = shop_room(sells);
+	float px = (eye + s) * 0.0016;
 	vec3 c;
 	if (s == sy && d.y > 0.0) {
 		c = mix(room * 0.7, vec3(2.0, 1.9, 1.65), step(abs(fract(h.z / 1.7) - 0.5), 0.05) * step(abs(h.x - 0.2), 0.7));
 	} else if (s == sy) {
-		c = mix(vec3(0.016, 0.015, 0.014), vec3(0.03, 0.029, 0.026), mod(floor(h.x / 0.4) + floor(h.z / 0.4), 2.0));
+		c = shop_floor(sells, h.xz, px / max(-d.y, 0.05));
 	} else if (s == sb) {
-		c = shop_wall(sells, h.x + 6.0, h.y, cell, shop, 0.3, room);
+		c = shop_wall(sells, h.x + 6.0, h.y, cell, shop, 0.3, room, vec2(d.x, d.y) / in_z, px);
 	} else {
-		c = shop_wall(sells, h.z + (d.x > 0.0 ? 20.0 : 40.0), h.y, cell, shop, 0.3, room) * 0.75;
+		c = shop_wall(sells, h.z + (d.x > 0.0 ? 20.0 : 40.0), h.y, cell, shop, 0.3, room, vec2(in_z, d.y) / max(abs(d.x), 0.02), px) * 0.8;
 	}
 	return c * mix(0.6, 1.0, smoothstep(0.0, 2.4, h.y));
 }
@@ -80,9 +81,9 @@ void fragment() {
 	vec3 glow = vec3(0.0);
 	if (what == 1 && UV.x > GLASS.x && UV.x < GLASS.z && UV.y > GLASS.y && UV.y < GLASS.w) {
 		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
-		vec3 room = behind(here, normalize(here - eye));
+		vec3 room = behind(here, normalize(here - eye), distance(here, eye));
 		c = room * 0.12;
-		glow = room * vec3(1.0, 0.84, 0.62) * mix(0.8, 1.5, glow_on);
+		glow = room * shop_lamps(sells) * mix(0.8, 1.5, glow_on);
 	} else if (what == 2 && glow_on > 0.0) {
 		vec3 n = faces * (FRONT_FACING ? 1.0 : -1.0);
 		vec3 lamps = vec3(0.0);

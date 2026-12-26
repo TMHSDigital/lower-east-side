@@ -4,30 +4,63 @@
 
 vec3 to_lin(vec3 c) { return pow(c, vec3(2.2)); }
 
-// Shelving on a wall: boards every 0.46 m up to about 2 m, stocked with packages of
-// varied width, height and colour per shop. a: metres along the wall, y: height.
-vec3 shop_shelves(float a, float y, float cell, float shop, float seed, vec3 room) {
-	if (y < 0.25 || y > 2.09) {
-		return room;
+// Pictures of the goods: a row for each kind of shop, eight in a row, each standing on the lower
+// edge of its cell.
+uniform sampler2D goods_tex : source_color, filter_linear_mipmap, repeat_disable;
+const vec2 GOODS_GRID = vec2(8.0, 12.0);
+
+// The walls of a shop of a kind, and its lamps: the same through the window and the door.
+vec3 shop_room(int kind) {
+	float k = float(kind);
+	vec3 paint = to_lin(vec3(0.42, 0.39, 0.34) + 0.045 * vec3(hash(vec2(k, 3.0)), hash(vec2(k, 5.0)), hash(vec2(k, 7.0))));
+	return kind == 4 || kind == 5 || kind == 6 ? paint * 1.35 : paint;
+}
+
+vec3 shop_lamps(int kind) {
+	return mix(vec3(1.0, 0.80, 0.55), vec3(0.88, 1.0, 0.93), step(0.5, hash(vec2(float(kind), 11.0))));
+}
+
+// The floor: checkered linoleum, boards or plain tiles, worn by the way in.
+vec3 shop_floor(int kind, vec2 at, float px) {
+	float k = hash(vec2(float(kind), 13.0));
+	float far = smoothstep(0.03, 0.12, px);
+	vec3 c;
+	if (k < 0.4) {
+		float chk = mod(floor(at.x / 0.4) + floor(at.y / 0.4), 2.0);
+		c = mix(vec3(0.035, 0.03, 0.026), vec3(0.13, 0.12, 0.10), mix(chk, 0.5, far));
+	} else if (k < 0.7) {
+		float plank = floor(at.x / 0.11);
+		c = vec3(0.11, 0.062, 0.032) * (0.7 + 0.5 * mix(hash(vec2(plank, floor(at.y / 1.3 + hash(vec2(plank, 2.0))))), 0.5, far));
+	} else {
+		vec2 g = fract(at / 0.3);
+		c = vec3(0.12, 0.11, 0.095) * (0.75 + 0.25 * mix(step(0.04, g.x) * step(0.04, g.y), 0.92, far));
 	}
-	float row = floor((y - 0.25) / 0.46);
-	float ry = fract((y - 0.25) / 0.46);
-	vec3 c = room * 0.8;
-	float w = mix(0.1, 0.24, fract(shop * 13.0));
-	vec2 id = vec2(floor(a / w), row + cell * 7.0);
-	float gh = hash(id + seed * 5.0);
-	float gw = fract(a / w);
-	float top = 0.08 + mix(0.35, 0.82, hash(id + seed * 11.0));
-	float gk = hash(floor(vec2(a / w / 3.0, id.y)) + seed * 7.0);  // the same thing stands three wide
-	vec3 goods = 0.5 + 0.5 * cos(6.2831 * (gk + 0.3 * shop + vec3(0.0, 0.33, 0.67)));
-	goods = to_lin(mix(vec3(0.5), goods, 0.42) * (0.34 + 0.3 * fract(gk * 9.0)));  // colours picked in sRGB
-	goods = mix(goods, vec3(0.3, 0.28, 0.23), step(0.72, fract(gk * 5.0)) * 0.8);
-	goods = mix(goods, mix(vec3(0.3, 0.27, 0.2), goods.zxy, step(0.5, fract(gk * 3.0))), step(top * 0.35, ry) * step(ry, top * 0.6) * 0.75);  // a label
-	goods *= 0.75 + 0.25 * smoothstep(top - 0.1, top, ry);  // lit tops
-	float item = step(0.16, gh) * step(0.07, gw) * step(gw, 0.93) * step(0.07, ry) * step(ry, top);
-	c = mix(c, goods, item);
-	c = mix(c, vec3(0.07, 0.055, 0.04), step(ry, 0.06));  // the shelf board
-	return c;
+	return c * (0.8 + 0.4 * hash(floor(at / 0.4) + 9.0) * (1.0 - far));
+}
+
+// How wide a piece of each kind of goods is on a shelf, in meters.
+float goods_size(int kind) {
+	return kind == 2 ? 0.34 : kind == 3 ? 0.42 : kind == 7 ? 0.34 : kind == 8 ? 0.32 : kind == 9 ? 0.5 : kind == 12 ? 0.36 : kind == 10 ? 0.30 : 0.27;
+}
+
+// Goods side by side on a board: `a` meters along it, `y` meters over it, each `size` wide.
+// `px`: meters to a pixel there.
+vec4 goods(int kind, float a, float y, float size, float seed, float px) {
+	float n = floor(a / size);
+	vec2 p = vec2(fract(a / size), 1.0 - y / size);
+	if (p.y < 0.0 || p.y > 1.0) {
+		return vec4(0.0);
+	}
+	float three = hash(vec2(floor(n / 3.0), seed));  // the same thing stands three wide
+	float one = hash(vec2(n, seed + 3.0));
+	if (one < 0.09) {
+		return vec4(0.0);  // sold
+	}
+	vec2 cell = vec2(floor(three * 7.999), float(min(kind, 12) - 1));
+	float lod = clamp(log2(px * 128.0 / size), 0.0, 4.0);
+	float edge = 0.5 * exp2(lod) / 128.0;  // not into the next picture
+	vec4 c = textureLod(goods_tex, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / GOODS_GRID, lod);
+	return vec4(c.rgb * (0.8 + 0.4 * one), smoothstep(0.3, 0.6, c.a));
 }
 
 float box2(float x, float a, float b) {
@@ -171,49 +204,45 @@ vec3 shop_sofas(float a, float y, float cell, float seed, vec3 room) {
 	return mix(c, vec3(1.5, 1.15, 0.65), step(abs(lamp), 0.2 - 0.25 * (y - 1.4)) * box2(y, 1.4, 1.75));
 }
 
-// Shelves again, with one sort of thing on them: bottles, loaves, shoes, or tools on hooks.
-vec3 shop_things(int kind, float a, float y, float cell, float seed, vec3 room) {
-	float tall = kind == 2 ? 0.37 : 0.42;
-	float wide = kind == 2 ? 0.095 : kind == 10 ? 0.25 : kind == 11 ? 0.21 : 0.3;
-	vec2 id = vec2(floor(a / wide), floor((y - 0.25) / tall));
-	vec2 p = vec2(fract(a / wide) - 0.5, fract((y - 0.25) / tall));
-	float h = hash(id + cell * 7.0 + seed * 5.0);
-	float h2 = hash(id + cell * 3.0 + 11.0);
-	vec3 c = kind == 11 ? vec3(0.17, 0.12, 0.07) : kind == 10 ? vec3(0.25, 0.22, 0.17) : room * 0.85;
-	if (y < 0.25 || y > 0.25 + tall * (kind == 2 ? 5.0 : 4.0)) {
-		return room * 0.8;
+const float SHELF = 0.32;  // meters deep
+
+// Shelves full of goods along a wall. `lean`: how far a look at the wall moves along it and up
+// for every meter it comes out into the room, so that the boards stand out and the goods on them
+// stand behind the edge.
+vec3 shop_shelves(int kind, float a, float y, float cell, float seed, vec3 room, vec2 lean, float px) {
+	lean = clamp(lean, vec2(-2.5), vec2(2.5));
+	float size = goods_size(kind);
+	float gap = max(size + 0.08, 0.38);
+	float top = 0.22 + gap * floor(1.95 / gap);
+	vec2 front = vec2(a, y) - lean * SHELF;
+	float fr = (front.y - 0.22) / gap;
+	if (front.y > 0.18 && front.y < top + 0.04 && fract(fr + 0.06) < 0.1) {  // a board's edge, with its price tags
+		float tag = step(0.3, fract(front.x / 0.27)) * step(fract(front.x / 0.27), 0.55) * step(0.3, hash(vec2(floor(front.x / 0.27), floor(fr + 0.5) + cell)));
+		return mix(vec3(0.17, 0.155, 0.13), vec3(0.6, 0.55, 0.35), tag * 0.8);
 	}
-	float it = 0.0;
-	vec3 col = vec3(0.1);
-	if (kind == 2) {  // shoulders, a neck, a label
-		float w = p.y < 0.5 ? 0.4 : mix(0.4, 0.13, smoothstep(0.5, 0.6, p.y));
-		it = step(abs(p.x), w) * box2(p.y, 0.07, 0.72 + 0.15 * h2) * step(0.08, h);
-		col = h < 0.35 ? vec3(0.02, 0.07, 0.03) : h < 0.6 ? vec3(0.17, 0.075, 0.015) : h < 0.8 ? vec3(0.22, 0.24, 0.24) : vec3(0.09, 0.012, 0.015);
-		col *= 0.7 + 1.4 * smoothstep(0.12, 0.0, abs(p.x + 0.17));
-		col = mix(col, h2 < 0.5 ? vec3(0.4, 0.37, 0.28) : vec3(0.3, 0.05, 0.04), box2(p.y, 0.18, 0.42) * step(abs(p.x), 0.4));
-	} else if (kind == 10) {  // loaves, round or long
-		float r = length(vec2(p.x * 1.05, (p.y - 0.07) * mix(1.2, 1.9, h2)));
-		it = step(r, 0.47) * step(0.07, p.y) * step(0.1, h);
-		col = mix(vec3(0.3, 0.14, 0.04), vec3(0.42, 0.27, 0.11), h) * (1.15 - r) * (1.0 - 0.4 * step(abs(fract(p.x * 4.0 + p.y * 2.0) - 0.5), 0.06));
-	} else if (kind == 11) {  // a handle and a head
-		vec2 q = vec2(p.x * 0.21, p.y * 0.42);
-		float len = mix(0.2, 0.33, h);
-		it = step(abs(q.x), 0.014) * box2(q.y, 0.37 - len, 0.37);
-		col = h2 < 0.4 ? vec3(0.32, 0.04, 0.02) : h2 < 0.7 ? vec3(0.25, 0.16, 0.07) : vec3(0.35, 0.25, 0.02);
-		float head = h < 0.4 ? step(abs(q.x + 0.015), 0.055) * box2(q.y, 0.32, 0.365) : h < 0.7 ? step(length(q - vec2(0.0, 0.33)), 0.04) : step(abs(q.x), 0.05) * box2(q.y, 0.2, 0.36);
-		col = mix(col, vec3(0.2, 0.21, 0.22), head);
-		it = max(it, head) * step(0.1, h);
-	} else {  // shoes in pairs
-		float x = fract(p.x * 2.0 + 1.0) - 0.5;
-		it = max(step(abs(x), 0.42) * box2(p.y, 0.07, 0.24 - 0.12 * x), box2(x, -0.42, -0.08) * box2(p.y, 0.07, 0.24 + 0.22 * h2)) * step(0.12, h);
-		col = h < 0.45 ? vec3(0.025) : h < 0.7 ? vec3(0.13, 0.06, 0.03) : h < 0.85 ? vec3(0.3, 0.29, 0.26) : vec3(0.2, 0.03, 0.03);
+	if (front.y <= 0.18) {
+		return vec3(0.05, 0.045, 0.04);
 	}
-	c = mix(c, col, it);
-	return kind == 11 ? c : mix(c, vec3(0.07, 0.055, 0.04), step(p.y, 0.07));
+	vec2 at = vec2(a, y) - lean * SHELF * 0.55;
+	float row = floor((at.y - 0.22) / gap);
+	vec3 c = room * 0.42;
+	if (y > 0.22 && y < top) {
+		float dy = fract((y - 0.22) / gap);
+		c *= 0.6 + 0.5 * dy;
+		vec4 back = goods(kind, a + 0.13, dy * gap, size, row * 7.0 + cell + seed * 13.0 + 40.0, px);
+		c = mix(c, back.rgb * 0.45, back.a * step(0.0, row));
+	} else if (y >= top) {
+		c = room * 0.9;
+	}
+	if (at.y > 0.22 && at.y < top) {
+		vec4 g = goods(kind, at.x, fract((at.y - 0.22) / gap) * gap, size, row * 7.0 + cell + seed * 13.0, px);
+		c = mix(c, g.rgb * 0.85, g.a);
+	}
+	return c;
 }
 
 // A wall of the shop, by what it sells (signs.gd, KINDS).
-vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, vec3 room) {
+vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, vec3 room, vec2 lean, float px) {
 	if (kind == 3) {
 		return shop_rail(a, y, cell, seed, room);
 	} else if (kind == 4) {
@@ -222,14 +251,12 @@ vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, v
 		return shop_washers(a, y, cell, room);
 	} else if (kind == 6) {
 		return shop_mirrors(a, y, cell, shop, room);
-	} else if (kind == 7) {
+	} else if (kind == 7 && shop < 0.5) {
 		return shop_pictures(a, y, cell, seed, room);
 	} else if (kind == 8) {
 		return shop_records(a, y, cell, room);
 	} else if (kind == 9) {
 		return shop_sofas(a, y, cell, seed, room);
-	} else if (kind == 2 || kind >= 10) {
-		return shop_things(kind, a, y, cell, seed, room);
 	}
-	return shop_shelves(a, y, cell, shop, seed, room);
+	return shop_shelves(kind, a, y, cell, seed, room, lean, px);
 }
