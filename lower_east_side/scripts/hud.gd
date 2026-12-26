@@ -304,7 +304,14 @@ func taken() -> Array:
 			var f := l.get_theme_font("font")
 			var words := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x if l.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0, l.get_theme_font_size("font_size"))
 			out.append(Rect2(box.position.x + (box.size.x - words.x) * 0.5, box.position.y, words.x, words.y))
-	for c: Control in [milestone_panel, center_label, timing_panel, spray_bar, health_bar, weapon_label]:
+	# Bottom right: health and weapon, street rep, and at the wheel the speed and the car's condition.
+	var corner := health_bar.get_global_rect()
+	for c: Control in [weapon_label, rep_label, speed_label, car_bar]:
+		if c.is_visible_in_tree():
+			corner = corner.merge(c.get_global_rect())
+	if health_bar.is_visible_in_tree():
+		out.append(corner)
+	for c: Control in [milestone_panel, center_label, timing_panel, spray_bar]:
 		if c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	for c in toast_box.get_children():

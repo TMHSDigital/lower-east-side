@@ -7,6 +7,22 @@ const GROUP := "screen_fit"
 const Title := preload("res://scripts/ui/title_screen.gd")
 const LONG := "Special order: Fella wants one truck, not any truck. Orange, white stripes, parked where I'm pointing. Get it to Brisk Auto Body without a scratch."
 
+## The red arrows for the police keep off each figure at the bottom right, at the wheel too.
+static func _arrows(t: SceneTree, hud: CanvasLayer, screen: Vector2i) -> void:
+	hud.speed_label.text = "128 MPH"
+	for driving in [false, true]:
+		hud.speed_label.visible = driving
+		hud.car_bar.visible = driving
+		var figures: Array = [hud.health_bar, hud.weapon_label, hud.rep_label] + ([hud.speed_label, hud.car_bar] if driving else [])
+		var boxes: Array = hud.taken()
+		var on := {}
+		for k in 720:
+			var at: Vector2 = hud.cop_alert.clear_of(hud.cop_alert.edge_point(Vector2(screen), TAU * k / 720.0), Vector2(screen), boxes)
+			for c: Control in figures:
+				if c.get_global_rect().grow(hud.cop_alert.BIGGEST - 2.0).has_point(at):
+					on[c.get_class()] = on.get(c.get_class(), 0) + 1
+		t._check(on.is_empty(), "no police arrow on the figures at %s, %s (%s)" % [screen, "at the wheel" if driving else "on foot", on])
+
 ## All of it at once, each at its longest: no two touch, none is under the minimap, and none is
 ## where the player stands.
 static func _nothing_lies_on_anything(t: SceneTree) -> void:
@@ -75,6 +91,7 @@ static func _nothing_lies_on_anything(t: SceneTree) -> void:
 						t._check(not all[a].intersects(all[b]), "nothing lies on anything at %s with a %s: %s and %s" % [screen, middle, all[a], all[b]])
 				if text != prompts[-1] and middle != "banner":
 					break  # every one of them once is enough
+		_arrows(t, hud, screen)
 		hud.free()
 	t.root.size = was
 	gs.job = kept[0]
