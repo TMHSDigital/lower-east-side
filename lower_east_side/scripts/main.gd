@@ -57,6 +57,7 @@ var hud
 var _builder  # city_builder.gd, once the map is built
 var regulars: Node3D  # world/regulars.gd: the people on the stoops
 var hydrants: Node3D  # world/hydrants.gd: the open one, and Curtis Boone's
+var knocks: Node3D  # world/knocks.gd: what cars knock over
 var dressing: Node3D  # world/dressing.gd: parked cars, trash, awnings
 var _places  # placement.gd, once the map is built
 var _cops: Node  # cop_director.gd
@@ -127,6 +128,7 @@ const Pigeons := preload("res://scripts/pigeons.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const PEDESTRIANS := 16  # one of each in Crowd.PEDESTRIANS
 const CityBuilder := preload("res://scripts/city_builder.gd")
+const Knocks := preload("res://scripts/world/knocks.gd")
 const Dressing := preload("res://scripts/world/dressing.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -845,6 +847,9 @@ func _spawn_gameplay() -> void:
 	_spawn_traffic(8)
 	PatrolCar.warm_up(_city)
 	_spawn_pedestrians(PEDESTRIANS)
+	knocks = Knocks.new()
+	_city.add_child(knocks)
+	knocks.player = _player if title == null else title.camera
 	var lamps := _spawn_street_lights(corners)
 	regulars = Regulars.new()
 	regulars.name = "Regulars"
@@ -855,6 +860,10 @@ func _spawn_gameplay() -> void:
 	_city.add_child(hydrants)
 	hydrants.setup(_player, regulars, func(p): return Regulars.street_at(_builder.sign_spots, p))
 	_dress_streets(corners, lamps)
+	regulars.loosen(knocks)
+	for n in _city.get_children():
+		if n.has_method("knock_parts"):
+			knocks.add_place(n, n.knock_parts())
 	_spawn_pigeons()
 	_start_ambience()
 	if title != null:
@@ -959,6 +968,7 @@ func begin_play() -> void:
 	_player._cam.current = true
 	_tiles.watch(_player)
 	dressing.player = _player
+	knocks.player = _player
 	dressing.finish(Vector2(_player.global_position.x, _player.global_position.z))  # behind the cut from the menus
 	if title != null:
 		title.dismiss()
@@ -1028,6 +1038,7 @@ func _open_creator() -> void:
 	creator.open(self, shops, _ground_at(at))
 	_tiles.watch(creator.camera)
 	dressing.player = creator.camera
+	knocks.player = creator.camera
 	print("CREATOR open")
 
 ## Start: only now is the old run's save moved to its backup, and the new run saved.
@@ -1108,6 +1119,7 @@ func _leave_shop() -> void:
 	_player._cam.current = true
 	_tiles.watch(_player)
 	dressing.player = _player
+	knocks.player = _player
 	if QuietRun.may_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

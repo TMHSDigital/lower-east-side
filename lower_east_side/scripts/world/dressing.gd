@@ -12,6 +12,7 @@ extends Node3D
 const Art := preload("res://scripts/art.gd")
 const Cars := preload("res://scripts/cars.gd")
 const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
+const Knocks := preload("res://scripts/world/knocks.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const StreetKit := preload("res://scripts/world/street_kit.gd")
@@ -176,6 +177,8 @@ func clear_around(p: Vector2, r := PULL_OUT) -> void:
 	if not _avoid.has(c):
 		_avoid[c] = []
 	_avoid[c].append(Vector3(p.x, p.y, minf(r, 8.0)))
+	if Knocks.now:
+		Knocks.now.clear(p, minf(r, 2.5))
 	for tile in _tiles:
 		for n in _tiles[tile].get_children():
 			if n is StaticBody3D and Vector2(n.position.x, n.position.z).distance_to(p) < (minf(r, 2.5) if n.has_meta("piece") else r):
@@ -183,6 +186,8 @@ func clear_around(p: Vector2, r := PULL_OUT) -> void:
 
 ## Takes something solid away, with its picture if that is drawn together with others (_stand).
 func _take(n: Node) -> void:
+	if Knocks.now:
+		Knocks.now.drop(n.get_child(0), n.get_parent())
 	if n.has_meta("piece"):
 		var which: Array = n.get_meta("piece")  # [name, its number among them, all of them]
 		which[2][which[1]] = which[2][which[1]].scaled_local(Vector3.ZERO)
@@ -220,6 +225,8 @@ func _round(c: Vector2i) -> void:
 	for tile in _tiles.keys():
 		if absi(tile.x - c.x) > 2 or absi(tile.y - c.y) > 2:
 			_jobs = _jobs.filter(func(j): return j[0] != tile)
+			if Knocks.now:
+				Knocks.now.forget(_tiles[tile])
 			_tiles[tile].queue_free()
 			for cell in _parked.keys():
 				if Tiles.tile_of(Vector2(cell) * 8.0 + Vector2(4, 4)) == tile:
@@ -263,10 +270,29 @@ func _dress(tile: Vector2i) -> void:
 			if StreetKit.SOLID.has(kind):
 				_spread(node, "Kit_" + kind, StreetKit.mesh(kind), small[kind], [], KIT)
 			else:
-				_spread(node, "Prop_" + kind, _prop(kind), small[kind], range(small[kind].size()).map(func(i): return Color(fposmod(i * 0.37, 1.0), 0, 0)), SMALL if kind != "hydrant" else 110.0)])
+				_spread(node, "Prop_" + kind, _prop(kind), small[kind], range(small[kind].size()).map(func(i): return Color(fposmod(i * 0.37, 1.0), 0, 0)), SMALL if kind != "hydrant" else 110.0)
+		_loosen(node, small)])
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
 	_jobs.append([tile, _on_the_walls.bind(node, _walls.get(tile, []), _escapes.get(tile, []))])
+
+## Tells world/knocks.gd what a car can knock over on a tile.
+func _loosen(node: Node3D, small: Dictionary) -> void:
+	if Knocks.now == null:
+		return
+	var shapes := {}
+	for n in node.get_children():
+		if n.has_meta("piece") and not n.is_queued_for_deletion():
+			var which: Array = n.get_meta("piece")
+			shapes[[which[0], which[1]]] = n.get_child(0)
+	for kind in small:
+		var solid := StreetKit.SOLID.has(kind)
+		var drawn: Array = node.get_meta(("Kit_" if solid else "Prop_") + kind, [])
+		for i in drawn.size():
+			if solid and not shapes.has([kind, i]):
+				continue  # taken away again
+			var by: MultiMeshInstance3D = drawn[i][0]
+			Knocks.now.add(kind, small[kind][i], by.multimesh.mesh.get_aabb(), Knocks.draw.bind(by, drawn[i][1]), shapes.get([kind, i]), node)
 
 # ---------------------------------------------------------------- along the curb
 

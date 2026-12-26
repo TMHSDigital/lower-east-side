@@ -55,6 +55,7 @@ var _queue: Array = []  # what is still to be said of a talk: [who, line]
 var _gone := {}  # who was killed -> the day of play until which they are missed
 var _asked := {}  # files asked for
 var _kept: Array = []
+var _seats: Array = []  # crates and chairs: [kind, it, its shape, group, who sits there]
 var _was := {}
 var _streets: Array = []  # [{name, p, dir}] ends of the streets
 var _sip := 0.0
@@ -160,7 +161,8 @@ func _build(g: Dictionary, places) -> void:
 			var b := Basis(Vector3.UP, deg_to_rad(p.get("turn", 0.0)))
 			s.transform = Transform3D(b, Vector3(p.x, 0, p.z) + b * Vector3(0, 0, -0.12))
 			node.add_child(s)
-			Stoop.seat_box(node, Vector3(p.x, 0, p.z))
+			var solid := Stoop.seat_box(node, Vector3(p.x, 0, p.z))
+			_seats.append([p.seat, s, solid.get_child(0), g, p.who])
 	if def.get("skully", false):
 		var board := Stoop.skully()
 		board.position = Vector3(1.2, 0.0, g.walk - 1.12)  # clear of the lamp
@@ -176,6 +178,19 @@ func _build(g: Dictionary, places) -> void:
 		while x < 26.0 and places.walkable(spot(g, x * (1.0 if i == 1 else -1.0), g.walk - Regular.LANE)):
 			x += 1.0
 		g.reach[i] = x - 1.0
+
+## What a car does to the crates and chairs: whoever sits there has run by then, and picks it up
+## when they come back.
+func loosen(knocks: Node3D) -> void:
+	for s in _seats:
+		var t = knocks.add_node(s[0], s[1], s[2], self)
+		t.back = _back_at.bind(s[3], s[4])
+
+static func _back_at(g: Dictionary, who: String) -> bool:
+	var r = g.people.get(who)
+	if not is_instance_valid(r):
+		return false
+	return r.in_place() or r.state == Regular.BACK and r._at.distance_to(r._home) < 2.0
 
 static func _music(radio: Node3D) -> AudioStreamPlayer3D:
 	var path := Art.SFX + "stoop_radio.wav"

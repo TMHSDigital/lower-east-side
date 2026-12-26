@@ -12,6 +12,7 @@ const Neighbor := preload("res://scripts/neighbor.gd")
 const Regulars := preload("res://scripts/world/regulars.gd")
 const Catalog := preload("res://scripts/catalog/regulars.gd")
 const Talk := preload("res://scripts/catalog/street_talk.gd")
+const Knocks := preload("res://scripts/world/knocks.gd")
 const Dressing := preload("res://scripts/world/dressing.gd")
 const DayNight := preload("res://scripts/day_night.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
@@ -71,6 +72,8 @@ func setup(who: Node3D, the_street: Node, street_names: Callable) -> void:
 		mi.transform = _stand(s)
 		mi.visibility_range_end = 110.0
 		add_child(mi)
+		if Knocks.now:
+			Knocks.now.add_node("hydrant", mi, null, self)
 	print("HYDRANTS his=%d" % spots.size())
 
 func _stand(s: Dictionary) -> Transform3D:
@@ -93,6 +96,8 @@ func is_at(p: Vector2) -> bool:
 func open(s: Dictionary, mine: bool, cap := false) -> void:
 	at = {"p": s.p, "out": s.out, "name": s.get("name", ""), "mine": mine}
 	_left = CITY
+	if Knocks.now and Knocks.now.gone_from(s.p):  # a car had it: the city has put it back
+		Knocks.now.put_back(Knocks.now.gone_from(s.p))
 	water.open(_stand(s), cap)
 	_gather(s)
 	if mine:
@@ -212,6 +217,8 @@ func _reach() -> void:
 			if me.distance_to(s.p) < near:
 				near = me.distance_to(s.p)
 				best = s
+	if not best.is_empty() and Knocks.now and Knocks.now.gone_from(best.p):
+		best = {}  # it lies in the street somewhere
 	tap.spot = best
 	var to := Vector3(0, -50, 0) if best.is_empty() else Vector3(best.p.x, 0, best.p.y)
 	if tap.position != to:

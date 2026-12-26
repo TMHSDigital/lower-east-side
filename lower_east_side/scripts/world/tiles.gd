@@ -24,6 +24,7 @@ const SIGN_REACH := 240.0  # metres to a tile whose signs go up; the furthest si
 const SIGNS_PER_SEC := 120.0  # going up or coming down; at a car's top speed a new row of tiles needs about 100
 const SIGNS_PER_FRAME := 4
 
+const Knocks := preload("res://scripts/world/knocks.gd")
 const Signs := preload("res://scripts/signs.gd")
 
 var _follow: Node3D  # the player, or the title screen's camera
@@ -231,6 +232,9 @@ func _raise_one(tile: Vector2i) -> bool:
 			add_child(holder)
 		_holders[tile] = holder
 	Signs.put_up(_holders[tile], _signs[tile][made])
+	if Knocks.now and not _signs[tile][made].has("n"):  # a street sign's pole
+		var pole: MeshInstance3D = _holders[tile].get_child(made)
+		Knocks.now.add("sign", pole.global_transform, AABB(Vector3(-0.05, -pole.position.y, -0.05), Vector3(0.1, 3.4, 0.1)), pole.set_global_transform, null, pole)
 	_made[tile] = made + 1
 	return true
 
@@ -240,6 +244,8 @@ func _drop_one(tile: Vector2i) -> bool:
 	if made > 0:
 		var holder: Node3D = _holders[tile]
 		var last := holder.get_child(made - 1)
+		if Knocks.now:
+			Knocks.now.forget(last)
 		holder.remove_child(last)
 		last.queue_free()
 		_made[tile] = made - 1

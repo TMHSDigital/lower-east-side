@@ -18,6 +18,7 @@ const LAYER := 32  # as world/dressing.gd's: solid to the player and the cars th
 
 const LAMP := Vector3(-0.74, 3.05, 0.27)  # beside the door
 
+const Solid := preload("res://scripts/world/solid.gd")
 const Things := preload("res://scripts/world/things.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 
@@ -93,9 +94,9 @@ static func _shown(mesh: Mesh, seen := 90.0) -> MeshInstance3D:
 	mi.visibility_range_end = seen
 	return mi
 
-static func _solid(parent: Node3D, size: Vector3, at: Vector3) -> void:
+static func _solid(parent: Node3D, size: Vector3, at: Vector3, layer := LAYER) -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.collision_layer = LAYER
+	body.collision_layer = layer
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -104,6 +105,7 @@ static func _solid(parent: Node3D, size: Vector3, at: Vector3) -> void:
 	cs.position = at
 	body.add_child(cs)
 	parent.add_child(body)
+	return body
 
 # ---------------------------------------------------------------- the steps
 
@@ -237,9 +239,10 @@ static func crate(color: Color) -> Node3D:
 static func chair() -> Node3D:
 	return Things.piece("chair")
 
-## What stands under someone who sits on a crate or a chair, solid with them on it.
-static func seat_box(parent: Node3D, at: Vector3) -> void:
-	_solid(parent, Vector3(0.6, 1.4, 0.75), at + Vector3(0, 0.7, 0.12))
+## What stands under someone who sits on a crate or a chair, solid with them on it: to the player,
+## as a car knocks it over (knocks.gd).
+static func seat_box(parent: Node3D, at: Vector3) -> StaticBody3D:
+	return _solid(parent, Vector3(0.6, 1.4, 0.75), at + Vector3(0, 0.7, 0.12), Solid.LAYER)
 
 # ---------------------------------------------------------------- what they have about them
 
@@ -269,7 +272,7 @@ static func urn() -> Node3D:
 		c.position = Vector3(0.12, CRATE.y + 0.05 + i * 0.016, -0.09)
 		out.add_child(c)
 	Things.put(out, "coffee_card", Vector3(0, 0.2, CRATE.z * 0.5 + 0.004), 0.0, 40.0)
-	_solid(out, Vector3(0.5, 1.0, 0.5), Vector3(0, 0.5, 0))
+	_solid(out, Vector3(0.5, 1.0, 0.5), Vector3(0, 0.5, 0), Solid.LAYER)
 	return out
 
 # ---------------------------------------------------------------- skully

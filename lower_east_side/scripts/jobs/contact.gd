@@ -19,6 +19,7 @@ var contact_id := ""
 var runner: Node  # jobs/job_runner.gd; main.gd sets it
 var info: Dictionary = {}
 var solid: Solid  # them, and what they have about them, as long as they are there
+var figure: Node3D
 var offered := ""  # the job id on offer after a talk, until it is taken or passed on
 
 ## Sets which contact this is, before it enters the tree.
@@ -46,9 +47,14 @@ func _build_look() -> void:
 	if guy:
 		guy.position = Vector3(0, 0, -0.2)
 		add_child(guy)
+	figure = guy
 	solid = Solid.new()
 	solid.person(Vector3(0, 0, -0.2))
 	add_child(solid)
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	return {"person": figure, "solid": solid, "things": []}
 
 ## Whether the player's rep is high enough for this contact to be about.
 func available() -> bool:

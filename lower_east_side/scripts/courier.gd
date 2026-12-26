@@ -25,6 +25,7 @@ const BLOCK_STEP := 3.0  # metres between the checks for buildings standing on a
 ## half the walk when the drop-off is round the back of a long block.
 static var streets := {}
 
+var _stuff: Array = []  # his hand truck and what is on it
 var drops: Array = []  # open-sidewalk spots (Vector2) a package can go to; main.gd fills this
 var _rng := RandomNumberGenerator.new()
 
@@ -225,8 +226,16 @@ static func drop_spots(places, samples: Array) -> Array:
 ## Lenny and his hand truck of parcels.
 func _build_look() -> void:
 	super._build_look()
+	var before := get_child_count()
 	Things.put(self, "truck", Vector3(0.95, 0, -0.25))
 	solid.block(Vector3(0.95, 0, 0.0), Vector3(0.62, 1.4, 0.7))
 	Things.box(self, Vector3(0.95, 0.03, 0.03), 1.4)
 	Things.box(self, Vector3(0.94, 0.365, 0.02), 1.15, 4.0)
 	Things.box(self, Vector3(0.96, 0.64, 0.0), 0.85, -5.0)
+	_stuff = get_children().slice(before).filter(func(n): return n != solid)
+
+func knock_parts() -> Dictionary:
+	var out := super()
+	for i in _stuff.size():
+		out.things.append(["truck", _stuff[i], 1] if i == 0 else ["parcel", _stuff[i], -1])
+	return out

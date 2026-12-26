@@ -1,7 +1,8 @@
 extends StaticBody3D
 ## What stops the player where they work, buy and talk: whoever stands there and the things about
 ## them. On a layer of its own that only the player looks at, so nothing else changes: walkers
-## go by their lines, the camera and shots pass, and a car takes a card table without a jolt.
+## go by their lines, the camera and shots pass, and a car is never stopped by it: it knocks the
+## things over, and who works there gets out of its way (world/knocks.gd, world/keeper.gd).
 ##
 ## The shapes stand where people have their place. Somebody who steps up to take a package
 ## (taker.gd) leaves theirs behind, so a hand-over pushes nobody.

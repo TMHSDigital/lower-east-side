@@ -863,6 +863,20 @@ func run_down(n: Node, spd: float) -> void:
 	jolted.emit(spd * 0.4)
 	_thud(spd * 0.5)
 
+## It knocked something over (world/knocks.gd): `lost` is the share of its speed that took, `hard`
+## how it felt in m/s, `hurt` what it did to the car. Only walls and other cars wreck one.
+func met_thing(way: Vector3, lost: float, hard: float, hurt: float) -> void:
+	velocity.x *= 1.0 - lost
+	velocity.z *= 1.0 - lost
+	speed *= 1.0 - lost
+	take_damage(minf(hurt, health - KEEPS))
+	body.knock(global_basis.inverse() * -way, hard)
+	if hard > 0.6:
+		jolted.emit(hard)
+		_thud(hard)
+
+const KEEPS := 8.0  # health a car has left whatever it knocks over
+
 ## Empty and far from the player: gone, and the parked car it came from is back.
 func _recycle_check(delta: float) -> void:
 	if occupant != null:

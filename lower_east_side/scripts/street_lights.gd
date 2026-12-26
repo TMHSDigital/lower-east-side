@@ -8,6 +8,7 @@ extends Node3D
 ## A real light stays on its lamp while that lamp is still among the nearest; when
 ## it isn't, the light fades out before it moves, and fades in at its new lamp.
 
+const Knocks := preload("res://scripts/world/knocks.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 const BLOCK := 3  # tiles along each side of a block of posts
 const CURB := 0.5  # metres outside the roadway edge
@@ -148,6 +149,7 @@ func build(at: Array) -> void:
 	head.size = Vector3(0.4, 0.14, 0.7)
 	head.material = _head_mat
 	var all: Array[Transform3D] = []
+	var nth := []  # which of its block's posts each one is
 	var blocks := {}  # block -> its lamps' transforms
 	var tiles := {}  # tile -> its block
 	heads.clear()
@@ -159,6 +161,7 @@ func build(at: Array) -> void:
 		var block := Vector2i((Vector2(tile) / BLOCK).floor())
 		if not blocks.has(block):
 			blocks[block] = [] as Array[Transform3D]
+		nth.append([block, blocks[block].size()])
 		blocks[block].append(x)
 		tiles[tile] = block
 		all.append(x)
@@ -170,10 +173,13 @@ func build(at: Array) -> void:
 		_heads_by_tile[over].append(hang)
 	_posts = _holder("Posts")
 	_heads = _holder("Heads")
-	_batch(_heads, head, all, Vector3(0, HEIGHT - 0.12, ARM), false)
+	var lit_ones := _batch(_heads, head, all, Vector3(0, HEIGHT - 0.12, ARM), false)
 	for block in blocks:
 		blocks[block] = _batch(_posts, post, blocks[block], Vector3.ZERO, true)
 		_near[blocks[block]] = {}
+	if Knocks.now:  # a car bends them
+		for i in all.size():
+			Knocks.now.add("lamp", all[i], AABB(Vector3(-0.1, 0, -0.1), Vector3(0.2, HEIGHT, 0.2)), _draw_at.bind(blocks[nth[i][0]], nth[i][1], lit_ones, i), null, self)
 	for tile in tiles:
 		by_tile[tile] = blocks[tiles[tile]]
 		_near[by_tile[tile]][tile] = true
@@ -189,6 +195,10 @@ func build(at: Array) -> void:
 		_at.append(null)
 		_fade.append(0.0)
 	_update(true)
+
+static func _draw_at(at: Transform3D, posts: MultiMeshInstance3D, nth: int, tops: MultiMeshInstance3D, i: int) -> void:
+	posts.multimesh.set_instance_transform(nth, at)
+	tops.multimesh.set_instance_transform(i, at * Transform3D(Basis(), Vector3(0, HEIGHT - 0.12, ARM)))
 
 func _holder(what: String) -> Node3D:
 	var n := Node3D.new()

@@ -12,6 +12,7 @@ const SELLS := 7  # pawn goods, in the windows (signs.gd, KINDS)
 const WANTED_EVERY := 180.0  # seconds of play per wanted item
 
 var _guy: Node3D  # the fence himself
+var _solid: Node3D
 var _slot := -1  # the time slot whose wanted item was last announced
 
 ## What the fence buys an item from a save as: older saves have older names. "" if he doesn't.
@@ -55,6 +56,11 @@ func _ready() -> void:
 	var solid := Solid.new()
 	solid.person(Vector3(0.9, 0, 0.3))
 	add_child(solid)
+	_solid = solid
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	return {"person": _guy, "solid": _solid, "things": []}
 
 func prompt(player) -> String:
 	if player.carrying == "":

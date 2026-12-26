@@ -10,13 +10,17 @@ const HEAT_WIN := 6.0
 const HEAT_LOSE := 12.0
 
 var _cooldown := 0.0
+var _table: Node3D
+var _dealer: Node3D
+var _solid: Node3D
 
 var hands := 0  # played so far (waypoint.gd)
 
 func _ready() -> void:
 	setup("FIND THE QUEEN\n(card game)", Color(0.15, 0.5, 0.25), Vector3(1.4, 0.9, 0.9))
 	marker.visible = false
-	add_child(Art.card_table())
+	_table = Art.card_table()
+	add_child(_table)
 	var dealer := Crowd.person(Crowd.STREET.dealer)
 	if dealer:
 		dealer.position = Vector3(0, 0, -0.5)
@@ -27,6 +31,13 @@ func _ready() -> void:
 	solid.block(Vector3(-0.8, 0, -0.4), Vector3(0.36, 0.42, 0.36), 12.0)
 	solid.block(Vector3(0.82, 0, -0.32), Vector3(0.42, 0.44, 0.42), -14.0)
 	add_child(solid)
+	_solid = solid
+	_dealer = dealer
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	var c := _table.get_children()  # the table, three cards, the cash, the crate and the stool
+	return {"person": _dealer, "solid": _solid, "things": [["table", c[0], 1, c.slice(1, 5)], ["crate", c[5], 2], ["stool", c[6], 3]]}
 
 func prompt(_player) -> String:
 	if _cooldown > 0.0:

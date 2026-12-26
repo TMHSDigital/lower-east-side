@@ -6,6 +6,11 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+- Cars knock over what stands on the sidewalk instead of driving through it: pay phones, mailboxes, newspaper boxes, parking meters, trash cans, benches and old furniture go flying, with a crash to match. Each hit costs a little speed and, at speed, a little of the car. Traffic and patrol cars do it too.
+- Lamp posts and street signs bend when a car hits them, and a broken hydrant sends up a fountain.
+- What was knocked over stays where it landed for a while. You can climb over it, people walk around it, and it is back in its place once you have moved on.
+- People who work on the sidewalk jump out of the way of a car, then come back and set up their table again.
+
 ## [0.1.0] - 2026-12-26
 
 The first numbered version of Lower East Side: an open-world crime game on the real streets of Manhattan's Lower East Side, sometime in the 90s. You start with nothing and hustle your way up. It is still in development, so expect rough edges.

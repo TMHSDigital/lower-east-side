@@ -4,16 +4,30 @@ extends Interactable
 
 const Controls := preload("res://scripts/controls.gd")
 const Stoop := preload("res://scripts/world/stoop.gd")
+const Knocks := preload("res://scripts/world/knocks.gd")
 const PRICE := 1
+
+var _urn: Node3D
 
 func _ready() -> void:
 	setup("COFFEE", Color.WHITE)
 	marker.visible = false
 	label.position.y = 1.7
 	label.visibility_range_end = 20.0
-	add_child(Stoop.urn())
+	_urn = Stoop.urn()
+	add_child(_urn)
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	return {"solid": _urn, "things": [["urn", _urn, 0]]}
+
+## A car had it.
+func _gone() -> bool:
+	return Knocks.now != null and Knocks.now.gone_from(Vector2(global_position.x, global_position.z)) != null
 
 func prompt(_player) -> String:
+	if _gone():
+		return "The urn is on its side. No coffee until somebody sets it up again."
 	if GameState.coffee:
 		return "You have a coffee. Somebody on a stoop would like it."
 	if GameState.cash < PRICE:
@@ -21,7 +35,7 @@ func prompt(_player) -> String:
 	return "%s: Take a coffee for $%d" % [Controls.use_key(), PRICE]
 
 func use(_player) -> void:
-	if GameState.coffee or not GameState.spend(PRICE):
+	if _gone() or GameState.coffee or not GameState.spend(PRICE):
 		return
 	GameState.coffee = true
 	Art.sfx(get_tree(), "cash")

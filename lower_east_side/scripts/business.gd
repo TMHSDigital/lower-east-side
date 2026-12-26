@@ -49,6 +49,8 @@ var base_cap := 400
 var level2_share: float = BusinessCatalog.UPGRADE_SHARE[2]  # of the price, for level 2
 var _front_sign: Label3D  # the storefront's title, tinted when upgraded
 var _t := 0.0
+var _out_front: Array = []  # the fruit and the board on the sidewalk
+var _solid: Node3D
 var _full_told := false  # the "register is full" toast was shown for this fill
 var _guest: Node3D  # the player, while they are in the use area
 
@@ -80,6 +82,14 @@ func _ready() -> void:
 		var sign := Art.sidewalk_board(sidewalk_sign)
 		sign.position = Vector3(1.1, 0, 0.9)
 		add_child(sign)
+		_out_front.append(["board", sign, 1 if stand else 0])
+	if stand:
+		_out_front.append(["stand", front.get_node("FruitStand"), 0])
+	_solid = solid
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	return {"solid": _solid, "things": _out_front}
 
 ## Takes every field from the catalog entry for business_id, so the catalog stays
 ## the one place the numbers live. Call before adding the node to the tree. An

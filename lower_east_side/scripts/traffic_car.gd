@@ -504,6 +504,11 @@ func struck(way: Vector3, hard: float, at := Vector3.INF) -> void:
 	if hard >= CarBody.DENTS_FROM:
 		chassis.dent(CarBody.struck_at(local, Vector2(0.95, LENGTH * 0.47), to_local(at) if at != Vector3.INF else at), local, hard)
 
+## It knocked something over (world/knocks.gd), and drives on a little slower.
+func met_thing(way: Vector3, lost: float, hard: float, _hurt: float) -> void:
+	_speed *= 1.0 - lost
+	chassis.knock(global_basis.inverse() * -way, hard)
+
 ## Carjacked: the car (now the player's drivable copy) is gone from here, so this one
 ## starts again on a street RESPAWN_AWAY to RESPAWN_REACH from `from`: out of sight, but
 ## not at the far end of the map, where nobody would meet it.

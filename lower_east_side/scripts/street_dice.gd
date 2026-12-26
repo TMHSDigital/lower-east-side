@@ -19,6 +19,9 @@ const HEAT := 6.0
 var panel: Node = null  # the open dice panel, if a game is on
 var dice: Node3D  # the two on the sidewalk
 var _cooldown := 0.0
+var _stuff: Node3D  # the steps, the mat and the crate
+var _guy: Node3D
+var _solid: Node3D
 var _shooter = null  # the player, if they have a body to kneel with
 var _errand = null  # their way to the dice
 var _down := -1.0  # seconds since they went down on their knee, or -1
@@ -33,7 +36,8 @@ const WALK_UP := 2.4  # seconds; after that they kneel where they are
 func _ready() -> void:
 	setup("STREET DICE\n(stoop game)", Color(0.6, 0.45, 0.2), Vector3(1.4, 0.9, 0.9))
 	marker.visible = false
-	add_child(Art.stoop_dice())
+	_stuff = Art.stoop_dice()
+	add_child(_stuff)
 	dice = Dice.new()
 	add_child(dice)
 	var shooter := Crowd.person(Crowd.STREET.dice)
@@ -45,6 +49,12 @@ func _ready() -> void:
 	solid.person(SHOOTER_AT)
 	solid.block(CRATE_AT, Vector3(0.36, 0.42, 0.36), 17.0)
 	add_child(solid)
+	_solid = solid
+	_guy = shooter
+
+## What a car does here: world/knocks.gd.
+func knock_parts() -> Dictionary:
+	return {"person": _guy, "solid": _solid, "things": [["crate", _stuff.get_node("Crate"), 1]]}
 
 func prompt(_player) -> String:
 	if _cooldown > 0.0:

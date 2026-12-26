@@ -10,8 +10,8 @@ const Solid := preload("res://scripts/world/solid.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const DIR := "res://assets/street/"
 
-## How big the pieces are that the player can't walk through. A car goes over them, as over all that
-## only the player looks at (solid.gd): none of it may stop one dead.
+## How big the pieces are that the player can't walk through. A car knocks them over
+## (knocks.gd): they aren't solid to it, so none of it can stop one dead.
 const SOLID := {
 	"phone": Vector3(0.75, 2.15, 0.5), "mailbox": Vector3(0.58, 1.23, 0.52), "news0": Vector3(0.48, 1.1, 0.44),
 	"news1": Vector3(0.48, 1.1, 0.44), "news2": Vector3(0.48, 1.1, 0.44), "meter": Vector3(0.14, 1.48, 0.14),
