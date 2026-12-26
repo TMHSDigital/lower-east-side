@@ -123,10 +123,16 @@ static func _alarm(target: Object, source: Node) -> void:
 		load("res://scripts/street_rules.gd").fight(at.get_tree(), at.global_position)
 
 ## The animation for a swing: punches for fists and knuckles, alternating swings for
-## a bat, held in both hands, or a baton, held in one.
-static func swing_anim(weapon_id: String, step: int) -> StringName:
+## a bat, held in both hands, or a baton, held in one. A combo has three steps and they have two
+## swings, so what counts for them is `last`, the one before: never the same twice in a row.
+static func swing_anim(weapon_id: String, step: int, last: StringName = &"") -> StringName:
 	if weapon_id == "bat" or weapon_id == "baton":
-		return StringName("%s_%d" % ["swing" if weapon_id == "bat" else "baton", step % 2 + 1])
+		var kind := "swing" if weapon_id == "bat" else "baton"
+		var first := StringName(kind + "_1")
+		var second := StringName(kind + "_2")
+		if last == first or last == second:
+			return second if last == first else first
+		return second if step % 2 == 1 else first
 	return StringName("punch_%d" % (step + 1))
 
 ## How somebody with this weapon in hand stands ready to fight.

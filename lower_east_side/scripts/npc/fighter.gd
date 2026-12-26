@@ -106,6 +106,7 @@ var _aim_t := -1.0  # counting down to the shot while a gun is raised
 var _reload_t := 0.0
 var _cool := 0.0  # until the next swing or shot may start
 var _combo := -1
+var _swing := &""  # the last one
 var _since_swing := 99.0
 var _rounds := 0
 var _stagger_left := 0.0
@@ -326,7 +327,7 @@ func _melee_fight(delta: float, t: Node3D) -> void:
 		_swing_t -= delta
 		if _swing_t <= 0.001:
 			_swing_t = -1.0
-			Melee.follow_through(_model, Melee.swing_anim(String(w.id), _combo))
+			Melee.follow_through(_model, _swing)
 			_land_swing(t, w)
 		return
 	if _cool > 0.0 or _is_down(t) or _flat_dist(t) > float(w.range) * 0.95:
@@ -335,8 +336,9 @@ func _melee_fight(delta: float, t: Node3D) -> void:
 	_since_swing = 0.0
 	_swing_t = SWING_WIND_UP
 	_cool = float(w.rate) + SWING_REST + _rng.randf() * 0.3
+	_swing = Melee.swing_anim(String(w.id), _combo, _swing)
 	if _model:
-		Melee.swing(_model, Melee.swing_anim(String(w.id), _combo), SWING_WIND_UP)
+		Melee.swing(_model, _swing, SWING_WIND_UP)
 	Melee.play_sound(self, "whoosh", -12.0)
 
 func _land_swing(t: Node3D, w: Dictionary) -> void:
@@ -348,7 +350,7 @@ func _land_swing(t: Node3D, w: Dictionary) -> void:
 	if r == &"":
 		return
 	if r != &"car":
-		Melee.impact(self, t, Melee.swing_anim(String(w.id), _combo), r == &"takedown" or _combo == Melee.COMBO_STEPS - 1 or w.get("knockdown", false))
+		Melee.impact(self, t, _swing, r == &"takedown" or _combo == Melee.COMBO_STEPS - 1 or w.get("knockdown", false))
 	Melee.play_sound(self, "hit", -5.0)
 
 ## Keeps GUN_NEAR..GUN_FAR off; raises the gun for AIM_WIND_UP, then fires from the

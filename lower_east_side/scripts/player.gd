@@ -93,6 +93,9 @@ signal blow_landed(result: StringName)
 
 var _tumble := 0.0  # seconds of the roll left
 var _rising := 0.0  # seconds of getting up left: no steps and no blows until then
+var _last_swing := &""
+var _face_down := false  # how they went down
+var _down_way := Vector3.ZERO  # and which way they turn as they fall, toward the blow or straight away from it
 var _tumble_way := Vector3.ZERO
 var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
 var _lunge := Vector3.ZERO
@@ -636,7 +639,8 @@ func attack() -> StringName:
 	var facing := _swing_facing()
 	# Turn to the nearest target just out of reach in front, so a swing near someone lands.
 	var near := Targeting.prefer_fighters(Melee.hit_targets(global_position, facing, float(w.range) + SNAP_EXTRA, 150.0, _fightables()))
-	var anim := Melee.swing_anim(w.id, step)
+	var anim := Melee.swing_anim(w.id, step, _last_swing)
+	_last_swing = anim
 	var after := Melee.contact_after(anim)
 	_lunge = Vector3.ZERO
 	if not near.is_empty():

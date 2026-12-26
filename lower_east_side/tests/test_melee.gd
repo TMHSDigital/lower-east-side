@@ -90,6 +90,13 @@ static func run(t: SceneTree) -> void:
 	t._check(not Melee.is_staggered(plain), "a target with no stagger (the player) is never staggered")
 	plain.free()
 	t._check(Melee.swing_anim("bat", 1) == &"swing_2" and Melee.swing_anim("fists", 2) == &"punch_3", "bats swing, fists punch")
+	var last := &""
+	var twice := 0
+	for i in 9:  # three combos on end
+		var anim := Melee.swing_anim("bat", i % Melee.COMBO_STEPS, last)
+		twice += 1 if anim == last else 0
+		last = anim
+	t._check(twice == 0, "the bat never swings the same way twice in a row")
 	t._check(Melee.swing_anim("baton", 0) == &"baton_1" and Melee.swing_anim("baton", 1) == &"baton_2", "a baton is swung with one hand")
 
 	for n in [ahead, far, side, behind, wall, past, clear, d, e]:
