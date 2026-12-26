@@ -504,10 +504,13 @@ func _over_shops(node: Node3D, fronts: Array) -> void:
 	var colors := []
 	var signs := []
 	var which := []
+	var garages := get_tree().get_nodes_in_group("garages") if is_inside_tree() else []
 	for f in fronts:
 		var h := absi(hash(Vector3i(roundi(f.xz.x * 4.0), roundi(f.xz.y * 4.0), 5)))
 		var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
-		if h % 100 < 34.0 * share(f.xz):
+		# A garage has its own board and doors: no neighbor's awning over them.
+		var bare := garages.any(func(g): return Vector2(g.global_position.x, g.global_position.z).distance_to(f.xz) < 6.5)
+		if h % 100 < 34.0 * share(f.xz) and not bare:
 			var c: Color = AWNINGS[(h / 100) % AWNINGS.size()]
 			c.a = 1.0 if (h / 1000) % 5 < 2 else 0.0
 			cloth.append(Transform3D(b, Vector3(f.xz.x, 2.36, f.xz.y)))
