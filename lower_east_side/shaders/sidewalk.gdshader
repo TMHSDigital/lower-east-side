@@ -95,9 +95,16 @@ void fragment() {
 			vec3 dirt = mix(vec3(0.13, 0.112, 0.088), vec3(0.115, 0.113, 0.108), smoothstep(0.4, 0.55, what)) * (0.35 + 1.1 * grain);
 			dirt *= mix(0.7, 1.15, mid) * mix(0.8, 1.1, big);
 			dirt = mix(dirt, vec3(0.06, 0.075, 0.03), smoothstep(0.62, 0.75, vnoise(p * 0.45 + 60.0) * 0.7 + vnoise(p * 3.1) * 0.3) * 0.8);
+			// Bits of brick and concrete, in drifts: broken corners, no two alike.
 			vec2 bid = floor(p / 0.3);
-			float chip = step(0.9, hash(bid)) * (1.0 - smoothstep(0.03, 0.1, fw)) * step(length(fract(p / 0.3) - 0.5), 0.28);
-			dirt = mix(dirt, vec3(0.2, 0.15, 0.12) * mix(0.6, 1.3, hash(bid + 3.0)), chip);
+			float turn = hash(bid + 5.0) * 6.283;
+			vec2 at = fract(p / 0.3) - 0.5 - (vec2(hash(bid + 1.0), hash(bid + 7.0)) - 0.5) * 0.4;
+			at = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * at;
+			vec2 size = mix(vec2(0.07, 0.05), vec2(0.21, 0.12), vec2(hash(bid + 3.0), hash(bid + 4.0)));
+			float edge = max(max(abs(at.x) / size.x, abs(at.y) / size.y), (at.x / size.x + at.y / size.y) * 0.72) + (vnoise(p * 55.0) - 0.5) * 0.55;
+			float chip = step(1.0 - 0.22 * smoothstep(0.35, 0.75, vnoise(p * 0.5 + 31.0)), hash(bid)) * (1.0 - smoothstep(0.02, 0.07, fw)) * (1.0 - smoothstep(0.85, 1.0, edge));
+			vec3 bit = mix(vec3(0.150, 0.144, 0.134), vec3(0.140, 0.082, 0.062), step(0.62, hash(bid + 9.0))) * mix(0.6, 1.1, hash(bid + 3.0)) * (0.55 + 0.7 * grain);
+			dirt = mix(dirt, bit, chip * 0.9);
 			c = mix(c, dirt, lot);
 		}
 		// Wet concrete darkens a little less than asphalt and stays duller.
