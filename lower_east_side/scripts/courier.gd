@@ -226,6 +226,7 @@ static func drop_spots(places, samples: Array) -> Array:
 func _build_look() -> void:
 	super._build_look()
 	Things.put(self, "truck", Vector3(0.95, 0, -0.25))
+	solid.block(Vector3(0.95, 0, 0.0), Vector3(0.62, 1.4, 0.7))
 	Things.box(self, Vector3(0.95, 0.03, 0.03), 1.4)
 	Things.box(self, Vector3(0.94, 0.365, 0.02), 1.15, 4.0)
 	Things.box(self, Vector3(0.96, 0.64, 0.0), 0.85, -5.0)

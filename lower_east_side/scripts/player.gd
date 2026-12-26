@@ -79,6 +79,7 @@ const VIEW_OUT := 0.7  # seconds the view takes from behind the car to behind th
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Placement := preload("res://scripts/placement.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 const Controls := preload("res://scripts/controls.gd")
 const GET_UP_TIME := 1.45  # seconds getting up off the ground takes
 const FIGHT_STANCE := 4.0  # seconds after a swing or a shot the player still stands ready to fight
@@ -282,7 +283,7 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
 	add_child(_pivot)
-	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL | EnterExit.DrivableCar.DRESSED
+	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL | EnterExit.DrivableCar.DRESSED | Solid.LAYER
 	_arm = SpringArm3D.new()
 	_arm.collision_mask = 1 | Waterfront.OVERHEAD
 	_arm.spring_length = ARM_LENGTH

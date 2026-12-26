@@ -102,6 +102,10 @@ func setup(builder, places, who: Node3D, the_cops: Node, the_turf: Node, placed:
 			_build(g, places)
 			groups.append(g)
 	Pedestrian.groups = groups.filter(func(g): return not g.def.has("hydrant")).map(func(g): return bend(g))
+	for id in SPOTS:
+		if placed.get(id) is Node3D:
+			var n: Node3D = placed[id]
+			Pedestrian.groups.append_array(past(n.global_transform, SPOTS[id], -builder.ground.to_curb(Vector2(n.global_position.x, n.global_position.z))))
 	var bodega = placed.get("bodega")
 	if bodega is Node3D:
 		var box := CoffeeBox.new()
@@ -193,6 +197,25 @@ static func bend(g: Dictionary) -> Dictionary:
 	var out: Vector3 = (g.basis as Basis).z * by
 	var x: Vector3 = (g.basis as Basis).x
 	return {"at": spot(g, 0.0, line), "along": Vector2(x.x, x.z), "half": 2.2, "by": Vector2(out.x, out.z)}
+
+## The spots where somebody stands or things lie on the sidewalk: [the middle along the wall,
+## half as wide as it is with a shoulder to spare, how far out a walker is clear of it], in meters.
+const SPOTS := {"fence": [0.9, 0.7, 0.95], "dice": [0.0, 1.9, 1.2], "courier": [0.5, 1.2, 0.75], "dot": [0.0, 0.7, 0.45], "cards": [0.0, 1.5, 0.65]}
+
+## The same for one of those, `at` where it is and `curb` meters from the curb: nothing if the
+## walkers' line is clear of it. In two steps, so that a long way round isn't a sharp one.
+static func past(at: Transform3D, spot_is: Array, curb: float) -> Array:
+	var line := curb - Pedestrian.CURB
+	var by: float = (spot_is[2] - line) * 0.5
+	if by <= 0.0:
+		return []
+	var p := at * Vector3(spot_is[0], 0, line)
+	var x := at.basis.x
+	var out := at.basis.z * by
+	var one := {"at": Vector2(p.x, p.z), "along": Vector2(x.x, x.z), "half": spot_is[1], "by": Vector2(out.x, out.z)}
+	var two := one.duplicate()
+	two.half += 2.0
+	return [one, two]
 
 ## What must keep off: no trash, no fence and no parked car in front of them.
 func keep_off() -> Array:

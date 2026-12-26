@@ -7,6 +7,7 @@ const Controls := preload("res://scripts/controls.gd")
 const SafeSpot := preload("res://scripts/world/safe_spot.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
 const Upkeep := preload("res://scripts/world/upkeep.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 
 var id := ""  # BusinessCatalog id; GameState.owned and the save key on it
 @export var business_name := "BODEGA"
@@ -64,6 +65,12 @@ func _ready() -> void:
 		if c is Label3D:
 			_front_sign = c
 	_show_level()
+	var solid := Solid.new()
+	if stand:
+		solid.block(Vector3(0.8, 0, 0.02), Vector3(1.42, 1.0, 0.65))
+	if sidewalk_sign != "":
+		solid.block(Vector3(1.1, 0, 0.9), Vector3(0.58, 0.96, 0.44))
+	add_child(solid)
 	if sidewalk_sign != "":
 		var sign := Art.sidewalk_board(sidewalk_sign)
 		sign.position = Vector3(1.1, 0, 0.9)

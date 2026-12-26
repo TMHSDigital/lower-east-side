@@ -4,6 +4,7 @@ extends Interactable
 const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 const COOLDOWN := 3.0
 const HEAT_WIN := 6.0
 const HEAT_LOSE := 12.0
@@ -20,6 +21,12 @@ func _ready() -> void:
 	if dealer:
 		dealer.position = Vector3(0, 0, -0.5)
 		add_child(dealer)
+	var solid := Solid.new()
+	solid.person(Vector3(0, 0, -0.5))
+	solid.block(Vector3.ZERO, Vector3(0.92, 0.74, 0.57))
+	solid.block(Vector3(-0.8, 0, -0.4), Vector3(0.36, 0.42, 0.36), 12.0)
+	solid.block(Vector3(0.82, 0, -0.32), Vector3(0.42, 0.44, 0.42), -14.0)
+	add_child(solid)
 
 func prompt(_player) -> String:
 	if _cooldown > 0.0:

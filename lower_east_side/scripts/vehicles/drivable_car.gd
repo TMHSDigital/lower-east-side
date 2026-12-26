@@ -28,6 +28,7 @@ const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Placement := preload("res://scripts/placement.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 const CarBody := preload("res://scripts/vehicles/car_body.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
 
@@ -403,7 +404,7 @@ func _open_at(p: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.transform = Transform3D(Basis(), Vector3(p.x, 0.15 + 0.85, p.z))
-	q.collision_mask = SOLID
+	q.collision_mask = SOLID | Solid.LAYER
 	q.exclude = skip
 	return space.intersect_shape(q, 1).is_empty()
 

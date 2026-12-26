@@ -13,10 +13,12 @@ const StreetRules := preload("res://scripts/street_rules.gd")
 const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 const Arms := preload("res://scripts/jobs/arms.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 
 var contact_id := ""
 var runner: Node  # jobs/job_runner.gd; main.gd sets it
 var info: Dictionary = {}
+var solid: Solid  # them, and what they have about them, as long as they are there
 var offered := ""  # the job id on offer after a talk, until it is taken or passed on
 
 ## Sets which contact this is, before it enters the tree.
@@ -44,6 +46,9 @@ func _build_look() -> void:
 	if guy:
 		guy.position = Vector3(0, 0, -0.2)
 		add_child(guy)
+	solid = Solid.new()
+	solid.person(Vector3(0, 0, -0.2))
+	add_child(solid)
 
 ## Whether the player's rep is high enough for this contact to be about.
 func available() -> bool:
@@ -51,9 +56,13 @@ func available() -> bool:
 
 func _show_for_rep() -> void:
 	var on := available()
+	solid.stand(on)
 	if visible != on:
 		visible = on
 		set_deferred("monitoring", on)
+		var player = get_tree().get_first_node_in_group("player") if on and is_inside_tree() else null
+		if player is CharacterBody3D:
+			Solid.let_out(player)
 		if on and is_inside_tree() and GameState.elapsed > 1.0:
 			GameState.toast.emit("Word is %s wants to meet you." % info.get("name", "someone"))
 

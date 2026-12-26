@@ -33,6 +33,17 @@ func close(from: Vector3) -> bool:
 func there(from: Vector3) -> bool:
 	return _to(from).length() < THERE
 
+## Where to head for from `at` to get to `to` without walking into somebody who stands at `who`:
+## round them at `room` meters, to the left (turn 1) or the right (-1) as one goes.
+static func past(at: Vector3, to: Vector3, who: Vector3, room: float, turn: float) -> Vector3:
+	var d := (who - at) * Vector3(1, 0, 1)
+	var way := (to - at) * Vector3(1, 0, 1)
+	var near := way * clampf(d.dot(way) / maxf(way.length_squared(), 0.0001), 0.0, 1.0)
+	if near.distance_to(d) >= room or near == Vector3.ZERO:
+		return to
+	var off := asin(minf(room / maxf(d.length(), 0.01), 1.0)) + 0.1
+	return at + d.normalized().rotated(Vector3.UP, off * turn) * 1.5
+
 ## Which way their work is.
 func facing(from: Vector3) -> Vector3:
 	return ((work.call() as Vector3) - from) * Vector3(1, 0, 1)

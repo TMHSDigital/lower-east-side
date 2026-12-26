@@ -80,5 +80,5 @@ static func _clear(t: SceneTree) -> void:
 	t._check(s.end.z < StreetDice.KNEEL_AT.z - 0.3 and s.end.z < StreetDice.DICE_AT.z - 0.2, "the steps end before the dice (%.2f)" % s.end.z)
 	t._check(Stoop.NARROW_WIDE * 0.5 < 0.9, "and beside the shooter")
 	var solid: CollisionShape3D = steps.find_children("*", "CollisionShape3D", true, false)[0]
-	t._check(steps.position.z + solid.position.z + (solid.shape as BoxShape3D).size.z * 0.5 < -0.4, "nobody is caught on the lowest steps on the way to the dice")
+	t._check(steps.position.z + solid.position.z + (solid.shape as BoxShape3D).size.z * 0.5 < StreetDice.KNEEL_AT.z - 0.45, "the steps are solid, with room to kneel in front of them")
 	dice.free()

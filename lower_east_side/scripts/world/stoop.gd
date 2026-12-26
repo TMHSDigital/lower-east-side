@@ -109,11 +109,10 @@ static func steps(stone: Color, door: Color) -> Node3D:
 const NARROW_DEEP := 2.08  # how far the narrow one's lowest step is from the wall
 const NARROW_WIDE := 1.7
 
-## A narrower one with a deeper landing, which nobody sits on (the dice game). Its two lowest
-## steps aren't solid, so that no one gets caught on them on the way to the dice.
+## A narrower one with a deeper landing, which nobody sits on (the dice game).
 static func narrow_steps(stone: Color, door: Color) -> Node3D:
 	var out := _stoop(stone, door, "narrow ", 0.2, 0.27, 1.0, NARROW_WIDE, 0.16)
-	_solid(out, Vector3(NARROW_WIDE, 1.9, NARROW_DEEP - 0.54), Vector3(0, 0.95, (NARROW_DEEP - 0.54) * 0.5))
+	_solid(out, Vector3(NARROW_WIDE, 1.9, NARROW_DEEP), Vector3(0, 0.95, NARROW_DEEP * 0.5))
 	return out
 
 static func _stoop(stone: Color, door: Color, kind: String, rise: float, tread: float, landing: float, wide: float, side: float) -> Node3D:

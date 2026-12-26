@@ -3,6 +3,7 @@ extends Interactable
 
 const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 const PRICES := {"car stereo": 140, "camcorder": 220, "cassette player": 90, "sunglasses case": 60, "pager": 160}
 # What three of them were called in older saves; each kept its price.
 const ONCE := {"laptop bag": "camcorder", "GPS unit": "cassette player", "phone": "pager"}
@@ -50,6 +51,9 @@ func _ready() -> void:
 		guy.position = Vector3(0.9, 0, 0.3)
 		add_child(guy)
 		_guy = guy
+	var solid := Solid.new()
+	solid.person(Vector3(0.9, 0, 0.3))
+	add_child(solid)
 
 func prompt(player) -> String:
 	if player.carrying == "":

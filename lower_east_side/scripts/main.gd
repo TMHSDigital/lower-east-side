@@ -22,6 +22,7 @@ extends Node3D
 ##   ui/              the map screen and the minimap (map_view.gd draws both), the ledger,
 ##                    and the title screen the game opens on (title_screen.gd)
 ##   world/regulars.gd  the people on the stoops (regular.gd), their lines in catalog/street_talk.gd
+##   world/solid.gd  what stops the player at the spots, and lets them out of it
 ##   world/hydrants.gd  open hydrants on hot days, and Curtis Boone's two; world/spray.gd the water
 ##   creator/         the character creator a new run starts in (creator.gd)
 ##   debug/           autotest, screenshot poses (debug builds only)
@@ -117,6 +118,7 @@ const PatrolCar := preload("res://scripts/patrol_car.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Hydrants := preload("res://scripts/world/hydrants.gd")
 const Regulars := preload("res://scripts/world/regulars.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const StreetLights := preload("res://scripts/street_lights.gd")
 const DayNight := preload("res://scripts/day_night.gd")
@@ -862,6 +864,8 @@ func _spawn_gameplay() -> void:
 	_tiles.start(_city, _builder.tiles, corners + _shop_fronts, lamps, _player if title == null else title.camera)
 	if creator != null:
 		_open_creator()
+	elif title == null:
+		Solid.let_out(_player)
 	_log_ready()
 	if _debug_tools:
 		_debug_tools.after_spawn(placed, _builder.street_samples, _builder.bmax, _places)
@@ -959,6 +963,7 @@ func begin_play() -> void:
 	if creator != null:
 		creator.close()
 		creator = null
+	Solid.let_out(_player)  # a save from before the people and things were solid
 	hud.visible = true
 	if _info != "":
 		hud.set_info(_info)
