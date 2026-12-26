@@ -569,7 +569,7 @@ func _bodega_upgrade(bodega) -> void:
 	var takings: int = bodega.register  # a tap collects whatever is in the register
 	var rep0 := GameState.rep
 	_log("upgrade prompt: " + bodega.prompt(p).replace("\n", " / "))
-	dt._check("Upgrade to level 2 for $%d" % cost in bodega.prompt(p), "the bodega's prompt offers level 2 for $%d" % cost)
+	dt._check(": Level 2 for $%d (" % cost in bodega.prompt(p), "the bodega's prompt offers level 2 for $%d" % cost)
 	# The hold (timed by the player) upgrades, and the tap it began as doesn't also
 	# collect (Task 28 fix round 1); a tap collects. Ticked by hand: the autotest holds no
 	# real key, and the player's frame would see the key up.
