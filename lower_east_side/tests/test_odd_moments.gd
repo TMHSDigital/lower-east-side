@@ -8,6 +8,7 @@ const GROUP := "odd_moments"
 const Ped := preload("res://scripts/pedestrian.gd")
 const Contact := preload("res://scripts/jobs/contact.gd")
 const JobRunner := preload("res://scripts/jobs/job_runner.gd")
+const Health := preload("res://scripts/combat/health.gd")
 const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const CarTarget := preload("res://scripts/car_target.gd")
 const Arms := preload("res://scripts/jobs/arms.gd")
@@ -35,6 +36,7 @@ static func run(t: SceneTree) -> void:
 	await _trigger(t, gs)
 	await _bail_out(t, gs)
 	await _tumble(t, gs)
+	await _knocked_out(t)
 	_let_go(t, gs)
 	_packages(t, gs)
 	await _back_at_the_curb(t)
@@ -209,6 +211,39 @@ static func _bail_out(t: SceneTree, gs: Node) -> void:
 
 ## Out of a car that is still going: a roll along the street, hurt by the speed, and never out cold
 ## from the jump alone.
+## Knocked out: away from whoever did it, on the face from behind; and nobody can hurt the player
+## until they are up again, and has their own feet back.
+static func _knocked_out(t: SceneTree) -> void:
+	for from in [1.0, -1.0]:
+		var p := _player(t)
+		p.global_position = Vector3(X, 0, 60)
+		var rival := Node3D.new()
+		t.root.add_child(rival)
+		rival.global_position = p.global_position + p._body.global_basis.z * 1.2 * from
+		await t.physics_frame
+		p.health.take(500.0, Health.DamageKinds.MELEE, rival)
+		var ap := Art.anim_player(p._model)
+		t._check(ap.current_animation == ("fall_ko" if from > 0.0 else "fall_front"), "from %s: %s" % ["the front" if from > 0.0 else "behind", ap.current_animation])
+		for i in 60:
+			p._physics_process(1.0 / 60.0)
+		var to: Vector3 = ((rival.global_position - p.global_position) * Vector3(1, 0, 1)).normalized()
+		t._check(p._body.global_basis.z.dot(to) * from > 0.95, "falling away from whoever hit them")
+		p._finish_down(&"knocked_out", {"respawn": &""})
+		t._check(ap.current_animation == ("get_up" if from > 0.0 else "get_up_front"), "and up again from there: %s" % ap.current_animation)
+		var hp: float = p.health.hp
+		p.health.take(20.0, Health.DamageKinds.MELEE, rival)
+		p.health.take(20.0, Health.DamageKinds.GUN, rival)
+		t._check(p.health.hp == hp and p.health.is_out() and not p.health.is_down(), "nothing hurts them on the way up")
+		var secs := 0.0
+		while p._rising > 0.0 and secs < 5.0:
+			p._physics_process(1.0 / 60.0)
+			p.health._process(1.0 / 60.0)
+			secs += 1.0 / 60.0
+		p.health.take(20.0, Health.DamageKinds.MELEE, rival)
+		t._check(secs < 1.6 and p.health.hp == hp - 20.0, "but the moment the feet are theirs again (%.2f s)" % secs)
+		p.free()
+		rival.free()
+
 static func _tumble(t: SceneTree, gs: Node) -> void:
 	var Player: GDScript = load("res://scripts/player.gd")
 	t._check(Player.tumble_hurt(5.0) == 0.0 and Player.tumble_hurt(12.0) > 10.0 and Player.tumble_hurt(25.0) > 60.0 and Player.tumble_hurt(28.0) < 95.0,

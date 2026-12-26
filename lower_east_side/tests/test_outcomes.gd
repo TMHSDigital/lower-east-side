@@ -68,6 +68,7 @@ static func run(t: SceneTree) -> void:
 	cop.add_to_group("cops")
 	_setup(gs, 80.0)
 	downs.clear()
+	player.health.rising = 0.0  # up again
 	player.health.take(500.0, 0, cop)
 	t._check(downs == [&"busted"] and gs.cash == 200 and not player.frozen, "a Hunted cop knockout is an immediate bust, no fall")
 	var again: Dictionary = Outcomes.apply(&"busted", &"cop")  # still in the bust grace
@@ -84,6 +85,7 @@ static func run(t: SceneTree) -> void:
 	var tiles := FakeTiles.new()
 	tiles.add_to_group("tiles")
 	t.root.add_child(tiles)
+	player.health.rising = 0.0  # up again
 	player.health.take(500.0, 1, rival)  # a gun: killed
 	var woke_at: Vector3 = player.respawn_point()
 	t._check(player.save_spot().is_equal_approx(woke_at) and player.save_spot().distance_to(died_at) > 10.0,

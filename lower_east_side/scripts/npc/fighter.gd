@@ -665,7 +665,7 @@ func _melee_weapon() -> Dictionary:
 
 func _is_down(t: Object) -> bool:
 	var h = t.get("health") if t != null else null
-	return h != null and h.is_down()
+	return h != null and h.is_out()
 
 func _facing() -> Vector3:
 	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))

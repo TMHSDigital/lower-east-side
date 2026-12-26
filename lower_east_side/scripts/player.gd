@@ -19,6 +19,7 @@ const TURN := 14.0  # how fast the body turns to where you go, per second
 @export var ground_decel := 30.0  # a sprint stops in about a quarter of a second
 @export var air_accel := 8.0  # a jump can be steered a little, but not turned around
 
+const Thrown := preload("res://scripts/thrown.gd")
 const Boarding := preload("res://scripts/vehicles/boarding.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const HEAD_ROOM := 0.75  # a camera closer than this is inside the figure
@@ -92,10 +93,10 @@ const GUN_KICK := 0.022  # radians the view jumps up with a shot
 signal blow_landed(result: StringName)
 
 var _tumble := 0.0  # seconds of the roll left
-var _rising := 0.0  # seconds of getting up left: no steps and no blows until then
 var _last_swing := &""
 var _face_down := false  # how they went down
 var _down_way := Vector3.ZERO  # and which way they turn as they fall, toward the blow or straight away from it
+var _rising := 0.0  # seconds of getting up left: no steps and no blows until then
 var _tumble_way := Vector3.ZERO
 var _blow := {}  # the swing on its way: weapon, step, facing, seconds left
 var _lunge := Vector3.ZERO
@@ -563,8 +564,15 @@ func _on_downed(_kind: int, source: Node) -> void:
 	frozen = true
 	set_blocking(false)
 	set_aiming(false)
+	_down_way = Vector3.ZERO
+	_face_down = false
+	if source is Node3D and source.is_inside_tree() and is_inside_tree():
+		_down_way = (source.global_position - global_position) * Vector3(1, 0, 1)
+		_face_down = _down_way != Vector3.ZERO and Thrown.from_behind(_body, _down_way)
+		if _face_down:
+			_down_way = -_down_way  # from behind: on the face, away from whoever it was
 	if _model:
-		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
+		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_front" if _face_down else &"fall_ko", 1.0, 0.1)
 	get_tree().create_timer(respawn_delay, false).timeout.connect(_finish_down.bind(outcome, cost))
 
 ## After the fall: move a dead player to the nearest owned business (or the lockup),
@@ -581,8 +589,9 @@ func _finish_down(outcome: StringName, cost: Dictionary) -> void:
 	frozen = false
 	_down_handled = false
 	if _model:
-		Art.play(_model, &"get_up", 1.0, 0.0 if outcome == &"killed" else 0.1)
+		Art.play(_model, &"get_up_front" if _face_down and outcome != &"killed" else &"get_up", 1.0, 0.0 if outcome == &"killed" else 0.1)
 		_rising = GET_UP_TIME
+		health.rising = GET_UP_TIME
 
 ## Where a killed player wakes: in front of the nearest business you own, else the
 ## lockup, else where you last stood.
@@ -1376,6 +1385,8 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		velocity.x = 0
 		velocity.z = 0
+		if health.is_down() and _down_way != Vector3.ZERO:
+			_face(Vector3(sin(_body.rotation.y), 0, cos(_body.rotation.y)).slerp(_down_way.normalized(), 1.0 - exp(-10.0 * delta)))
 		if _tumble > 0.0:
 			_tumble_step(delta)
 			if _model and _boarding == null:

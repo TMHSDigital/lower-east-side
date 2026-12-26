@@ -101,7 +101,7 @@ static func strike(target: Object, weapon: Dictionary, step: int, source: Node) 
 		car.take_damage(float(weapon.get("damage", 0.0)) * CAR_SHARE)
 		return &"car"
 	var h = target.get("health") if target != null else null
-	if h == null or h.is_down():
+	if h == null or h.is_out():
 		return &""
 	if is_staggered(target):
 		h.blocking = false  # a staggered body has no guard
