@@ -1,0 +1,110 @@
+# Cuts a numbered release (docs/releasing.md). A tag vX.Y.Z starts it: every check has to
+# pass before the last job creates the release, which holds the number and the notes only.
+# The Windows build is made and tried here and thrown away with the machine. The game is
+# sold and this repository is public, so never upload the build: not to the release, not
+# as a workflow artifact, not into a cache.
+# Started by hand it is a dry run: everything but the release.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second run waits for the first; a running one is never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tag, version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::This commit is not on main."
+            exit 1
+          fi
+
+      - name: The tag fits the version and the changelog
+        id: version
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # A dry run has no tag, so it checks the one this version would get.
+          if ($env:EVENT -ne 'push') {
+            if ((Get-Content lower_east_side/project.godot -Raw) -notmatch '(?m)^config/version="([^"]*)"') { throw 'no version' }
+            $env:TAG = "v$($Matches[1])"
+          }
+          $version = ./tools/release.ps1 -VerifyTag $env:TAG
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tools/release.ps1 -Notes $version
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+  tests:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Windows build, made, tried and thrown away
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Downloads the pinned Godot and its export templates, checks their SHA512, exports,
+      # starts the exe and checks its version. No upload step belongs in this job.
+      - name: Build it and start it
+        shell: pwsh
+        run: ./tools/release.ps1 -Build -NoZip
+
+  publish:
+    name: Create the release
+    needs: [check, tests, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the release, with notes and no files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          # The tag must still be on the commit that was tested.
+          $now = gh api "repos/$env:GH_REPO/commits/tags/$env:TAG" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or $now -ne (git rev-parse HEAD)) { throw 'the tag has moved since the checks' }
+          $notes = ./tools/release.ps1 -Notes $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Set-Content notes.md $notes
+          $options = @('--verify-tag', '--title', "Lower East Side $env:VERSION", '--notes-file', 'notes.md')
+          if ($env:VERSION.StartsWith('0.')) { $options += '--prerelease' }
+          gh release create $env:TAG @options
+          exit $LASTEXITCODE

@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # release.yml runs these same tests on the tagged commit
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # The event keeps a push to main and a release's dry run on main from cancelling each other.
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  # Called by release.yml, event_name is that run's: a tag or a dry run is never interrupted.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref_type != 'tag' }}
 
 jobs:
   test:
