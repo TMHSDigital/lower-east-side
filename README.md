@@ -403,6 +403,7 @@ What others made:
 - **Walking, fighting, gun, fall and driving animations** from [Quaternius](https://quaternius.com)' Universal Animation Library, CC0, retargeted to all of them. The standing move and what people do on the stoops (sitting, talking, drinking) are from Microsoft Rocketbox as well.
 - **Fonts:** League Gothic and Atkinson Hyperlegible, under the SIL Open Font License (licence files in `lower_east_side/assets/fonts`).
 - **Cars** by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: badges and lettering removed, simplified, repainted. Each model is listed in the full credits.
+- **The bag** the player carries: "Handbag" by [RichArtCG](https://sketchfab.com/3d-models/handbag-0c32b5e717bd4a76a0420120f919e003), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: simplified, handles and straps made new, repainted.
 - **Street textures** from [ambientCG](https://ambientcg.com), the **sky** and the **street props** from [Poly Haven](https://polyhaven.com), CC0. Graffiti, neon and signs are made up for this game.
 - **Sound effects** from [Kenney](https://kenney.nl), CC0.
 
