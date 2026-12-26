@@ -17,7 +17,8 @@ const Settings := preload("res://scripts/settings.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const Fit := preload("res://scripts/ui/fit.gd")
 const MAP_CLEAR_DIST := 10.0  # metres: a map waypoint this close is reached and cleared
-const COLLECT_AT := 100  # register cash worth walking back for
+const COLLECT_AT := 100  # register cash worth walking back for...
+const COLLECT_SHARE := 0.25  # ...or this much of what a bigger register holds
 const COLLECT_PROTECTION_AT := 40  # the same for a protection point, which holds less
 const NEAR := 40.0  # metres; floating titles show up to 45 m
 const TOP := 100.0  # pixels from the top of the screen
@@ -55,7 +56,7 @@ static func map_reached(player_xz: Vector2, at) -> bool:
 ## Which place the player should head for next, or "" for none. car_ready says
 ## there is a car left to break into; it is the fallback while money is short.
 ## businesses are every catalog business in catalog order, each {"id", "owned",
-## "price", "register"} and optionally "placed": false for one that found no spot on
+## "price", "register"}, optionally "cap" (its level 1 register), and "placed": false for one that found no spot on
 ## the map: one is pointed to when it is the next to buy (the one before it is owned)
 ## and affordable, or when it is owned and its register is worth collecting. An
 ## unplaced one is never pointed to but still counts for the order: the one after
@@ -74,7 +75,7 @@ static func choose(carrying: String, cash: int, businesses: Array, car_ready := 
 			continue
 		if not b.owned and prev_owned and cash >= b.price:
 			return b.id
-		if b.owned and b.register >= COLLECT_AT:
+		if b.owned and b.register >= maxf(COLLECT_AT, float(b.get("cap", 0)) * COLLECT_SHARE):
 			return b.id
 		prev_owned = b.owned
 	var short: bool = not businesses.is_empty() and cash < businesses[0].price
@@ -203,7 +204,7 @@ func _process(_delta: float) -> void:
 		for e in BusinessCatalog.ALL:
 			var pb = places.get(e.id)
 			if pb != null:
-				biz_list.append({"id": e.id, "owned": pb.owned, "price": pb.price, "register": pb.register})
+				biz_list.append({"id": e.id, "owned": pb.owned, "price": pb.price, "register": pb.register, "cap": pb.base_cap})
 			else:
 				biz_list.append({"id": e.id, "owned": GameState.owned.has(e.id), "price": e.price, "register": 0, "placed": false})
 		var tag := nearest_tag(places.get("tags", []), player.global_position)

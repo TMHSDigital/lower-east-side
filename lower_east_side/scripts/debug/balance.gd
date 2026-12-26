@@ -15,7 +15,8 @@ extends RefCounted
 ##
 ## The yardsticks: the spec's hustles at about $60 to $300 a minute, and jobs paying 2 to
 ## 4 times the hustle rate (JOB_RATIO_MIN, JOB_RATIO_MAX), which test_balance.gd holds.
-## Everything you own together, after upkeep, is held to the jobs' own mean rate.
+## Everything you own together, after upkeep, is held to OWNED_MOST times the jobs' own mean
+## rate: it only comes in full to someone who has bought every upgrade and keeps collecting.
 
 const JobCatalog := preload("res://scripts/catalog/jobs.gd")
 const RepCatalog := preload("res://scripts/catalog/rep.gd")
@@ -37,6 +38,7 @@ const Upkeep := preload("res://scripts/world/upkeep.gd")
 
 const JOB_RATIO_MIN := 2.0
 const JOB_RATIO_MAX := 4.0
+const OWNED_MOST := 1.2
 const HUSTLE_MIN := 60.0  # the spec's hustle band, dollars a minute
 const HUSTLE_MAX := 300.0
 
@@ -168,7 +170,7 @@ static func jobs(legs: Dictionary) -> Array:
 		out.append(r)
 	return out
 
-## The mean of the jobs' heat-neutral rates: what everything you own must not beat.
+## The mean of the jobs' heat-neutral rates: what everything you own is measured against.
 static func job_rate(legs: Dictionary) -> float:
 	var js := jobs(legs)
 	var sum := 0.0
@@ -192,19 +194,22 @@ static func most_protection() -> float:
 	return most
 
 ## Each business's income a minute after upkeep at each level, with its daily bill, what it
-## costs to get there and the minutes the business at that level takes to earn that; and
+## costs to get there and the minutes until what that level adds has earned it (INF for one
+## that adds no money, level 3's hideout); and
 ## protection a minute for a single zone.
 static func businesses() -> Array:
 	var out := []
 	for b in BusinessCatalog.ALL:
+		var before := 0.0
 		for level in range(1, BusinessCatalog.MAX_LEVEL + 1):
 			var income := BusinessCatalog.income_at(b.income, level)
 			var per := Upkeep.net_per_minute(income, b.tick)
-			var cost: int = b.price if level == 1 else BusinessCatalog.upgrade_price(b.price, level)
+			var cost: int = b.price if level == 1 else BusinessCatalog.upgrade_price(b.price, level, b.level2)
 			out.append({"id": b.id, "level": level, "per_min": per, "gross": BusinessCatalog.per_minute(income, b.tick),
 				"bill": Upkeep.bill(income, b.tick), "cost": cost,
-				"payback_min": cost / per if per > 0 else INF,
+				"payback_min": cost / (per - before) if per > before else INF,
 				"cap": BusinessCatalog.cap_at(b.cap, level)})
+			before = per
 	out.append({"id": "protection", "level": 1, "per_min": Protection.rate_for(1), "gross": Protection.rate_for(1), "bill": 0, "cost": 0,
 		"payback_min": 0.0, "cap": Protection.CAP})
 	return out
@@ -276,7 +281,7 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 		var upgrade := {}
 		for b in BusinessCatalog.ALL:
 			var lv: int = levels.get(b.id, 0)
-			if lv > 0 and lv < BusinessCatalog.MAX_LEVEL and cash >= BusinessCatalog.upgrade_price(b.price, lv + 1):
+			if lv > 0 and lv < BusinessCatalog.MAX_LEVEL and cash >= BusinessCatalog.upgrade_price(b.price, lv + 1, b.level2):
 				upgrade = b
 				break
 		if not next_biz.is_empty() and cash >= next_biz.price:
@@ -308,7 +313,7 @@ static func hour(legs: Dictionary, length := HOUR) -> Dictionary:
 				next_push = t + Pushes.next_push_in(zones, false, INF)
 		elif not upgrade.is_empty():
 			var lv: int = levels[upgrade.id] + 1
-			cash -= BusinessCatalog.upgrade_price(upgrade.price, lv)
+			cash -= BusinessCatalog.upgrade_price(upgrade.price, lv, upgrade.level2)
 			levels[upgrade.id] = lv
 			rep += RepCatalog.GAINS[&"business"]
 			t += BUY_SECS
@@ -359,8 +364,8 @@ static func report(legs: Dictionary) -> PackedStringArray:
 		lines.append("BALANCE job %-12s $%4d/min = %.1fx hustles  pay $%d heat %.1f  %.0f s + %.0f s cooling  rep %d+" % [
 			j.id, roundi(j.per_min), j.per_min / base, roundi(j.pay), j.heat, j.secs, j.cool, j.rep_req])
 	for b in businesses():
-		lines.append("BALANCE business %-11s L%d $%d/min after upkeep ($%d/min less $%d a day)  costs $%d, pays back in %.1f min, register $%d" % [
-			b.id, b.level, roundi(b.per_min), roundi(b.gross), b.bill, b.cost, b.payback_min, b.cap])
+		lines.append("BALANCE business %-11s L%d $%d/min after upkeep ($%d/min less $%d a day)  costs $%d, %s, register $%d" % [
+			b.id, b.level, roundi(b.per_min), roundi(b.gross), b.bill, b.cost, "pays back in %.1f min" % b.payback_min if b.payback_min < INF else "no extra income", b.cap])
 	lines.append("BALANCE own everything      $%d/min: businesses at level 3 $%d, protection at most $%d, against a mean job's $%d/min" % [
 		roundi(businesses_per_min(3) + most_protection()), roundi(businesses_per_min(3)), roundi(most_protection()), roundi(job_rate(legs))])
 	var h := hour(legs)

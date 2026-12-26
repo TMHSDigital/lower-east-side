@@ -33,7 +33,7 @@ static func run(t: SceneTree) -> void:
 
 static func _rules(t: SceneTree) -> void:
 	t._check(Upkeep.bill(14, 15.0) == 112, "a quarter of the bodega's $448 day")
-	t._check(Upkeep.bill(15, 15.0) == 120 and Upkeep.bill(19, 15.0) == 152, "$120 for the laundromat, $152 for the pizzeria")
+	t._check(Upkeep.bill(25, 15.0) == 200 and Upkeep.bill(42, 15.0) == 336, "$200 for the laundromat, $336 for the pizzeria")
 	t._check(Upkeep.bill(18, 15.0) == 144, "and it goes up with the level")
 	t._check(Upkeep.bill(14, 0.0) == 0, "no tick, no bill")
 	t._check(Upkeep.settle(300, 0, 112) == {"register": 188, "owed": 0}, "paid from the register")
@@ -44,6 +44,7 @@ static func _rules(t: SceneTree) -> void:
 	t._check(Upkeep.pay_from_income(72, 14) == {"owed": 58, "kept": 0}, "all of it, while the debt is bigger")
 	t._check(Upkeep.pay_from_income(0, 14) == {"owed": 0, "kept": 14}, "with nothing owed it is all kept")
 	t._check(Upkeep.net_per_minute(14, 15.0) == 42.0, "the bodega nets $42 a minute")
+	t._check(Upkeep.net_per_minute(25, 15.0) == 75.0 and Upkeep.net_per_minute(42, 15.0) == 126.0, "the laundromat $75 and the pizzeria $126")
 	t._check(Upkeep.day(0.0) == 0 and Upkeep.day(DAY - 0.1) == 0 and Upkeep.day(DAY) == 1, "a day is one turn of the clock")
 	t._check(Upkeep.toast_text(300, 0) == "Upkeep: $300 paid" and Upkeep.toast_text(40, 72) == "Upkeep: $40 paid, $72 owed", "the daily line")
 
@@ -160,6 +161,18 @@ static func _saves(t: SceneTree, gs: Node) -> void:
 	gs.bills = gs.saved_bills({"bodega": {"owed": 9999, "day": 7}})
 	biz.restore(true, 0)
 	t._check(biz.upkeep_owed() == 112 and gs.bills.bodega.day == 7, "but never more than a day's (%s)" % [gs.bills])
+	# A run from when the shops earned less: owned, upgraded, with a full register and a debt.
+	var pizza := _place(t, "pizzeria")
+	gs.business_levels = {"pizzeria": 2}
+	gs.bills = gs.saved_bills({"pizzeria": {"owed": 192.0, "day": 6.0}})
+	var cash0: int = gs.cash
+	pizza.restore(true, 1350)
+	up.charge()
+	t._check(pizza.register == 1350 and pizza.register_cap == 3000 and pizza.level == 2 and pizza.upkeep_owed() == 192 and gs.cash == cash0,
+		"an old run keeps its register, level and debt, and charges nothing (%d of %d, owes %d)" % [pizza.register, pizza.register_cap, pizza.upkeep_owed()])
+	t._check(pizza.income_per_minute() == 159, "and earns the new $159 a minute from there (%d)" % pizza.income_per_minute())
+	pizza.free()
+	gs.business_levels = {}
 	biz.restore(false, 0)
 	t._check(not gs.bills.has("bodega"), "a business you don't own has no bill")
 	up.free()
@@ -186,9 +199,9 @@ static func _days(t: SceneTree, gs: Node) -> void:
 	t._check(bodega.register == 400 and said.is_empty(), "no bill within the day")
 	gs.elapsed = 15.5 * DAY
 	await _frames(t)
-	t._check(bodega.register == 288 and laundry.register == 0 and laundry.upkeep_owed() == 100,
+	t._check(bodega.register == 288 and laundry.register == 0 and laundry.upkeep_owed() == 180,
 		"five days in one frame: each is billed once (%d, %d owed)" % [bodega.register, laundry.upkeep_owed()])
-	t._check(said == ["Upkeep: $132 paid, $100 owed"], "in one line for all of them (%s)" % [said])
+	t._check(said == ["Upkeep: $132 paid, $180 owed"], "in one line for all of them (%s)" % [said])
 	gs.elapsed = 14.5 * DAY
 	await _frames(t)
 	gs.elapsed = 15.6 * DAY
@@ -197,10 +210,10 @@ static func _days(t: SceneTree, gs: Node) -> void:
 	gs.on_title = true
 	gs.elapsed = 16.5 * DAY
 	await _frames(t)
-	t._check(bodega.register == 288 and laundry.upkeep_owed() == 100 and said.size() == 1, "no bill on the title")
+	t._check(bodega.register == 288 and laundry.upkeep_owed() == 180 and said.size() == 1, "no bill on the title")
 	gs.on_title = false
 	await _frames(t)
-	t._check(bodega.register == 176 and laundry.upkeep_owed() == 120 and said.size() == 2, "one when play starts, and no more than a day owed")
+	t._check(bodega.register == 176 and laundry.upkeep_owed() == 200 and said.size() == 2, "one when play starts, and no more than a day owed")
 	t.paused = true
 	gs.elapsed = 17.5 * DAY
 	await _frames(t)

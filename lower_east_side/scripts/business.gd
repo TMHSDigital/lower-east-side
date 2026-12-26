@@ -45,6 +45,7 @@ var register := 0
 var level := 1  # upgrade level, 1 to BusinessCatalog.MAX_LEVEL; GameState.business_levels saves it
 var base_income := 14  # the catalog's level-1 numbers; income and register_cap follow the level
 var base_cap := 400
+var level2_share: float = BusinessCatalog.UPGRADE_SHARE[2]  # of the price, for level 2
 var _front_sign: Label3D  # the storefront's title, tinted when upgraded
 var _t := 0.0
 var _full_told := false  # the "register is full" toast was shown for this fill
@@ -98,6 +99,7 @@ func configure(business_id: String) -> void:
 	register_cap = e.cap
 	base_income = e.income
 	base_cap = e.cap
+	level2_share = e.level2
 	front_title = e.front_title
 	awning = e.awning
 	board = e.board
@@ -154,7 +156,7 @@ func upgrade_line() -> String:
 
 ## What the next level costs, or -1 at the top.
 func upgrade_cost() -> int:
-	return BusinessCatalog.upgrade_price(price, level + 1)
+	return BusinessCatalog.upgrade_price(price, level + 1, level2_share)
 
 ## Whether holding the use key here does something: buys the next level of a business
 ## you own (player.gd asks before the tap's use, and times the hold).

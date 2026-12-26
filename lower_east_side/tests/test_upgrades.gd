@@ -1,6 +1,6 @@
 extends RefCounted
 ## Task 25: business upgrades, the ledger and the turf heat perk. Level 2 costs half the
-## purchase price and gives a register x1.5 and income x1.25; level 3 costs the full
+## purchase price (0.3 of it at the laundromat and the pizzeria) and gives a register x1.5 and income x1.25; level 3 costs the full
 ## price and makes laying low cool heat x6 instead of x4, keeping level 2's numbers.
 ## Upgrades are paid from cash on you, then the stash; one level at a time, never past
 ## 3; the level saves. The ledger's rows come from a snapshot with no UI. A hustle in a
@@ -26,8 +26,14 @@ static func run(t: SceneTree) -> void:
 	t._check(BusinessCatalog.MAX_LEVEL == 3, "businesses go up to level 3")
 	t._check(BusinessCatalog.upgrade_price(600, 2) == 300 and BusinessCatalog.upgrade_price(600, 3) == 600,
 		"the bodega's level 2 costs $300 (half of $600) and level 3 $600")
-	t._check(BusinessCatalog.upgrade_price(2500, 2) == 1250 and BusinessCatalog.upgrade_price(2500, 3) == 2500,
-		"the pizzeria's levels cost $1250 and $2500")
+	for want in [["bodega", 300, 600], ["laundromat", 450, 1500], ["pizzeria", 750, 2500]]:
+		var shop: Node3D = load("res://scripts/business.gd").new()
+		shop.configure(want[0])
+		var costs := [shop.upgrade_cost()]
+		shop.level = 2
+		costs.append(shop.upgrade_cost())
+		t._check(costs == [want[1], want[2]], "the %s's levels cost $%d and $%d (%s)" % (want + [costs]))
+		shop.free()
 	t._check(BusinessCatalog.upgrade_price(600, 4) == -1 and BusinessCatalog.upgrade_price(600, 1) == -1, "no level 4 (or 1) to buy")
 	t._check(BusinessCatalog.cap_at(400, 1) == 400 and BusinessCatalog.cap_at(400, 2) == 600 and BusinessCatalog.cap_at(400, 3) == 600,
 		"the register cap is x1.5 from level 2, and level 3 keeps it")
@@ -110,13 +116,13 @@ static func run(t: SceneTree) -> void:
 	t._check(none[0].kind == &"note" and none[0].cells[0] == Ledger.NOTHING_OWNED, "with nothing owned, the ledger says so")
 	t._check(_cells(none, "Cash on you") == ["Cash on you", "", "", "$12"], "the totals still show the cash on you")
 	var snap := {"businesses": [{"id": "bodega", "name": "BODEGA", "level": 2, "per_min": 54, "register": 120, "cap": 600, "owed": 0},
-			{"id": "laundromat", "name": "LAUNDROMAT", "level": 1, "per_min": 45, "register": 0, "cap": 600, "owed": 72}],
+			{"id": "laundromat", "name": "LAUNDROMAT", "level": 1, "per_min": 75, "register": 0, "cap": 1000, "owed": 72}],
 		"zones": [{"id": "z3", "name": "Orchard St", "control": 100.0, "push_left": -1.0},
 			{"id": "z7", "name": "", "control": 62.4, "push_left": 65.2}],
 		"protection": 135, "protection_per_min": 12, "cash": 250, "stash": 900}
 	var r := Ledger.rows(snap)
 	t._check(_cells(r, "Bodega") == ["Bodega", "2 of 3", "$54/min", "$120 of $600"], "a business row: level, income a minute after upkeep, register (%s)" % [_cells(r, "Bodega")])
-	t._check(_cells(r, "Laundromat") == ["Laundromat", "1 of 3", "$45/min", "$0 of $600"], "every business you own has a row")
+	t._check(_cells(r, "Laundromat") == ["Laundromat", "1 of 3", "$75/min", "$0 of $1000"], "every business you own has a row")
 	var owing := r.filter(func(x): return x.cells[0] == Ledger.OWED)
 	t._check(owing.size() == 1 and owing[0].cells[3] == "$72" and r.find(owing[0]) == r.find_custom(func(x): return x.cells[0] == "Laundromat") + 1,
 		"upkeep owed has its own line under the business that owes it, and no other (%s)" % [owing])
@@ -128,7 +134,7 @@ static func run(t: SceneTree) -> void:
 	t._check(_cells(r, "A block") == ["A block", "62", "1:06 left", ""], "a zone under a push: its control and the time left (%s)" % [_cells(r, "A block")])
 	t._check(_cells(r, "Protection waiting")[3] == "$135", "protection money waiting")
 	t._check(_cells(r, "Stash")[3] == "$900" and _cells(r, "Cash on you")[3] == "$250", "totals: the cash on you and the stash")
-	t._check(_cells(r, "Income after upkeep")[3] == "$111/min", "total income: businesses and protection a minute (%s)" % [_cells(r, "Income after upkeep")])
+	t._check(_cells(r, "Income after upkeep")[3] == "$141/min", "total income: businesses and protection a minute (%s)" % [_cells(r, "Income after upkeep")])
 	var only_turf := Ledger.rows({"businesses": [], "zones": [{"id": "z1", "name": "", "control": 100.0, "push_left": -1.0}]})
 	t._check(_has_note(only_turf, Ledger.NO_BUSINESS) and not _has_note(only_turf, Ledger.NOTHING_OWNED), "turf but no business: a plain line for the businesses")
 	var only_biz := Ledger.rows({"businesses": snap.businesses, "zones": []})

@@ -2,17 +2,20 @@ extends RefCounted
 ## Every business the player can buy, as data. Ownership, saves, the waypoint and
 ## the results screen all key on `id`, so adding a business is one entry here.
 ## `order` is the buying order the waypoint follows (each unlocks the next).
-## `income` is dollars every `tick` seconds, before upkeep (world/upkeep.gd): low enough
-## that everything you can own earns no more than doing jobs (test_balance.gd).
+## `income` is dollars every `tick` seconds, before upkeep (world/upkeep.gd): the bodega pays
+## for itself in about 14 minutes and the dearer ones in about 20, and everything you can own
+## earns little more than doing jobs (test_balance.gd). `cap` is what the register holds,
+## 7 to 12 minutes of income. `level2` is the share of the price level 2 costs, so that what it
+## adds pays it back in about 25 minutes.
 
 const ALL: Array[Dictionary] = [
-	{"id": "bodega", "name": "BODEGA", "price": 600, "income": 14, "tick": 15.0, "cap": 400,
+	{"id": "bodega", "name": "BODEGA", "price": 600, "income": 14, "tick": 15.0, "cap": 400, "level2": 0.5,
 		"front_title": "DELI  GROCERY", "awning": Color(0.85, 0.65, 0.1), "board": Color(0.45, 0.06, 0.06),
 		"stand": true, "sidewalk_sign": "", "order": 0},
-	{"id": "laundromat", "name": "LAUNDROMAT", "price": 1500, "income": 15, "tick": 15.0, "cap": 600,
+	{"id": "laundromat", "name": "LAUNDROMAT", "price": 1500, "income": 25, "tick": 15.0, "cap": 1000, "level2": 0.3,
 		"front_title": "LAUNDROMAT", "awning": Color(0.2, 0.45, 0.75), "board": Color(0.08, 0.18, 0.38),
 		"stand": false, "sidewalk_sign": "", "order": 1},
-	{"id": "pizzeria", "name": "PIZZERIA", "price": 2500, "income": 19, "tick": 15.0, "cap": 900,
+	{"id": "pizzeria", "name": "PIZZERIA", "price": 2500, "income": 42, "tick": 15.0, "cap": 2000, "level2": 0.3,
 		"front_title": "PIZZA", "awning": Color(0.75, 0.1, 0.1), "board": Color(0.12, 0.3, 0.14),
 		"stand": false, "sidewalk_sign": "SLICE $1", "order": 2},
 ]
@@ -21,7 +24,8 @@ const ALL: Array[Dictionary] = [
 ## a time, to MAX_LEVEL, at the business itself. Levels add up: level 3 keeps level 2's
 ## bigger register and faster income and adds the faster lay-low.
 const MAX_LEVEL := 3
-## Share of the business's purchase price each level costs, by the level bought.
+## Share of the business's purchase price each level costs, by the level bought; a business's
+## own `level2` goes before the one here.
 const UPGRADE_SHARE := {2: 0.5, 3: 1.0}
 ## Level 2 on: the register holds this much more, and each tick pays this much more.
 const CAP_MULT := 1.5
@@ -30,11 +34,11 @@ const INCOME_MULT := 1.25
 const LAY_LOW_FACTOR := {1: 4.0, 2: 4.0, 3: 6.0}
 
 ## What raising a business bought for `purchase_price` to `to_level` costs, or -1
-## when there is no such level to buy.
-static func upgrade_price(purchase_price: int, to_level: int) -> int:
+## when there is no such level to buy. `level2` is the business's own share for level 2.
+static func upgrade_price(purchase_price: int, to_level: int, level2: float = UPGRADE_SHARE[2]) -> int:
 	if not UPGRADE_SHARE.has(to_level):
 		return -1
-	return int(round(purchase_price * float(UPGRADE_SHARE[to_level])))
+	return int(round(purchase_price * (level2 if to_level == 2 else float(UPGRADE_SHARE[to_level]))))
 
 ## The register cap at a level, from the catalog's level-1 cap.
 static func cap_at(base_cap: int, level: int) -> int:
