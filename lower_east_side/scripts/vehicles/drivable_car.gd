@@ -37,6 +37,8 @@ const HEIGHT := 1.4
 const PARKED_LAYER := 4  # parked cars (car_target.gd): solid to driven cars only
 const DRESSED := 32  # the parked cars and fences of world/dressing.gd (LAYER)
 const PEOPLE_LAYER := 2
+const ROLL_OVER := 0.4  # m/s: slower than this it stands
+const Thrown := preload("res://scripts/thrown.gd")
 const SOLID := 1 | PARKED_LAYER | DRESSED | Waterfront.LOW_WALL  # what stops a car
 const MAX_SPEED := 28.0  # m/s, about 63 mph
 const REVERSE_MAX := 8.0
@@ -780,7 +782,8 @@ func _people(_delta: float) -> void:
 		if absf(local.y) > 2.0:
 			continue
 		var id: int = n.get_instance_id()
-		if absf(local.x) < WIDTH * 0.5 + 0.35 and absf(local.z) < LENGTH * 0.5 + 0.35:
+		var lead := spd * _delta if local.z * speed > 0.0 else 0.0  # met by the bumper, not by the windshield
+		if absf(local.x) < WIDTH * 0.5 + 0.35 and absf(local.z) < LENGTH * 0.5 + (0.2 + lead if spd >= HIT_SPEED else 0.35):
 			if _hit.has(id):
 				continue
 			_hit[id] = 1.5
@@ -794,18 +797,30 @@ func _people(_delta: float) -> void:
 				and absf(local.x) < WIDTH * 0.5 + 0.8 and not _hit.has(-id):
 			_hit[-id] = 2.0
 			n.dodge(global_position, travel, spd)
+	if spd > ROLL_OVER:  # nobody on the ground is driven through: they are rolled out from under it
+		for n in get_tree().get_nodes_in_group("lying"):
+			if n.has_method("roll_aside") and absf(n.global_position.y - global_position.y) < 2.0 \
+					and n.global_position.distance_to(global_position) < LENGTH:
+				n.roll_aside(self, Vector2(WIDTH, LENGTH) * 0.5)
 
 ## The car hits a person at `spd` m/s: a walker is knocked down, a fighter or cop takes
 ## melee damage by the speed (a knockdown, never a kill). The driver is the source, so
-## heat, rep and a cop's anger follow the usual rules. The car loses a little speed.
+## heat, rep and a cop's anger follow the usual rules. The car loses a little speed, and they are
+## thrown out of its way (thrown.gd), those who can still fight too: those get up again at once.
 func run_down(n: Node, spd: float) -> void:
+	var way := Vector3(velocity.x, 0.0, velocity.z)
+	if way.length() < 1.0:
+		way = global_basis.z * (-1.0 if speed < 0.0 else 1.0)
+	var hit: Thrown = Thrown.by_car(n, self, way.normalized() * spd, Vector2(WIDTH, LENGTH) * 0.5) if n.has_method("thrown") else null
 	var dmg: float
 	if n.is_in_group("pedestrians") or n.is_in_group("regulars"):
 		dmg = n.health.max_hp
 	else:
 		dmg = clampf(spd * RAM_DAMAGE, 10.0, 45.0)
 	n.health.take(dmg, Damage.MELEE, occupant if occupant != null else _left_by if is_instance_valid(_left_by) else null)
-	if not n.health.is_down() and n.has_method("stagger"):
+	if hit:
+		n.thrown(hit)
+	elif not n.health.is_down() and n.has_method("stagger"):
 		n.stagger(1.0)
 	velocity.x *= 0.85
 	velocity.z *= 0.85

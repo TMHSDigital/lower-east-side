@@ -26,6 +26,7 @@ const Melee := preload("res://scripts/combat/melee.gd")
 const Sway := preload("res://scripts/sway.gd")
 const Held := preload("res://scripts/held.gd")
 const Steps := preload("res://scripts/steps.gd")
+const Thrown := preload("res://scripts/thrown.gd")
 const Gun := preload("res://scripts/combat/gun.gd")
 const Targeting := preload("res://scripts/combat/targeting.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
@@ -53,6 +54,7 @@ const CORNER_DIST := 3.0  # a fighter with no way out and you this close is corn
 const FLEE_SAFE_DIST := 35.0  # a fleeing fighter this far off and out of your sight is gone
 const FLEE_GONE_DIST := 60.0  # ... and this far off, gone whatever
 const KO_GET_UP := 15.0  # seconds a knocked-out fighter lies there
+const KNOCKED_OVER := 1.3  # seconds one who is hit by a car, but not out, lies there
 const KILLED_FADE := 20.0  # seconds a killed fighter lies there before fading
 const FADE_TIME := 1.0
 const GET_UP_TIME := 1.5  # seconds the get-up animation holds them still
@@ -110,6 +112,9 @@ var _stagger_left := 0.0
 var _hold_t := 0.0  # stands still (getting up)
 var _down_t := 0.0
 var _fading := false
+var _throw: Thrown  # hit by a car and not come to rest yet
+var _face_down := false  # fell forward, struck from behind
+var _down_yaw := 0.0  # which way they turn as they fall
 static var _feeler: SphereShape3D
 var _shove := Vector3.ZERO  # pushed back by a blow, dying away
 var _leaving := false  # got up from a knockout: walking off, not fighting
@@ -470,23 +475,53 @@ func _on_hurt(_amount: float, kind: int, source: Node) -> void:
 	if state == State.FIGHT and _low_hp() and not _cornered(_target()):
 		_enter(State.FLEE)
 
-func _on_downed(_kind: int, source: Node) -> void:
-	var outcome: StringName = health.outcome()
-	if source != null and is_instance_valid(source) and source.is_in_group("player"):
-		_downed_by_player(outcome)
+## A car hit them (thrown.gd): from here on that says where they are, until they lie still. One
+## who has health left is knocked over all the same, and gets up again.
+func thrown(t: Thrown) -> void:
+	_lie_down()
+	_throw = t
+	_down_yaw = t.yaw
+	_fall(t.face_down)
+
+## A car rolls over the spot where they lie.
+func roll_aside(car: Node3D, half: Vector2) -> void:
+	if state == State.DOWN and _throw == null:
+		_throw = Thrown.roll_aside(self, car, half, _face_down)
+
+func _lie_down() -> void:
 	_enter(State.DOWN)
 	staggered = false
 	_swing_t = -1.0
 	_aim_t = -1.0
 	_down_t = 0.0
+	_shove = Vector3.ZERO
 	velocity = Vector3.ZERO
 	collision_layer = 0  # shots and people pass over a body on the ground
 	remove_from_group("fightable")
 	remove_from_group("hears_gunfire")
+	add_to_group("lying")
+	if _model and _has_gun():
+		Held.show(_model, "")
+
+## Down on the back, or forward on the face when it came from behind.
+func _fall(forward: bool) -> void:
+	_face_down = forward
 	if _model:
-		Art.play(_model, &"fall_dead" if outcome == &"killed" else &"fall_ko", 1.0, 0.1)
-		if _has_gun():
-			Held.show(_model, "")
+		Art.play(_model, &"fall_dead" if health.outcome() == &"killed" else &"fall_front" if forward else &"fall_ko", 1.0, 0.1)
+
+func _on_downed(_kind: int, source: Node) -> void:
+	var outcome: StringName = health.outcome()
+	if source != null and is_instance_valid(source) and source.is_in_group("player"):
+		_downed_by_player(outcome)
+	_lie_down()
+	var forward := false
+	_down_yaw = rotation.y
+	if source is Node3D and source.is_inside_tree():
+		var from := _flat((source as Node3D).global_position - global_position)
+		if from != Vector3.ZERO:
+			forward = Thrown.from_behind(self, from)
+			_down_yaw = atan2(from.x, from.z) + (PI if forward else 0.0)
+	_fall(forward)
 	if drops_gun():
 		_drop_gun()
 	downed.emit(outcome)
@@ -516,23 +551,45 @@ func _downed_by_player(outcome: StringName) -> void:
 
 func _step_down(delta: float) -> void:
 	_down_t += delta
-	if health.outcome() == &"killed":
+	if _throw:
+		var at := _throw.step(self, delta)
+		global_position = Vector3(at.x, global_position.y, at.z)
+		if _model:
+			Ground.follow(_model, global_position, delta)
+			_model.position.y = maxf(_model.position.y, Ground.height_at(Vector2(at.x, at.z)) + _throw.height)
+		if _throw.moving():
+			_down_t = minf(_down_t, KO_GET_UP - 1.0)
+		else:
+			_throw = null
+			if not health.is_down():
+				_down_t = 0.0
+	if _down_t < 0.5 or _throw:
+		rotation.y = lerp_angle(rotation.y, _down_yaw, 1.0 - exp(-16.0 * delta))
+	if not health.is_down():
+		if _throw == null and _down_t >= KNOCKED_OVER:
+			_get_up()
+	elif health.outcome() == &"killed":
 		if _down_t >= KILLED_FADE and not _fading:
 			_fade_out()
 	elif _down_t >= KO_GET_UP:
 		_get_up()
 
-## A knocked-out fighter comes round: back on its feet at half health, and walking off.
+## A knocked-out fighter comes round: back on its feet at half health, and walking off. One who was
+## only knocked over goes on where it was.
 func _get_up() -> void:
-	health.revive(0.5)
+	var out: bool = health.is_down()
+	if out:
+		health.revive(0.5)
+	_throw = null
+	remove_from_group("lying")
 	collision_layer = 2
 	add_to_group("fightable")
 	add_to_group("hears_gunfire")
-	_leaving = true
+	_leaving = _leaving or out
 	_hold_t = GET_UP_TIME
-	_enter(State.FLEE)
+	_enter(State.FLEE if out or _leaving else State.FIGHT if hostile_to_player else State.IDLE)
 	if _model:
-		Art.play(_model, &"get_up", 1.0, 0.1)
+		Art.play(_model, &"get_up_front" if _face_down else &"get_up", 1.0, 0.1)
 
 func _fade_out() -> void:
 	_fading = true

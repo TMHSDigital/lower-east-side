@@ -729,6 +729,9 @@ func _blocker() -> int:
 	for c in get_tree().get_nodes_in_group("cops"):
 		if check.call(c.global_position):
 			return BLOCK_TRAFFIC
+	for n in get_tree().get_nodes_in_group("lying"):
+		if check.call(n.global_position) and Ground.height_at(Vector2(n.global_position.x, n.global_position.z)) < 0.0:
+			return BLOCK_TRAFFIC
 	return BLOCK_NONE
 
 ## Whether the car goes round one of the others on the road as if it had been left there.

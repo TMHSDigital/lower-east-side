@@ -58,7 +58,7 @@ func walk_off() -> void:
 ## True while standing and not on his way out: a guy turf.gd still counts as holding
 ## the corner.
 func holding() -> bool:
-	return state != State.DOWN and not _leaving
+	return not health.is_down() and not _leaving
 
 ## Cast shadows only near the player, so a full corner of guys in the distance costs
 ## no shadow passes.

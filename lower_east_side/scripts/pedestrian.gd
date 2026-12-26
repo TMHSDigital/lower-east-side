@@ -25,6 +25,7 @@ const Health := preload("res://scripts/combat/health.gd")
 const Damage := preload("res://scripts/combat/damage.gd")
 const Melee := preload("res://scripts/combat/melee.gd")
 const Steps := preload("res://scripts/steps.gd")
+const Thrown := preload("res://scripts/thrown.gd")
 
 const SPEED := 1.4  # m/s, a stroll
 const CURB := 1.8  # metres outside the roadway edge
@@ -56,6 +57,7 @@ const FLINCH := 0.5  # seconds a blow stops a walker, before running
 const GET_UP_TIME := 1.5  # standing up, before running off
 const GET_UP_FLEE := 8.0  # seconds a walker who has got up runs for
 const DODGE_STEP := 1.9  # metres a walker jumps aside from a car coming at them
+const OFF_LINE := 1.2  # meters off their line from which somebody who got up goes back to it on foot
 const DODGE_BACK := 1.0  # metres a second they drift back onto their line afterwards
 
 var height := 0.0  # meters tall; 0 = as it comes
@@ -95,6 +97,9 @@ var _assaulted := false  # the player has already paid for hurting this walker t
 var _fading := false
 var _body: StaticBody3D
 var leave_when_far := false  # a carjacked driver: gone once far behind the player, not moved near them
+var _throw: Thrown  # hit by a car and not come to rest yet
+var _face_down := false  # fell forward, struck from behind
+var _back := false  # up again off their line, on the way back to it
 var _dodge := Vector2.ZERO  # sideways offset from the walking line after jumping out of a car's way
 
 # One set of umbrella meshes and materials for everyone: a cheap cone and a stick.
@@ -382,7 +387,10 @@ func _physics_process(delta: float) -> void:
 		_retry_respawn(delta)
 		return
 	if is_down():
-		_face_blow(delta)
+		if _throw:
+			_fly(delta)
+		else:
+			_face_blow(delta)
 		tick_down(delta)
 		return
 	if _stagger_left > 0.0:
@@ -393,6 +401,10 @@ func _physics_process(delta: float) -> void:
 		_face_blow(delta)
 		if _shove.length() > 0.1:
 			_stumble(delta)
+		return
+	if _back:
+		_flee = maxf(0.0, _flee - delta)
+		_go_back(delta)
 		return
 	if _dodge != Vector2.ZERO:
 		_dodge = _dodge.move_toward(Vector2.ZERO, DODGE_BACK * delta)
@@ -528,6 +540,87 @@ func _face_blow(delta: float) -> void:
 	if _hit_from != Vector3.ZERO and _down_t < 0.4:
 		rotation.y = lerp_angle(rotation.y, atan2(_hit_from.x, _hit_from.z), 1.0 - exp(-16.0 * delta))
 
+## A car hit them (thrown.gd): from here on that says where they are, until they lie still.
+func thrown(t: Thrown) -> void:
+	if not is_down():
+		return
+	_throw = t
+	_fall(t.face_down)
+
+## A car rolls over the spot where they lie.
+func roll_aside(car: Node3D, half: Vector2) -> void:
+	if is_down() and _throw == null:
+		_throw = Thrown.roll_aside(self, car, half, _face_down)
+
+func _fly(delta: float) -> void:
+	_put(_throw.step(self, delta))
+	rotation.y = lerp_angle(rotation.y, _throw.yaw, 1.0 - exp(-16.0 * delta))
+	if _model:
+		Ground.follow(_model, position, delta)
+		_model.position.y = maxf(_model.position.y, Ground.height_at(Vector2(position.x, position.z)) + _throw.height)
+	if not _throw.moving():
+		_throw = null
+
+func _put(at: Vector3) -> void:
+	_dodge += Vector2(at.x - position.x, at.z - position.z)
+	position = Vector3(at.x, 0.0, at.z)
+
+## Down on the back, or forward on the face when it came from behind.
+func _fall(forward: bool) -> void:
+	_face_down = forward
+	if _model:
+		Art.play(_model, &"fall_dead" if health.outcome() == &"killed" else &"fall_front" if forward else &"fall_ko", 1.0, 0.1)
+
+## The stretch of sidewalk nearest to where they are now is their line from here on, and they go to it.
+func _find_line() -> void:
+	var here := Vector2(position.x, position.z)
+	var best := INF
+	for i in path.size() - 1:
+		for s in [side, -side]:
+			var a := sidewalk_point(path[i], path[i + 1], 0.0, half_width, s)
+			var b := a + path[i + 1] - path[i]
+			var at := Geometry2D.get_closest_point_to_segment(here, a, b)
+			var far := at.distance_to(here) + (0.0 if s == side else 0.5)
+			if far < best and (not open_check.is_valid() or open_check.call(at)):
+				best = far
+				_seg = i
+				side = s
+				_t = a.distance_to(at)
+	_dodge = here - _line()
+	_back = _dodge.length() > OFF_LINE
+
+func _line() -> Vector2:
+	var p := sidewalk_point(path[_seg], path[_seg + 1], _t, half_width, side)
+	return p + round_groups(p)
+
+## Off the road and back to their line on foot, round what stands in the way.
+func _go_back(delta: float) -> void:
+	var way := -_dodge.normalized()
+	var from := position + Vector3(0, 0.6, 0)
+	if is_inside_tree():
+		var on := Vector3(way.x, 0.0, way.y)
+		var side_step := on.cross(Vector3.UP) * 0.35
+		var space := get_world_3d().direct_space_state
+		for s in [side_step, -side_step]:
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(from + s, from + s + on * 1.1, Thrown.HARD)):
+				way = Vector2(heading3().x, heading3().z)
+				_t = clampf(_t + _dir * RUN_SPEED * delta, 0.0, _seg_len())
+				if _t <= 0.0 or _t >= _seg_len():
+					_dir = -_dir
+				break
+	var at := Vector2(position.x, position.z) + way * minf(RUN_SPEED * delta, _dodge.length())
+	position = Vector3(at.x, 0.0, at.y)
+	_dodge = at - _line()
+	rotation.y = lerp_angle(rotation.y, atan2(way.x, way.y), 1.0 - exp(-10.0 * delta))
+	if _model:
+		Look.move(_model, RUN_SPEED)
+		Ground.follow(_model, position, delta)
+	_anim = RUN_SPEED
+	if _dodge.length() < 0.15:
+		_back = false
+		_hit_from = Vector3(way.x, 0.0, way.y)  # turned into their way gently, not in one frame
+		remove_from_group("lying")
+
 func _struck(source: Node) -> void:
 	if source is Node3D and source.is_inside_tree() and is_inside_tree():
 		_hit_from = (source.global_position - global_position) * Vector3(1, 0, 1)
@@ -564,14 +657,19 @@ func _on_downed(_kind: int, source: Node) -> void:
 	_flee = 0.0
 	_shove = Vector3.ZERO
 	_struck(source)
+	var forward := _hit_from != Vector3.ZERO and Thrown.from_behind(self, _hit_from)
+	if forward:
+		_hit_from = -_hit_from  # not round toward whoever did it
+	_throw = null
+	_back = false
 	staggered = false
 	_stagger_left = 0.0
 	_anim = -2.0
 	if _body:
 		_body.collision_layer = 0  # shots pass over a body on the ground
 	remove_from_group("fightable")
-	if _model:
-		Art.play(_model, &"fall_dead" if health.outcome() == &"killed" else &"fall_ko", 1.0, 0.1)
+	add_to_group("lying")
+	_fall(forward)
 	if health.outcome() == &"killed" and source != null and is_instance_valid(source) and source.is_in_group("player"):
 		GameState.add_heat_event(&"kill")
 
@@ -584,10 +682,13 @@ func tick_down(delta: float) -> void:
 	if health.outcome() == &"killed":
 		if _down_t >= KILLED_FADE and not _fading:
 			_fade_out()
-	elif _down_t >= KO_GET_UP:
+	elif _down_t >= KO_GET_UP and _throw == null:
 		_get_up()
 
 func _revive() -> void:
+	_throw = null
+	_back = false
+	remove_from_group("lying")
 	health.revive(1.0)
 	_down_t = -1.0
 	_assaulted = false
@@ -603,9 +704,16 @@ func _get_up() -> void:
 	_shove = Vector3.ZERO
 	_anim = -2.0
 	if _model:
-		Art.play(_model, &"get_up", 1.0, 0.1)
+		Art.play(_model, &"get_up_front" if _face_down else &"get_up", 1.0, 0.1)
+	if path.size() > 1:
+		_find_line()
+	if _back:
+		add_to_group("lying")  # the cars wait until they are off the road
+	var turned := rotation.y
 	var from := player.global_position if player else position - heading3()
 	scare(from)
+	rotation.y = turned  # they turn when they run
+	_hit_from = Vector3(sin(turned), 0.0, cos(turned))
 	_flee = GET_UP_FLEE
 
 func _fade_out() -> void:

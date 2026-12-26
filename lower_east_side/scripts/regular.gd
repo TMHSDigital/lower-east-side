@@ -200,7 +200,11 @@ func _physics_process(delta: float) -> void:
 	if group.is_empty():
 		return
 	if is_down():
-		_slide_off(delta)
+		if _throw:
+			_fly(delta)
+		else:
+			_slide_off(delta)
+			_face_blow(delta)
 		tick_down(delta)
 		return
 	if _stagger_left > 0.0:
@@ -214,7 +218,7 @@ func _physics_process(delta: float) -> void:
 			_stay(delta)
 		OFF:
 			_flee -= delta
-			var out := Vector3(_at.x, 0.0, _lane())
+			var out := Vector3(clampf(_at.x, -group.reach[0], group.reach[1]), 0.0, _lane())
 			_toward(out, GET_OFF, delta)
 			if _at.distance_to(out) < 0.35:
 				state = RUN
@@ -291,6 +295,11 @@ func _of_group(p: Vector3) -> Vector2:
 	var q: Vector3 = (group.basis as Basis).inverse() * (p - group.origin)
 	return Vector2(q.x, q.z)
 
+func _put(at: Vector3) -> void:
+	_at = (group.basis as Basis).inverse() * (Vector3(at.x, group.origin.y + _at.y, at.z) - group.origin)
+	_at.y = move_toward(_at.y, 0.0, 0.05)
+	position = group.origin + (group.basis as Basis) * _at
+
 ## Someone knocked out on the steps ends up at the foot of them, not in the air.
 func _slide_off(delta: float) -> void:
 	if state != IN_PLACE and _at.y <= 0.0:
@@ -312,7 +321,7 @@ func _get_up() -> void:
 	_revive()
 	_hold_t = GET_UP_TIME
 	if _model:
-		Art.play(_model, &"get_up", 1.0, 0.1)
+		Art.play(_model, &"get_up_front" if _face_down else &"get_up", 1.0, 0.1)
 	state = WAIT
 	scare(from)
 
