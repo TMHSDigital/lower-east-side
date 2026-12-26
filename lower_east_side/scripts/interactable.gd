@@ -43,6 +43,7 @@ func setup(title: String, color: Color, size := Vector3(1, 1, 1)) -> void:
 	label.position.y = size.y + 1.4
 	label.no_depth_test = false  # titles hide behind buildings; landmarks show through (#67)
 	label.render_priority = 2
+	label.add_to_group("titles")  # ui/titles.gd keeps them from lying on each other
 	add_child(label)
 
 	body_entered.connect(func(b): if b.has_method("set_nearby"): b.set_nearby(self, true))

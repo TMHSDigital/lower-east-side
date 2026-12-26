@@ -27,6 +27,7 @@ func _ready() -> void:
 	l.font_size = 32
 	l.pixel_size = 0.006
 	l.outline_size = 8
+	l.add_to_group("titles")
 	l.position.y = 0.5
 	l.visibility_range_end = 25.0
 	add_child(l)

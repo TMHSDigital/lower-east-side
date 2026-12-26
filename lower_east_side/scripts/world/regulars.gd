@@ -63,6 +63,7 @@ func _ready() -> void:
 	add_to_group("regulars_street")
 	rng.randomize()
 	_bubble = make_bubble()
+	_bubble.add_to_group("bubble")
 	add_child(_bubble)
 	GameState.busted.connect(func(_l): happened("busted"))
 	GameState.player_downed.connect(func(_o): happened("downed"))

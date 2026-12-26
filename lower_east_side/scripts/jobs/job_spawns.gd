@@ -133,5 +133,6 @@ func _name_tag(g: Node3D, text: String, crew: String) -> void:
 	l.position = Vector3(0, NAME_HEIGHT, 0)
 	l.no_depth_test = false
 	l.visibility_range_end = 45.0
+	l.add_to_group("titles")
 	g.add_child(l)
 	g.set_meta("job_name", text)

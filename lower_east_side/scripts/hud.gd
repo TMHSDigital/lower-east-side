@@ -11,6 +11,7 @@ const AimReticle := preload("res://scripts/aim_reticle.gd")
 const MilestoneCatalog := preload("res://scripts/catalog/milestones.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
 const Fit := preload("res://scripts/ui/fit.gd")
+const Titles := preload("res://scripts/ui/titles.gd")
 const MILESTONE_SECS := 4.0  # how long a milestone banner stays up
 ## The milestone banner's top edge: under the waypoint arrow and its line (waypoint.gd,
 ## 100 px down), and ending above the player's head. The other banners take the same place, one
@@ -242,6 +243,9 @@ func _ready() -> void:
 	_build_timing()
 	_build_milestone_banner(display)
 
+	var titles := Titles.new()
+	titles.hud = self
+	add_child(titles)
 	_place_boxes()
 
 	GameState.cash_changed.connect(_on_cash)

@@ -78,6 +78,47 @@ static func _nothing_lies_on_anything(t: SceneTree) -> void:
 	gs.cash = kept[2]
 	gs.heat = kept[3]
 
+## Of two titles in one line of sight the farther moves aside, but for the one the arrow leads to.
+static func _titles_make_way(t: SceneTree) -> void:
+	var was := t.root.size
+	t.root.size = Vector2i(1280, 720)
+	var cam := Camera3D.new()
+	t.root.add_child(cam)
+	cam.position = Vector3(9000, 2, 0)
+	cam.current = true
+	var Usable := load("res://scripts/interactable.gd")
+	var all := []
+	for at in [Vector3(9000, 0, -20), Vector3(9000.5, 0, -40), Vector3(9020, 0, -40)]:
+		var i: Area3D = Usable.new()
+		t.root.add_child(i)
+		i.position = at
+		i.setup("FENCE\nbuys stolen goods", Color.WHITE)
+		i.make_landmark(4.0)
+		all.append(i)
+	await t.process_frame
+	var titles: Node = load("res://scripts/ui/titles.gd").new()
+	t.root.add_child(titles)
+	titles._process(0.0)
+	var moved := all.map(func(i): return absf(i.label.offset.y) > 1.0)
+	t._check(moved == [false, true, false], "the one behind makes way, the one beside doesn't (%s)" % [moved])
+	var way: Control = load("res://scripts/waypoint.gd").new()
+	t.root.add_child(way)
+	way.set_process(false)
+	way.target_xz = Vector2(9000.5, -40)
+	for i in 30:
+		titles._process(0.05)
+	moved = all.map(func(i): return absf(i.label.offset.y) > 1.0)
+	t._check(moved == [true, false, false], "the one the arrow leads to comes first (%s)" % [moved])
+	var r := Rect2(100, 100, 50, 20)
+	t._check(titles.room_for(r, []) == 0.0 and titles.room_for(r, [Rect2(90, 110, 80, 60)]) < 0.0, "up, where that is nearer")
+	t._check(not is_finite(titles.room_for(r, [Rect2(0, 0, 300, 600)])), "and gone where there is no room")
+	way.free()
+	titles.free()
+	cam.free()
+	for i in all:
+		i.free()
+	t.root.size = was
+
 static func run(t: SceneTree) -> void:
 	for height in [720.0, 900.0]:
 		for with in ["save", "unreadable", "notice"]:
@@ -116,6 +157,7 @@ static func run(t: SceneTree) -> void:
 	hud.free()
 
 	await _nothing_lies_on_anything(t)
+	await _titles_make_way(t)
 
 	var shadow: MeshInstance3D = Art.contact_shadow()
 	t._check(load("res://scripts/city_builder.gd").UNDERFOOT + 1 < shadow.mesh.material.render_priority, "the sidewalk and the paths are drawn before the shadows on them")
