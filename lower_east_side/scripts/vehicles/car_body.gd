@@ -9,6 +9,10 @@ extends Node3D
 ## All cars of a kind draw the same parts; one that takes a dent gets a body of its own. A car in
 ## traffic further off than NEAR is drawn in one piece again and stands still on its springs.
 ##
+## Most models were made with their front wheels turned, up to 23 degrees. Those are straightened here,
+## so that every wheel stands square on the axle it rolls about; a car left at the curb keeps them
+## turned (_left) until it rolls.
+##
 ## The front doors open (open_door()). The models mark which corners belong to a door in their
 ## vertex colors, red the driver's and green the passenger's; only while one is open are the two
 ## drawn apart from the rest.
@@ -36,13 +40,17 @@ const HOP := 0.35  # metres: a car that moves on more than this at once changed 
 const HOP_MOST := 7.0  # ...and more than this, it was put somewhere else
 const FOLLOWS := 4.5  # how fast what is seen of it catches up after a corner, a share a second
 
+const TURNED := 0.035  # radians: a model's front wheels turned less than this count as straight
+const UNTURNS := 0.55  # radians a second the wheels of a parked car come straight, once it rolls
+
 const DOOR_OPEN := 1.12  # radians a door swings out...
 const DOOR_RATE := 4.6  # ...and how many a second
 
-static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh]}
+static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh], "hubs": [4 x Vector3], "turned": radians, "whole": Mesh}
 
 var sprung: Node3D  # everything that leans; the lamps and the smoke hang here too
 var steer := 0.0  # radians of the front wheels, for show
+var _left := 0.0  # radians of how it was parked that its front wheels still have to come back
 var _wheels: Array[Node3D] = []  # front left, front right, rear left, rear right
 var _radius := 0.3
 var _spun := 0.0
@@ -114,11 +122,11 @@ func setup(model: Node3D, watched: Node3D = null) -> void:
 	else:
 		_arrays = _parts.rest
 		_wear(_parts.body)
-	var w: Array = about.wheels
-	_radius = w[1]
+	_radius = about.wheels[1]
+	_left = model.get_meta("turned", 0.0 if watched else _parts.turned)
 	for k in 4:
 		var hub := Node3D.new()
-		hub.position = _hub(w, k)
+		hub.position = _parts.hubs[k]
 		add_child(hub)
 		var wheel := MeshInstance3D.new()
 		wheel.mesh = _parts.wheels[k]
@@ -138,10 +146,13 @@ static func _mesh_of(model: Node3D) -> MeshInstance3D:
 			return mi
 	return null
 
-## The mesh as arrays: the body without its wheels, and each wheel about its own hub.
+## The mesh as arrays: the body without its wheels, and each wheel about its own hub, square on its axle.
 static func _take_apart(mesh: Mesh, w: Array) -> Dictionary:
 	var rest := []
 	var wheels := []
+	var hubs := []
+	var turned := 0.0
+	var whole := mesh
 	for i in mesh.get_surface_count():
 		var a := mesh.surface_get_arrays(i)
 		if mesh.surface_get_material(i).resource_name != "car_trim":
@@ -170,13 +181,126 @@ static func _take_apart(mesh: Mesh, w: Array) -> Dictionary:
 				own[k - 1].append_array(idx.slice(n, n + 3))
 			else:
 				keep.append_array(idx.slice(n, n + 3))
+		for k in [2, 3]:
+			var both := _wheel_only(v, own[k], w[0] - w[4] - 0.02)
+			own[k] = both[0]
+			keep.append_array(both[1])
 		for k in 4:
 			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(a, own[k], _hub(w, k)))
+			var part := _only(a, own[k], _hub(w, k))
+			var out := 1.0 if k % 2 == 0 else -1.0
+			var looks := _looks(part, out)
+			if k < 2:
+				turned += atan2(-looks.z * out, looks.x * out) * 0.5
+			var square := Basis(Quaternion(looks, Vector3(out, 0, 0)))
+			var mid := _square(part, square)
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
 			wheels.append(m)
+			hubs.append(_hub(w, k) + mid)
+		if absf(turned) < TURNED:
+			turned = 0.0
+		else:
+			whole = _straight(mesh, i, own, hubs, turned)
 		a[Mesh.ARRAY_INDEX] = keep
 		rest.append(a)
-	return {"rest": rest, "body": _mesh_from(rest, mesh), "wheels": wheels, "whole": mesh}
+	return {"rest": rest, "body": _mesh_from(rest, mesh), "wheels": wheels, "hubs": hubs, "turned": turned, "whole": whole}
+
+## Of what is within a wheel, [the wheel, the rest]: a piece that reaches further toward the middle of
+## the car than `inner`, where the tire ends, is body, a panel of the wheel well.
+static func _wheel_only(v: PackedVector3Array, idx: PackedInt32Array, inner: float) -> Array:
+	var at := {}  # a place -> the first corner there
+	var up := {}  # a corner there -> one of the same piece, itself for the first
+	var first := PackedInt32Array()
+	for i in idx:
+		var place := Vector3i((v[i] * 2000.0).round())
+		if not at.has(place):
+			at[place] = i
+			up[i] = i
+		first.append(at[place])
+	var head := func(i: int) -> int:
+		while up[i] != i:
+			i = up[i]
+		return i
+	for n in range(0, idx.size(), 3):
+		for j in [1, 2]:
+			up[head.call(first[n + j])] = head.call(first[n])
+	var body := {}
+	for n in idx.size():
+		if absf(v[idx[n]].x) < inner:
+			body[head.call(first[n])] = true
+	var out := [PackedInt32Array(), PackedInt32Array()]
+	for n in range(0, idx.size(), 3):
+		out[1 if body.has(head.call(first[n])) else 0].append_array(idx.slice(n, n + 3))
+	return out
+
+## Which way the face of a wheel looks, `out` being the side of the car it is on: along its axle,
+## if it stands straight.
+static func _looks(a: Array, out: float) -> Vector3:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var to := Vector3(out, 0, 0)
+	for again in 12:
+		var sum := Vector3.ZERO
+		for n in range(0, ix.size(), 3):
+			var c := (v[ix[n + 2]] - v[ix[n]]).cross(v[ix[n + 1]] - v[ix[n]])
+			if c.length_squared() > 0.0 and c.normalized().dot(to) > 0.93:
+				sum += c
+		if sum == Vector3.ZERO:
+			return Vector3(out, 0, 0)
+		to = sum.normalized()
+	return to
+
+## Turns a wheel by `square` and puts its middle on its axle. Returns where that middle was.
+static func _square(a: Array, square: Basis) -> Vector3:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var box := AABB(square * v[0], Vector3.ZERO)
+	for n in v.size():
+		v[n] = square * v[n]
+		nm[n] = square * nm[n]
+		box = box.expand(v[n])
+	var mid := box.get_center() * Vector3(0, 1, 1)
+	for n in v.size():
+		v[n] -= mid
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = nm
+	return mid
+
+## The model in one piece with its front wheels straight, for one that drives far off.
+static func _straight(mesh: Mesh, trim: int, own: Array[PackedInt32Array], hubs: Array, turned: float) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(i)
+		if i == trim:
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var nm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var back := Basis(Vector3.UP, -turned)
+			for k in 2:
+				var done := {}
+				for n in own[k]:
+					if not done.has(n):
+						done[n] = true
+						v[n] = hubs[k] + back * (v[n] - hubs[k])
+						nm[n] = back * nm[n]
+			a[Mesh.ARRAY_VERTEX] = v
+			a[Mesh.ARRAY_NORMAL] = nm
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _lods(mesh, i))
+		m.surface_set_material(i, mesh.surface_get_material(i))
+	return m
+
+## The coarser versions of a surface that were made at import, as add_surface_from_arrays() takes them.
+static func _lods(mesh: Mesh, i: int) -> Dictionary:
+	var out := {}
+	var s := RenderingServer.mesh_get_surface(mesh.get_rid(), i)
+	var small: bool = s.get("vertex_count", 0) <= 65536
+	for lod in s.get("lods", []):
+		var raw: PackedByteArray = lod.index_data
+		var idx := PackedInt32Array()
+		idx.resize(raw.size() / (2 if small else 4))
+		for n in idx.size():
+			idx[n] = raw.decode_u16(n * 2) if small else raw.decode_u32(n * 4)
+		out[lod.edge_length] = idx
+	return out
 
 ## A mesh of these surfaces, with the materials of `like`.
 static func _mesh_from(arrays: Array, like: Mesh) -> ArrayMesh:
@@ -342,6 +466,8 @@ func copy_model() -> Node3D:
 		out.add_child(under.duplicate())
 	if _dents > 0:
 		out.set_meta("dents", [_arrays, _dents])
+	if not _wheels.is_empty():
+		out.set_meta("turned", _left)
 	return out
 
 ## As good as new.
@@ -434,6 +560,8 @@ func ride(along: float, aside: float, speed: float, wheel: float, delta: float) 
 	_heave = clampf(_heave + _heave_v * delta, -0.09, 0.09)
 	steer = lerpf(steer, wheel, 1.0 - exp(-18.0 * delta))
 	_spun = fposmod(_spun + speed / _radius * delta, TAU)
+	if _left != 0.0:
+		_left = move_toward(_left, 0.0, UNTURNS * minf(absf(speed) * 0.5, 1.0) * delta)
 
 ## A knock from `way` (car space, toward the car) at `hard` m/s sets it rocking.
 func knock(way: Vector3, hard: float) -> void:
@@ -454,7 +582,7 @@ func _process(delta: float) -> void:
 	if not _doors.is_empty():
 		_doors_step(delta)
 	for k in _wheels.size():
-		_wheels[k].basis = Basis(Vector3.UP, steer if k < 2 else 0.0) * Basis(Vector3.RIGHT, _spun)
+		_wheels[k].basis = Basis(Vector3.UP, clampf(steer + _left, -0.6, 0.6) if k < 2 else 0.0) * Basis(Vector3.RIGHT, _spun)
 
 ## Where the body is on its springs, for whoever sits in it.
 func lean() -> Transform3D:

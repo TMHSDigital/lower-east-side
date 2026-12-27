@@ -6,6 +6,10 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+### Driving
+
+- Wheels run straight and round on every car. Most cars had front wheels that wobbled as they rolled, and a dark flap turned with the rear wheels of some, the patrol car among them. Parked cars may still stand with their front wheels turned; they come straight as the car pulls out.
+
 ### On the street
 
 - Every shop in the neighborhood has a name of its own now, about two hundred names in all: painted boards, light boxes, awnings, banners, letters on the glass or on the gate, and a few that never needed a sign. The same street looks the same every time you come back.

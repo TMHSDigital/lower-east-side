@@ -16,6 +16,8 @@ const DT := 1.0 / 60.0
 
 static func run(t: SceneTree) -> void:
 	_wheels(t)
+	_run_true(t)
+	_as_parked(t)
 	_springs(t)
 	_dents(t)
 	_sounds(t)
@@ -41,6 +43,106 @@ static func _wheels(t: SceneTree) -> void:
 			ok = ok and absf(box.size.y - box.size.z) < 0.09 and box.size.y > 0.5 and box.get_center().length() < 0.2 and hub.position.y - box.size.y * 0.5 < 0.05
 		t._check(ok and parts == whole, "%s: four round wheels on the road, all of its %d triangles still there (%d)" % [id, whole / 3, parts / 3])
 		b.free()
+
+## The wheels of every model run true (#125): driving straight on, steering, backing up, at top speed
+## and after a crash, each wheel's face stays in line with its axle through a full turn, and nothing
+## turns with it but the wheel.
+static func _run_true(t: SceneTree) -> void:
+	for id: String in Cars.MODELS.keys() + Cars.COATS.keys():
+		var w: Array = Cars.about(Cars.make(id)).wheels
+		for watched in [false, true]:  # the player's; one in traffic, the police's among them
+			var b: Node3D = CarBody.new()
+			t.root.add_child(b)
+			var car := Going.new() if watched else null
+			if car:
+				t.root.add_child(car)
+			b.setup(Cars.make(id), car)
+			b.set_physics_process(false)
+			for i in 120:  # one that stood parked has straightened its wheels
+				b.ride(0.0, 0.0, 6.0, 0.0, DT)
+			var off := 0.0  # degrees between a wheel's face and its axle
+			var steers := 0.0
+			var turned := 0.0
+			var faces := []
+			for k in 4:
+				faces.append(CarBody._looks(b._wheels[k].get_child(0).mesh.surface_get_arrays(0), 1.0 if k % 2 == 0 else -1.0))
+			for how in [[9.0, 0.0], [9.0, 0.35], [9.0, -0.35], [-5.0, 0.2], [DrivableCar.MAX_SPEED, 0.0], [12.0, 0.0]]:
+				if how[0] == 12.0:
+					b.knock(Vector3(0, 0, -1), 16.0)
+					b.dent(Vector3(0, 0.65, 2.0), Vector3(0, 0, -1), 16.0)
+				for i in 40:
+					b.ride(0.0, 0.0, how[0], how[1], DT)
+				var from: float = b._spun
+				turned = 0.0
+				while turned < TAU:
+					b.ride(0.0, 0.0, how[0], how[1], 0.2 / absf(how[0]) * w[1])  # 0.2 radians at a time
+					b._process(0.0)
+					turned += absf(angle_difference(from, b._spun))
+					from = b._spun
+					for k in 4:
+						var out := 1.0 if k % 2 == 0 else -1.0
+						var axle := Basis(Vector3.UP, how[1] if k < 2 else 0.0) * Vector3(out, 0, 0)
+						var looks: Vector3 = b._wheels[k].basis * faces[k]
+						off = maxf(off, rad_to_deg(looks.angle_to(axle)))
+				steers = maxf(steers, absf(b.steer))
+			t._check(off < 0.6 and steers > 0.3, "%s%s: every wheel runs true, and the front ones steer (%.2f degrees off at most)" % [id, " in traffic" if watched else "", off])
+			var wide := 0.0
+			var far := 0.0
+			var least := INF
+			for hub: Node3D in b._wheels:
+				var ring := PackedFloat32Array()
+				ring.resize(12)
+				for p: Vector3 in (hub.get_child(0).mesh as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+					wide = maxf(wide, absf(p.x))
+					var r := Vector2(p.y, p.z).length()
+					far = maxf(far, r)
+					var at := int(fposmod(atan2(p.y, p.z), TAU) / TAU * 12.0) % 12
+					ring[at] = maxf(ring[at], r)
+				for r in ring:
+					least = minf(least, r)
+			t._check(wide < w[4] + 0.04 and far < w[1] + 0.012 and far - least < 0.03, "%s: no piece of the body turns with a wheel, and each is round (%.2f m wide, %.3f to %.3f m)" % [id, wide * 2.0, least, far])
+			b.free()
+			if car:
+				car.free()
+
+class Going extends Node3D:
+	func current_speed() -> float:
+		return 0.0
+
+## A car left at the curb keeps its front wheels as they were, and brings them straight as it rolls.
+static func _as_parked(t: SceneTree) -> void:
+	for id: String in Cars.MODELS:
+		var model := Cars.make(id)
+		var stood: Array = CarBody._mesh_of(model).mesh.surface_get_arrays(0)
+		var b: Node3D = CarBody.new()
+		t.root.add_child(b)
+		b.setup(model)
+		b._process(0.0)
+		var was: float = b._wheels[0].rotation.y
+		t._check(not stood.is_empty() and absf(was - b._parts.turned) < 0.001, "%s stands as it was parked (front wheels at %.0f degrees)" % [id, rad_to_deg(was)])
+		for i in 60:
+			b.ride(0.0, 0.0, 0.0, 0.0, DT)
+		b._process(0.0)
+		t._check(absf(b._wheels[0].basis.get_euler().y - was) < 0.001, "%s: getting in and waiting doesn't move them" % id)
+		var jump := 0.0
+		var last := was
+		for i in 90:
+			b.ride(3.0, 0.0, minf(i * 0.1, 8.0), 0.0, DT)
+			var now: float = clampf(b.steer + b._left, -0.6, 0.6)
+			jump = maxf(jump, absf(now - last))
+			last = now
+		t._check(jump < 0.012 and last == 0.0, "%s: pulling out they come straight, without a jump (%.2f degrees in a step)" % [id, rad_to_deg(jump)])
+		var again: Node3D = b.copy_model()
+		var c: Node3D = CarBody.new()
+		t.root.add_child(c)
+		c.setup(again)
+		t._check(c._left == 0.0, "%s: whoever takes it over finds them straight" % id)
+		# From far off one in traffic is drawn in one piece: with straight wheels too.
+		var whole: Mesh = b._parts.whole
+		var parts := CarBody._take_apart(whole, Cars.about(model).wheels)
+		t._check(absf(parts.turned) < 0.02, "%s: straight from far off as well (%.1f degrees)" % [id, rad_to_deg(parts.turned)])
+		b.free()
+		c.free()
 
 static func _corners(of: Node) -> int:
 	var n := 0
