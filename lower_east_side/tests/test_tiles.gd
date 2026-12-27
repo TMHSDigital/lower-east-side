@@ -15,6 +15,7 @@ const Business := preload("res://scripts/business.gd")
 const CarTarget := preload("res://scripts/car_target.gd")
 const CardTable := preload("res://scripts/card_table.gd")
 const HERE := Vector2(-150, 30)  # Delancey St, where the player starts
+const ShopFront := preload("res://scripts/world/shop_front.gd")
 const THERE := Vector2(700, 1000)  # by the river, about 1.3 km off
 const FAR_OFF := Vector2(-1000, 700)  # Chatham Square: 1.7 km from there
 
@@ -187,7 +188,7 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	Signs.stock(mat, fronts, cb.shop_edges)
 	var goods: Image = mat.get_shader_parameter("shop_kinds").get_image()
 	var from: Vector2 = mat.get_shader_parameter("kinds_from")
-	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text])
+	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text] + (Signs.SHUT if f.shut else 0))
 	t._check(odd.size() * 100 <= fronts.size(), "the windows know their signs (%d of %d don't)" % [odd.size(), fronts.size()])
 	# A place of the game's own has its goods in every window it took the sign from, whichever
 	# part of a storefront it stands before.
@@ -376,7 +377,7 @@ static func _reading_signs(t: SceneTree, tiles: Node, fronts: Array, who: Node3D
 			if i % 20 == 0 and Tiles.gap(tile, p) < 220.0:
 				for k in range(made, at[tile].size()):
 					# A street's name shows from further off than a shop's.
-					var shows: float = Signs.SHOP_SIGN_RANGE if at[tile][k].has("n") else Signs.STREET_SIGN_RANGE
+					var shows: float = ShopFront.RANGE if at[tile][k].has("n") else Signs.STREET_SIGN_RANGE
 					late += 1 if at[tile][k].xz.distance_to(p) < shows + Signs.FADE + 20.0 else 0
 		up = tiles._made.duplicate()
 	t._check(late == 0, "at top speed every sign is up before it can be seen (%d late)" % late)
@@ -384,8 +385,7 @@ static func _reading_signs(t: SceneTree, tiles: Node, fronts: Array, who: Node3D
 	tiles.set_process(true)
 
 static func _signs_near(city: Node3D) -> int:
-	# The plain names, and the fronts with a look of their own (world/shop_front.gd).
-	return (city.get_tree().get_nodes_in_group("shop_sign") + city.get_tree().get_nodes_in_group("shop_front")).filter(func(n): return not n.is_queued_for_deletion()).size()
+	return city.get_tree().get_nodes_in_group("shop_front").filter(func(n): return not n.is_queued_for_deletion()).size()
 
 static func _fronts_near(fronts: Array, xz: Vector2) -> int:
 	var c := Tiles.tile_of(xz)

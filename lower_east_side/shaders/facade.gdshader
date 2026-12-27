@@ -48,6 +48,7 @@ uniform sampler2D shop_kinds : hint_default_black, filter_nearest, repeat_disabl
 uniform vec2 kinds_from = vec2(0.0);
 const float KIND_CELL = 2.0;
 const int OPEN = 128;
+const int SHUT = 32;  // its gate is down
 const int EMPTY = 64;  // and this: nobody to be seen in it
 // Where the doors are (world/doors.gd, chart()): one texel to a meter from doors_from.
 uniform sampler2D door_map : hint_default_black, filter_nearest, repeat_disable;
@@ -400,10 +401,12 @@ void fragment() {
 			kind -= open ? OPEN : 0;
 			bool empty = kind >= EMPTY;  // nobody to be seen in it: signs.gd
 			kind -= empty ? EMPTY : 0;
+			bool down = kind >= SHUT;  // the fronts with a shop: signs.gd says whose gate is down
+			kind -= down ? SHUT : 0;
 			for (int i = 0; i < 5; i++) {
 				open = open || distance(middle, open_shops[i]) < 1.0;
 			}
-			float shut = open ? 0.0 : step(0.52, hash(vec2(id6, seed * 13.0)));
+			float shut = open ? 0.0 : kind > 0 || down ? float(down) : step(0.52, hash(vec2(id6, seed * 13.0)));
 			// The door: where the map says, or, off the streets, at one side or the other.
 			vec2 door = vec2(0.0, -1.0);  // its middle along the wall, half its width
 			float cell0 = id6 * 6.0;
@@ -451,7 +454,8 @@ void fragment() {
 						}
 						vec4 tag = spray(8.0 + floor(hash(vec2(id6, seed + 7.0)) * 8.0), vec2((fx6 - 0.1) * 6.0 / 2.6 - hash(vec2(id6, 3.0)), (2.3 - v) / 2.6));
 						g = mix(tag, g, g.a);
-						col = mix(col, g.rgb * mix(1.0, mix(0.7, 1.1, slat), near), max(g.a, tag.a) * 0.92);
+						// Darker at night: white paint under a lamp and a lit sign would burn out.
+						col = mix(col, g.rgb * mix(1.0, 0.68, night) * mix(1.0, mix(0.7, 1.1, slat), near), max(g.a, tag.a) * 0.92);
 					}
 					rough = 0.62;
 					metal = 0.15;

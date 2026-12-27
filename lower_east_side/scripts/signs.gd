@@ -18,8 +18,10 @@ const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "
 	"TAILOR": 3, "LIQUORS": 2, "PHARMACY": 18, "HARDWARE": 11, "BARBER": 6, "DUMPLINGS": 13, "CHINESE FOOD": 13,
 	"BAGELS": 10, "BEEPERS": 22, "LOCKSMITH": 23, "TATTOO": 26, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
 	"THRIFT": 3, "FISH MARKET": 16, "BOTANICA": 19, "DISCOUNT": 1, "CANDY & NUTS": 20, "TAQUERIA": 14, "OPTICAL": 21,
-	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
+	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17, "BAR": 2}
 const Looks := preload("res://scripts/catalog/shop_looks.gd")
+const Rules := preload("res://scripts/catalog/shop_rules.gd")
+const Shops := preload("res://scripts/catalog/shops.gd")
 const ShopFront := preload("res://scripts/world/shop_front.gd")
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
@@ -28,11 +30,13 @@ const CLEAR := 5.0  # metres from a place of the game's own to the next shop's s
 const OPEN := 128  # added to a kind: always open, as in the shader
 const EMPTY := 64  # and this: nobody to be seen in it
 
+const SHUT := 32  # and this: its gate is down
+const GATES := 0.52  # the share of the fronts whose gate is up, as in the shader
+
 const PLATE := Color(0.05, 0.4, 0.22)
 ## Far-off signs are a few pixels tall but still cost a draw call each (two for an
 ## outlined shop name), and a long view down a street sees hundreds of them through the
 ## blocks: past these distances they fade out over FADE metres (#91).
-const SHOP_SIGN_RANGE := 90.0
 const STREET_SIGN_RANGE := 160.0
 const FADE := 20.0
 const NIGHT_PLATE := 0.3  # the plates are unshaded, so day_night.gd dims them by hand
@@ -106,12 +110,23 @@ static func corner_signs(places, sign_spots: Array) -> Array:
 	print("SIGNS placed=%d" % out.size())
 	return out
 
+## Whether a storefront's gate is down: the k-th along its wall, of the building with this number. The
+## same sum as in shaders/facade.gdshader, which does it only for the fronts nobody told it about.
+static func gate_down(k: int, own: float) -> bool:
+	var p := Vector3(k, own * 13.0, k) * 0.1031
+	p -= p.floor()
+	p += Vector3.ONE * p.dot(Vector3(p.y, p.z, p.x) + Vector3.ONE * 33.33)
+	return fposmod((p.x + p.y) * p.z, 1.0) >= GATES
+
 ## The shops in the street-facing storefronts, as data: [{xz, n: the wall's outward normal, text: the
-## kind of shop, look: its own sign and posters, for those in catalog/shop_looks.gd}], none within 5 m of a point in `avoid`, nor where the next house stands
+## kind of shop, shut: whether its gate is down, look: whose it is, its sign and posters (catalog/shop_looks.gd
+## and shop_rules.gd)}], none within 5 m of a point in `avoid`, nor where the next house stands
 ## against the wall or over it (`in_building`), so that nobody could ever stand before it. The facade shader
-## splits ground floors into 6 m fronts along the same world-space axis used here.
-static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Callable()) -> Array:
-	var out := []
+## splits ground floors into 6 m fronts along the same world-space axis used here. `own`: [[Vector2, trade]] the
+## game's own places. `bare` gets the fronts that have no shop, `left` those beside `avoid`.
+static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Callable(), own := [], bare := [], left := []) -> Array:
+	var t0 := Time.get_ticks_msec()
+	var all := []
 	var sealed := 0
 	for e in shop_edges:
 		var a: Vector2 = e[0]
@@ -136,21 +151,32 @@ static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Ca
 			var uc := (k + 0.5) * 6.0
 			var p := a + (b - a) * ((uc - ua) / (ub - ua))
 			var h := absi(hash(Vector2i(k, int(p.x * 3.0 + p.y * 7.0))))
-			if h % 10 < 1:
-				continue  # a few fronts stay blank
-			var near := false
-			for q in avoid:
-				if q.distance_to(p) < CLEAR:
-					near = true
-					break
-			if near:
-				continue
-			if in_building.is_valid() and STAND.any(func(d): return in_building.call(p + n2 * d)):
-				sealed += 1
-				continue
-			out.append({"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()]})
-	Looks.dress(out)
-	print("SHOP_SIGNS placed=%d sealed=%d edges=%d" % [out.size(), sealed, shop_edges.size()])
+			var shut: bool = e.size() > 3 and gate_down(k, e[3])
+			var f := {"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()], "shut": shut}
+			if h % 10 < 1:  # a few fronts stay blank
+				f.text = ""
+			all.append(f)
+	# Who is where is settled before any is left out, so that it doesn't hang on what else is in the street.
+	var shops := all.filter(func(f): return f.text != "")
+	for shop in Shops.OPEN:
+		for f in shops:
+			if f.text == shop.sign and f.xz.distance_to(shop.xz) < 1.0:
+				f.keeps = true
+				f.shut = false
+				break
+	Looks.dress(shops)
+	Rules.spread(shops, own)
+	Rules.dress(shops)
+	var out := []
+	for f in all:
+		if avoid.any(func(q): return q.distance_to(f.xz) < CLEAR):
+			left.append(f)
+			continue
+		if in_building.is_valid() and STAND.any(func(d): return in_building.call(f.xz + f.n * (d - 0.05))):
+			sealed += 1
+			continue
+		(bare if f.text == "" else out).append(f)
+	print("SHOP_SIGNS placed=%d sealed=%d edges=%d in %d ms" % [out.size(), sealed, shop_edges.size(), Time.get_ticks_msec() - t0])
 	return out
 
 ## The storefronts behind each of `own`, the places with a front of their own over the wall
@@ -175,10 +201,14 @@ static func own_fronts(shop_edges: Array, own: Array) -> Array:
 ## Tells the storefronts' material what is sold where: under each of `fronts` (shop_fronts) what
 ## its sign says, and behind each of `own` (own_fronts) what that place sells, open and lit. Several
 ## fronts behind one place are one shop: whoever works there is in the one nearest to its door.
-static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := []) -> void:
+## Those of `empty` have nothing in them and their gates down: the ones without a shop, and those
+## beside a house's door (houses.gd).
+static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := [], empty := []) -> void:
 	var at := []
+	for h in empty:
+		at.append([h.xz, SHUT])
 	for f in fronts:
-		at.append([f.xz, int(KINDS.get(f.text, 0))])
+		at.append([f.xz, int(KINDS.get(f.text, 0)) + (SHUT if f.get("shut", false) else 0)])
 	for o in own:
 		var mine := own_fronts(shop_edges, [o])
 		mine.sort_custom(func(a, b): return a[0].distance_squared_to(o[0]) < b[0].distance_squared_to(o[0]))
@@ -197,14 +227,14 @@ static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, ow
 	material.set_shader_parameter("shop_kinds", ImageTexture.create_from_image(img))
 	material.set_shader_parameter("kinds_from", box.position)
 
-## Makes one sign from corner_signs(), shop_fronts() or shop_looks.gd's houses() under `parent`, as one child.
+## Makes one sign from corner_signs(), shop_fronts() or houses.gd's lay() under `parent`, as one child.
 static func put_up(parent: Node3D, d: Dictionary) -> void:
 	if d.has("look") or d.has("house"):
 		var front := ShopFront.make(d)
 		fade_beyond(front, ShopFront.RANGE)
 		parent.add_child(front)
 	else:
-		parent.add_child(_shop_sign(d) if d.has("n") else _corner_sign(d))
+		parent.add_child(_corner_sign(d))
 
 static func _corner_sign(d: Dictionary) -> Node3D:
 	var pole := MeshInstance3D.new()
@@ -250,24 +280,3 @@ static func _corner_sign(d: Dictionary) -> Node3D:
 		l.font = df
 	pole.add_child(l)
 	return pole
-
-static func _shop_sign(d: Dictionary) -> Label3D:
-	var l := Label3D.new()
-	l.text = d.text
-	var font := Art.display_font()
-	if font:
-		l.font = font
-	l.font_size = 96
-	# Fill ~60% of the band height; long names shrink to fit the 6 m front.
-	l.pixel_size = 0.0072 * minf(1.0, 11.0 / float(l.text.length()))
-	l.modulate = Color(0.97, 0.94, 0.84)
-	# Dark outline keeps the lettering readable on light bands (mustard, cream).
-	l.outline_size = 14
-	l.outline_modulate = Color(0.06, 0.05, 0.04)
-	l.double_sided = false
-	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fade_beyond(l, SHOP_SIGN_RANGE)
-	l.add_to_group("shop_sign")
-	l.position = Vector3(d.xz.x, 2.84, d.xz.y)
-	l.rotation.y = atan2(d.n.x, d.n.y)
-	return l

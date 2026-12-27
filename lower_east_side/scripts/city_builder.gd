@@ -54,7 +54,7 @@ var stats := {"buildings": 0, "roads": 0, "skipped": 0, "road_length": 0.0, "pat
 var tiles := {}
 var facade_material: ShaderMaterial  # every tile's buildings share it, for day_night.gd; null with none
 var sign_spots: Array = []  # street ends, for corner signs
-var shop_edges: Array = []  # [a, b, outward normal] for ground-floor walls
+var shop_edges: Array = []  # [a, b, outward normal, the building's own number] for ground-floor walls
 var front_walls: Array = []  # the same with the short ones, for world/doors.gd
 var roads := RoadGrid.new()  # every street surface
 ## [{p: Vector2, dir: Vector2, w: float, i: int}]. `i` counts every sample the map would have
@@ -231,7 +231,7 @@ func _add_street(way: Dictionary, count: int, stub := false) -> int:
 		return count
 	for s in _samples_on(way):
 		if not stub and kept.any(func(k): return s.at >= k.from and s.at <= k.to) and not StreetTrim.inside(s.p, _walls):
-			street_samples.append({"p": s.p, "dir": s.dir, "w": w, "i": count, "span": s.span})
+			street_samples.append({"p": s.p, "dir": s.dir, "w": w, "i": count, "span": s.span, "name": String(way.tags.get("name", ""))})
 		count += 1
 	if stub:
 		return count
@@ -361,7 +361,7 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		if base < 0.5 and edge.length() >= 1.6:
 			front_walls.append([a, b, n2])
 		if base < 0.5 and edge.length() >= 6.5:
-			shop_edges.append([a, b, n2])
+			shop_edges.append([a, b, n2, own.y])
 		var a0 := Vector3(a.x, base, a.y)
 		var b0 := Vector3(b.x, base, b.y)
 		var a1 := Vector3(a.x, h, a.y)

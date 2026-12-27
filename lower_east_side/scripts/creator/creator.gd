@@ -106,7 +106,7 @@ static func find_fronts(signs: Array) -> Array[Dictionary]:
 				var i := 2 if off.dot(right) > 0.0 else 0
 				if s.text == names[Choices.SHOPS[i]]:
 					trio[i] = s
-		if best.is_empty() or trio.count(null) < best.count(null):
+		if best.is_empty() or trio.count(null) < best.count(null) or trio.count(null) == best.count(null) and p.has("keeps") and not best[1].has("keeps"):
 			best = trio
 	if best.is_empty():
 		best = [null, {"xz": Vector2.ZERO, "n": Vector2.DOWN}, null] if signs.is_empty() else [null, signs[0], null]

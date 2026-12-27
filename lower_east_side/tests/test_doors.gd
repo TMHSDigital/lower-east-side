@@ -40,7 +40,7 @@ static func _one_wall(t: SceneTree) -> void:
 	var stoop: Array = Doors.lay([wall], Flat.new(), [], [], [], [[Vector2(-9, 0.5), 4.0, Doors.NEVER]])
 	t._check(stoop.filter(func(d): return d.none).size() == 1, "none behind a stoop that takes up the front")
 	var front := Vector2(-9, 0)
-	var under: Array = Doors.lay([wall], Flat.new(), [{"xz": front + Vector2(0, 0.05), "text": "GROCERY"}], [], [front], [])
+	var under: Array = Doors.lay([wall], Flat.new(), [{"xz": front + Vector2(0, 0.05), "n": Vector2(0, 1), "text": "GROCERY"}], [], [front], [])
 	var it: Dictionary = under.filter(func(d): return d.p.distance_to(front) < 1.0)[0]
 	t._check(it.half == Doors.DOUBLE and absf(it.p.x - front.x) < 0.3, "a grocery has two leaves, and a shop the player can enter has them under its sign")
 	var own: Array = Doors.lay([wall], Flat.new(), [], [[front, 17]], [], [])

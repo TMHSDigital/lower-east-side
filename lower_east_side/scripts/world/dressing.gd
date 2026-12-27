@@ -1,6 +1,6 @@
 extends Node3D
 ## What makes a street look lived in, laid by rule along every street of the map: cars parked
-## at the curb, trash bags, cans, hydrants, chain-link round empty lots, awnings and lit signs
+## at the curb, trash bags, cans, hydrants, chain-link round empty lots and lit signs
 ## over the shops, fire escapes, water tanks on the roofs and steam from the manholes. RICH is
 ## where it is laid on thickest; the same rules lay less of it everywhere else.
 ##
@@ -47,12 +47,10 @@ const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' li
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
 const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
 const AT_ONCE := 50.0  # after a jump, the tiles this near are dressed before the next picture
-const AWNING := 2.47  # meters: where it is fixed to the wall, right over the windows
-const UNDER_AWNING := 2.1  # and its lowest edge
-const AWNINGS: Array[Color] = [Color(0.05, 0.13, 0.08), Color(0.2, 0.035, 0.03), Color(0.04, 0.06, 0.15), Color(0.24, 0.15, 0.03), Color(0.06, 0.06, 0.065), Color(0.05, 0.12, 0.13)]
 const ODDS := ["woodchair", "dresser", "bedframe", "microwave", "schoolchair", "plasticchair", "fruitbox", "papers"]  # that one or two of stand on the curb
 const LOTS := ["mattress", "fruitbox", "woodchair", "milk", "bedframe", "armchair", "plasticchair", "dresser", "flats", "tv", "cabinet", "schoolchair"]  # and that lie in the heaps
-const NEON: Array[Color] = [Color(1, 0.2, 0.15), Color(1, 0.7, 0.3), Color(0.3, 0.65, 1), Color(0.35, 1, 0.5), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(1, 0.65, 0.2), Color(1, 0.3, 0.22)]
+const NEON: Array[Color] = [Color(1, 0.2, 0.15), Color(1, 0.7, 0.3), Color(0.3, 0.65, 1), Color(0.35, 1, 0.5), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(1, 0.65, 0.2), Color(1, 0.3, 0.22),
+	Color(1, 0.7, 0.3), Color(1, 0.4, 0.7), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(0.35, 1, 0.5), Color(0.3, 0.65, 1), Color(1, 0.65, 0.2), Color(0.3, 0.65, 1)]  # the words in neon.webp: BAR, LIQUOR, ROOMS, PIZZA, CAFE, DRUGS, LOANS, HOTEL, BAGELS, RECORDS, NAILS, BEEPERS, TACOS, SHOES, CHECKS, FISH
 
 static var now: Node3D
 
@@ -191,10 +189,7 @@ static func share(p: Vector2) -> float:
 
 ## The sign that hangs at a shop front: its number in the picture, or -1 for none.
 static func neon_at(front: Dictionary) -> int:
-	if front.has("look"):
-		return front.look.neon
-	var h := absi(hash(Vector3i(roundi(front.xz.x * 4.0), roundi(front.xz.y * 4.0), 77)))
-	return (h / 1000) % 8 if h % 1000 < 330.0 * share(front.xz) else -1
+	return front.look.neon if front.has("look") else -1
 
 ## Adds the light of the signs to the city's.
 static func light(glow: StreetGlow, shop_fronts: Array) -> void:
@@ -826,12 +821,12 @@ static func _material(shader: String) -> ShaderMaterial:
 
 ## The materials that show the street's light or get wet.
 static func materials() -> Array:
-	return [_iron(), _look(0), _look(1), _look(2), _steam_mat()] + ShopFront.materials()
+	return [_iron(), _look(0), _look(2), _steam_mat()] + ShopFront.materials()
 
 static func _look(what: int) -> ShaderMaterial:
 	var key := "look %d" % what
 	if not _kept.has(key):
-		var m := _material("awning" if what == 1 else "dressing")
+		var m := _material("dressing")
 		m.set_shader_parameter("what", what)
 		var pic: Resource = Art.first([DIR + "props.webp"]) if what == 0 else Art.first([DIR + "neon.webp"]) if what == 2 else null
 		if pic:
@@ -878,28 +873,16 @@ static func _many(node: Node3D, mesh: Mesh, at: Array, colors: Array, seen: floa
 	node.add_child(mi)
 	return mi
 
-## Awnings and lit signs.
+## The lit signs that hang out over the sidewalk.
 func _over_shops(node: Node3D, fronts: Array) -> void:
-	var cloth := []
-	var colors := []
 	var signs := []
 	var which := []
-	var garages := get_tree().get_nodes_in_group("garages") if is_inside_tree() else []
 	for f in fronts:
-		var h := absi(hash(Vector3i(roundi(f.xz.x * 4.0), roundi(f.xz.y * 4.0), 5)))
 		var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
-		# A garage has its own board and doors: no neighbor's awning over them.
-		var bare := garages.any(func(g): return Vector2(g.global_position.x, g.global_position.z).distance_to(f.xz) < 6.5)
-		if h % 100 < 34.0 * share(f.xz) and not bare and not f.has("look"):
-			var c: Color = AWNINGS[(h / 100) % AWNINGS.size()]
-			c.a = 1.0 if (h / 1000) % 5 < 2 else 0.0
-			cloth.append(Transform3D(b, Vector3(f.xz.x, AWNING, f.xz.y)))
-			colors.append(c)
 		var k := neon_at(f)
 		if k >= 0:
 			signs.append(Transform3D(b, Vector3(f.xz.x, 3.35, f.xz.y) + b.x * 2.55))
-			which.append(Color((k + 0.5) / 8.0, 0, 0))
-	_many(node, _awning(), cloth, colors, 170.0)
+			which.append(Color((k + 0.5) / 16.0, 0, 0))
 	_many(node, _blade(), signs, which, 260.0)
 
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
@@ -907,24 +890,6 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 	for k in [[a, 0, 1], [c, 1, 0], [b, 1, 1], [a, 0, 1], [d, 0, 0], [c, 1, 0]]:
 		st.set_uv(Vector2(k[1], k[2]))
 		st.add_vertex(k[0])
-
-## High enough that one sees the whole door under it from across the sidewalk.
-static func _awning() -> Mesh:
-	if not _kept.has("awning"):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var w := 2.6
-		var out := 1.0
-		var down := AWNING - UNDER_AWNING
-		var edge := 0.17 - down  # it ends in a strip that hangs
-		_quad(st, Vector3(-w, edge, out), Vector3(w, edge, out), Vector3(w, 0.0, 0.03), Vector3(-w, 0.0, 0.03))
-		_quad(st, Vector3(-w, -down, out), Vector3(w, -down, out), Vector3(w, edge, out), Vector3(-w, edge, out))
-		for x in [-w, w]:
-			_quad(st, Vector3(x, edge, 0.03), Vector3(x, edge, out), Vector3(x, edge + 0.02, out), Vector3(x, 0.0, 0.03))
-		var m := st.commit()
-		m.surface_set_material(0, _look(1))
-		_kept.awning = m
-	return _kept.awning
 
 ## A sign that stands out from the wall, to be read from both ends of the street.
 static func _blade() -> Mesh:
@@ -960,7 +925,7 @@ func _fire_escapes(node: Node3D, all: Array) -> void:
 		var top := [at.pop_back()]
 		# Bars and steps near by; from farther off flat pieces, whose bars don't flicker.
 		var ladder: Transform3D = (at + top)[0]
-		ladder.origin.y += 1.35  # drawn up, out of reach
+		ladder.origin.y += 2.8  # drawn up, out of reach and clear of the signs
 		for k in [["landing", at], ["landing_top", top], ["ladder", [ladder]]]:
 			var near := _kit(node, k[0], k[1], 0.0, k[1].map(func(_t): return BLACK_IRON))
 			if near:

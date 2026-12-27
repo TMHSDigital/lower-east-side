@@ -26,7 +26,7 @@ const NEVER := 100.0  # as bad as something that stands right before the wall
 ## `fronts`: signs.gd, shop_fronts(). `own`: [[Vector2, _]] fronts
 ## whose door is a real one (signs.gd, own_fronts). `middle`: [Vector2] signs that have to have the
 ## door under them. `blocks`: [[Vector2, meters round it, how bad]] what a door shouldn't be behind.
-## Out come [{"p" the door's middle on the wall, "n", "half", "key", "pos", "none"}].
+## Out come [{"p" the door's middle on the wall, "n", "half", "key", "pos", "none", "shop" its front, if it has one}].
 static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, blocks: Array) -> Array:
 	var near := {}
 	for b in blocks:
@@ -36,7 +36,7 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 		near[c].append(b)
 	var signs := {}
 	for f in fronts:
-		signs[Vector2i(f.xz.floor())] = f.text
+		signs[Vector2i(f.xz.floor())] = f
 	var mine := {}
 	for o in own:
 		mine[Vector2i(o[0].floor())] = true
@@ -57,9 +57,12 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 			var on := func(u: float) -> Vector2: return w[0] + t * (u - ua)
 			var front: Vector2 = on.call((k + 0.5) * FRONT)
 			var d := {"n": n, "key": on.call((from + to) * 0.5), "none": true, "p": front, "half": SINGLE, "pos": 0}
-			var text := ""
+			var shop: Dictionary = {}
 			for near_by in _cells(front + n * 0.05):
-				text = signs.get(near_by, text)
+				shop = signs.get(near_by, shop)
+			var text: String = shop.get("text", "")
+			if text != "" and shop.n.dot(n) > 0.99:
+				d.shop = shop
 			# Nobody sees a wall with the next house against it, and it would take the pixels of others.
 			if far and text == "" or city.in_building(d.key + n * 0.4):
 				continue

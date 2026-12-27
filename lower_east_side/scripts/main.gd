@@ -29,6 +29,8 @@ extends Node3D
 ## and one script per hustle, business and piece of street life; the README lists them.
 
 const Leave := preload("res://scripts/leave.gd")
+const ShopRules := preload("res://scripts/catalog/shop_rules.gd")
+const Houses := preload("res://scripts/world/houses.gd")
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Creator := preload("res://scripts/creator/creator.gd")
@@ -75,6 +77,7 @@ var live_layout := false  # --unbaked or --world-seed: draw the layout from the 
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
 var _own_fronts := []  # the storefronts behind the player's businesses and the pawn shop
+var _houses := []  # the front doors between the shops (houses.gd)
 var _shop_fronts := []  # every shop sign in the city as data (signs.gd), for a job at a shop front
 var _tiles: Node  # world/tiles.gd, once gameplay is spawned
 ## For the STARTUP line: when the launch started, when the turf zones were in, when reading the
@@ -820,7 +823,16 @@ func _spawn_gameplay() -> void:
 	waypoint.player = _player
 	waypoint.places = placed
 	hud.add_child(waypoint)
-	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots(), _builder.in_building)
+	var theirs := []
+	for key in ShopRules.OWN:
+		if placed.has(key):
+			theirs.append([Vector2(placed[key].position.x, placed[key].position.z), ShopRules.OWN[key]])
+	var bare := []
+	var left := []  # beside the game's own places
+	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots(), _builder.in_building, theirs, bare, left)
+	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
+	placed["tags"] = _place_tags(corners)
+	_houses = Houses.lay(bare, _builder.street_samples, tag_gates.map(func(g): return g.stand - g.n * Graffiti.STAND))
 	if _builder.facade_material:
 		var own := []
 		var sells := Business.SELLS.merged({"fence": Fence.SELLS})
@@ -828,10 +840,8 @@ func _spawn_gameplay() -> void:
 			if placed.has(key):
 				var z: Vector3 = placed[key].global_basis.z
 				own.append([Vector2(placed[key].position.x, placed[key].position.z), sells[key], Vector2(z.x, z.z)])
-		Signs.stock(_builder.facade_material, _shop_fronts, _builder.shop_edges, own)
+		Signs.stock(_builder.facade_material, _shop_fronts, _builder.shop_edges, own, _houses + bare + left)
 		_own_fronts = Signs.own_fronts(_builder.shop_edges, own)
-	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
-	placed["tags"] = _place_tags(corners)
 	placed["shops"] = _open_shops()
 	if _debug_tools:
 		_debug_tools.probe_sign(_shop_fronts)
@@ -883,7 +893,7 @@ func _spawn_gameplay() -> void:
 	_tiles = Tiles.new()
 	add_child(_tiles)
 	# The title looks at the start, wherever the saved run left the player.
-	_tiles.start(_city, _builder.tiles, corners + _shop_fronts + Signs.Looks.houses(), lamps, _player if title == null else title.camera)
+	_tiles.start(_city, _builder.tiles, corners + _shop_fronts + _houses, lamps, _player if title == null else title.camera)
 	if creator != null:
 		_open_creator()
 	elif title == null:
@@ -1376,7 +1386,14 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 		keep_off.append(Vector3(s.p.x, s.p.y, 0.3))
 	var doors := _doors(corners, lamps)
 	dressing = Dressing.new()
-	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in(), doors, lamps.spots.map(func(s): return s.p))
+	for h in _houses:
+		keep_off.append(Vector3(h.xz.x + h.n.x + h.n.y * h.house.x, h.xz.y + h.n.y - h.n.x * h.house.x, 1.0))
+	# No fire escape over the signs of the places the player can buy, nor over the fence's.
+	for key in ShopRules.OWN:
+		if _placed.has(key):
+			var p := Vector2(_placed[key].global_position.x, _placed[key].global_position.z)
+			_builder.escapes = _builder.escapes.filter(func(e): return e.p.distance_to(p) > e.w * 0.5 + 1.4)
+	dressing.setup(_builder, _shop_fronts + _houses, keep_off, _ways_in(), doors, lamps.spots.map(func(s): return s.p))
 	dressing.player = _player if title == null else title.camera
 	_city.add_child(dressing)
 	var area := Outline.bounds().grow(60.0)
@@ -1384,7 +1401,7 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	for h in lamps.heads:
 		glow.add(Vector2(h.x, h.z), StreetLights.POOL, StreetLights.WARM, StreetLights.POOL_LIGHT)
 	lamps.pools = glow
-	Dressing.light(glow, _shop_fronts)
+	Dressing.light(glow, _shop_fronts + _houses)
 	if layout.has("cards"):  # no street lamp reaches into that alley: one on the wall by the table
 		var at: Vector2 = layout.cards.xz
 		var best := {}
@@ -1428,6 +1445,14 @@ func _doors(corners: Array, lamps: Node3D) -> Array:
 	var doors := Doors.lay(_builder.front_walls, _builder, _shop_fronts, _own_fronts, _placed.shops.map(func(s): return s.front.xz), blocks)
 	if _builder.facade_material:
 		Doors.chart(_builder.facade_material, doors)
+	for d in doors:  # what hangs in a window keeps clear of the door
+		if d.has("shop") and not d.none:
+			d.shop.door = [(d.p - d.shop.xz).dot(Vector2(d.n.y, -d.n.x)), d.half]
+	for d in doors:
+		if d.has("shop") and d.has("gate") and not d.shop.has("door"):
+			d.shop.shut = true
+	for f in _shop_fronts:
+		ShopRules.hang(f)
 	doors = doors.filter(func(d): return not d.none)
 	print("DOORS %d in %d ms" % [doors.size(), Time.get_ticks_msec() - t0])
 	return doors

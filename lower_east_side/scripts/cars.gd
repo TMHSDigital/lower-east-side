@@ -27,7 +27,11 @@ const PAINTS: Array[Color] = [Color(0.36, 0.07, 0.07), Color(0.16, 0.2, 0.27), C
 const OWN_PAINT := {"taxi80": Color(0.86, 0.55, 0.06), "van92": Color(0.66, 0.65, 0.61), "box95": Color(0.68, 0.67, 0.63)}
 
 ## Number plates: three of these letters and four digits. No vowels, so they never spell a word.
-const LETTERED := ["van92", "box95"]  # they belong to one of two companies, by their number
+## Vans and trucks belong to companies, by their number: the one in car_decals.webp or one of car_decals_2.webp,
+## whose lettering is this far off, in shares of the picture (across, down).
+const COMPANIES := {"van92": [Vector2(0, 0), Vector2(0.5, 0), Vector2(0, 0.175), Vector2(0.5, 0.175)], "box95": [Vector2(0, 0.35), Vector2(0, 0.6625)]}
+const CELLS := {"van92": Vector2(0.5, 0.09375), "box95": Vector2(0, 0.375)}  # where car_decals.webp has it
+const LETTERED := ["van92", "box95"]
 const LETTERS := "BCDFGHJKLMNPRSTVWXYZ"
 const PLATES := 8000 * 10000
 
@@ -79,8 +83,8 @@ static func make(id: String, paint := PAINTS[0], plate := -1) -> Node3D:
 			var part := mi.mesh.surface_get_material(i).resource_name
 			mi.set_surface_override_material(i, _paint(OWN_PAINT.get(id, paint), id == "cop80") if part == "car_paint" else _part(part))
 	set_plate(holder, plate if plate >= 0 else next_plate())
-	if id in LETTERED and plate_of(holder) % 2 == 1:
-		_letter(holder)
+	if id in LETTERED and plate_of(holder) % (COMPANIES[id].size() + 1) > 0:
+		_letter(holder, id, plate_of(holder) % (COMPANIES[id].size() + 1) - 1)
 	var about: Dictionary = MODELS[COATS.get(id, id)]
 	var under := MeshInstance3D.new()
 	under.name = "Under"
@@ -109,12 +113,18 @@ void fragment() {
 		_under.material = m
 	return _under
 
-## Gives a van or a truck to the second company: the same places in another picture.
-static func _letter(car: Node3D) -> void:
+## Gives a van or a truck to another company than the first.
+static func _letter(car: Node3D, id: String, which: int) -> void:
+	var key := "%s of company %d" % [id, which]
+	if not _mats.has(key):
+		var m: StandardMaterial3D = _part("car_decal_2").duplicate()
+		m.uv1_scale = Vector3(1.0, 0.8, 1.0)  # that picture is a quarter taller
+		m.uv1_offset = Vector3(COMPANIES[id][which].x - CELLS[id].x, COMPANIES[id][which].y - CELLS[id].y * 0.8, 0)
+		_mats[key] = m
 	for mi in _meshes(car):
 		for i in mi.mesh.get_surface_count():
 			if mi.mesh.surface_get_material(i).resource_name == "car_decal":
-				mi.set_surface_override_material(i, _part("car_decal_2"))
+				mi.set_surface_override_material(i, _mats[key])
 
 ## Paints a car over.
 static func repaint(car: Node3D, paint: Color, stripe := Color.TRANSPARENT) -> void:

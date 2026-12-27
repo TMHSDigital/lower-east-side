@@ -8,6 +8,7 @@ const Looks := preload("res://scripts/catalog/shop_looks.gd")
 const Sheet := preload("res://scripts/catalog/sign_sheet.gd")
 const ShopFront := preload("res://scripts/world/shop_front.gd")
 const Dressing := preload("res://scripts/world/dressing.gd")
+const Houses := preload("res://scripts/world/houses.gd")
 const Cars := preload("res://scripts/cars.gd")
 
 static func run(t: SceneTree) -> void:
@@ -15,8 +16,9 @@ static func run(t: SceneTree) -> void:
 	_meshes(t)
 	_vans(t)
 	var b = t.les().builder
-	var fronts: Array = Signs.shop_fronts(b.roads, b.shop_edges)
-	t._check(fronts.filter(func(f): return f.has("look")).size() == Looks.BLOCK.size(), "every look finds its shop on the map (%d of %d)" % [fronts.filter(func(f): return f.has("look")).size(), Looks.BLOCK.size()])
+	var mine: Array = Signs.shop_fronts(b.roads, b.shop_edges).filter(func(f): return f.look.has("sign"))
+	t._check(mine.size() == Looks.BLOCK.size(), "every look finds its shop on the map (%d of %d)" % [mine.size(), Looks.BLOCK.size()])
+	t._check(mine.all(func(f): return not f.shut or f.look.up.is_empty()), "and none of them has a poster on its gate (%s)" % [mine.filter(func(f): return f.shut and not f.look.up.is_empty()).map(func(f): return f.look.name)])
 	t._finished.append(GROUP)
 
 static func _looks(t: SceneTree) -> void:
@@ -49,11 +51,11 @@ static func _meshes(t: SceneTree) -> void:
 		for p in ([b.sign] if b.sign != "" else []) + b.up.map(func(u): return u[0]) + ([b.sign + "_edge"] if b.how == "awning" else []):
 			if not Sheet.AT.has(p):
 				missing.append(p)
-	for h in Looks.HOUSES:
-		if not Sheet.AT.has(h.door):
-			missing.append(h.door)
+	for h in Houses.DOORS:
+		if not Sheet.AT.has(h):
+			missing.append(h)
 	t._check(missing.is_empty(), "every picture is in the sheet (%s)" % [missing])
-	var sheet: Texture2D = load(ShopFront.PICTURE)
+	var sheet: Texture2D = load(ShopFront.PICTURES.picture)
 	t._check(sheet != null and sheet.get_size() == Sheet.SIZE, "and the sheet is the one the list was made for")
 	var bad := []
 	var wide := 0.0
@@ -68,7 +70,7 @@ static func _meshes(t: SceneTree) -> void:
 	t._check(wide < 3.0, "and ends where the next one begins (%.2f m)" % wide)
 	var parent := Node3D.new()
 	t.root.add_child(parent)
-	for d in [{"xz": Vector2.ZERO, "n": Vector2.DOWN, "text": "PAWN", "look": Looks.BLOCK[0]}, Looks.houses()[0]]:
+	for d in [{"xz": Vector2.ZERO, "n": Vector2.DOWN, "text": "PAWN", "look": Looks.BLOCK[0]}, {"xz": Vector2(9, 0), "n": Vector2.DOWN, "text": "", "house": {"x": 1.6, "door": Houses.DOORS[0], "number": 186, "name": "THE ROSALIND"}, "look": {"neon": -1}}]:
 		Signs.put_up(parent, d)
 	t._check(parent.get_child_count() == 2 and parent.get_child(0).is_in_group("shop_board") and parent.get_child(0).visibility_range_end == ShopFront.RANGE,
 		"each is put up as one thing that fades out far off")
@@ -77,14 +79,15 @@ static func _meshes(t: SceneTree) -> void:
 	parent.free()
 
 static func _vans(t: SceneTree) -> void:
-	var seen := {}
 	for id in Cars.LETTERED:
-		for plate in [4, 5]:
+		var many: int = Cars.COMPANIES[id].size() + 1
+		var seen := {}
+		for plate in many:
 			var car: Node3D = Cars.make(id, Cars.PAINTS[0], plate)
 			for mi in Cars._meshes(car):
 				for i in mi.mesh.get_surface_count():
 					if mi.mesh.surface_get_material(i).resource_name == "car_decal":
-						seen["%s %d" % [id, plate]] = mi.get_surface_override_material(i)
+						var m: StandardMaterial3D = mi.get_surface_override_material(i)
+						seen[[m.albedo_texture.resource_path, m.uv1_offset]] = plate
 			car.free()
-	t._check(seen.size() == 4 and seen["van92 4"] == seen["box95 4"] and seen["van92 5"] == seen["box95 5"] and seen["van92 4"] != seen["van92 5"],
-		"vans and trucks belong to more than one company")
+		t._check(seen.size() == many and many >= 3, "%s: %d companies, each with its own lettering (%d)" % [id, many, seen.size()])

@@ -1,5 +1,5 @@
 // What stands about on the sidewalk and hangs over it (scripts/world/dressing.gd).
-// 0 props with their picture, 1 awnings in the instance's color, 2 lit signs, 3 water tanks.
+// 0 props with their picture, 2 lit signs, 3 water tanks.
 
 #include "res://shaders/glow.gdshaderinc"
 uniform int what = 0;
@@ -78,22 +78,8 @@ void fragment() {
 			}
 		}
 		rough = bag ? 0.36 : 0.75;
-	} else if (what == 1) {
-#ifdef AWNING
-		// One right in front of the camera dissolves, so that standing under it hides nothing.
-		float near = smoothstep(1.8, 3.6, distance(wpos, CAMERA_POSITION_WORLD));
-		if (near < fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) + 0.001) {
-			discard;
-		}
-#endif
-		c = own.rgb;
-		float stripe = step(0.5, fract(UV.x * 7.0)) * step(0.5, own.a);
-		c = mix(c, vec3(0.33, 0.31, 0.26), stripe);
-		float dirt = vnoise(wpos.xz * 1.3) * 0.5 + vnoise(vec2(UV.x * 40.0, UV.y * 2.0)) * 0.5;
-		c *= mix(1.0, 0.45, smoothstep(0.35, 0.8, dirt));
-		c *= FRONT_FACING ? 1.0 : 0.6;
 	} else if (what == 2) {
-		c = texture(picture, vec2((floor(own.r * 8.0) + UV.x) / 8.0, UV.y)).rgb;
+		c = texture(picture, vec2((floor(own.r * 16.0) + UV.x) / 16.0, UV.y)).rgb;
 		EMISSION = c * c * mix(0.35, 3.2, glow_on);
 		c *= 0.5;
 		rough = 0.4;
