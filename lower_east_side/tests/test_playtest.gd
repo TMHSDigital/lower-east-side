@@ -84,7 +84,7 @@ static func _gates_left(t: SceneTree) -> void:
 	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
 	t.root.add_child(hud)
 	hud._show_tags(Vector2i(3, 10))
-	t._check(hud.tags_label.visible and hud.tags_label.text == "NOVA TAGS  3/10", "the HUD shows the crew's gates (got '%s')" % hud.tags_label.text)
+	t._check(hud.tags_label.visible and hud.tags_label.text == "KRUMB TAGS  3/10", "the HUD shows the crew's gates (got '%s')" % hud.tags_label.text)
 	hud._show_tags(Vector2i(0, 0))
 	t._check(not hud.tags_label.visible, "and nothing when the run has no gates")
 	hud.free()

@@ -4,6 +4,7 @@ extends Interactable
 const Crowd := preload("res://scripts/crowd.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Solid := preload("res://scripts/world/solid.gd")
+const TITLE := "Goldfinch Pawn & Gold"  # his shop; "the fence" is the man
 const PRICES := {"car stereo": 140, "camcorder": 220, "cassette player": 90, "sunglasses case": 60, "pager": 160}
 # What three of them were called in older saves; each kept its price.
 const ONCE := {"laptop bag": "camcorder", "GPS unit": "cassette player", "phone": "pager"}
@@ -41,11 +42,11 @@ func _slot_now() -> int:
 	return int(GameState.elapsed / WANTED_EVERY)
 
 func _ready() -> void:
-	setup("FENCE\nbuys stolen goods", Color(0.85, 0.7, 0.15), Vector3(1.2, 2.2, 1.2))
+	setup(TITLE.to_upper() + "\nbuys stolen goods", Color(0.85, 0.7, 0.15), Vector3(1.2, 2.2, 1.2))
 	marker.visible = false
 	# Keep the floating title well clear of the shop's own sign board.
 	make_landmark(5.4, Color(1.0, 0.85, 0.4))
-	var front := Art.bodega_front("PAWN  &  GOLD", Color(0.1, 0.1, 0.12), Color(0.08, 0.08, 0.1), false, SELLS)
+	var front := Art.bodega_front(TITLE.to_upper(), Color(0.1, 0.1, 0.12), Color(0.08, 0.08, 0.1), false, SELLS)
 	front.position.z = -0.4
 	add_child(front)
 	var guy := Crowd.person(Crowd.STREET.fence)

@@ -61,7 +61,7 @@ func _ready() -> void:
 	col.offset_bottom = -24
 	col.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(col)
-	for l in [[String(_front.business_name), 104, Color(0.96, 0.93, 0.86), Art.display_font()],
+	for l in [[String(_front.business_name).to_upper(), 104, Color(0.96, 0.93, 0.86), Art.display_font()],
 			[Strings.t("moment_yours") % _front.income_per_minute(), 26, GOLD, Art.font(true)]]:
 		var line := Label.new()
 		line.text = l[0]

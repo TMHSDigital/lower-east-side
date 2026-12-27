@@ -62,6 +62,6 @@ static func line(n: int) -> String:
 			return "%s to walk, %s to run" % [move, KeyBindings.key_name("sprint")]
 		1: return "Right stick to look around" if pad else "Move the mouse to look around"
 		2: return "You need money. Follow the arrow to a parked car and break in"
-		3: return "Take it to the fence before the police take an interest"
-		4: return "Save up and the bodega is yours. %s pauses and lists the controls" % ("Start" if pad else "Esc")
+		3: return "Take it to Goldfinch Pawn & Gold before the police take an interest"
+		4: return "Save up for Tres Lunas Grocery. %s pauses and lists the controls" % ("Start" if pad else "Esc")
 	return ""

@@ -10,7 +10,7 @@ const Upkeep := preload("res://scripts/world/upkeep.gd")
 const Solid := preload("res://scripts/world/solid.gd")
 
 var id := ""  # BusinessCatalog id; GameState.owned and the save key on it
-@export var business_name := "BODEGA"
+@export var business_name := "Tres Lunas Grocery"
 @export var price := 600
 @export var income := 14        # per tick
 @export var tick := 15.0        # seconds
@@ -58,7 +58,7 @@ func _ready() -> void:
 	if id == "":  # not from the catalog (a test's bare business): its own numbers are level 1's
 		base_income = income
 		base_cap = register_cap
-	setup("%s\nFOR SALE $%d" % [business_name, price], Color(0.3, 0.55, 0.8), Vector3(2.0, 2.6, 0.6))
+	setup("%s\nFOR SALE $%d" % [business_name.to_upper(), price], Color(0.3, 0.55, 0.8), Vector3(2.0, 2.6, 0.6))
 	marker.visible = false
 	make_landmark(5.4, Color(1.0, 0.93, 0.6))
 	add_to_group("businesses")
@@ -100,7 +100,7 @@ func configure(business_id: String) -> void:
 	if e.is_empty():
 		push_error("Unknown business id: %s" % business_id)
 		id = ""
-		business_name = "UNKNOWN"
+		business_name = "Unknown"
 		return
 	id = business_id
 	business_name = e.name
@@ -138,7 +138,7 @@ func prompt(player) -> String:
 	if not owned:
 		if GameState.cash < price:
 			return "%s for sale: $%d (you have $%d)" % [business_name, price, GameState.cash] + income_line()
-		return "%s: Buy the %s for $%d" % [Controls.use_key(), business_name.to_lower(), price] + income_line()
+		return "%s: Buy %s for $%d" % [Controls.use_key(), business_name, price] + income_line()
 	# Three short lines: the register, the next level, the stash.
 	var text := "Register is empty" if register <= 0 else "%s: Collect $%d" % [Controls.use_key(), register]
 	if GameState.heat > 0.0:
@@ -184,12 +184,12 @@ func upgrade() -> bool:
 		return false
 	var cost := upgrade_cost()
 	if not GameState.spend_anywhere(cost, true):
-		GameState.toast.emit("The %s upgrade costs $%d. You have $%d." % [business_name.to_lower(), cost, GameState.cash_total()])
+		GameState.toast.emit("The next level of %s costs $%d. You have $%d." % [business_name, cost, GameState.cash_total()])
 		return false
 	set_level(level + 1)
 	GameState.business_levels[id] = level
 	GameState.add_rep_for(&"business")  # a business milestone
-	GameState.toast.emit("The %s is now level %d: %s." % [business_name.to_lower(), level, BusinessCatalog.upgrade_blurb(level)])
+	GameState.toast.emit("%s is now level %d: %s." % [business_name, level, BusinessCatalog.upgrade_blurb(level)])
 	return true
 
 ## Sets the level and what follows from it: the register cap and the income per tick.
@@ -264,7 +264,7 @@ func use(_player) -> void:
 			if id != "":
 				# The rest of today is free, so the first bill comes after a full day.
 				GameState.bills[id] = {"owed": 0, "day": Upkeep.day(GameState.elapsed) + 1}
-			GameState.toast.emit("You own the %s. It earns while you're out." % business_name.to_lower())
+			GameState.toast.emit("You own %s. It earns while you're out." % business_name)
 			GameState.add_business(id)
 			marker.mesh.material.albedo_color = Color(0.25, 0.75, 0.4)
 			for b in get_tree().get_nodes_in_group("businesses"):
@@ -275,7 +275,7 @@ func use(_player) -> void:
 		var amt := register
 		register = 0
 		_full_told = false
-		GameState.add_cash(amt, business_name.to_lower() + " takings")
+		GameState.add_cash(amt, business_name + " takings")
 		_refresh()
 
 ## Puts back a saved state (from a continued run) without charging for it.
@@ -315,7 +315,7 @@ func _process(delta: float) -> void:
 		# Income stops at the cap, so say so once; collecting rearms the warning.
 		if register >= register_cap and not _full_told:
 			_full_told = true
-			GameState.toast.emit("The %s register is full ($%d). Go collect." % [business_name.to_lower(), register_cap])
+			GameState.toast.emit("The register at %s is full ($%d). Go collect." % [business_name, register_cap])
 
 ## The business a player should look for next: the cheapest one not yet owned. Only
 ## it and the ones you own get the big landmark title, so three FOR SALE signs don't
@@ -331,4 +331,4 @@ func _refresh() -> void:
 	if is_inside_tree():
 		set_landmark(owned or next_for_sale(get_tree().get_nodes_in_group("businesses")) == self)
 	var lv := "  LV %d" % level if level > 1 else ""
-	label.text = "%s%s (yours)\nregister: $%d" % [business_name, lv, register] if owned else "%s\nFOR SALE $%d" % [business_name, price]
+	label.text = "%s%s (yours)\nregister: $%d" % [business_name.to_upper(), lv, register] if owned else "%s\nFOR SALE $%d" % [business_name.to_upper(), price]

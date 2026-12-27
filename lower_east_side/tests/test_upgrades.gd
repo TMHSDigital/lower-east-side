@@ -115,16 +115,16 @@ static func run(t: SceneTree) -> void:
 	var none := Ledger.rows({"businesses": [], "zones": [], "cash": 12, "stash": 0})
 	t._check(none[0].kind == &"note" and none[0].cells[0] == Ledger.NOTHING_OWNED, "with nothing owned, the ledger says so")
 	t._check(_cells(none, "Cash on you") == ["Cash on you", "", "", "$12"], "the totals still show the cash on you")
-	var snap := {"businesses": [{"id": "bodega", "name": "BODEGA", "level": 2, "per_min": 54, "register": 120, "cap": 600, "owed": 0},
-			{"id": "laundromat", "name": "LAUNDROMAT", "level": 1, "per_min": 75, "register": 0, "cap": 1000, "owed": 72}],
+	var snap := {"businesses": [{"id": "bodega", "name": "Tres Lunas Grocery", "level": 2, "per_min": 54, "register": 120, "cap": 600, "owed": 0},
+			{"id": "laundromat", "name": "Bluebird Laundromat", "level": 1, "per_min": 75, "register": 0, "cap": 1000, "owed": 72}],
 		"zones": [{"id": "z3", "name": "Orchard St", "control": 100.0, "push_left": -1.0},
 			{"id": "z7", "name": "", "control": 62.4, "push_left": 65.2}],
 		"protection": 135, "protection_per_min": 12, "cash": 250, "stash": 900}
 	var r := Ledger.rows(snap)
-	t._check(_cells(r, "Bodega") == ["Bodega", "2 of 3", "$54/min", "$120 of $600"], "a business row: level, income a minute after upkeep, register (%s)" % [_cells(r, "Bodega")])
-	t._check(_cells(r, "Laundromat") == ["Laundromat", "1 of 3", "$75/min", "$0 of $1000"], "every business you own has a row")
+	t._check(_cells(r, "Tres Lunas Grocery") == ["Tres Lunas Grocery", "2 of 3", "$54/min", "$120 of $600"], "a business row: level, income a minute after upkeep, register (%s)" % [_cells(r, "Tres Lunas Grocery")])
+	t._check(_cells(r, "Bluebird Laundromat") == ["Bluebird Laundromat", "1 of 3", "$75/min", "$0 of $1000"], "every business you own has a row")
 	var owing := r.filter(func(x): return x.cells[0] == Ledger.OWED)
-	t._check(owing.size() == 1 and owing[0].cells[3] == "$72" and r.find(owing[0]) == r.find_custom(func(x): return x.cells[0] == "Laundromat") + 1,
+	t._check(owing.size() == 1 and owing[0].cells[3] == "$72" and r.find(owing[0]) == r.find_custom(func(x): return x.cells[0] == "Bluebird Laundromat") + 1,
 		"upkeep owed has its own line under the business that owes it, and no other (%s)" % [owing])
 	t._check(_cells(r, "Orchard St") == ["Orchard St", "100", "none", ""], "a zone you hold: its street, no code, its control, no push (%s)" % [_cells(r, "Orchard St")])
 	var twins := [{"id": "a", "name": "Hester Street", "corner": "Allen Street", "x": 1.0}, {"id": "b", "name": "Hester Street", "corner": "Allen Street", "x": 5.0},

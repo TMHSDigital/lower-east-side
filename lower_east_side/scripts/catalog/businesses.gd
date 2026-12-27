@@ -1,6 +1,7 @@
 extends RefCounted
 ## Every business the player can buy, as data. Ownership, saves, the waypoint and
 ## the results screen all key on `id`, so adding a business is one entry here.
+## `name` is what the player reads; `was` is only for old saves.
 ## `order` is the buying order the waypoint follows (each unlocks the next).
 ## `income` is dollars every `tick` seconds, before upkeep (world/upkeep.gd): the bodega pays
 ## for itself in about 14 minutes and the dearer ones in about 20, and everything you can own
@@ -9,14 +10,14 @@ extends RefCounted
 ## adds pays it back in about 25 minutes.
 
 const ALL: Array[Dictionary] = [
-	{"id": "bodega", "name": "BODEGA", "price": 600, "income": 14, "tick": 15.0, "cap": 400, "level2": 0.5,
-		"front_title": "DELI  GROCERY", "awning": Color(0.85, 0.65, 0.1), "board": Color(0.45, 0.06, 0.06),
+	{"id": "bodega", "name": "Tres Lunas Grocery", "was": "BODEGA", "price": 600, "income": 14, "tick": 15.0, "cap": 400, "level2": 0.5,
+		"front_title": "TRES LUNAS GROCERY", "awning": Color(0.85, 0.65, 0.1), "board": Color(0.45, 0.06, 0.06),
 		"stand": true, "sidewalk_sign": "", "order": 0},
-	{"id": "laundromat", "name": "LAUNDROMAT", "price": 1500, "income": 25, "tick": 15.0, "cap": 1000, "level2": 0.3,
-		"front_title": "LAUNDROMAT", "awning": Color(0.2, 0.45, 0.75), "board": Color(0.08, 0.18, 0.38),
+	{"id": "laundromat", "name": "Bluebird Laundromat", "was": "LAUNDROMAT", "price": 1500, "income": 25, "tick": 15.0, "cap": 1000, "level2": 0.3,
+		"front_title": "BLUEBIRD LAUNDROMAT", "awning": Color(0.2, 0.45, 0.75), "board": Color(0.08, 0.18, 0.38),
 		"stand": false, "sidewalk_sign": "", "order": 1},
-	{"id": "pizzeria", "name": "PIZZERIA", "price": 2500, "income": 42, "tick": 15.0, "cap": 2000, "level2": 0.3,
-		"front_title": "PIZZA", "awning": Color(0.75, 0.1, 0.1), "board": Color(0.12, 0.3, 0.14),
+	{"id": "pizzeria", "name": "Pizzeria Zagarella", "was": "PIZZERIA", "price": 2500, "income": 42, "tick": 15.0, "cap": 2000, "level2": 0.3,
+		"front_title": "PIZZERIA ZAGARELLA", "awning": Color(0.75, 0.1, 0.1), "board": Color(0.12, 0.3, 0.14),
 		"stand": false, "sidewalk_sign": "SLICE $1", "order": 2},
 ]
 
@@ -79,9 +80,9 @@ static func ids() -> Array[String]:
 		out.append(b.id)
 	return out
 
-## The id for a display name ("BODEGA"), or "" if none. Old saves stored names.
+## The id for the name a business has, or had in old saves ("BODEGA"), which stored names. "" if none.
 static func id_for_name(display: String) -> String:
 	for b in ALL:
-		if b.name == display.to_upper():
+		if display.to_upper() in [b.name.to_upper(), b.was]:
 			return b.id
 	return ""

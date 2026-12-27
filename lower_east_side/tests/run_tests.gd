@@ -962,7 +962,7 @@ func _test_register_full() -> void:
 	await process_frame
 	var said: Array[String] = []
 	var listen := func(t: String):
-		if "register is full" in t:
+		if "register at" in t and "is full" in t:
 			said.append(t)
 	state.toast.connect(listen)
 	biz.restore(true, 0)
@@ -970,7 +970,7 @@ func _test_register_full() -> void:
 	for i in ticks:
 		biz._process(biz.tick)
 	_check(biz.register == biz.register_cap and said.size() == 1, "a full register is announced once (%d toasts)" % said.size())
-	_check(said.size() == 1 and "bodega" in said[0] and "$%d" % biz.register_cap in said[0], "the toast names the business and the cap")
+	_check(said.size() == 1 and "Tres Lunas Grocery" in said[0] and "$%d" % biz.register_cap in said[0], "the toast names the business and the cap")
 	var cash_before: int = state.cash
 	biz.use(null)
 	for i in ticks:
@@ -1406,7 +1406,7 @@ func _test_pizzeria() -> void:
 	var results: CanvasLayer = load("res://scripts/results.gd").new()
 	results._build()
 	results.record = false
-	_check("Owned  Bodega, Pizzeria" in results.summary(), "the results screen lists the businesses owned")
+	_check("Owned  Tres Lunas Grocery, Pizzeria Zagarella" in results.summary(), "the results screen lists the businesses owned")
 	state.owned = {}
 	_check("Owned  none" in results.summary(), "a run with no business says so")
 	state.owned = saved_owned

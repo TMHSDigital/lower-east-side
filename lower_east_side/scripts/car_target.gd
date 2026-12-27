@@ -7,6 +7,7 @@ const Ground := preload("res://scripts/world/ground.gd")
 const Controls := preload("res://scripts/controls.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const StreetRules := preload("res://scripts/street_rules.gd")
+const Fence := preload("res://scripts/fence.gd")
 const Cars := preload("res://scripts/cars.gd")
 const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
 const LOOT := ["car stereo", "camcorder", "cassette player", "sunglasses case", "pager"]
@@ -108,9 +109,9 @@ func use(player) -> void:
 	var told := " Someone saw you!" if seen else ""
 	if alarm:
 		Art.sfx(get_tree(), "alert")
-		GameState.toast.emit("The alarm is going off! Grabbed a %s. Get it to the fence.%s" % [item, told])
+		GameState.toast.emit("The alarm is going off! Grabbed a %s. Get it to %s.%s" % [item, Fence.TITLE, told])
 	else:
-		GameState.toast.emit("Grabbed a %s. Take it to the fence.%s" % [item, told])
+		GameState.toast.emit("Grabbed a %s. Take it to %s.%s" % [item, Fence.TITLE, told])
 
 ## Where a hand goes in for the goods: the side window nearest to `who`.
 func _reach_in(who: Node) -> Vector3:

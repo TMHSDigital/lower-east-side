@@ -10,7 +10,7 @@ extends VBoxContainer
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const ProtectionPoint := preload("res://scripts/world/protection_point.gd")
 
-const NOTHING_OWNED := "You own nothing yet. Buy the bodega to start your empire."
+const NOTHING_OWNED := "You own nothing yet. Buy Tres Lunas Grocery to start your empire."
 const NO_BUSINESS := "No businesses yet."
 const NO_TURF := "You hold no turf yet."
 const OWED := "  Upkeep owed"
@@ -90,7 +90,7 @@ static func rows(snap: Dictionary) -> Array:
 		else:
 			out.append({"kind": &"head", "cells": ["", "Level", "After upkeep", "Register"]})
 			for b in biz:
-				out.append({"kind": &"row", "cells": [String(b.name).capitalize(), "%d of %d" % [b.level, BusinessCatalog.MAX_LEVEL],
+				out.append({"kind": &"row", "cells": [String(b.name), "%d of %d" % [b.level, BusinessCatalog.MAX_LEVEL],
 					"$%d/min" % b.per_min, "$%d of $%d" % [b.register, b.cap]]})
 				if int(b.get("owed", 0)) > 0:
 					out.append({"kind": &"owed", "cells": [OWED, "", "", "$%d" % int(b.owed)]})

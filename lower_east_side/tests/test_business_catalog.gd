@@ -36,5 +36,6 @@ static func run(t: SceneTree) -> void:
 	gs.reset()
 	gs.load_save({"owned": ["BODEGA", "LAUNDROMAT", "PIZZERIA"]})
 	t._check(gs.owned.has("bodega") and gs.owned.has("laundromat") and gs.owned.has("pizzeria") and gs.owned.size() == 3, "old display-name saves map to ids")
+	t._check(C.id_for_name("Tres Lunas Grocery") == "bodega" and C.id_for_name("somebody else") == "", "so does the name of today, and no other")
 	gs.owned = saved_owned
 	t._finished.append(GROUP)

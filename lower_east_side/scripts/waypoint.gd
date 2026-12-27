@@ -15,6 +15,7 @@ extends Control
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
+const Fence := preload("res://scripts/fence.gd")
 const Fit := preload("res://scripts/ui/fit.gd")
 const MAP_CLEAR_DIST := 10.0  # metres: a map waypoint this close is reached and cleared
 const COLLECT_AT := 100  # register cash worth walking back for...
@@ -259,12 +260,12 @@ func _process(_delta: float) -> void:
 		var spots: Array = places.get("tags", [])
 		what = "TAG A GATE (%d LEFT)" % spots.filter(func(s): return is_instance_valid(s) and not s.tagged).size()
 	elif target == "fence":
-		what = "SELL AT THE FENCE"
+		what = "SELL AT %s" % Fence.TITLE.to_upper()
 		if node.has_method("wanted") and player.carrying == node.wanted():
 			what += " (WANTED)"
 	elif not BusinessCatalog.by_id(target).is_empty():
 		var biz = places[target]
-		what = ("COLLECT AT THE %s" if biz.owned else "BUY THE %s") % biz.business_name
+		what = ("COLLECT AT %s" if biz.owned else "BUY %s") % biz.business_name.to_upper()
 	Fit.say(_label, "%s  %d m" % [what, roundi(dist)], 22, WIDE)
 	queue_redraw()
 

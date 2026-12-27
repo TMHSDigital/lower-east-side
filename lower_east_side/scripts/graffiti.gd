@@ -15,7 +15,7 @@ const StreetRules := preload("res://scripts/street_rules.gd")
 const Held := preload("res://scripts/held.gd")
 const SHADER := preload("res://shaders/graffiti.gdshader")
 
-const CREW := "NOVA"
+const CREW := "KRUMB"
 const SPOTS := 10  # spots a run gets, if the map has room for them
 const PAY_MIN := 40  # on the narrowest street with samples (9 m)...
 const PAY_MAX := 80  # ...up to a 16 m avenue like Delancey, where everybody sees it
@@ -49,11 +49,12 @@ const MAX_SEGS := 32  # the shader's stroke arrays
 
 ## The letters of the crew's name as strokes in a 1 x 1 box, y up.
 const GLYPHS := {
-	"N": [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
-	"O": [[0.3, 0, 0.7, 0], [0.7, 0, 1, 0.3], [1, 0.3, 1, 0.7], [1, 0.7, 0.7, 1],
-		[0.7, 1, 0.3, 1], [0.3, 1, 0, 0.7], [0, 0.7, 0, 0.3], [0, 0.3, 0.3, 0]],
-	"V": [[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
-	"A": [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.4, 0.78, 0.4]],
+	"K": [[0, 0, 0, 1], [0, 0.42, 1, 1], [0.32, 0.6, 1, 0]],
+	"R": [[0, 0, 0, 1], [0, 1, 0.65, 1], [0.65, 1, 0.95, 0.76], [0.95, 0.76, 0.65, 0.5], [0.65, 0.5, 0, 0.5], [0.5, 0.5, 1, 0]],
+	"U": [[0, 1, 0, 0.3], [0, 0.3, 0.3, 0], [0.3, 0, 0.7, 0], [0.7, 0, 1, 0.3], [1, 0.3, 1, 1]],
+	"M": [[0, 0, 0, 1], [0, 1, 0.5, 0.35], [0.5, 0.35, 1, 1], [1, 1, 1, 0]],
+	"B": [[0, 0, 0, 1], [0, 1, 0.65, 1], [0.65, 1, 0.92, 0.77], [0.92, 0.77, 0.65, 0.53], [0, 0.53, 0.65, 0.53],
+		[0.65, 0.53, 1, 0.27], [1, 0.27, 0.65, 0], [0.65, 0, 0, 0]],
 }
 ## The crew's styles: stroke radius, slant, how much the letters bounce, drips, colours.
 const STYLES := [
@@ -208,14 +209,14 @@ static func layout(style_index: int, variant: int) -> Dictionary:
 	var st: Dictionary = STYLES[style_index % STYLES.size()]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = variant
-	var lw := 0.9  # letter width
+	var lw := 0.73  # letter width
 	var lh := 1.15
-	var gap := 0.2
+	var gap := 0.22
 	var base := 0.45
 	var total := CREW.length() * lw + (CREW.length() - 1) * gap
 	var segs := PackedVector4Array()
 	var radii := PackedFloat32Array()
-	var r: float = st.r
+	var r: float = st.r * 0.85
 	var bounce: float = st.bounce
 	var slant: float = st.slant
 	for i in CREW.length():
