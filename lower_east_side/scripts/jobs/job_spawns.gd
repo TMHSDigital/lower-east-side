@@ -133,8 +133,8 @@ func _name_tag(g: Node3D, text: String, crew: String) -> void:
 	l.outline_size = 8
 	l.modulate = Color(CrewCatalog.by_id(crew).get("color", Color.WHITE)).lightened(0.4)
 	l.position = Vector3(0, NAME_HEIGHT, 0)
-	l.no_depth_test = false
-	l.render_priority = 4  # as in interactable.gd
+	l.no_depth_test = true  # ui/titles.gd hides it behind buildings, as in interactable.gd
+	l.render_priority = 4
 	l.outline_render_priority = 3
 	l.visibility_range_end = 45.0
 	l.add_to_group("titles")

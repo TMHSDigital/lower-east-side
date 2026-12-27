@@ -33,11 +33,14 @@ static func run(t: SceneTree) -> void:
 	var I = load("res://scripts/card_table.gd")
 	var table: Node3D = I.new()
 	t.root.add_child(table)
-	t._check(not table.label.no_depth_test, "an ordinary title hides behind buildings")
+	var spots: Node3D = load("res://scripts/fence.gd").new()
+	t.root.add_child(spots)
+	await _behind_a_wall(t, table.label, spots.label)
 	table.free()
+	spots.free()
 	var fence: Node3D = load("res://scripts/fence.gd").new()
 	t.root.add_child(fence)
-	t._check(fence.label.no_depth_test, "a landmark title shows through them")
+	t._check(fence.label.no_depth_test and fence.label.fixed_size, "a landmark title is drawn over everything")
 	fence.free()
 	hud.free()
 	player.free()
@@ -46,3 +49,29 @@ static func run(t: SceneTree) -> void:
 	gs.busts = saved[2]
 	gs._bust_grace = saved[3]
 	t._finished.append(GROUP)
+
+## An ordinary title is hidden whole by a building before it, but never cut by the wall beside it (it
+## turns to the camera, so half of it would be inside) and not hidden by a car. A landmark always shows.
+static func _behind_a_wall(t: SceneTree, plain: Label3D, landmark: Label3D) -> void:
+	var cam := Camera3D.new()
+	t.root.add_child(cam)
+	cam.position = Vector3(9500, 2, 10)
+	for l in [plain, landmark]:
+		l.global_position = Vector3(9500, 2, 0)
+	var Titles := load("res://scripts/ui/titles.gd")
+	var found := []
+	for c in [[Vector3(9500.4, 2, 5), Vector3(0.2, 6, 20), true], [Vector3(9500, 2, 5), Vector3(8, 6, 0.2), true], [Vector3(9500, 2, 5), Vector3(8, 6, 0.2), false]]:
+		var body: PhysicsBody3D = StaticBody3D.new() if c[2] else CharacterBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = c[1]
+		body.add_child(shape)
+		t.root.add_child(body)
+		body.global_position = c[0]
+		for i in 2:
+			await t.physics_frame
+		found.append([Titles.behind_wall(cam, plain), Titles.behind_wall(cam, landmark)])
+		body.free()
+	t._check(plain.no_depth_test, "a wall beside a title doesn't cut its words off")
+	t._check(found == [[false, false], [true, false], [false, false]], "a title is hidden by a building before it, not by a wall beside it or a car, and a landmark never (%s)" % [found])
+	cam.free()

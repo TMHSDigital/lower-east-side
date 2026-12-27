@@ -41,7 +41,9 @@ func setup(title: String, color: Color, size := Vector3(1, 1, 1)) -> void:
 	if f:
 		label.font = f
 	label.position.y = size.y + 1.4
-	label.no_depth_test = false  # titles hide behind buildings; landmarks show through (#67)
+	# It turns to the camera, so seen along a wall half of it is inside the wall. So it is drawn
+	# over everything, and ui/titles.gd hides it whole while a building is before it (#67).
+	label.no_depth_test = true
 	label.render_priority = 4  # over the painted words of a shop sign or a street name behind it...
 	label.outline_render_priority = 3  # ...with its outline, which lay under them
 	label.add_to_group("titles")  # ui/titles.gd keeps them from lying on each other
@@ -52,7 +54,8 @@ func setup(title: String, color: Color, size := Vector3(1, 1, 1)) -> void:
 
 ## For the places you walk to from afar (the businesses, the fence): the title keeps
 ## the same size on screen at any distance, so it reads from across the street, and
-## shows from farther off (#66). Other labels shrink with distance as usual.
+## shows from farther off, also through buildings (#66, #67). Other labels shrink with distance
+## as usual and hide behind buildings.
 const LANDMARK_PIXEL := 0.0011  # with fixed_size: about 26 px a line at 1600x900
 const LANDMARK_RANGE := 90.0
 
@@ -70,7 +73,6 @@ func set_landmark(on: bool) -> void:
 	label.visibility_range_begin = 2.5 if on else 3.0
 	label.visibility_range_end = LANDMARK_RANGE if on else 45.0
 	label.modulate = _landmark_tint if on else Color(1, 1, 1)
-	label.no_depth_test = on
 
 func prompt(_player) -> String:
 	return ""

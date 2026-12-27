@@ -5,6 +5,8 @@ extends Node
 ## shop's sign close by. The one that matters most stays where it is: where the arrow points
 ## first, then the nearest. Another in its way moves up or down a little to where there is room,
 ## and fades out while there is none.
+## They are drawn over whatever is near them, so that a wall never cuts one in half. One with a
+## building before it is hidden whole here, unless it is a landmark (interactable.gd).
 ## hud.gd makes one of these.
 
 const EVERY := 0.1  # seconds between looks
@@ -16,6 +18,7 @@ const SLIDE := 8.0  # ...and how quickly it gets there, per second
 const SIGN_NEAR := 22.0  # meters: farther off a shop's sign is too small to matter
 const PLATE_NEAR := 45.0  # the same for a street's name plate
 const BEHIND := 4.0  # meters behind a sign from which a title makes way for it
+const WALLS := 1 | 8  # what hides a title: buildings, and the decks overhead (Waterfront.OVERHEAD)
 
 var hud: CanvasLayer
 var _t := 0.0
@@ -49,6 +52,7 @@ func look() -> void:
 		return
 	var from := cam.global_position
 	var all: Array = []  # [how far, label, where on the screen]
+	var hidden: Array[Label3D] = []
 	for l: Label3D in get_tree().get_nodes_in_group("titles"):
 		if l.text == "" or not l.is_visible_in_tree():
 			continue
@@ -56,7 +60,12 @@ func look() -> void:
 		if d > l.visibility_range_end + l.visibility_range_end_margin or d < l.visibility_range_begin:
 			continue
 		var r := on_screen(cam, l)
-		if r.size.x > 0.0:
+		if r.size.x <= 0.0:
+			if not l.fixed_size:  # it may come into the picture behind a wall: no flash of it there
+				_show(l, 0.0)
+		elif behind_wall(cam, l):
+			hidden.append(l)
+		else:
 			all.append([0.0 if _is_goal(l) else d, l, r, d])
 	all.sort_custom(func(a, b): return a[0] < b[0])
 	var taken: Array = _taken(cam)
@@ -80,6 +89,27 @@ func look() -> void:
 		if old == null:  # just come into range: no flash of it first
 			_show(l, 1.0 if room else 0.0)
 			l.offset.y = _aside.get(l, 0.0)
+	for l in hidden:
+		_want[l] = false
+		if not was.has(l):
+			_show(l, 0.0)
+
+## Whether a building stands between the camera and the middle of a title. Cars and people don't
+## count, and landmarks (the ones of fixed size) show through everything.
+static func behind_wall(cam: Camera3D, l: Label3D) -> bool:
+	if l.fixed_size:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, l.global_position, WALLS)
+	var but: Array[RID] = []
+	for i in 4:  # past a few cars, no more
+		q.exclude = but
+		var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			return false
+		if hit.collider is StaticBody3D:
+			return true
+		but.append(hit.rid)
+	return false
 
 ## How far down (or up, below 0) a title has to go to touch none of `others`; INF when that is too far.
 static func room_for(r: Rect2, others: Array) -> float:

@@ -20,6 +20,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Pay phones have a back, padded sides, a directory on its shelf and instructions, and are no longer hollow from behind.
 - Street lamps stand between two shops rather than before one, and doors keep away from them.
 - Walkers go around sign posts and lamps at the corners, and nothing is put out on the curb where they walk.
+- The names that float over places, like a gate to tag or a shop for sale, are no longer cut in half by the wall when you see them from the side.
 - Shops that were walled in by the house next door are gone: every shop with a sign can be reached.
 - The game stops its sounds before it closes, and somebody at a table on the sidewalk no longer causes an error when a car near them drives off for good.
 - The game has its own icon, on the exe, in the window and in the taskbar: two street signs that cross, against an evening sky.
