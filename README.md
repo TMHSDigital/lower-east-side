@@ -260,6 +260,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`world/waterfront.gd`](lower_east_side/scripts/world/waterfront.gd), [`catalog/waterfront.gd`](lower_east_side/scripts/catalog/waterfront.gd) | The river side: promenade, railing, water and far shore, the three bridges, the raised FDR, the barriers and the footbridges; where they go, as data |
 | [`pigeons.gd`](lower_east_side/scripts/pigeons.gd) | Flocks of pigeons that peck, scatter from runners, cars, chases and crimes, and land again; one MultiMesh, animated by `shaders/pigeon.gdshader` |
 | [`weather.gd`](lower_east_side/scripts/weather.gd) | Rain showers: streaks, wet streets, greyer light and the rain sound |
+| [`leave.gd`](lower_east_side/scripts/leave.gd) | Closes the game: stops every sound first |
 | [`pause_menu.gd`](lower_east_side/scripts/pause_menu.gd) | Pause menu, settings and key rebinding |
 | [`world/upkeep.gd`](lower_east_side/scripts/world/upkeep.gd) | The businesses' daily bills |
 | [`ui/ledger.gd`](lower_east_side/scripts/ui/ledger.gd) | The ledger tab in the pause menu: businesses, turf, protection and totals |

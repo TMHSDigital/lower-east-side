@@ -211,6 +211,10 @@ static func _keeper(t: SceneTree, root: Node3D, k: Node3D) -> void:
 		await t.physics_frame
 		var keeper = k.keepers[-1]
 		var home: Vector3 = keeper.who.global_position
+		var gone := Node3D.new()  # a car that traffic took away a moment ago
+		k.cars = [gone]
+		gone.free()
+		t._check(keeper._danger() == null, "%s: a car that is gone is no danger" % path.get_file())
 		var car: Node3D = DrivableCar.new()
 		car.position = Vector3(X0 + 42, 0, 0.1)
 		car.rotation.y = PI * 0.5

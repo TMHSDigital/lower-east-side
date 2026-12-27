@@ -7,6 +7,7 @@ extends CanvasLayer
 ## own and what it makes. The title screen's Settings opens this panel too, without
 ## the tabs, the run's buttons or a pause (open_settings).
 
+const Leave := preload("res://scripts/leave.gd")
 const Credits := preload("res://scripts/ui/credits.gd")
 const Settings := preload("res://scripts/settings.gd")
 const QuietRun := preload("res://scripts/quiet_run.gd")
@@ -470,7 +471,7 @@ func quit_to_title() -> void:
 # Leaving itself, on its own so that tests can stay.
 
 func _quit_now() -> void:
-	get_tree().quit()
+	Leave.quit(get_tree())
 
 func _start_over() -> void:
 	GameState.new_run(is_inside_tree())

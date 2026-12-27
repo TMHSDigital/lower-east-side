@@ -97,10 +97,12 @@ func _settle() -> void:
 ## The car that is about to be where they stand: [it, its way], or null.
 func _danger() -> Variant:
 	var at := who.global_position
-	for c: Node3D in knocks.cars:
+	for c in knocks.cars:
+		if not is_instance_valid(c):  # traffic takes cars away at any time
+			continue
 		var v: Vector3 = knocks.speed_of(c)
 		var spd := v.length()
-		var off := at - c.global_position
+		var off: Vector3 = at - c.global_position
 		off.y = 0.0
 		if spd < 0.6 or off.length() > spd * SEES + 4.5:
 			continue
@@ -130,7 +132,7 @@ func _wall(at: Vector3, by: Vector3) -> bool:
 	return not who.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + by, 1 | 32 | Waterfront.LOW_WALL, knocks.not_solid())).is_empty()
 
 func _cars_near() -> bool:
-	return knocks.cars.any(func(c): return c.global_position.distance_to(place.global_transform * home.origin) < NEAR \
+	return knocks.cars.any(func(c): return is_instance_valid(c) and c.global_position.distance_to(place.global_transform * home.origin) < NEAR \
 		and (knocks.speed_of(c).length() > 0.6 or c.global_position.distance_to(place.global_transform * home.origin) < 3.4))
 
 ## On the way to a spot: true once they are there.

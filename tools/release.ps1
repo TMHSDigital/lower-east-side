@@ -202,8 +202,8 @@ function Invoke-Quiet([string]$Exe, [string[]]$Arguments, [string]$Label, [strin
 		if ($ended) { $p.WaitForExit() } else { & taskkill /PID $p.Id /T /F *> $null; $null = $p.WaitForExit(5000) }
 		$log = @(Get-Content $out) + @(Get-Content $err)
 		$log | Where-Object { $_ -match $Show } | Write-Host
-		# The engine now and then lists a few resources as still in use while it shuts down, after
-		# everything has run. That says nothing about the game, so it is shown but is no failure.
+		# A sound cut off by the end of the program is listed as a resource still in use. The game stops
+		# its sounds before it closes (scripts/leave.gd); should one slip through, it is shown but is no failure.
 		$leftover = '^ERROR: \d+ resources still in use at exit'
 		$log | Where-Object { $_ -match $leftover } | Write-Host
 		$errors = @($log | Where-Object { $_ -match '^\s*(SCRIPT ERROR|SHADER ERROR|USER ERROR|ERROR|Parse Error)\b' -and $_ -notmatch $leftover })

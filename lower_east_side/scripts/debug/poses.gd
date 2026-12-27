@@ -95,7 +95,7 @@ static func place_fighter(dt: Node, dist := 3.0, clear := 4.0, opts := {}, turn 
 static func _shoot(dt: Node) -> void:
 	if dt.switches.has("--screenshot"):
 		dt.get_viewport().get_texture().get_image().save_png(dt.switches["--screenshot"])
-		dt.get_tree().quit()
+		dt.quit_fn.call(0)
 
 ## Views of the map itself, by pose: {at: map metres, look: map direction} stands the player
 ## on the nearest wide-street sidewalk, looking that way; {stand, look} on that very spot,

@@ -28,6 +28,7 @@ extends Node3D
 ##   debug/           autotest, screenshot poses (debug builds only)
 ## and one script per hustle, business and piece of street life; the README lists them.
 
+const Leave := preload("res://scripts/leave.gd")
 const BusinessCatalog := preload("res://scripts/catalog/businesses.gd")
 const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Creator := preload("res://scripts/creator/creator.gd")
@@ -424,6 +425,11 @@ static func saved_item(d: Dictionary) -> String:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_run()
+		Leave.quit(get_tree())
+	elif what == NOTIFICATION_ENTER_TREE:
+		get_tree().auto_accept_quit = false  # closing the window saves and hushes first
+	elif what == NOTIFICATION_EXIT_TREE:
+		get_tree().auto_accept_quit = true
 
 func _load_local() -> String:
 	return local_map([BUNDLED_PATH, cache_path()])
@@ -926,7 +932,7 @@ func _open_title() -> void:
 		var menu = get_tree().get_first_node_in_group("pause_menu")
 		if menu:
 			menu.open_settings(title.settings_closed))
-	title.quit_chosen.connect(func(): get_tree().quit())
+	title.quit_chosen.connect(func(): Leave.quit(get_tree()))
 	print("TITLE shown save=%s" % _has_save)
 
 ## Once the city and its people are in place behind the title: hold the run still (the

@@ -105,4 +105,4 @@ func _files(dir: String) -> PackedStringArray:
 
 func _end(why: String) -> void:
 	print("CHECK OK" if why == "" else "CHECK FAILED: " + why)
-	get_tree().quit(0 if why == "" else 1)
+	load("res://scripts/leave.gd").quit(get_tree(), 0 if why == "" else 1)

@@ -44,6 +44,7 @@ extends Node
 ## main.gd loads this script only when switches.gd finds a switch, and it finds none in
 ## a release build, which leaves this whole folder out (export_presets.cfg).
 
+const Leave := preload("res://scripts/leave.gd")
 const Autotest := preload("res://scripts/debug/autotest.gd")
 const Bench := preload("res://scripts/debug/bench.gd")
 const Glare := preload("res://scripts/debug/glare.gd")
@@ -71,7 +72,7 @@ var _glare: Glare
 ## well inside CI's 300 s limit, rather than being killed without a reason.
 const WATCHDOG_SECS := 240.0
 ## How a check run ends; tests swap it for a recorder.
-var quit_fn: Callable = func(code: int): get_tree().quit(code)
+var quit_fn: Callable = func(code: int): Leave.quit(get_tree(), code)
 var _done := false  # a check run quits once, whatever calls finish again
 var _step := "start"  # the last step the autotest logged, for the watchdog
 var _errors: ErrorCatcher
@@ -187,7 +188,7 @@ func _process(_delta: float) -> void:
 	_shot_frames += 1
 	if _shot_frames == 160:
 		get_viewport().get_texture().get_image().save_png(switches["--screenshot"])
-		get_tree().quit()
+		Leave.quit(get_tree())
 
 func probe_sign(fronts: Array) -> void:
 	# SIGNPROBE: stand back from one shop sign, facing it.
