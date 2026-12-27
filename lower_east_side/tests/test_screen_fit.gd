@@ -123,11 +123,10 @@ static func _titles_make_way(t: SceneTree) -> void:
 		i.make_landmark(4.0)
 		all.append(i)
 	await t.process_frame
-	var sign: Label3D = load("res://scripts/signs.gd")._shop_sign({"text": "NAIL SALON", "xz": Vector2.ZERO, "n": Vector2.DOWN, "yaw": 0.0})
+	var signs: Array = load("res://scripts/world/shop_front.gd").materials()
 	var over: Label3D = all[0].label
-	t._check(mini(over.render_priority, over.outline_render_priority) > maxi(sign.render_priority, sign.outline_render_priority),
+	t._check(mini(over.render_priority, over.outline_render_priority) > signs.map(func(m): return m.render_priority).max(),
 		"a title is drawn over a shop sign behind it, its outline too")
-	sign.free()
 	var titles: Node = load("res://scripts/ui/titles.gd").new()
 	t.root.add_child(titles)
 	titles._process(0.0)
@@ -145,6 +144,25 @@ static func _titles_make_way(t: SceneTree) -> void:
 	t._check(titles.room_for(r, []) == 0.0 and titles.room_for(r, [Rect2(90, 110, 80, 60)]) < 0.0, "up, where that is nearer")
 	t._check(not is_finite(titles.room_for(r, [Rect2(0, 0, 300, 600)])), "and gone where there is no room")
 	way.free()
+	# A landmark behind a house goes up, over the shops of that house.
+	var house := StaticBody3D.new()
+	house.add_child(CollisionShape3D.new())
+	house.get_child(0).shape = BoxShape3D.new()
+	house.get_child(0).shape.size = Vector3(60, 30, 1)
+	t.root.add_child(house)
+	house.global_position = Vector3(9000, 15, cam.global_position.z - 12.0)
+	await t.physics_frame
+	await t.physics_frame
+	var behind: Label3D = all[1].label
+	behind.offset.y = 0.0
+	var there: Rect2 = titles.on_screen(cam, behind)
+	var higher: float = titles.lift(cam, behind, there)
+	var shops := cam.unproject_position(Vector3(behind.global_position.x, titles.OVER_SHOPS, house.global_position.z + 0.5)).y
+	t._check(higher < 0.0 and (there.end.y + higher <= shops + 12.0 or there.position.y + higher <= titles.FROM_TOP + 0.1), "a landmark behind a house is over its shops, not among them (%.0f px up)" % higher)
+	house.free()
+	await t.physics_frame
+	await t.physics_frame
+	t._check(titles.lift(cam, behind, there) == 0.0, "and stays put with nothing in between")
 	titles.free()
 	cam.free()
 	for i in all:

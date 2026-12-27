@@ -6,7 +6,8 @@ extends Node
 ## first, then the nearest. Another in its way moves up or down a little to where there is room,
 ## and fades out while there is none.
 ## They are drawn over whatever is near them, so that a wall never cuts one in half. One with a
-## building before it is hidden whole here, unless it is a landmark (interactable.gd).
+## building before it is hidden whole here, unless it is a landmark (interactable.gd): that one goes
+## up, over the shops of the house it shows through, or it would seem to be the name of one of them.
 ## hud.gd makes one of these.
 
 const EVERY := 0.1  # seconds between looks
@@ -18,6 +19,8 @@ const SLIDE := 8.0  # ...and how quickly it gets there, per second
 const SIGN_NEAR := 22.0  # meters: farther off a shop's sign is too small to matter
 const PLATE_NEAR := 45.0  # the same for a street's name plate
 const BEHIND := 4.0  # meters behind a sign from which a title makes way for it
+const OVER_SHOPS := 4.6  # meters: higher than any shop's sign
+const FROM_TOP := 60.0  # pixels under the edge of the screen a title that goes up stops
 const WALLS := 1 | 8  # what hides a title: buildings, and the decks overhead (Waterfront.OVERHEAD)
 
 var hud: CanvasLayer
@@ -66,7 +69,8 @@ func look() -> void:
 		elif behind_wall(cam, l):
 			hidden.append(l)
 		else:
-			all.append([0.0 if _is_goal(l) else d, l, r, d])
+			var up := lift(cam, l, r)
+			all.append([0.0 if _is_goal(l) else d, l, Rect2(r.position + Vector2(0, up), r.size), d, up])
 	all.sort_custom(func(a, b): return a[0] < b[0])
 	var taken: Array = _taken(cam)
 	var signs := _signs(cam) if not all.is_empty() else []
@@ -84,7 +88,7 @@ func look() -> void:
 		var room := is_finite(by)
 		if room:
 			taken.append(Rect2(r.position + Vector2(0, by), r.size))
-			_aside[l] = -by * _size_of(l).y / r.size.y
+			_aside[l] = -(by + e[4]) * _size_of(l).y / r.size.y
 		_want[l] = room
 		if old == null:  # just come into range: no flash of it first
 			_show(l, 1.0 if room else 0.0)
@@ -97,19 +101,31 @@ func look() -> void:
 ## Whether a building stands between the camera and the middle of a title. Cars and people don't
 ## count, and landmarks (the ones of fixed size) show through everything.
 static func behind_wall(cam: Camera3D, l: Label3D) -> bool:
-	if l.fixed_size:
-		return false
+	return not l.fixed_size and wall_before(cam, l) != Vector3.INF
+
+## Where the first building between the camera and the middle of a title is; Vector3.INF if there is none.
+static func wall_before(cam: Camera3D, l: Label3D) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(cam.global_position, l.global_position, WALLS)
 	var but: Array[RID] = []
 	for i in 4:  # past a few cars, no more
 		q.exclude = but
 		var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
 		if hit.is_empty():
-			return false
+			return Vector3.INF
 		if hit.collider is StaticBody3D:
-			return true
+			return hit.position
 		but.append(hit.rid)
-	return false
+	return Vector3.INF
+
+## How far up (below 0) a landmark at `r` goes to clear the shops of a house before it, in pixels.
+static func lift(cam: Camera3D, l: Label3D, r: Rect2) -> float:
+	if not l.fixed_size:
+		return 0.0
+	var wall := wall_before(cam, l)
+	if wall == Vector3.INF or Vector2(wall.x - l.global_position.x, wall.z - l.global_position.z).length() < 3.0:  # its own house
+		return 0.0
+	var to := cam.unproject_position(Vector3(wall.x, OVER_SHOPS, wall.z)).y - r.size.y
+	return minf(maxf(to, FROM_TOP) - r.position.y, 0.0)
 
 ## How far down (or up, below 0) a title has to go to touch none of `others`; INF when that is too far.
 static func room_for(r: Rect2, others: Array) -> float:
@@ -151,7 +167,7 @@ func _taken(cam: Camera3D) -> Array:
 ## The shop signs and street name plates close enough to read: [how far, where on the screen].
 func _signs(cam: Camera3D) -> Array:
 	var out := []
-	for g in [["shop_sign", SIGN_NEAR], ["street_sign_text", PLATE_NEAR]]:
+	for g in [["street_sign_text", PLATE_NEAR]]:
 		for l: Label3D in get_tree().get_nodes_in_group(g[0]):
 			var d := cam.global_position.distance_to(l.global_position)
 			if d > g[1] or (l.billboard == BaseMaterial3D.BILLBOARD_DISABLED and l.global_basis.z.dot(cam.global_position - l.global_position) < 0.0):

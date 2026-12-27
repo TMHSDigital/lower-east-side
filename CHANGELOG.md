@@ -8,8 +8,26 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ### On the street
 
-- Ludlow Street between Rivington and Delancey has shops with names of their own now, and no two signs are alike: painted boards, light boxes, awnings, a banner, a name on a gate, and a corner store that never needed a sign. Posters, price cards and concert bills hang in the windows, and the apartment doors have names and numbers.
-- Some vans and trucks belong to other companies.
+- Every shop in the neighborhood has a name of its own now, about two hundred names in all: painted boards, light boxes, awnings, banners, letters on the glass or on the gate, and a few that never needed a sign. The same street looks the same every time you come back.
+- Posters, price cards, sale signs, phone card ads and concert bills hang in the windows. Never on a gate that is down.
+- Two shops of one trade no longer stand side by side, and a lit sign says what is under it: no more BILLIARDS over a record store. There are bars now, with the BAR sign over them.
+- Tattoo shops have no sign, only a drawing in the window. It was against the law then.
+- Apartment houses have front doors with numbers that go up along the street, and some have a name in the stone.
+- Stores that stand empty have their gates down instead of an open shop nobody owns.
+- The ladders of the fire escapes are drawn up higher and no longer hang in front of the signs.
+- More vans and trucks belong to different companies.
+
+### Names
+
+- The places you can buy have names, on the street, on the map and in every message: Tres Lunas Grocery, Bluebird Laundromat and Pizzeria Zagarella. The fence works out of Goldfinch Pawn & Gold.
+- The graffiti crew is called KRUMB now, and that is what you spray. Gates you tagged before stay tagged.
+- The pay phones belong to Nickel Tel.
+- Your saves keep working: money, places you own and tagged gates are all still there.
+
+### Also changed
+
+- The floating names you see through houses, such as LOCKUP, sit above the shop fronts in between now and no longer look like the name of somebody else's shop.
+- Coffee comes in plain paper cups, without the sleeves of later years.
 
 ## [0.2.0] - 2026-12-27
 

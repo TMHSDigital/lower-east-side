@@ -8,7 +8,7 @@ const Controls := preload("res://scripts/controls.gd")
 func _ready() -> void:
 	setup("LOCKUP\nstash", Color(0.6, 0.75, 0.9), Vector3(1.0, 2.1, 0.3))
 	marker.visible = false
-	make_landmark(3.6, Color(0.75, 0.9, 1.0))
+	make_landmark(5.4, Color(0.75, 0.9, 1.0))  # over the signs of the shops beside it
 	add_to_group("safe_spots")
 	_build_door()
 
