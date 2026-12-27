@@ -6,25 +6,46 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
-- Cars knock over what stands on the sidewalk instead of driving through it: pay phones, mailboxes, newspaper boxes, parking meters, trash cans, benches and old furniture go flying, with a crash to match. Each hit costs a little speed and, at speed, a little of the car. Traffic and patrol cars do it too.
-- Lamp posts and street signs bend when a car hits them, the light of the lamp goes with it, and a broken hydrant sends up a fountain.
-- What was knocked over stays where it landed for a while. You can climb over it, people walk around it, and it is back in its place once you have moved on.
+## [0.2.0] - 2026-12-27
+
+Streets that feel alive: cars send what stands on the sidewalk flying, shop fronts have doors, there are people behind the windows, and a lot more has been thrown out on the curb.
+
+### Driving
+
+- Cars knock over what stands on the sidewalk instead of driving through it. Pay phones, mailboxes, newspaper boxes, parking meters, trash cans, benches and old furniture go flying, with a crash to match. Each hit costs a little speed and, if you're fast, dents the car a little. Traffic and patrol cars do it too.
+- Lamp posts and street signs bend when a car hits them, and a broken hydrant sends up a fountain.
+- What you knocked over stays where it landed for a while. You can climb over it, people walk around it, and it is back in its place some time after you have moved on.
 - People who work on the sidewalk jump out of the way of a car, then come back and set up their table again.
-- Every shop has a door now: aluminum and glass at the taqueria, painted wood at the bakery, steel with bars at the liquor store, two leaves at the big ones. A card behind the glass says whether it is open, and trash cans, meters and the like no longer stand right in front of it.
-- There are people in the shops: somebody in an apron behind the counter of the deli, a pharmacist in white, a barber at work on somebody in a cape, and now and then a customer or two. Shops have cash registers, and barbers real chairs.
-- Travel agencies have posters on the walls, tattoo parlors sheets of designs, and check cashers tellers' windows.
-- There is more thrown out on the streets: crates in several colors stacked before the groceries and liquor stores, broken chairs, bed frames, microwaves, dressers with their drawers gone, bundles of cardboard and newspapers, litter along the curb, a dumpster here and there, and heaps in the gaps between houses. Sofas and mattresses come in different colors. Cars knock all of it over, too.
-- Awnings hang higher and no longer cover the top of a door, and two houses that share a storefront have one door between them instead of two side by side.
-- Trash bags, heaps and old furniture can be made out at night, also where no street lamp reaches.
-- The washers in laundromats have real doors with the wash turning behind the glass, furniture stores show proper sofas with lamps and pictures over them, and the people in the shops are sharper.
-- Pay phones have a back, padded sides, a directory on its shelf and instructions, and are no longer hollow from behind.
-- Street lamps stand between two shops rather than before one, and doors keep away from them.
-- Pay phones, mailboxes and old furniture no longer stand inside a street lamp.
-- Walkers go around sign posts and lamps at the corners, and nothing is put out on the curb where they walk.
+
+### Shops
+
+- Shop fronts have doors now: aluminum and glass at the taqueria, painted wood at the bakery, steel with bars at the liquor store, two leaves at the big ones. A card behind the glass says whether the shop is open. Most are still only to look at: you can go into the same places as before.
+- There are people inside: somebody in an apron behind the counter of the deli, a pharmacist in white, a barber at work, and now and then a customer or two.
+- There is more to see through the windows: cash registers, washers with the wash turning, barber chairs, sofas and lamps in the furniture stores, travel posters, sheets of tattoo designs, and tellers' windows where checks are cashed.
+- Every shop with a sign can be reached. Some used to be walled in by the house next door.
+
+### On the street
+
+- Much more is thrown out: crates before the groceries and liquor stores, broken chairs, bed frames, microwaves, dressers without drawers, bundles of cardboard and newspapers, litter along the curb, a dumpster here and there, and heaps in the gaps between houses. Sofas and mattresses come in different colors.
+- Trash bags and old furniture can be made out at night, also where no street lamp reaches.
+- Pay phones look like pay phones from every side, with a directory on the shelf.
+- People walk around lamps and sign posts instead of through them, and pay phones, mailboxes and furniture no longer stand inside a lamp.
+
+### Also new
+
 - The names that float over places, like a gate to tag or a shop for sale, are no longer cut in half by the wall when you see them from the side.
-- Shops that were walled in by the house next door are gone: every shop with a sign can be reached.
-- The game stops its sounds before it closes, and somebody at a table on the sidewalk no longer causes an error when a car near them drives off for good.
-- The game has its own icon, on the exe, in the window and in the taskbar: two street signs that cross, against an evening sky.
+- The game has its own icon: two street signs that cross, against an evening sky.
+
+### Known problems
+
+- Now and then two cars in traffic drive partly into each other.
+- Here and there a street lamp still stands right in front of a shop door.
+- Shops of the same kind can look alike inside, and the people in them look flat from very close.
+- The street may still flicker in places while you run. The main cause is fixed, but we aren't sure it was the only one.
+- The arrow never leads to the dice game or to Lenny's package runs, and the map doesn't show the card game, the dice or the gates to tag.
+- There is one volume for everything, no setting for bigger text, and the game is in English only.
+- It hasn't been tried on many computers. If it runs slowly, turn on Low graphics in the settings.
+- There is one rival crew so far, and no ending yet.
 
 ## [0.1.0] - 2026-12-26
 

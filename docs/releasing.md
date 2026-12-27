@@ -10,7 +10,7 @@ A release on GitHub is a number, a tag and notes. The Windows build is **never**
 
 You need Windows and PowerShell 7, on a clean `main` that is the same as on GitHub.
 
-1. `./tools/release.ps1 -Prepare 0.2.0` sets the version and moves the Unreleased entries under it. It refuses if something isn't right, and commits nothing. (0.1.0 is prepared already: start at step 3.)
+1. `./tools/release.ps1 -Prepare 0.2.0` sets the version and moves the Unreleased entries under it. It refuses if something isn't right, and commits nothing.
 2. Read the changes with `git diff`, commit both files and push `main`.
 3. Wait until the tests on `main` have passed. To be sure of the rest, start the **Release** workflow by hand on `main` (Actions, Release, Run workflow): that is a dry run, which does everything except create the release. That last step is rehearsed against GitHub, with the same script (`tools/publish.ps1`) and nothing created.
 4. Tag the commit and push the tag. This is what starts the release:
