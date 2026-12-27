@@ -32,6 +32,7 @@ const OPEN := 128  # added to a kind: always open, as in the shader
 const EMPTY := 64  # and this: nobody to be seen in it
 
 const SHUT := 32  # and this: its gate is down
+const NAMED := SHUT + EMPTY  # its gate is down with a name painted on it: no big piece goes there
 const NARROW := 3.3  # meters: the least a building has of a front it shares for a shop there
 const GATES := 0.52  # the share of the fronts whose gate is up, as in the shader
 
@@ -242,7 +243,7 @@ static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, ow
 	for h in empty:
 		at.append([h.xz, SHUT])
 	for f in fronts:
-		at.append([f.xz, int(KINDS.get(f.text, 0)) + (SHUT if f.get("shut", false) else 0)])
+		at.append([f.xz, int(KINDS.get(f.text, 0)) + (0 if not f.get("shut", false) else NAMED if f.look.how == "paint" else SHUT)])
 	for o in own:
 		var mine := own_fronts(shop_edges, [o])
 		mine.sort_custom(func(a, b): return a[0].distance_squared_to(o[0]) < b[0].distance_squared_to(o[0]))

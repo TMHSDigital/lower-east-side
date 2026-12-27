@@ -10,6 +10,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 - Every shop in the neighborhood has a name of its own now, about two hundred names in all: painted boards, light boxes, awnings, banners, letters on the glass or on the gate, and a few that never needed a sign. The same street looks the same every time you come back.
 - Posters, price cards, sale signs, phone card ads and concert bills hang in the windows. Never on a gate that is down.
+- A gate with the shop's name painted on it has no big graffiti piece behind the name, so you can read it.
 - Two shops of one trade no longer stand side by side, and a lit sign says what is under it: no more BILLIARDS over a record store. There are bars now, with the BAR sign over them.
 - Tattoo shops have no sign, only a drawing in the window. It was against the law then.
 - Apartment houses have front doors with numbers that go up along the street, and some have a name in the stone.

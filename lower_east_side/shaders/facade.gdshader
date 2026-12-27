@@ -403,6 +403,7 @@ void fragment() {
 			kind -= empty ? EMPTY : 0;
 			bool down = kind >= SHUT;  // the fronts with a shop: signs.gd says whose gate is down
 			kind -= down ? SHUT : 0;
+			bool named = down && empty;  // the shop's name is painted on the gate: signs.gd
 			for (int i = 0; i < 5; i++) {
 				open = open || distance(middle, open_shops[i]) < 1.0;
 			}
@@ -449,7 +450,7 @@ void fragment() {
 						vec4 g = vec4(0.0);
 						float wide = mix(2.6, 4.4, hash(vec2(id6, 6.6)));
 						vec2 at = vec2(((fx6 - 0.53) * 6.0) / wide + 0.5, (1.35 - v) / wide + 0.5);
-						if (r < 0.55) {
+						if (r < 0.55 && !named) {
 							g = spray(floor(r / 0.55 * 8.0), at);
 						}
 						vec4 tag = spray(8.0 + floor(hash(vec2(id6, seed + 7.0)) * 8.0), vec2((fx6 - 0.1) * 6.0 / 2.6 - hash(vec2(id6, 3.0)), (2.3 - v) / 2.6));

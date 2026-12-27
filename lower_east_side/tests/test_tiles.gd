@@ -188,7 +188,7 @@ static func _live(t: SceneTree, cb, city: Node3D) -> void:
 	Signs.stock(mat, fronts, cb.shop_edges)
 	var goods: Image = mat.get_shader_parameter("shop_kinds").get_image()
 	var from: Vector2 = mat.get_shader_parameter("kinds_from")
-	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text] + (Signs.SHUT if f.shut else 0))
+	var odd := fronts.filter(func(f): return goods.get_pixelv(Vector2i(((f.xz - from) / Signs.KIND_CELL).floor())).r8 != Signs.KINDS[f.text] + (0 if not f.shut else Signs.NAMED if f.look.how == "paint" else Signs.SHUT))
 	t._check(odd.size() * 100 <= fronts.size(), "the windows know their signs (%d of %d don't)" % [odd.size(), fronts.size()])
 	# A place of the game's own has its goods in every window it took the sign from, whichever
 	# part of a storefront it stands before.

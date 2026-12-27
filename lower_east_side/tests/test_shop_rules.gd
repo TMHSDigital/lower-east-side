@@ -148,6 +148,28 @@ static func _gates(t: SceneTree, b, fronts: Array, bare: Array) -> void:
 	var told := func(p: Vector2) -> int: return img.get_pixelv(Vector2i(((p - from) / Signs.KIND_CELL).floor())).r8
 	var odd := bare.filter(func(f): return told.call(f.xz) & Signs.SHUT == 0)
 	t._check(odd.size() <= bare.size() * 0.02, "a store without a shop has its gate down (%d of %d haven't)" % [odd.size(), bare.size()])
+	# A name painted on a gate and a big piece of graffiti on the same one can't be read, either of them.
+	t._check(code.contains("EMPTY = %d" % Signs.EMPTY) and code.contains("bool named = down && empty;") and code.contains("if (r < 0.55 && !named) {") and Signs.NAMED < Signs.OPEN, "the wall keeps big pieces off the gates that are named")
+	var named := func(p: Vector2) -> bool: return told.call(p) < Signs.OPEN and told.call(p) & Signs.NAMED == Signs.NAMED
+	var painted := fronts.filter(func(f): return f.shut and f.look.how == "paint")
+	var plain := bare + fronts.filter(func(f): return f.shut and f.look.how != "paint")
+	var both := painted.filter(func(f): return not named.call(f.xz))
+	t._check(painted.size() > 50 and both.is_empty(), "every gate in the city with a name painted on it is one of them (%d, but not %s)" % [painted.size(), both.map(func(f): return [f.look.name, f.xz])])
+	var kept := plain.filter(func(f): return named.call(f.xz) and not painted.any(func(p): return p.xz.distance_to(f.xz) < 3.0))
+	t._check(plain.size() > 1000 and kept.is_empty(), "and none of the other %d gates (%s)" % [plain.size(), kept.map(func(f): return f.xz)])
+	# The doors: each open shop has its own, and none with its name on the glass turns out to be shut.
+	var with := {}
+	var beside := {}
+	for d in Doors.lay(b.front_walls, b, fronts, [], [], []):
+		if d.has("shop"):
+			if not d.none:
+				with[d.shop.xz] = true
+			elif d.has("gate"):
+				beside[d.shop.xz] = true
+	var without := fronts.filter(func(f): return not f.shut and not with.has(f.xz) and not beside.has(f.xz))
+	t._check(without.is_empty(), "every open shop has a door (%s)" % [without.map(func(f): return [f.look.name, f.xz])])
+	var late := fronts.filter(func(f): return not f.shut and f.look.how == "paint" and not with.has(f.xz))
+	t._check(late.is_empty(), "no painted window ends up behind a gate (%s)" % [late.map(func(f): return [f.look.name, f.xz])])
 
 static func _houses(t: SceneTree, b, bare: Array) -> void:
 	var all: Array = Houses.lay(bare, b.street_samples, [])

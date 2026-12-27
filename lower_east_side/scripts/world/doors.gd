@@ -36,7 +36,7 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 		near[c].append(b)
 	var signs := {}
 	for f in fronts:
-		signs[Vector2i(f.xz.floor())] = f
+		signs.get_or_add(Vector2i(f.xz.floor()), []).append(f)
 	var mine := {}
 	for o in own:
 		mine[Vector2i(o[0].floor())] = true
@@ -59,7 +59,9 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 			var d := {"n": n, "key": on.call((from + to) * 0.5), "none": true, "p": front, "half": SINGLE, "pos": 0}
 			var shop: Dictionary = {}
 			for near_by in _cells(front + n * 0.05):
-				shop = signs.get(near_by, shop)
+				for f in signs.get(near_by, []):  # where walls meet askew there can be two within a meter
+					if shop.is_empty() or f.xz.distance_to(front) < shop.xz.distance_to(front):
+						shop = f
 			var text: String = shop.get("text", "")
 			if text != "" and shop.n.dot(n) > 0.99:
 				d.shop = shop
