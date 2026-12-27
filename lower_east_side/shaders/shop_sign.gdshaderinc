@@ -19,7 +19,7 @@ varying flat vec4 ink;
 varying flat vec3 face;
 
 vec3 linear(vec3 c) {
-	return pow(c, vec3(2.2));
+	return pow(clamp(c, 0.0, 1.0), vec3(2.2));
 }
 
 void vertex() {
