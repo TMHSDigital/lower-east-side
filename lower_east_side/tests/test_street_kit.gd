@@ -18,6 +18,8 @@ static func run(t: SceneTree) -> void:
 		var size: Vector3 = StreetKit.SOLID[id]
 		t._check(m != null and m.surface_get_material(0) == StreetKit.look(id in StreetKit.CLOSED), "%s is in the file and shares its material" % id)
 		t._check(absf(box.position.y) < 0.03 and absf(box.size.x - size.x) < 0.15 and box.size.y > size.y - 0.05 and absf(box.size.z - size.z) < 0.16, "%s stands on the ground and is as big as its shape (%s, %s)" % [id, box.size, size])
+	var flat := StreetKit.mesh("litter")
+	t._check(flat != null and flat.get_aabb().size.y < 0.12, "litter lies flat")
 	for id in ["ac", "dish", "antenna", "hut", "chimney", "vent", "tank", "landing", "landing_top", "ladder"]:
 		t._check(StreetKit.mesh(id) != null, "%s is in the file" % id)
 	_laid(t)
@@ -37,12 +39,22 @@ static func _laid(t: SceneTree) -> void:
 	var bad := []
 	var by_door := []
 	var close := []
+	var heaps := []
 	for n in all:
 		var id: String = n.get_meta("piece")[0]
 		var p := Vector2(n.position.x, n.position.z)
 		kinds[id] = kinds.get(id, 0) + 1
 		var size: Vector3 = StreetKit.SOLID[id]
 		var inner: float = -b.ground.to_curb(p) + size.z * 0.5
+		if id == StreetKit.DUMPSTER:  # in the street, where the cars park
+			if b.ground.to_curb(p) < size.z * 0.5 or b.ground.to_curb(p) > 1.4 or absf(n.position.y) < 0.05:
+				bad.append([id, p.round(), inner])
+			continue
+		if -b.ground.to_curb(p) > 6.0:  # a heap off the street: nobody's way there
+			heaps.append(p)
+			if b.in_building(p) or b.roads.on_road(p, 2.0):
+				bad.append([id, p.round(), inner])
+			continue
 		if inner > Pedestrian.CURB - Pedestrian.BODY - Pedestrian.PASS or b.ground.to_curb(p) > -0.1 or b.in_building(p):
 			bad.append([id, p.round(), inner])
 		if Geometry2D.get_closest_point_to_segment(p, door, d._ways[door]).distance_to(p) < Dressing.DOORWAY:
@@ -50,11 +62,18 @@ static func _laid(t: SceneTree) -> void:
 		for o in all:
 			if o != n and Vector2(o.position.x, o.position.z).distance_to(p) < (minf(size.x, StreetKit.SOLID[o.get_meta("piece")[0]].x)) * 0.8:
 				close.append([id, o.get_meta("piece")[0]])
-	t._check(kinds.size() >= 12 and all.size() > 150, "the streets round the start are furnished (%s)" % [kinds])
+	t._check(heaps.size() >= 5, "there are heaps in the gaps and on the lots (%d things)" % heaps.size())
+	t._check(kinds.size() >= 22 and all.size() > 150, "the streets round the start are furnished (%s)" % [kinds])
 	t._check(bad.is_empty(), "all of it stands in the strip by the curb: two walkers can pass each other behind it (%s)" % [bad.slice(0, 5)])
 	t._check(by_door.is_empty(), "none on the way to a door (%s)" % [by_door])
 	t._check(close.is_empty(), "nor one in the other (%s)" % [close.slice(0, 5)])
 	t._check(all.all(func(n): return n.collision_layer == Solid.LAYER) and DrivableCar.SOLID & Solid.LAYER == 0, "it stops the player, but no car")
+
+	var colors := {}
+	for n in all:
+		if n.get_meta("piece")[0] == "milk":  # without a GPU the drawn ones don't tell
+			colors[StreetKit.color("milk", Vector2(n.position.x, n.position.z))] = true
+	t._check(colors.size() >= 3, "crates come in several colors (%d)" % colors.size())
 
 	# The same again: the numbers are the street's own.
 	var twin: Node3D = Dressing.new()

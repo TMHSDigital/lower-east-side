@@ -1,8 +1,9 @@
 extends RefCounted
 ## The street's own furniture and what is thrown out beside it: pay phones, mailboxes, newspaper
-## boxes, parking meters, litter baskets, benches, a sofa on the curb, and what hangs on the walls
-## and stands on the roofs. All of it is one file (assets/street/street.glb, a mesh for each) with
-## one sheet of pictures and one material, to be drawn many at once (dressing.gd).
+## boxes, parking meters, litter baskets, benches, a sofa on the curb, crates, broken chairs, dumpsters,
+## and what hangs on the walls and stands on the roofs. All of it is in two files (street.glb and
+## clutter.glb in assets/street, a mesh for each) with one sheet of pictures and one material, to be
+## drawn many at once (dressing.gd).
 ##
 ## Every piece stands on the ground at 0 and faces +z. What hangs on a wall has its back at z 0.
 
@@ -18,6 +19,23 @@ const SOLID := {
 	"basket": Vector3(0.56, 0.9, 0.56), "bench": Vector3(1.85, 0.8, 0.56), "sofa": Vector3(1.8, 0.8, 0.72),
 	"armchair": Vector3(0.8, 0.95, 0.7), "cabinet": Vector3(1.0, 1.0, 0.5), "mattress": Vector3(1.86, 1.25, 0.5),
 	"tv": Vector3(0.6, 0.46, 0.45), "suitcase": Vector3(0.68, 0.56, 0.22),
+	"fruitbox": Vector3(0.56, 0.3, 0.38), "fruitboxes": Vector3(0.64, 0.9, 0.44), "milk": Vector3(0.95, 0.79, 0.4),
+	"woodchair": Vector3(0.92, 0.43, 0.58), "plasticchair": Vector3(0.74, 0.92, 0.62), "schoolchair": Vector3(0.5, 0.61, 0.88),
+	"bedframe": Vector3(1.02, 1.19, 0.4), "microwave": Vector3(0.64, 0.32, 0.45), "dresser": Vector3(1.03, 0.87, 0.6),
+	"flats": Vector3(0.97, 0.24, 0.69), "papers": Vector3(0.8, 0.47, 0.38), "dumpster": Vector3(2.0, 1.5, 1.38),
+}
+
+## What lies flat on the ground: nothing for the player or a car to run into.
+const FLAT := ["litter"]
+const DUMPSTER := "dumpster"
+
+## The colors that pieces come in, one for each by where it stands; the others are as in their picture.
+const COLORS := {
+	"sofa": [Color.WHITE, Color(0.75, 0.95, 1.35), Color(1.35, 0.78, 0.6)], "armchair": [Color.WHITE, Color(0.8, 1.1, 0.85), Color(1.3, 0.75, 0.6)],
+	"mattress": [Color.WHITE, Color(1.05, 0.88, 0.85), Color(0.82, 0.92, 1.05)], "cabinet": [Color.WHITE, Color(0.72, 0.9, 0.8), Color(1.0, 0.86, 0.62)],
+	"dresser": [Color.WHITE, Color(0.7, 0.62, 0.58), Color(1.25, 1.35, 1.4)], "milk": [Color(0.75, 0.1, 0.07), Color(0.08, 0.2, 0.55), Color(0.12, 0.13, 0.14), Color(0.8, 0.5, 0.07), Color(0.1, 0.35, 0.16)],
+	"woodchair": [Color.WHITE, Color(0.45, 0.28, 0.17), Color(0.5, 0.68, 0.6)], "plasticchair": [Color.WHITE, Color(0.35, 0.55, 0.42), Color(0.95, 0.85, 0.68)],
+	"dumpster": [Color(0.1, 0.26, 0.15), Color(0.1, 0.18, 0.36), Color(0.36, 0.14, 0.08), Color(0.3, 0.31, 0.3)],
 }
 
 static var _meshes := {}  # name -> Mesh
@@ -28,8 +46,10 @@ static var _looks := {}
 
 ## A piece's mesh with its material on it, or null without the file.
 static func mesh(of: String) -> Mesh:
-	if _meshes.is_empty() and ResourceLoader.exists(DIR + "street.glb"):
-		var all: Node = load(DIR + "street.glb").instantiate()
+	for file in ["street.glb", "clutter.glb"] if _meshes.is_empty() else []:
+		if not ResourceLoader.exists(DIR + file):
+			continue
+		var all: Node = load(DIR + file).instantiate()
 		for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
 			var m: Mesh = mi.mesh.duplicate()
 			for i in m.get_surface_count():
@@ -48,6 +68,10 @@ static func look(closed := false) -> ShaderMaterial:
 		StreetGlow.join(m)
 		_looks[closed] = m
 	return _looks[closed]
+
+static func color(of: String, p: Vector2) -> Color:
+	var some: Array = COLORS.get(of, [Color.WHITE])
+	return some[absi(hash(Vector2i((p * 10.0).round()))) % some.size()]
 
 ## What stops the player at a piece that stands at `at`.
 static func body(of: String, at: Transform3D) -> StaticBody3D:

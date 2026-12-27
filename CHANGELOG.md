@@ -13,6 +13,8 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Every shop has a door now: aluminum and glass at the taqueria, painted wood at the bakery, steel with bars at the liquor store, two leaves at the big ones. A card behind the glass says whether it is open, and trash cans, meters and the like no longer stand right in front of it.
 - There are people in the shops: somebody in an apron behind the counter of the deli, a pharmacist in white, a barber at work on somebody in a cape, and now and then a customer or two. Shops have cash registers, and barbers real chairs.
 - Travel agencies have posters on the walls, tattoo parlors sheets of designs, and check cashers tellers' windows.
+- There is more thrown out on the streets: crates in several colors stacked before the groceries and liquor stores, broken chairs, bed frames, microwaves, dressers with their drawers gone, bundles of cardboard and newspapers, litter along the curb, a dumpster here and there, and heaps in the gaps between houses. Sofas and mattresses come in different colors. Cars knock all of it over, too.
+- Awnings hang higher and no longer cover the top of a door, and two houses that share a storefront have one door between them instead of two side by side.
 
 ## [0.1.0] - 2026-12-26
 
