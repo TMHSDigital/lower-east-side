@@ -239,7 +239,11 @@ static func _keeper(t: SceneTree, root: Node3D, k: Node3D) -> void:
 					break
 			await t.process_frame
 			t._check(not keeper.busy() and place.monitoring and keeper.who.global_position.distance_to(home) < 0.01 and keeper.things.all(func(x): return x.state == k.STANDS), "%s: then all of it is back, and so are they" % name)
-		car.free()
+		k.cars = [car]
+		k._tick = 5  # not the tick that looks for cars anew
+		car.free()  # as traffic does with a car out of sight
+		k._physics_process(DT)
+		t._check(k.cars.is_empty(), "%s: a car that is gone is no danger to them" % name)
 		k.keepers.clear()
 		k.forget(place)
 		place.free()

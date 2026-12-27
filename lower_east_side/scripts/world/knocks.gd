@@ -286,11 +286,12 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	if _tick % 20 == 1:
 		_find_cars()
+	if not cars.all(_is_there):  # traffic takes cars away at any time
+		cars = cars.filter(_is_there)
+		_tick = 0  # look again
 	for i in cars.size():
 		var c = cars[i]
-		if not is_instance_valid(c) or not c.is_inside_tree():
-			_tick = 0  # look again
-		elif c.is_in_group("drivable") or (i + _tick) % 2 == 0:  # traffic keeps to its lanes
+		if c.is_in_group("drivable") or (i + _tick) % 2 == 0:  # traffic keeps to its lanes
 			_car(c, speed_of(c), delta if c.is_in_group("drivable") else delta * 2.0)
 	for t in moving.duplicate():
 		step(t, delta)
@@ -302,6 +303,9 @@ func _physics_process(delta: float) -> void:
 		if _runs <= 0.0 and is_instance_valid(_water):
 			_water.emitting = false
 			_hiss.stop()
+
+static func _is_there(car) -> bool:
+	return is_instance_valid(car) and car.is_inside_tree()
 
 func _find_cars() -> void:
 	cars = get_tree().get_nodes_in_group("drivable") + get_tree().get_nodes_in_group("traffic")
