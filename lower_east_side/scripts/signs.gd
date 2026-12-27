@@ -21,6 +21,7 @@ const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "
 	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
+const STAND := [0.2, 0.4, 0.8, 1.2]  # metres before a front that have to be free for somebody to look at it
 const CLEAR := 5.0  # metres from a place of the game's own to the next shop's sign
 const OPEN := 128  # added to a kind: always open, as in the shader
 const EMPTY := 64  # and this: nobody to be seen in it
@@ -104,10 +105,12 @@ static func corner_signs(places, sign_spots: Array) -> Array:
 	return out
 
 ## The names on the painted sign bands of street-facing storefronts, as data: [{xz, n: the
-## wall's outward normal, text}], none within 5 m of a point in `avoid`. The facade shader
+## wall's outward normal, text}], none within 5 m of a point in `avoid`, nor where the next house stands
+## against the wall or over it (`in_building`), so that nobody could ever stand before it. The facade shader
 ## splits ground floors into 6 m fronts along the same world-space axis used here.
-static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
+static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Callable()) -> Array:
 	var out := []
+	var sealed := 0
 	for e in shop_edges:
 		var a: Vector2 = e[0]
 		var b: Vector2 = e[1]
@@ -140,8 +143,11 @@ static func shop_fronts(roads, shop_edges: Array, avoid := []) -> Array:
 					break
 			if near:
 				continue
+			if in_building.is_valid() and STAND.any(func(d): return in_building.call(p + n2 * d)):
+				sealed += 1
+				continue
 			out.append({"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()]})
-	print("SHOP_SIGNS placed=%d edges=%d" % [out.size(), shop_edges.size()])
+	print("SHOP_SIGNS placed=%d sealed=%d edges=%d" % [out.size(), sealed, shop_edges.size()])
 	return out
 
 ## The storefronts behind each of `own`, the places with a front of their own over the wall

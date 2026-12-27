@@ -216,6 +216,24 @@ static func _people(t: SceneTree, gs: Node) -> void:
 	t._check(line + beside.y >= g.front + 0.45 and line + beside.y < g.walk - 0.3, "walkers go round the steps and stay on the sidewalk")
 	t._check(Ped.round_groups(Street.spot(g, 7.0, line)) == Vector2.ZERO, "and walk straight on elsewhere")
 	Ped.groups = []
+
+	# And round a post on their line, on the side where there is no wall.
+	var way := {"pts": [Vector2(7000, 0), Vector2(7040, 0)], "w": 10.0}
+	var post := Ped.sidewalk_point(way.pts[0], way.pts[1], 0.5, 5.0, 1.0)
+	var wall := func(q: Vector2) -> bool: return absf(q.y) < absf(post.y) + 0.2
+	Ped.note_posts([[post, 0.1], [post + Vector2(10, 3), 0.1]], [way], wall)
+	var least := INF
+	var jump := 0.0
+	var was := Vector2.ZERO
+	for i in 200:
+		var q := Vector2(7010 + i * 0.1, post.y)
+		var off := Ped.round_groups(q)
+		least = minf(least, (q + off).distance_to(post))
+		jump = maxf(jump, off.distance_to(was)) if i else 0.0
+		was = off
+	t._check(least >= Ped.BODY + 0.1 and wall.call(post + Ped.round_groups(post)), "walkers go round a post, away from the wall (%.2f m)" % least)
+	t._check(jump < 0.06 and Ped.round_groups(post + Vector2(9, 0)) == Vector2.ZERO, "smoothly, and straight on elsewhere (%.2f m)" % jump)
+	Ped.posts = {}
 	for n2 in [box, street, p]:
 		n2.queue_free()
 	await t.process_frame

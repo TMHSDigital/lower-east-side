@@ -62,6 +62,10 @@ static func _laid(t: SceneTree) -> void:
 		for o in all:
 			if o != n and Vector2(o.position.x, o.position.z).distance_to(p) < (minf(size.x, StreetKit.SOLID[o.get_meta("piece")[0]].x)) * 0.8:
 				close.append([id, o.get_meta("piece")[0]])
+	var in_way := all.filter(func(n):
+		var s: Vector3 = StreetKit.SOLID[n.get_meta("piece")[0]]
+		return not d._off_lines(Vector2(n.position.x, n.position.z), minf(s.x, s.z) * 0.4))
+	t._check(in_way.size() <= all.size() * 0.01, "walkers have their way free, at the corners too (%d of %d stand in it)" % [in_way.size(), all.size()])
 	t._check(heaps.size() >= 5, "there are heaps in the gaps and on the lots (%d things)" % heaps.size())
 	t._check(kinds.size() >= 22 and all.size() > 150, "the streets round the start are furnished (%s)" % [kinds])
 	t._check(bad.is_empty(), "all of it stands in the strip by the curb: two walkers can pass each other behind it (%s)" % [bad.slice(0, 5)])

@@ -19,6 +19,7 @@ const GATE := 62  # none, and its gate is down: the piece beside it has the door
 const WAYS := 32  # directions a wall can face, to tell two walls at a corner apart
 const STREET := 9.0  # meters from the wall to the curb at most
 const BIG := ["GROCERY", "FURNITURE", "PHARMACY", "DISCOUNT", "99c STORE", "LAUNDROMAT"]  # two leaves
+const SLANT := 0.7  # meters to the side for each meter before the door: a post in there covers it for whoever comes at an angle
 const NEVER := 100.0  # as bad as something that stands right before the wall
 
 ## `walls`: [[a, b, outward normal]]. `city`: the builder, for the curbs and the buildings.
@@ -112,6 +113,42 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 					b[0].gate = true
 	return out
 
+## Where along the curb a lamp at each of `spots` ([{p, ..}]) stands before no door: at the pillar between
+## two fronts, whose doors can then go to their far sides. Moves it there if `is_free` says it can stand
+## there ((Vector2) -> bool), and returns how many it moved.
+static func between(spots: Array, walls: Array, is_free: Callable) -> int:
+	var near := {}
+	for w in walls:
+		for i in ceili(w[0].distance_to(w[1]) / 4.0) + 1:
+			var c := Vector2i((w[0].move_toward(w[1], i * 4.0) / 8.0).floor())
+			if not near.has(c):
+				near[c] = []
+			if not w in near[c]:
+				near[c].append(w)
+	var moved := 0
+	for s in spots:
+		var best := STREET
+		var wall = null
+		var c := Vector2i((s.p / 8.0).floor())
+		for x in range(c.x - 1, c.x + 2):
+			for y in range(c.y - 1, c.y + 2):
+				for w in near.get(Vector2i(x, y), []):
+					var ahead: float = (s.p - w[0]).dot(w[2])
+					if ahead > 0.5 and ahead < best and Geometry2D.get_closest_point_to_segment(s.p, w[0], w[1]).distance_to(s.p) < ahead + 0.5:
+						best = ahead
+						wall = w
+		if wall == null:
+			continue
+		var t := Vector2(-wall[2].y, wall[2].x)
+		var u: float = s.p.dot(t)
+		var by := roundf(u / FRONT) * FRONT - u
+		for much in [1.0, 0.7]:
+			if absf(by) > 0.2 and is_free.call(s.p + t * by * much):
+				s.p += t * by * much
+				moved += 1
+				break
+	return moved
+
 static func _cells(p: Vector2) -> Array:
 	var out := []
 	for q in [Vector2(-0.1, -0.1), Vector2(0.1, -0.1), Vector2(-0.1, 0.1), Vector2(0.1, 0.1)]:
@@ -130,8 +167,11 @@ static func _behind(near: Dictionary, p: Vector2, n: Vector2, t: Vector2, half: 
 			for b in near.get(Vector2i(x, y), []):
 				var d: Vector2 = b[0] - p
 				var ahead := d.dot(n)
-				if ahead > -1.5 and ahead < 7.0 and absf(d.dot(t)) < half + b[1]:
+				var aside: float = absf(d.dot(t)) - half - b[1]
+				if ahead > -1.5 and ahead < 7.0 and aside < 0.0:
 					bad += b[2]
+				elif ahead > 0.3 and ahead < 9.0 and aside < ahead * SLANT and b[2] < NEVER:
+					bad += minf(b[2], 1.0) * 0.6 * (1.0 - maxf(aside, 0.0) / (ahead * SLANT))
 	return bad
 
 ## Which of the WAYS a wall faces.

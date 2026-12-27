@@ -476,6 +476,43 @@ static func wait_for(d: Vector3, f: Vector3, g: Vector3, last: bool) -> float:
 ## [{"at": Vector2 on the walkers' line, "along": Vector2 the wall's way, "half": meters, "by": Vector2}].
 static var groups: Array = []
 
+## The same for what stands in their way for good, a sign or a lamp: 8 m cell -> [group].
+static var posts := {}
+
+## Finds the posts (`at`: [[Vector2, meters round it]]) that stand on the walkers' lines along
+## `streets`, for them to go round. `is_open`: (Vector2) -> bool, no wall there.
+static func note_posts(at: Array, streets: Array, is_open := Callable()) -> void:
+	posts = {}
+	var by := {}
+	for p in at:
+		by.get_or_add(Vector2i((p[0] / 8.0).floor()), []).append(p)
+	for st in streets:
+		for i in st.pts.size() - 1:
+			for s in [-1.0, 1.0]:
+				var a := sidewalk_point(st.pts[i], st.pts[i + 1], 0.0, st.w * 0.5, s)
+				var b: Vector2 = a + st.pts[i + 1] - st.pts[i]
+				for cell in _cells(Rect2(a, Vector2.ZERO).expand(b).grow(1.0)):
+					for p in by.get(cell, []):
+						var on := Geometry2D.get_closest_point_to_segment(p[0], a, b)
+						var gap: float = p[1] + BODY + 0.1 - on.distance_to(p[0])
+						if gap <= 0.0:
+							continue
+						var along := (b - a).normalized()
+						var off := along.orthogonal() * (1.0 if (on - p[0]).dot(along.orthogonal()) >= 0.0 else -1.0)
+						if is_open.is_valid() and not is_open.call(on + off * (gap + 0.2)):  # a wall there: by on the other side
+							off = -off
+							gap = p[1] + BODY + 0.1 + on.distance_to(p[0])
+						var g := {"at": on, "along": along, "half": p[1] + BODY, "by": off * gap}
+						for near in _cells(Rect2(on, Vector2.ZERO).grow(3.0)):
+							posts.get_or_add(near, []).append(g)
+
+static func _cells(box: Rect2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+		for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+			out.append(Vector2i(x, y))
+	return out
+
 ## How far off their line a walker at p is, to go round whoever sits there.
 static func round_groups(p: Vector2) -> Vector2:
 	var out := Vector2.ZERO
@@ -486,6 +523,10 @@ static func round_groups(p: Vector2) -> Vector2:
 		var along: Vector2 = g.along
 		if absf(d.dot(along.orthogonal())) < 1.2:
 			out += g.by * (1.0 - smoothstep(g.half, g.half + 2.6, absf(d.dot(along))))
+	for g in posts.get(Vector2i((p / 8.0).floor()), []):
+		var d: Vector2 = p - g.at
+		# Fading to the sides too: at a corner somebody comes by on the other street's line.
+		out += g.by * (1.0 - smoothstep(g.half, g.half + 2.0, absf(d.dot(g.along)))) * (1.0 - smoothstep(0.3, 1.2, absf(d.dot(g.along.orthogonal()))))
 	return out
 
 ## Anybody who isn't in the fight: a walker, or one of the regulars.

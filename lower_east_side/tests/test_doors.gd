@@ -32,6 +32,11 @@ static func _one_wall(t: SceneTree) -> void:
 	var first: Vector2 = free[0].p
 	var moved: Array = Doors.lay([wall], Flat.new(), [], [], [], [[first + Vector2(0, 3.5), 0.3, 1.0]])
 	t._check(absf(moved[0].p.x - first.x) >= Doors.SINGLE + 0.3 and moved[1].p == free[1].p and moved[2].p == free[2].p, "a door gets out from behind a lamp, and only that one")
+	var aside: Array = Doors.lay([wall], Flat.new(), [], [], [], [[first + Vector2(1.6, 3.5), 0.3, 1.0]])
+	t._check(absf(aside[0].p.x - first.x - 1.6) > 2.4 or aside[0].p.x < first.x, "and farther from one that stands to the side")
+	var lamps := [{"p": Vector2(-10, 3.5)}, {"p": Vector2(-3, 3.5)}, {"p": Vector2(-3, 30)}]
+	var went: int = Doors.between(lamps, [wall], func(p: Vector2) -> bool: return p.x > -13.0)
+	t._check(went == 2 and lamps[0].p.is_equal_approx(Vector2(-12, 3.5)) and is_zero_approx(fposmod(lamps[1].p.x + 0.001, 6.0) - 0.001) and lamps[2].p == Vector2(-3, 30), "a lamp goes to the pillar between two shops (%s)" % [lamps])
 	var stoop: Array = Doors.lay([wall], Flat.new(), [], [], [], [[Vector2(-9, 0.5), 4.0, Doors.NEVER]])
 	t._check(stoop.filter(func(d): return d.none).size() == 1, "none behind a stoop that takes up the front")
 	var front := Vector2(-9, 0)
@@ -64,6 +69,7 @@ static func _city(t: SceneTree) -> void:
 	var real := doors.filter(func(d): return not d.none)
 	var bad := 0
 	var behind := 0
+	var aslant := 0
 	var near := {}
 	for k in blocks:
 		var c := Vector2i((k[0] / 8.0).floor())
@@ -75,10 +81,15 @@ static func _city(t: SceneTree) -> void:
 		var x := fposmod(d.p.dot(along), 6.0)
 		if x - d.half < Doors.GLASS.x or x + d.half > Doors.GLASS.y or not b.in_building(d.p - d.n * 0.4 + along * d.half * 0.9) or not b.in_building(d.p - d.n * 0.4 - along * d.half * 0.9):
 			bad += 1
-		if Doors._behind(near, d.p, d.n, along, d.half) > 0.0:
-			behind += 1
+		var bad_by := Doors._behind(near, d.p, d.n, along, d.half)
+		behind += int(bad_by >= 1.0)
+		aslant += int(bad_by >= 0.3)
 	t._check(real.size() > 5000 and bad < real.size() * 0.01, "every door is in the window of its own building (%d of %d not)" % [bad, real.size()])
 	t._check(behind < real.size() * 0.02, "hardly one behind a lamp (%d)" % behind)
+	t._check(aslant < real.size() * 0.06, "nor with one before it for whoever comes at an angle (%d)" % aslant)
+	var all_seen: Array = Signs.shop_fronts(b.roads, b.shop_edges, [], b.in_building)
+	t._check(all_seen.size() > fronts.size() * 0.9 and all_seen.size() < fronts.size() and all_seen.all(func(f): return Signs.STAND.all(func(m): return not b.in_building(f.xz + f.n * m))),
+		"no shop where another house stands before the front (%d of %d are left)" % [all_seen.size(), fronts.size()])
 	var without := []
 	var seen := fronts.filter(func(f): return not b.in_building(f.xz + f.n * 0.4))
 	for f in seen:

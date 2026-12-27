@@ -814,7 +814,7 @@ func _spawn_gameplay() -> void:
 	waypoint.player = _player
 	waypoint.places = placed
 	hud.add_child(waypoint)
-	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots())
+	_shop_fronts = Signs.shop_fronts(_builder.roads, _builder.shop_edges, _interactable_spots(), _builder.in_building)
 	if _builder.facade_material:
 		var own := []
 		var sells := Business.SELLS.merged({"fence": Fence.SELLS})
@@ -1339,13 +1339,18 @@ func _interactable_spots() -> Array:
 func _spawn_street_lights(corners: Array) -> Node3D:
 	var avoid := _interactable_spots() + corners.map(func(d): return d.xz)
 	var spots := StreetLights.lamp_spots(_builder.street_samples, _places.is_open, _places.on_road, avoid)
+	var moved := Doors.between(spots, _builder.front_walls, func(p: Vector2) -> bool:
+		var off: float = -_builder.ground.to_curb(p)
+		return off > StreetLights.CURB - 0.15 and off < StreetLights.CURB + 0.3 and _places.is_open(p) and not _places.on_road(p, 0.2) \
+			and avoid.all(func(q): return q.distance_squared_to(p) > StreetLights.AVOID * StreetLights.AVOID))
 	spots.append_array(StreetLights.promenade_spots(_builder.promenade))
 	var lamps := StreetLights.new()
 	lamps.name = "StreetLights"
 	lamps.player = _player
 	_city.add_child(lamps)
 	lamps.build(spots)
-	print("STREET_LIGHTS %d" % spots.size())
+	print("STREET_LIGHTS %d, %d of them moved to between two shops" % [spots.size(), moved])
+	Pedestrian.note_posts(spots.map(func(s): return [s.p, 0.1]) + corners.map(func(d): return [d.xz, 0.05]), _builder.foot_paths, _places.is_open)
 	return lamps
 
 ## Parked cars, trash, awnings, signs and the rest (world/dressing.gd), and the light that lamps
