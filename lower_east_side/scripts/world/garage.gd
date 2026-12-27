@@ -1,8 +1,9 @@
 extends Node3D
 ## Brisk Auto Body: the front of a repair shop, where Lenny's special order (catalog/jobs.gd
 ## steal_order) is dropped off. A roll-up door between striped posts, a painted board over it, a
-## small door, a lamp, and tires by the wall. Just the look: the job runner's marker and the arrow
-## show where to stop. Not an Interactable, so the shop signs, tag gates and street lamps, which
+## small door, a lamp, and tires by the wall. The job runner's marker and the arrow show where to
+## stop. Whoever stops there at the wheel of a car with a flat can buy new tires (vehicles/tires.gd
+## has the price), without getting out. Not an Interactable, so the shop signs, tag gates and street lamps, which
 ## keep clear of those, are placed as before it existed.
 
 const DOOR_W := 3.3
@@ -15,7 +16,41 @@ const BOARD := Color(0.055, 0.10, 0.17)
 const YELLOW := Color(0.86, 0.62, 0.09)
 const WORDS := Color(0.93, 0.89, 0.77)
 
+const Tires := preload("res://scripts/vehicles/tires.gd")
+const Controls := preload("res://scripts/controls.gd")
+const TITLE := "Brisk Auto Body"
+
 static var _built: ArrayMesh
+
+## Whether `car` stands before a garage's door with a flat tire.
+static func can_fix(car: Node3D) -> bool:
+	if car == null or not car.is_inside_tree() or car.is_wrecked() or car.body.flats() == 0 or absf(car.speed) > Tires.REPAIR_SPEED:
+		return false
+	for g: Node3D in car.get_tree().get_nodes_in_group("garages"):
+		if g.global_position.distance_to(car.global_position) < Tires.REPAIR_REACH:
+			return true
+	return false
+
+## The prompt at the wheel there; "" anywhere else.
+static func offer(car: Node3D) -> String:
+	if not can_fix(car):
+		return ""
+	var n: int = car.body.flats()
+	return "%s: %s, $%d" % [Controls.use_key(), "New tire" if n == 1 else "%d new tires" % n, Tires.price(n)]
+
+## Fits them, if there is the money for all. True if it did.
+static func serve(car: Node3D) -> bool:
+	if not can_fix(car):
+		return false
+	var cost := Tires.price(car.body.flats())
+	if not GameState.spend(cost):
+		GameState.toast.emit("%s wants $%d for that." % [TITLE, cost])
+		return false
+	var n: int = car.new_tires()
+	Art.sfx(car.get_tree(), "cash")
+	load("res://scripts/vehicles/crash_fx.gd").play(car, "clang", -12.0, 1.4)
+	GameState.toast.emit("%s. $%d. Good to go." % ["New tire" if n == 1 else "%d new tires" % n, cost])
+	return true
 
 func _ready() -> void:
 	add_to_group("garages")

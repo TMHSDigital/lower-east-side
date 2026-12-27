@@ -118,6 +118,7 @@ var show_lights := false  # lights on whatever the heat (the screenshot pose)
 var pinned := false  # stands exactly where it was put, lights on (the chase pose)
 var pursuing := false:  # on a chase after the player's car (cop_director.gd sets it)
 	set(on):
+		on = on and flat_t < 0.0  # not on a flat tire
 		if on and not pursuing:
 			var over := _lane_shift  # it stays where it is
 			_reset_moves()
@@ -294,8 +295,15 @@ func _blocker() -> int:
 	return super()
 
 ## On a chase, traffic in the lane is passed like a car left standing there.
-func _passes(_c: Node3D) -> bool:
-	return pursuing
+func _passes(c: Node3D) -> bool:
+	return pursuing or super(c)
+
+## With a flat it is out of the chase: it goes back to its lane and pulls over.
+func burst(k: int) -> bool:
+	if not super(k):
+		return false
+	pursuing = false
+	return true
 
 ## On a chase it doesn't make room for anyone; they do for it.
 func _meets(c: Node3D, fwd: Vector3) -> bool:
@@ -544,7 +552,7 @@ func snap_to_road() -> void:
 
 func _look(delta: float) -> void:
 	_look_t -= delta
-	if _look_t > 0.0 or player == null:
+	if _look_t > 0.0 or player == null or flat_t >= 0.0:
 		return
 	_look_t = LOOK_EVERY
 	var level: int = GameState.heat_level()

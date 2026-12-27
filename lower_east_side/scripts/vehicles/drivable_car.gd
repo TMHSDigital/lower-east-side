@@ -31,6 +31,7 @@ const Placement := preload("res://scripts/placement.gd")
 const Solid := preload("res://scripts/world/solid.gd")
 const CarBody := preload("res://scripts/vehicles/car_body.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
+const Tires := preload("res://scripts/vehicles/tires.gd")  # what a flat one does
 
 const LENGTH := 4.8
 const WIDTH := 1.9
@@ -109,6 +110,9 @@ var _steer := 0.0  # where the front wheels are, -1..1
 var _gas := 0.0  # the pedal, for the sound
 var _revs := 0.6
 var _on_road := true
+var _shot_at := 0  # bullets of the police, or a crew, that hit it lately...
+var _shot_t := 0.0  # ...and seconds since the last
+var _burst_t := INF  # seconds since a tire last burst
 const CLEAR := 0.1  # a hand's width between the wheels' foot and the box that rests on the ground
 var _drop := CLEAR  # how far above its place it is drawn: the box rests on the ground, the wheels must too
 var _tick_from := Transform3D()
@@ -504,6 +508,8 @@ func _physics_process(delta: float) -> void:
 		if _hit[id] <= 0.0:
 			_hit.erase(id)
 	var c := _controls(delta)
+	_shot_t += delta
+	_burst_t += delta
 	drive_input(float(c[0]), float(c[1]), bool(c[2]), delta)
 	_end_tick()
 	_recycle_check(delta)
@@ -538,19 +544,24 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	var vf := flat.dot(fwd)
 	var vs := flat.dot(side)
 	var h := handling()
-	var top := MAX_SPEED * h
+	var flats: int = body.flats()
+	var top := MAX_SPEED * h * Tires.share(Tires.TOP, flats)
+	var pull_of := h if flats == 0 else maxf(h * Tires.share(Tires.PULL, flats), Tires.LEAST_PULL)
+	var brakes := BRAKE * Tires.share(Tires.BRAKES, flats)
 	if throttle > 0.0:
 		if vf < -0.5:
-			vf = move_toward(vf, 0.0, BRAKE * throttle * delta)
+			vf = move_toward(vf, 0.0, brakes * throttle * delta)
 		else:
 			var pull := 1.0 - clampf(vf / top, 0.0, 1.0) * clampf(vf / top, 0.0, 1.0)
-			vf = minf(vf + ACCEL * h * throttle * pull * delta, maxf(top, vf))
+			vf = minf(vf + ACCEL * pull_of * throttle * pull * delta, maxf(top, vf))
 	elif throttle < 0.0:
 		if vf > 0.5:
-			vf = move_toward(vf, 0.0, BRAKE * -throttle * delta)
+			vf = move_toward(vf, 0.0, brakes * -throttle * delta)
 		else:
-			vf = maxf(vf - ACCEL * 0.6 * -throttle * delta, -REVERSE_MAX * h)
+			vf = maxf(vf - ACCEL * 0.6 * pull_of / h * -throttle * delta, -REVERSE_MAX * h)
 	var resist := ROLL + DRAG * vf * vf
+	if flats > 0:
+		resist += Tires.DRAG * flats + (Tires.TOO_FAST if vf > top else 0.0)
 	if throttle == 0.0:
 		resist += COAST
 	if handbrake:
@@ -561,10 +572,11 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	# other way, as a real car does. The handbrake lets the back swing out.
 	_steer = move_toward(_steer, steer, delta / STEER_TIME)
 	_gas = maxf(throttle, 0.0) if vf > -0.5 else maxf(-throttle, 0.0)
-	var lock := lerpf(MAX_STEER, FAST_STEER, clampf(absf(vf) / MAX_SPEED, 0.0, 1.0)) * _steer
+	var lock := lerpf(MAX_STEER, FAST_STEER, clampf(absf(vf) / MAX_SPEED, 0.0, 1.0))
+	lock *= _steer if flats == 0 else clampf(_steer + Tires.pulls(body.tires) * clampf(absf(vf) / Tires.SIDE_FROM, 0.0, 1.0), -1.0, 1.0)
 	var yaw_rate := -vf * tan(lock) / WHEELBASE
 	# The tyres only hold so much: too fast into a corner, the front runs wide, squealing.
-	var hold := TYRES * lerpf(0.75, 1.0, h)
+	var hold := TYRES * lerpf(0.75, 1.0, h) * Tires.share(Tires.HOLD, flats)
 	var asked := absf(vf * yaw_rate)
 	if asked > hold:
 		yaw_rate *= hold / asked
@@ -577,7 +589,7 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	nfwd.y = 0.0
 	nfwd = nfwd.normalized()
 	var nside := Vector3(nfwd.z, 0, -nfwd.x)
-	var grip := (HANDBRAKE_GRIP if handbrake else GRIP) * lerpf(0.6, 1.0, h)
+	var grip := (HANDBRAKE_GRIP if handbrake else GRIP) * lerpf(0.6, 1.0, h) * Tires.share(Tires.GRIP, flats)
 	var slip := moving.dot(nside)
 	var new_vs := move_toward(slip, slip * exp(-grip * delta), SLIDE * delta)
 	var new_vf := moving.dot(nfwd)
@@ -597,6 +609,80 @@ func drive_input(throttle: float, steer: float, handbrake: bool, delta: float) -
 	if road != _on_road:
 		_on_road = road
 		body.bump(clampf(absf(new_vf) * 0.07, 0.0, 0.7) * (-1.0 if road else 1.0))
+		if not road:
+			_up_a_curb()
+
+# ---------------------------------------------------------------- flat tires (tires.gd has the numbers)
+
+## Tire `k` bursts: a bang, a jolt, and the car is a little slower for it. The driver is told once
+## in a run what to do about it. False if that one was flat already.
+func burst(k: int) -> bool:
+	if not body.flatten(k):
+		return false
+	_burst_t = 0.0
+	velocity.x *= 1.0 - Tires.LOST
+	velocity.z *= 1.0 - Tires.LOST
+	speed *= 1.0 - Tires.LOST
+	body.knock(Vector3(0.4 if k % 2 == 0 else -0.4, 0.0, 0.4 if k < 2 else -0.4), 4.0)
+	jolted.emit(5.0)
+	if occupant != null and occupant.is_in_group("player") and not GameState.flat_told:
+		GameState.flat_told = true
+		GameState.toast.emit("Flat tire, %s! Brisk Auto Body fits a new one for $%d. Or take another car." % [Tires.NAMES[k], Tires.PRICE])
+	return true
+
+func wheels_at() -> Array:
+	return body.wheels_at()
+
+## A bullet from the police or a crew hit the car at `point`: now and then it finds a tire, seldom
+## the first ones. True if it did.
+func shot_by(point: Vector3) -> bool:
+	if _shot_t > Tires.POLICE_FORGET:
+		_shot_at = 0
+	_shot_t = 0.0
+	_shot_at += 1
+	if body.flats() >= Tires.POLICE_FLATS or Tires.roll() >= Tires.police_chance(_shot_at - 1):
+		return false
+	_shot_at = 0  # the next tire takes as many bullets again
+	return burst(_nearest_tire(point))
+
+## The sound tire nearest to `point`, or 0 with none left.
+func _nearest_tire(point: Vector3) -> int:
+	var at := to_local(point)
+	var best := 0
+	var best_d := INF
+	for k in 4:
+		var d: float = body.hub_at(k).distance_to(at)
+		if body.tires[k] == Tires.WHOLE and d < best_d:
+			best_d = d
+			best = k
+	return best
+
+## A knock at `hard` m/s, by one of Tires.CURB, HYDRANT or WALL, that met the car at `point`: only a
+## fast one can burst the tire there.
+func _knock_a_tire(by: Array, hard: float, point: Vector3) -> void:
+	if _burst_t > Tires.REST and body.flats() < 4 and Tires.roll() < Tires.knock_chance(by, hard):
+		burst(_nearest_tire(point))
+
+## It came up onto a sidewalk: what counts is how fast it went across the curb.
+func _up_a_curb() -> void:
+	if Ground.now == null or absf(speed) < Tires.CURB[0]:
+		return
+	var at := Vector2(global_position.x, global_position.z)
+	var to_road := Vector2(Ground.now.to_curb(at + Vector2(0.5, 0)) - Ground.now.to_curb(at - Vector2(0.5, 0)),
+			Ground.now.to_curb(at + Vector2(0, 0.5)) - Ground.now.to_curb(at - Vector2(0, 0.5)))
+	if to_road.length() < 0.1:
+		return
+	to_road = to_road.normalized()
+	var across := -Vector2(velocity.x, velocity.z).dot(to_road)
+	_knock_a_tire(Tires.CURB, across, global_position - Vector3(to_road.x, 0.0, to_road.y) * LENGTH)
+
+## It ran down a hydrant that stood at `at`, at `hard` m/s (world/knocks.gd).
+func hit_hydrant(at: Vector3, hard: float) -> void:
+	_knock_a_tire(Tires.HYDRANT, hard, at)
+
+## Four sound tires again. Returns how many are new.
+func new_tires() -> int:
+	return body.new_tires()
 
 ## Damage and a small bounce for a wall or car hit this step, by how hard it was hit
 ## straight on: a scrape along a wall costs nothing. The hit is read from the speed the
@@ -614,12 +700,17 @@ func _knocks(before: Vector3) -> void:
 		if is_inside_tree():
 			get_tree().call_group("regulars_street", "crash", global_position, into, occupant)
 		var told := []
+		var wall := Vector3.INF
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i)
 			var other := c.get_collider()
 			if other != null and not other in told and other.has_method("struck"):
 				told.append(other)
 				other.struck(lost / into, into, c.get_position())
+			elif other != null and not other.has_method("struck") and c.get_normal().dot(lost) < -0.5 * into:
+				wall = c.get_position()
+		if wall != Vector3.INF:
+			_knock_a_tire(Tires.WALL, into, wall)
 	# Pushed a little off the wall, so the car never sits flush and grinding.
 	var away := -lost / into
 	var push := minf(into * 0.2, 2.5)

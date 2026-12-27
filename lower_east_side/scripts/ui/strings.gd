@@ -22,7 +22,7 @@ const TEXT := {
 	"legend_push": "Push on your turf",
 	"legend_protect": "Protection waiting",
 	"legend_lockup": "Lockup",
-	"legend_shop": "Barber or thrift shop",
+	"legend_shop": "Barber, thrift, tires",
 	"legend_waypoint": "Waypoint",
 	"waypoint_set": "Waypoint set",
 	"waypoint_cleared": "Waypoint cleared",

@@ -46,6 +46,9 @@ var weapon_label: Label  # the weapon in hand and its rounds, bottom right
 var rep_label: Label  # street rep level and progress, bottom right above the health bar
 var health_bar: ProgressBar  # the player's hit points, above the weapon line
 var speed_label: Label  # MPH while driving, above the rep line
+const SPEED_INK := Color(0.95, 0.92, 0.8)
+const FLAT_INK := Color(0.95, 0.65, 0.15)  # ...with a flat tire
+var _flats_shown := 0
 var car_bar: ProgressBar  # the car's condition while driving, under the speed
 var _car_fill: StyleBoxFlat
 var inventory  # the player's Inventory, bound by bind_player
@@ -175,7 +178,7 @@ func _ready() -> void:
 	hp_track.set_border_width_all(1)
 	health_bar.add_theme_stylebox_override("background", hp_track)
 	add_child(health_bar)
-	speed_label = _label(30 if display else 26, Color(0.95, 0.92, 0.8))
+	speed_label = _label(30 if display else 26, SPEED_INK)
 	if display:
 		speed_label.add_theme_font_override("font", display)
 	_anchor(speed_label, Control.PRESET_BOTTOM_RIGHT, Vector2(-280, -150), Vector2(260, 36))
@@ -756,7 +759,12 @@ func set_vehicle(car) -> void:
 	car_bar.visible = on
 	if not on:
 		return
-	speed_label.text = speed_text(car.speed)
+	var body = car.get("body")
+	var flats: int = body.flats() if body != null else 0
+	speed_label.text = speed_text(car.speed) if flats == 0 else "%s   %s" % ["FLAT" if flats == 1 else "%d FLATS" % flats, speed_text(car.speed)]
+	if flats != _flats_shown:
+		_flats_shown = flats
+		speed_label.add_theme_color_override("font_color", SPEED_INK if flats == 0 else FLAT_INK)
 	car_bar.value = car.health
 	_car_fill.bg_color = car_color(car.health, car.SMOKE_AT)
 

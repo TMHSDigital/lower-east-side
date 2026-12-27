@@ -499,6 +499,8 @@ func _felt(car: Node3D, fwd: Vector3, spd: float, t: Thing, share: float) -> voi
 	hits += 1
 	var hard: float = (spd * clampf(k[0] / 350.0, 0.03, 0.35) + k[1] * 0.5) * share
 	if car.has_method("met_thing"):
+		if first and t.kind == "hydrant" and car.has_method("hit_hydrant"):
+			car.hit_hydrant(t.at, spd)
 		car.met_thing(fwd, lost(t.kind, spd) * share, hard, damage(t.kind, spd) * share)
 	_sound(t, k[2], clampf(-20.0 + spd * 1.1 + k[0] * 0.04, -18.0, 0.0))
 	if first:

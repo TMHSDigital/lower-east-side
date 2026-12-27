@@ -75,6 +75,8 @@ const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const SeeThrough := preload("res://scripts/see_through.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
+const Tires := preload("res://scripts/vehicles/tires.gd")
+const Garage := preload("res://scripts/world/garage.gd")
 const VIEW_OUT := 0.7  # seconds the view takes from behind the car to behind them
 const Outline := preload("res://scripts/world/outline.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
@@ -993,6 +995,9 @@ func aim_direction() -> Vector3:
 	var hit := get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(cam, far, Gun.SHOT_MASK, [get_rid()]))
 	var point: Vector3 = far if hit.is_empty() else hit.position
+	var tire := Tires.in_line(get_tree(), cam, point, hit.get("collider"))
+	if not tire.is_empty():
+		point = tire.point
 	var dir := point - muzzle
 	if dir.length() < 0.5 or dir.dot(fwd) <= 0.0:
 		return fwd
@@ -1163,7 +1168,7 @@ func _process(delta: float) -> void:
 			if hud.inventory != inventory:
 				hud.bind_player(inventory, health)
 			hud.set_vehicle(vehicle)
-			hud.set_prompt("%s: Get out%s" % [Controls.drive_key(), " (wrecked)" if vehicle.is_wrecked() else ""])
+			hud.set_prompt(prompt_lines([Garage.offer(vehicle), "%s: Get out%s" % [Controls.drive_key(), " (wrecked)" if vehicle.is_wrecked() else ""]]))
 		return
 	_place_camera(delta, drawn_position(Engine.get_physics_interpolation_fraction()))
 	if _boarding != null:
@@ -1481,6 +1486,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_car()
 		return
 	if vehicle != null:
+		if event.is_action_pressed("interact") and not frozen:
+			Garage.serve(vehicle)
+			return
 		# Driving: the car reads the move keys itself; the mouse looks around.
 		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _car_cam:
 			var sens: float = Settings.get_value("mouse_sensitivity")

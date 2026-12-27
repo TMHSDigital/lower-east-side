@@ -70,6 +70,7 @@ func run(debug_tools: Node, parts: Array[String]) -> void:
 	dt = debug_tools
 	_p = dt.player
 	_tree = dt.get_tree()
+	load("res://scripts/vehicles/tires.gd").luck = 1.0  # no tire bursts by chance
 	for part in parts:
 		_log("start of part " + part)
 		match part:

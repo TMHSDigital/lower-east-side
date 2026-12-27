@@ -13,12 +13,16 @@ extends Node3D
 ## so that every wheel stands square on the axle it rolls about; a car left at the curb keeps them
 ## turned (_left) until it rolls.
 ##
+## A tire can go flat (flatten()): only that wheel then leans and wobbles, the car sinks there, and
+## after a while it runs on the bare rim. The numbers are in vehicles/tires.gd.
+##
 ## The front doors open (open_door()). The models mark which corners belong to a door in their
 ## vertex colors, red the driver's and green the passenger's; only while one is open are the two
 ## drawn apart from the rest.
 
 const Cars := preload("res://scripts/cars.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
+const Tires := preload("res://scripts/vehicles/tires.gd")
 
 const ROLL := 0.0085  # radians of lean for each m/s² sideways...
 const PITCH := 0.0042  # ...and of dip or squat for each m/s² along
@@ -36,6 +40,7 @@ const NEAR := 48.0  # metres from the camera that a car in traffic is on its spr
 const EASE := 3.0  # it turns at a corner in a few steps; its body takes this share of that a second...
 const TURN_MOST := 1.4  # ...and never leans for more than this many radians a second
 const WHEELBASE := 2.7
+const TRACK := 1.5
 const HOP := 0.35  # metres: a car that moves on more than this at once changed lanes at a corner...
 const HOP_MOST := 7.0  # ...and more than this, it was put somewhere else
 const FOLLOWS := 4.5  # how fast what is seen of it catches up after a corner, a share a second
@@ -48,6 +53,9 @@ const DOOR_RATE := 4.6  # ...and how many a second
 
 static var _apart := {}  # model -> {"rest": [surface arrays], "body": Mesh, "wheels": [4 x Mesh], "hubs": [4 x Vector3], "turned": radians, "whole": Mesh}
 
+static var _steel: StandardMaterial3D  # of a bare rim
+
+var flapped := 0  # times a flat tire hit the road (counted even when nothing plays)
 var sprung: Node3D  # everything that leans; the lamps and the smoke hang here too
 var steer := 0.0  # radians of the front wheels, for show
 var _left := 0.0  # radians of how it was parked that its front wheels still have to come back
@@ -77,6 +85,13 @@ var _doors: Array[Node3D] = []  # while they are apart: the driver's and the pas
 var _open := [0.0, 0.0]  # radians
 var _open_to := [0.0, 0.0]
 var _rest := Transform3D.IDENTITY  # where it is on its car otherwise
+var tires := [Tires.WHOLE, Tires.WHOLE, Tires.WHOLE, Tires.WHOLE]  # each wheel's: FLAT, or RIM once the rubber is gone
+var _worn := [0.0, 0.0, 0.0, 0.0]  # meters driven on each flat one
+var _sunk := [0.0, 0.0, 0.0, 0.0]  # meters each axle end has come down
+var _pace := 0.0  # m/s it rolls at
+var _flap: AudioStreamPlayer3D  # these three only for a car that has had a flat
+var _scrape: AudioStreamPlayer3D
+var _sparks: Array[CPUParticles3D] = [null, null, null, null]
 var _turning := 0.0  # radians it has turned that its body hasn't leaned for yet
 
 func _init() -> void:
@@ -135,6 +150,14 @@ func setup(model: Node3D, watched: Node3D = null) -> void:
 			wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hub.add_child(wheel)
 		_wheels.append(hub)
+	if model.has_meta("tires"):  # a copy of one with a flat
+		var was: Array = model.get_meta("tires")
+		model.remove_meta("tires")
+		_worn = was[1].duplicate()
+		for k in 4:
+			if was[0][k] != Tires.WHOLE:
+				_go_flat(k, was[0][k])
+				_sunk[k] = _sinks(k)
 
 ## Where wheel k is: [from the middle, radius, front axle, rear axle] in Cars.MODELS.
 static func _hub(w: Array, k: int) -> Vector3:
@@ -468,10 +491,13 @@ func copy_model() -> Node3D:
 		out.set_meta("dents", [_arrays, _dents])
 	if not _wheels.is_empty():
 		out.set_meta("turned", _left)
+	if flats() > 0:
+		out.set_meta("tires", [tires.duplicate(), _worn.duplicate()])
 	return out
 
 ## As good as new.
 func mend() -> void:
+	new_tires()
 	if _dents > 0:
 		_dents = 0
 		_arrays = _parts.rest
@@ -502,7 +528,8 @@ func _set_far(on: bool) -> void:
 	settle()
 	_process(0.0)
 	set_process(not on)
-	if _shell and _dents == 0:
+	_quiet()
+	if _shell and _dents == 0 and flats() == 0:
 		_wear(_whole if on else _parts.body)
 		for hub in _wheels:
 			hub.visible = not on
@@ -559,6 +586,9 @@ func ride(along: float, aside: float, speed: float, wheel: float, delta: float) 
 	_heave_v += (-_heave * SPRING * 1.6 - _heave_v * DAMPER) * delta
 	_heave = clampf(_heave + _heave_v * delta, -0.09, 0.09)
 	steer = lerpf(steer, wheel, 1.0 - exp(-18.0 * delta))
+	_pace = speed
+	if flats() > 0:
+		_on_flats(speed / _radius * delta, delta)
 	_spun = fposmod(_spun + speed / _radius * delta, TAU)
 	if _left != 0.0:
 		_left = move_toward(_left, 0.0, UNTURNS * minf(absf(speed) * 0.5, 1.0) * delta)
@@ -577,18 +607,211 @@ func bump(up: float) -> void:
 func tilt() -> Vector2:
 	return _tilt
 
+# ---------------------------------------------------------------- flat tires
+
+## Lets the air out of tire `k`, with a bang and a hiss unless `quiet`. False if it was flat already.
+func flatten(k: int, quiet := false) -> bool:
+	if tires[k] != Tires.WHOLE:
+		return false
+	_go_flat(k, Tires.FLAT)
+	if not quiet:
+		var at := global_transform * hub_at(k)
+		CrashFx.play(self, "burst", 4.0, randf_range(0.93, 1.07), at)
+		CrashFx.play(self, "hiss", -5.0, randf_range(0.92, 1.08), at)
+	return true
+
+func flats() -> int:
+	return 4 - tires.count(Tires.WHOLE)
+
+## Four sound tires again. Returns how many are new.
+func new_tires() -> int:
+	var n := flats()
+	if n == 0:
+		return 0
+	for k in 4:
+		tires[k] = Tires.WHOLE
+		_worn[k] = 0.0
+		_sunk[k] = 0.0
+		if _sparks[k]:
+			_sparks[k].queue_free()
+			_sparks[k] = null
+		if k < _wheels.size():
+			_wheels[k].position = _parts.hubs[k]
+			var wheel := _wheels[k].get_child(0) as MeshInstance3D
+			wheel.mesh = _parts.wheels[k]
+			wheel.position = Vector3.ZERO
+	_quiet()
+	if _far and _shell and _dents == 0:
+		_wear(_whole)
+		for hub in _wheels:
+			hub.visible = false
+	return n
+
+## The middle of wheel k, in the body's space; a guess for a plain box.
+func hub_at(k: int) -> Vector3:
+	if k < _wheels.size():
+		return _wheels[k].position
+	return Vector3(0.75 if k % 2 == 0 else -0.75, 0.33, 1.4 if k < 2 else -1.4)
+
+## Where its tires are, for a shot (Tires.in_line()): [the body as it is seen, its wheels in Cars.MODELS].
+func wheels_at() -> Array:
+	return [global_transform, Cars.about(_model).wheels] if not _wheels.is_empty() and is_visible_in_tree() else []
+
+func _go_flat(k: int, state: int) -> void:
+	tires[k] = state
+	if k >= _wheels.size():
+		return
+	if state == Tires.RIM:
+		if not _parts.has("rims"):
+			_parts.rims = {}
+		if not _parts.rims.has(k):
+			_parts.rims[k] = _rim_of(_parts.wheels[k], _radius * Tires.RIM_FROM, float(Cars.about(_model).wheels[4]))
+		(_wheels[k].get_child(0) as MeshInstance3D).mesh = _parts.rims[k]
+	if _far and _dents == 0:  # in pieces again, far off too: it shows
+		_wear(_parts.body)
+	for hub in _wheels:
+		hub.visible = true
+
+## A wheel without its rubber: its face, and a steel band behind that.
+static func _rim_of(wheel: Mesh, r: float, half: float) -> ArrayMesh:
+	var a := wheel.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for n in range(0, idx.size(), 3):
+		var far := 0.0
+		for j in 3:
+			far = maxf(far, Vector2(v[idx[n + j]].y, v[idx[n + j]].z).length())
+		if far <= r * 1.02:
+			keep.append_array(idx.slice(n, n + 3))
+	var m := ArrayMesh.new()
+	if not keep.is_empty():
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(a, keep, Vector3.ZERO))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 24
+	var in_x := half * 0.92
+	for i in SIDES:
+		var p := Vector2.from_angle(TAU * i / SIDES)
+		var q := Vector2.from_angle(TAU * (i + 1) / SIDES)
+		for ring in [[-in_x, r, -in_x * 0.72, r * 0.9], [-in_x * 0.72, r * 0.9, in_x * 0.72, r * 0.9], [in_x * 0.72, r * 0.9, in_x, r]]:  # a lip at each edge
+			var c := [Vector3(ring[0], p.x * ring[1], p.y * ring[1]), Vector3(ring[2], p.x * ring[3], p.y * ring[3]),
+				Vector3(ring[2], q.x * ring[3], q.y * ring[3]), Vector3(ring[0], q.x * ring[1], q.y * ring[1])]
+			for n in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3(0, c[n].y, c[n].z).normalized())
+				st.add_vertex(c[n])
+		for side in [-1.0, 1.0]:  # and dark behind the face
+			for w: Vector2 in [Vector2.ZERO, p, q]:
+				st.set_normal(Vector3(side, 0, 0))
+				st.add_vertex(Vector3(side * in_x * 0.5, w.x * r * 0.9, w.y * r * 0.9))
+	st.commit(m)
+	if _steel == null:
+		_steel = StandardMaterial3D.new()
+		_steel.albedo_color = Color(0.30, 0.29, 0.28)
+		_steel.metallic = 0.6
+		_steel.roughness = 0.45
+		_steel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.surface_set_material(m.get_surface_count() - 1, _steel)
+	return m
+
+## Meters the axle comes down on what is left of the tire.
+func _sinks(k: int) -> float:
+	return 0.0 if tires[k] == Tires.WHOLE else Tires.SINK if tires[k] == Tires.FLAT else _radius * (1.0 - Tires.RIM_FROM)
+
+## One physics step with a flat: it flaps once a turn, wears down to the rim, and that scrapes and
+## throws sparks. `turned` is how far the wheels roll in it, radians.
+func _on_flats(turned: float, delta: float) -> void:
+	var pace := absf(_pace)
+	var rims := 0
+	for k in 4:
+		if tires[k] == Tires.WHOLE:
+			continue
+		_worn[k] += pace * delta
+		if tires[k] == Tires.FLAT:
+			if _worn[k] >= Tires.RIM_AFTER:
+				_go_flat(k, Tires.RIM)
+				continue
+			var at := fposmod(_spun + k * 1.7, TAU) + turned
+			if pace > Tires.FLAP_FROM and (at >= TAU or at < 0.0):
+				_flaps(k, pace)
+			continue
+		rims += 1
+		if _sparks[k] == null:
+			_sparks[k] = CrashFx.sparks()
+			add_child(_sparks[k])
+		var s := _sparks[k]
+		s.position = Vector3(hub_at(k).x, 0.03, hub_at(k).z)
+		s.direction = Vector3(0, 0.35, -signf(_pace))
+		s.initial_velocity_min = 1.0 + pace * 0.25
+		s.initial_velocity_max = 2.0 + pace * 0.55
+		s.emitting = pace > Tires.SPARKS_FROM
+	_grinds(rims, pace)
+
+func _flaps(k: int, pace: float) -> void:
+	flapped += 1
+	if DisplayServer.get_name() == "headless":
+		return
+	if _flap == null:
+		_flap = _player_for("flap")
+		_flap.max_polyphony = 3
+	_flap.position = hub_at(k)
+	_flap.volume_db = clampf(-13.0 + pace * 0.9, -12.0, 1.0)
+	_flap.pitch_scale = clampf(0.85 + pace * 0.02, 0.85, 1.3) * randf_range(0.95, 1.05)
+	_flap.play()
+
+func _grinds(rims: int, pace: float) -> void:
+	if DisplayServer.get_name() == "headless" or (rims == 0 and _scrape == null):
+		return
+	if _scrape == null:
+		_scrape = _player_for("scrape")
+	var on := rims > 0 and pace > 0.6
+	if on != _scrape.playing:
+		_scrape.playing = on
+	_scrape.volume_db = clampf(-20.0 + pace * 1.2 + rims * 1.5, -19.0, -5.0)
+	_scrape.pitch_scale = clampf(0.55 + pace * 0.045, 0.55, 1.5)
+
+func _player_for(name_of: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = CrashFx.sound(name_of)
+	p.unit_size = 7.0
+	p.max_distance = Tires.HEARD
+	add_child(p)
+	return p
+
+## No scraping and no sparks from one that isn't rolling.
+func _quiet() -> void:
+	_pace = 0.0
+	if _scrape:
+		_scrape.stop()
+	for s in _sparks:
+		if s:
+			s.emitting = false
+
 func _process(delta: float) -> void:
+	for k in 4:
+		_sunk[k] = move_toward(_sunk[k], _sinks(k), Tires.SINK_RATE * delta)
 	sprung.transform = lean()
 	if not _doors.is_empty():
 		_doors_step(delta)
 	for k in _wheels.size():
-		_wheels[k].basis = Basis(Vector3.UP, clampf(steer + _left, -0.6, 0.6) if k < 2 else 0.0) * Basis(Vector3.RIGHT, _spun)
+		var b := Basis(Vector3.UP, clampf(steer + _left, -0.6, 0.6) if k < 2 else 0.0)
+		if tires[k] == Tires.WHOLE:
+			_wheels[k].basis = b * Basis(Vector3.RIGHT, _spun)
+			continue
+		var on_rim: bool = tires[k] == Tires.RIM
+		var much := Tires.RIM_WOBBLE if on_rim else 1.0
+		_wheels[k].basis = b * Basis(Vector3.BACK, Tires.LEAN * much * (1.0 if k % 2 == 0 else -1.0)) * Basis(Vector3.RIGHT, _spun) \
+				* Basis(Vector3.UP, Tires.WOBBLE * much) * Basis.from_scale(Vector3(1.0 if on_rim else Tires.WIDER, 1.0, 1.0))
+		_wheels[k].position = _parts.hubs[k] - Vector3(0, _sunk[k], 0)
 
 ## Where the body is on its springs, for whoever sits in it.
 func lean() -> Transform3D:
-	var b := Basis.from_euler(Vector3(_tilt.x, 0.0, -_tilt.y))
+	var down := Vector3.ZERO  # over a flat tire: nose, left side, and all of it
+	if flats() > 0:
+		down = Vector3(_sunk[0] + _sunk[1] - _sunk[2] - _sunk[3], _sunk[0] + _sunk[2] - _sunk[1] - _sunk[3], _sunk[0] + _sunk[1] + _sunk[2] + _sunk[3])
+	var b := Basis.from_euler(Vector3(_tilt.x + down.x * 0.5 / WHEELBASE, 0.0, -_tilt.y - down.y * 0.5 / TRACK))
 	var about := Vector3(0, HEIGHT, 0)
-	return Transform3D(b, about - b * about + Vector3(0, _heave, 0))
+	return Transform3D(b, about - b * about + Vector3(0, _heave - down.z * 0.25, 0))
 
 ## Pushes the body in around `at` (car space) along `way` by how `hard` it was hit (m/s).
 ## Returns false once it is dented all over.

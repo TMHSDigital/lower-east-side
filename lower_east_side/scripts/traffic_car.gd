@@ -20,6 +20,7 @@ const Perception := preload("res://scripts/npc/perception.gd")
 const Pursuit := preload("res://scripts/vehicles/pursuit.gd")
 const Spray := preload("res://scripts/world/spray.gd")
 const CarBody := preload("res://scripts/vehicles/car_body.gd")
+const Tires := preload("res://scripts/vehicles/tires.gd")
 const LENGTH := 4.8
 const SINK := 0.08 + Ground.CURB  # it rides at y 0.08, and is drawn on the roadway
 const CRUISE := 8.5  # m/s, about 19 mph: side-street traffic
@@ -305,6 +306,8 @@ var _rest_more := 0.0  # what is left of BACK_LONG
 var _rest := 0.0  # seconds it still leaves the others to go
 var _held_t := 0.0  # seconds since it last drove on properly, held up
 var _recycle_t := 0.0
+var flat_t := -1.0  # seconds since a tire went flat, below 0 without a flat
+var _stands := false  # it has pulled over with it
 var _stranded := false  # at the end of a one-way street that leaves the map: it needs a new spot
 var _rng := RandomNumberGenerator.new()  # its own, so moving a car changes nothing the run's seed places
 static var _places := {}  # half a street's width -> _shifts()
@@ -477,6 +480,7 @@ func _reset_moves() -> void:
 	_rest_more = 0.0
 	_held_t = 0.0
 	_stranded = false
+	_stands = false
 
 func _street_with(pts: PackedVector2Array) -> Dictionary:
 	for st in network:
@@ -503,6 +507,54 @@ func struck(way: Vector3, hard: float, at := Vector3.INF) -> void:
 	chassis.knock(local, hard)
 	if hard >= CarBody.DENTS_FROM:
 		chassis.dent(CarBody.struck_at(local, Vector2(0.95, LENGTH * 0.47), to_local(at) if at != Vector3.INF else at), local, hard)
+
+## A shot let the air out of tire `k`. It rolls on slowly until it finds a place to pull over, and
+## stands there with its hazard lights on. False if that one was flat already.
+func burst(k: int) -> bool:
+	if not chassis.flatten(k):
+		return false
+	chassis.knock(Vector3(0.4 if k % 2 == 0 else -0.4, 0.0, 0.4), 4.0)
+	if flat_t < 0.0:
+		flat_t = 0.0
+	return true
+
+func wheels_at() -> Array:
+	return chassis.wheels_at() if visible else []
+
+## All its tires are good, and it drives on.
+func fix_tires() -> void:
+	chassis.new_tires()
+	flat_t = -1.0
+	_stands = false
+	_blink_t = 0.0
+	for m in blinker_meshes:
+		m.visible = false
+	signal_side = 0
+
+## One step with a flat. True while it stands: the rest of its step is skipped.
+func _with_a_flat(delta: float) -> bool:
+	flat_t += delta
+	if not _stands:
+		var far := flat_t >= Tires.LIMP_FOR and minf(_to_corner(Tires.CORNER + 1.0), _from_corner()) > Tires.CORNER
+		if not far and flat_t < Tires.LIMP_FOR + Tires.LIMP_MOST:
+			return false
+		_stands = true
+		_plan = {}
+		_blink_t = 0.0
+	if _speed > 0.0:
+		_speed = move_toward(_speed, 0.0, 6.0 * delta)
+		_t = minf(_t + _speed * delta, seg_ends()[0].distance_to(seg_ends()[1]))
+		_slide(-Tires.ASIDE, delta)
+	_apply()
+	braking = _speed > 0.0
+	_show_brakes()
+	signal_side = 0
+	_blink_t += delta
+	for m in blinker_meshes:
+		m.visible = blink_on(_blink_t)
+	if flat_t > Tires.LIMP_MOST + Tires.FIXED:
+		fix_tires()
+	return true
 
 ## It knocked something over (world/knocks.gd), and drives on a little slower.
 func met_thing(way: Vector3, lost: float, hard: float, _hurt: float) -> void:
@@ -532,6 +584,7 @@ func respawn_away(from: Vector2) -> void:
 	if model_holder:
 		Cars.set_plate(model_holder, Cars.next_plate())  # the number went with the car, and the dents
 		chassis.mend()
+		fix_tires()
 	start(o[0].pts, o[0].w * 0.5, o[1], o[2])
 
 ## How far right of the middle a car drives on a street this wide. Parked cars sit 1.6 m in
@@ -546,7 +599,7 @@ func _come_back() -> void:
 		return
 	var pp := Vector2(player.global_position.x, player.global_position.z)
 	var police := is_in_group("patrol")  # the cop director moves those, unless they are stranded
-	var given_up := _stranded or (_held_t > GIVE_UP and not police)
+	var given_up := _stranded or ((_held_t > GIVE_UP or (_stands and flat_t > Tires.STANDS)) and not police)
 	if not given_up and (police or Vector2(global_position.x, global_position.z).distance_to(pp) <= RECYCLE_DIST):
 		return
 	var here := Vector2(global_position.x, global_position.z)
@@ -558,6 +611,7 @@ func _come_back() -> void:
 		return
 	start(spot.street.pts, spot.street.w * 0.5, spot.seg, spot.dir)
 	chassis.mend()
+	fix_tires()
 	_t = spot.along
 	_speed = speed_on(street)
 	rotation.y = atan2(spot.way.x, spot.way.y)
@@ -702,7 +756,7 @@ func _blocker() -> int:
 			_past.erase(c)
 			continue
 		var in_way: bool = _meeting(c, fwd, reach) if _meets(c, fwd) else check.call(c.global_position, _reach_across(c, fwd))
-		if _passes(c):
+		if _passes(c) and not c._stands:
 			left.append(c)
 		if not in_way:
 			_past.erase(c)
@@ -741,12 +795,16 @@ func _blocker() -> int:
 			return BLOCK_TRAFFIC
 	return BLOCK_NONE
 
-## Whether the car goes round one of the others on the road as if it had been left there.
-func _passes(_c: Node3D) -> bool:
-	return false
+## Whether the car goes round one of the others on the road as if it had been left there: one that
+## stands with a flat.
+func _passes(c: Node3D) -> bool:
+	return c._stands
 
+## The cars that stand where they are: left there by the player, or pulled over with a flat.
 func _left_cars() -> Array:
-	return get_tree().get_nodes_in_group("drivable").filter(func(c): return c.occupant == null)
+	var out := get_tree().get_nodes_in_group("drivable").filter(func(c): return c.occupant == null)
+	out.append_array(get_tree().get_nodes_in_group("traffic").filter(func(c): return c._stands and c != self))
+	return out
 
 ## Looks along the way the car takes, `far` meters on, for `cars` left standing in it: the one it has
 ## to pass (_passing), how far over it takes (_swerve), and whether to turn off a little early instead
@@ -1363,6 +1421,15 @@ func _to_corner(cap: float) -> float:
 		s += _dir
 	return maxf(left, 0.0)
 
+## Metres driven on this OSM way.
+func _from_corner() -> float:
+	var out := _t
+	var s := _seg - _dir
+	while s >= 0 and s < path.size() - 1:
+		out += path[s].distance_to(path[s + 1])
+		s -= _dir
+	return out
+
 func _set_signal(side: int) -> void:
 	if side != signal_side:
 		signal_side = side
@@ -1413,6 +1480,8 @@ func _physics_process(delta: float) -> void:
 	if _stranded:
 		_speed = 0.0
 		return
+	if flat_t >= 0.0 and _with_a_flat(delta):
+		return
 	_knot = false
 	_passing = null
 	var blocker := _blocker()
@@ -1433,12 +1502,14 @@ func _physics_process(delta: float) -> void:
 	# A car left in the lane: wait a moment, then move over, and once clear of it pass it.
 	_held_by_car = _held_by_car + delta if blocker == BLOCK_PARKED else 0.0
 	var over := _passing != null and (absf(_lane_shift) > 0.01 or (_held_by_car >= SWERVE_WAIT and not _oncoming()))
-	var shift_to := _swerve if over else clampf(_aside, -MEET_ASIDE, MEET_ASIDE)
+	var shift_to := _swerve if over else clampf(_aside, -MEET_ASIDE, MEET_ASIDE) if flat_t < 0.0 else -Tires.ASIDE
 	_hemmed = not _slide(shift_to, delta) and blocker == BLOCK_PARKED \
 			and _room_aside(_lane_shift - shift_to, get_tree().get_nodes_in_group("traffic"))
 	var target := 0.0 if blocker != BLOCK_NONE else speed_on(street)
 	if _tight:
 		target = minf(target, MEET_CRAWL)
+	if flat_t >= 0.0:
+		target = minf(target, Tires.LIMP)
 	if not Spray.now.is_empty():  # an open hydrant: slowly through the water, whoever may be in it
 		target = minf(target, Spray.limit(Vector2(global_position.x, global_position.z), Vector2(global_basis.z.x, global_basis.z.z)))
 	# Pick the street at the coming corner early, blink towards it, slow for the turn.

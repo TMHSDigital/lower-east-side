@@ -19,6 +19,7 @@ const ContactCatalog := preload("res://scripts/catalog/contacts.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const Strings := preload("res://scripts/ui/strings.gd")
+const Garage := preload("res://scripts/world/garage.gd")
 
 const PLAYER := "player"  # turf.gd's owner id for the player
 
@@ -306,10 +307,15 @@ func protection() -> Array:
 			out.append({"at": _xz(pp), "amount": int(pp.register)})
 	return out
 
-## The barbers and thrift shops that are open: {at, name}.
+## The barbers and thrift shops that are open, and the body shop: {at, name}.
 func shops() -> Array:
 	return places.get("shops", []).filter(func(d): return is_instance_valid(d) and d.kind != "pharmacy") \
-		.map(func(d): return {"at": _xz(d), "name": Strings.t("make_title_" + d.kind)})
+		.map(func(d): return {"at": _xz(d), "name": Strings.t("make_title_" + d.kind)}) + _garage()
+
+## Brisk Auto Body, for new tires.
+func _garage() -> Array:
+	var g = places.get("garage")
+	return [{"at": _xz(g), "name": Garage.TITLE.to_upper()}] if g != null and is_instance_valid(g) else []
 
 ## The lockup, or null.
 func lockup():

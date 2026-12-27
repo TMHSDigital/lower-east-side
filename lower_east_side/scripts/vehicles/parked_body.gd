@@ -12,6 +12,7 @@ var chassis: Node3D  # vehicles/car_body.gd, once it has been hit
 var _rocks := 0.0
 
 func _ready() -> void:
+	add_to_group("parked_bodies")
 	set_physics_process(false)
 
 ## Somebody drove into it at `hard` m/s, throwing it `way`, and met it `at`.
@@ -27,6 +28,29 @@ func struck(way: Vector3, hard: float, at := Vector3.INF) -> void:
 	_rocks = ROCKS
 	set_physics_process(true)
 	chassis.set_process(true)
+
+## A shot let the air out of tire `k`.
+func burst(k: int) -> bool:
+	if car == null:
+		return false
+	if chassis == null:
+		_put_on_springs()
+	if not chassis.flatten(k):
+		return false
+	chassis.knock(Vector3(0.0, 0.0, 0.3), 2.0)
+	_rocks = ROCKS
+	set_physics_process(true)
+	chassis.set_process(true)
+	return true
+
+## Where its tires are, for a shot (vehicles/tires.gd); [] while it isn't at the curb.
+func wheels_at() -> Array:
+	if car == null or collision_layer == 0 or not is_visible_in_tree():
+		return []
+	if chassis != null:
+		return chassis.wheels_at()
+	var about: Dictionary = CarBody.Cars.about(car)
+	return [car.global_transform, about.wheels] if car.has_meta("car") and about.has("wheels") else []
 
 func _put_on_springs() -> void:
 	var up := car.get_parent()

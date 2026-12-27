@@ -6,6 +6,7 @@ extends RefCounted
 const Damage := preload("res://scripts/combat/damage.gd")
 const WeaponCatalog := preload("res://scripts/catalog/weapons.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
+const Tires := preload("res://scripts/vehicles/tires.gd")
 
 const SHOT_MASK := 1 | 2 | Waterfront.OVERHEAD  # the world (walls and decks stop shots) and people
 const FULL_DAMAGE_RANGE := 15.0  # metres of full damage; it falls to half at the gun's range
@@ -36,7 +37,10 @@ static func damage_at(weapon: Dictionary, dist: float) -> float:
 ## people (`exclude` holds RIDs it passes through: the shooter). Whatever it hits that
 ## has a `health` (the collider or its parent) takes damage_at() as GUN damage, with
 ## `source` (the shooter) passed on so outcomes know who did it. A wall stops the shot.
-## Returns {hit: the hurt Node or null, point: where the shot ended, damage: dealt}.
+## The player's shots also meet the tires of any car, where they are; for the others see
+## drivable_car.gd's shot_by().
+## Returns {hit: the hurt Node or null, point: where the shot ended, damage: dealt}, and for a tire
+## {tire: which wheel, burst: whether it went flat just now} besides.
 static func fire(from: Vector3, dir: Vector3, space: PhysicsDirectSpaceState3D, exclude: Array,
 		weapon: Dictionary = {}, source: Node = null) -> Dictionary:
 	if weapon.is_empty():
@@ -48,6 +52,10 @@ static func fire(from: Vector3, dir: Vector3, space: PhysicsDirectSpaceState3D, 
 		rids.append(r)
 	var q := PhysicsRayQueryParameters3D.create(from, to, SHOT_MASK, rids)
 	var hit := space.intersect_ray(q)
+	if source != null and source.is_in_group("player") and source.is_inside_tree():
+		var tire := Tires.in_line(source.get_tree(), from, to if hit.is_empty() else hit.position, hit.get("collider"))
+		if not tire.is_empty():
+			return {"hit": tire.car, "point": tire.point, "damage": 0.0, "tire": tire.wheel, "burst": tire.car.burst(tire.wheel)}
 	if hit.is_empty():
 		return {"hit": null, "point": to, "damage": 0.0}
 	var point: Vector3 = hit.position
@@ -85,6 +93,8 @@ static func _hit_car(car: Node, point: Vector3, dmg: float, source: Node) -> Dic
 	if car.is_wrecked() and driver != null and is_instance_valid(driver) and driver.get("health") is Object:
 		driver.health.take(dmg, Damage.GUN, source)
 		return {"hit": driver, "point": point, "damage": dmg}
+	if source != null and not source.is_in_group("player") and car.has_method("shot_by") and car.shot_by(point):
+		return {"hit": car, "point": point, "damage": 0.0}
 	car.take_damage(dmg * CAR_SHARE)
 	return {"hit": car, "point": point, "damage": dmg * CAR_SHARE}
 

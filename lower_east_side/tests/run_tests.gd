@@ -23,6 +23,7 @@ var _times := {}  # test file, or this one's own groups -> ms it took
 
 func _initialize() -> void:
 	QuietRun.engage({}, true)  # silent and out of the way, even if run without --headless
+	load("res://scripts/vehicles/tires.gd").luck = 1.0  # no tire bursts by chance
 	# Runs once the autoloads exist (hud.gd refers to the GameState autoload).
 	var t0 := Time.get_ticks_msec()
 	_test_cash()

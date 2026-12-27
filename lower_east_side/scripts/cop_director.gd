@@ -24,6 +24,7 @@ const LOST_TOAST := "Lost them."
 const FOUND_TOAST := "They're on you again."
 const CHASE_LOOK := 0.25  # seconds between two looks for the player's car
 const EXTRA_RING := 165.0  # an extra car joins between Pursuit.EXTRA_AWAY and this far off
+const Tires := preload("res://scripts/vehicles/tires.gd")
 const LEAVE_SEEN := 60.0  # an extra car only leaves out of sight or this far off
 const PATROL_FAR := 170.0  # metres: further than this the patrol car is brought back
 const PATROL_NEAR := 50.0  # it comes back on a street between these two distances,
@@ -60,8 +61,12 @@ func _physics_process(delta: float) -> void:
 		_keep_extras()
 		_process_cops()
 
-## Every patrol car out now: the one car and the extras.
+## Every patrol car that can give chase now: the one car and the extras, but for those with a flat
+## tire. Those neither chase nor look for the player nor box them in.
 func patrol_cars() -> Array:
+	return _all_cars().filter(func(c): return c.flat_t < 0.0)
+
+func _all_cars() -> Array:
 	var out := []
 	if _has_patrol():
 		out.append(patrol)
@@ -218,7 +223,7 @@ func _has_patrol() -> bool:
 ## The curb beside the patrol car, if it can let a cop out there now: not too near the
 ## player nor too far, and the sidewalk there open.
 func _drop_spot(pp: Vector2) -> Variant:
-	if not _has_patrol() or patrol.dropping() or patrol.path.size() < 2 or patrol.pursuing:
+	if not _has_patrol() or patrol.dropping() or patrol.path.size() < 2 or patrol.pursuing or patrol.flat_t >= 0.0:
 		return null
 	if not patrol.street.get("foot", true):
 		return null  # nobody gets out on the FDR
@@ -254,6 +259,10 @@ func _keep_patrol() -> void:
 			patrol = null
 		return
 	if patrol.hold or patrol.pinned or patrol.dropping():
+		return
+	if patrol.flat_t >= 0.0:
+		if _may_replace(patrol) and _place_patrol():
+			patrol.fix_tires()
 		return
 	if patrol.global_position.distance_to(player.global_position) > PATROL_FAR:
 		_place_patrol()
@@ -293,8 +302,17 @@ func _keep_extras() -> void:
 				break
 		return
 	for e in extras:
-		if not e.pinned and e.global_position.distance_to(player.global_position) > PATROL_FAR:
+		if e.flat_t >= 0.0:
+			if _may_replace(e) and _place_car(e, Pursuit.EXTRA_AWAY, EXTRA_RING):
+				e.fix_tires()
+		elif not e.pinned and e.global_position.distance_to(player.global_position) > PATROL_FAR:
 			_place_car(e, Pursuit.EXTRA_AWAY, EXTRA_RING)
+
+## Whether another car may take the place of one with a flat: not for a while, and not while the
+## player sees it stand there.
+func _may_replace(car: Node3D) -> bool:
+	return car.flat_t > Tires.POLICE_BACK and (car.global_position.distance_to(player.global_position) > PATROL_FAR
+		or not _can_see(Vector2(car.global_position.x, car.global_position.z), player.global_position))
 
 ## Starts the patrol car on a street segment PATROL_NEAR-PATROL_RING m from the
 ## player, out of their sight if one of a few tries is; else anywhere in the city.

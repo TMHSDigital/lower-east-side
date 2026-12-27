@@ -9,6 +9,10 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 ### Driving
 
 - Wheels run straight and round on every car. Most cars had front wheels that wobbled as they rolled, and a dark flap turned with the rear wheels of some, the patrol car among them. Parked cars may still stand with their front wheels turned; they come straight as the car pulls out.
+- Tires can go flat. Armed police shoot at yours in a manhunt: the first bullets rarely find one, but the longer they keep hitting the car, the likelier it gets. Hitting a curb, a hydrant or a wall at high speed can burst one too. Ordinary bumps and curb hops never do.
+- A flat announces itself with a bang and a hiss, then it wobbles, flaps and sags at its corner, and FLAT stands next to your speed. The car pulls to that side, is slower, brakes worse and slides sooner, but it still drives. Two flats are much worse. Drive on long enough and the bare rim scrapes along in a shower of sparks.
+- You can shoot out tires yourself. A patrol car with a flat drops out of the chase, but it counts as gunfire and brings more heat. Other drivers with a flat limp to the curb and put their hazard lights on.
+- Brisk Auto Body fits new tires for $40 each: stop in front of it and stay at the wheel. It is on the map now. Or just take another car.
 
 ### On the street
 
