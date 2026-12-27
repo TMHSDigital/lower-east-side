@@ -1,0 +1,89 @@
+@font-face { font-family: "League Gothic"; src: url(fonts/LeagueGothic.ttf); font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(fonts/AtkinsonHyperlegible-Regular.ttf); font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url(fonts/AtkinsonHyperlegible-Bold.ttf); font-weight: 700; font-display: swap; }
+
+/* Colors from the game: wet asphalt, a sodium street lamp, the green of the corner signs. */
+:root {
+  --night: #15130f; --asphalt: #23201b; --line: #4a443a;
+  --chalk: #f3ecdf; --dust: #c9bfae; --lamp: #ffb84d; --sign: #107a47;
+  --display: "League Gothic", "Arial Narrow", Impact, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--night); color: var(--chalk); font: 1.0625rem/1.6 "Atkinson Hyperlegible", Verdana, sans-serif; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: var(--lamp); text-underline-offset: .18em; }
+a:hover { color: var(--chalk); }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+h2, h3, .lead { font-family: var(--display); font-weight: 400; line-height: 1; text-transform: uppercase; letter-spacing: .01em; margin: 0; }
+h2 { font-size: clamp(2.6rem, 6vw, 4.25rem); text-wrap: balance; }
+.wrap { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+.intro { max-width: 38rem; margin: .9rem 0 2.25rem; color: var(--dust); }
+.skip { position: absolute; left: 1rem; top: -5rem; z-index: 5; background: var(--night); padding: .6rem 1rem; }
+.skip:focus { top: 1rem; }
+
+/* The first screen: the film, the corner sign on its pole, and the words on the dark street. */
+.hero { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: min(100svh, 62rem); overflow: hidden; background: #000; }
+.hero-still, .hero-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 38% 50%; }
+.hero-film { opacity: 0; }
+.hero-film.on { opacity: 1; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, #15130f 0, #15130fe6 22%, #15130f8c 46%, #15130f00 72%); }
+.sign {
+  position: absolute; z-index: 2; top: clamp(2.5rem, 9vh, 5.5rem); right: clamp(1.25rem, 5vw, 5rem); margin: 0;
+  font: 400 clamp(3.4rem, 10.5vw, 9rem)/1 var(--display); text-transform: uppercase; white-space: nowrap; letter-spacing: .01em;
+  color: #fff; background: var(--sign); padding: .13em .3em .1em; border-radius: .16em;
+  box-shadow: inset 0 0 0 .055em var(--sign), inset 0 0 0 .085em #fff, 0 .08em .3em #000a;
+}
+.sign::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: .11em; height: 100vh; background: linear-gradient(90deg, #c3c8d0 32%, #8a919c 32%); }
+.hero-text { position: relative; z-index: 2; width: min(72rem, 100% - 2.5rem); margin: 0 auto; padding: 20rem 0 2.5rem; }
+.hero-text p { max-width: 34rem; margin: .75rem 0 0; }
+.hero-text .lead { font-size: clamp(2.4rem, 6vw, 4.25rem); max-width: none; text-wrap: balance; }
+.links { display: flex; flex-wrap: wrap; gap: .75rem; padding-top: .75rem; }
+.button { font: 700 1rem/1.2 "Atkinson Hyperlegible", Verdana, sans-serif; color: #17120a; background: var(--lamp); border: 2px solid var(--lamp); border-radius: .3rem; padding: .8rem 1.2rem; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--chalk); border-color: var(--chalk); color: #17120a; }
+.button.quiet { background: #15130fcc; color: var(--chalk); border-color: var(--chalk); }
+.button.quiet:hover { background: var(--chalk); color: #17120a; }
+.state { color: var(--dust); }
+
+/* What you do: a row of storefronts, each with its painted band over the window. */
+#game { padding: 5rem 0; }
+.shops { display: grid; gap: 3rem 2.5rem; }
+.band { font-size: clamp(2.1rem, 5vw, 2.9rem); padding: .28em .5em .2em; border-bottom: .35rem solid #0006; color: #fff; }
+.teal { background: #0e655e; } .red { background: #a52a20; } .blue { background: #21479a; }
+.yellow { background: #e9bd2b; color: #1b1407; } .green { background: var(--sign); } .brown { background: #6d3f22; }
+.shop p { margin: 1rem 0 0; max-width: 34rem; }
+
+/* The gallery hangs on a shop's roll-down gate. */
+.gate { padding: 5rem 0; background: repeating-linear-gradient(#2d2a25 0 .7rem, #24211c .7rem .8rem, #353129 .8rem .9rem); }
+.gallery { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.gallery a { display: block; background: var(--night); color: var(--chalk); text-decoration: none; }
+.gallery span { display: block; padding: .6rem .8rem .7rem; }
+.gallery a:hover span { color: var(--lamp); text-decoration: underline; text-underline-offset: .18em; }
+
+.two { display: grid; gap: 3.5rem; padding: 5rem 0; }
+.two p, .two li { max-width: 34rem; }
+.plain { list-style: none; padding: 0; }
+.plain li + li { margin-top: .5rem; }
+
+footer { background: var(--asphalt); padding: 4rem 0 3rem; border-top: 1px solid var(--line); }
+footer p { max-width: 44rem; }
+.credits { padding: 0; list-style: none; display: grid; gap: .7rem 2.5rem; color: var(--dust); }
+.credits b { color: var(--chalk); }
+.mark { margin: 2.5rem 0 0; }
+
+@media (min-width: 36rem) { .gallery { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 60rem) {
+  .shops, .two, .credits { grid-template-columns: 1fr 1fr; }
+  .gallery { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 60rem) { /* the words go under the sign, so that the car on the left stays in the light */
+  .hero::after { background: linear-gradient(to top, #15130f 0, #15130f00 16%), radial-gradient(75% 85% at 88% 100%, #15130ff2 0, #15130fcc 45%, #15130f00 100%); }
+  .hero-text { width: 30rem; margin: 0 clamp(1.25rem, 5vw, 5rem) 0 auto; }
+  .hero-text .lead { font-size: 4rem; }
+}
+@media (max-width: 36rem) {
+  .sign { right: 50%; transform: translateX(50%); font-size: min(16.5vw, 6rem); }
+  .hero-still, .hero-film { height: 72%; }
+  .hero::after { background: linear-gradient(to top, #15130f 0, #15130f 34%, #15130f00 66%); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
