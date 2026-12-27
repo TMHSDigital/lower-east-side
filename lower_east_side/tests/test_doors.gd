@@ -40,10 +40,13 @@ static func _one_wall(t: SceneTree) -> void:
 	t._check(it.half == Doors.DOUBLE and absf(it.p.x - front.x) < 0.3, "a grocery has two leaves, and a shop the player can enter has them under its sign")
 	var own: Array = Doors.lay([wall], Flat.new(), [], [[front, 17]], [], [])
 	t._check(own.filter(func(d): return d.none).size() == 1, "a place with a real door gets no second one")
+	# Two houses on one front: the walls as they lie, -y is the street.
+	var shared: Array = Doors.lay([[Vector2(-6, 0), Vector2(-3.4, 0), Vector2(0, -1)], [Vector2(-3.4, 0), Vector2(0, 0), Vector2(0, -1)]], Flat.new(), [], [], [], [])
+	t._check(shared.filter(func(d): return not d.none).size() == 1 and shared.filter(func(d): return d.has("gate")).size() == 1 and shared.all(func(d): return d.has("gate") == (d.key.x < -3.4)), "two houses that share a front have one door between them, in the longer part")
 	t._check(Doors.lay([[Vector2.ZERO, Vector2(1.6, 0), Vector2(0, -1)]], Flat.new(), [], [], [], []).all(func(d): return d.none), "a bit of wall has no room for one")
 	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
 	t._check(code.contains("SINGLE = %.2f;" % Doors.SINGLE) and code.contains("DOUBLE = %.2f;" % Doors.DOUBLE) and code.contains("(told.r - 1.0) * %.1f" % Doors.STEP) \
-		and code.contains("told.r < %.1f" % (Doors.NONE - 0.5)) and code.contains("TAU * %.1f" % Doors.WAYS), "the shader reads the map as it is written")
+		and code.contains("told.r > %.1f && told.r < %.1f" % [Doors.GATE - 0.5, Doors.NONE - 0.5]) and code.contains("TAU * %.1f" % Doors.WAYS), "the shader reads the map as it is written")
 
 static func _city(t: SceneTree) -> void:
 	var b = t.les().builder

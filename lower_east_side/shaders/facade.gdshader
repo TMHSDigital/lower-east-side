@@ -416,7 +416,9 @@ void fragment() {
 				float faces = floor(atan(n2.y, n2.x) / TAU * 32.0 + 0.5);
 				float off = mod(told.g - faces, 32.0);
 				if (told.r > 0.5 && (off < 1.5 || off > 30.5)) {
-					if (told.r < 62.5) {
+					if (told.r > 61.5 && told.r < 62.5 && !open) {
+						shut = 1.0;  // the piece beside it has the door
+					} else if (told.r < 61.5) {
 						door = vec2(from + (told.r - 1.0) * 0.1, told.g > 31.5 ? DOUBLE : SINGLE);
 					}
 				} else {

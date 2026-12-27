@@ -15,6 +15,7 @@ const SINGLE := 0.56  # half as wide as a door, frame and all
 const DOUBLE := 0.95
 const STEP := 0.1  # meters: how exactly the map says where it is
 const NONE := 63
+const GATE := 62  # none, and its gate is down: the piece beside it has the door
 const WAYS := 32  # directions a wall can face, to tell two walls at a corner apart
 const STREET := 9.0  # meters from the wall to the curb at most
 const BIG := ["GROCERY", "FURNITURE", "PHARMACY", "DISCOUNT", "99c STORE", "LAUNDROMAT"]  # two leaves
@@ -39,6 +40,7 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 	for o in own:
 		mine[Vector2i(o[0].floor())] = true
 	var out := []
+	var rows := {}  # the doors of every front, by where it is and the way it faces
 	for w in walls:
 		var n: Vector2 = w[2]
 		var mid: Vector2 = (w[0] + w[1]) * 0.5
@@ -93,6 +95,21 @@ static func lay(walls: Array, city, fronts: Array, own: Array, middle: Array, bl
 						d.none = false
 						d.half = half
 			out.append(d)
+			if not d.none:
+				var row := Vector2i(k, way(n))
+				if not rows.has(row):
+					rows[row] = []
+				rows[row].append([d, from, to, w[0].dot(n)])
+	# Where two houses share a front, it is one shop with one door. The longer piece has it.
+	for row: Array in rows.values():
+		row.sort_custom(func(a, b): return a[2] - a[1] > b[2] - b[1])
+		for i in row.size():
+			for j in range(i + 1, row.size()):
+				var a: Array = row[i]
+				var b: Array = row[j]
+				if not a[0].none and not b[0].none and absf(a[3] - b[3]) < 1.0 and (b[1] > a[2] - 0.1 or b[2] < a[1] + 0.1):
+					b[0].none = true
+					b[0].gate = true
 	return out
 
 static func _cells(p: Vector2) -> Array:
@@ -122,7 +139,7 @@ static func way(n: Vector2) -> int:
 	return posmod(roundi(atan2(n.y, n.x) / TAU * WAYS), WAYS)
 
 ## Gives the walls' material the map: red is where the door is along its piece, in STEPs and one more
-## (NONE: there is none), green the way the wall faces, and WAYS more for a door of two leaves.
+## (NONE: there is none, GATE: nor a window), green the way the wall faces, and WAYS more for a door of two leaves.
 static func chart(material: ShaderMaterial, doors: Array) -> void:
 	if doors.is_empty():
 		return
@@ -135,7 +152,7 @@ static func chart(material: ShaderMaterial, doors: Array) -> void:
 		for d in doors:
 			if d.none == real:
 				continue
-			var c := Color8(NONE if d.none else d.pos + 1, way(d.n) + (WAYS if d.half == DOUBLE else 0), 0)
+			var c := Color8(GATE if d.has("gate") else NONE if d.none else d.pos + 1, way(d.n) + (WAYS if d.half == DOUBLE else 0), 0)
 			for at in _cells((d.key - box.position) / CELL):
 				if img.get_pixelv(at).r8 == 0:
 					img.set_pixelv(at, c)
