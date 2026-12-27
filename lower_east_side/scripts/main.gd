@@ -1376,7 +1376,7 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 		keep_off.append(Vector3(s.p.x, s.p.y, 0.3))
 	var doors := _doors(corners, lamps)
 	dressing = Dressing.new()
-	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in(), doors)
+	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in(), doors, lamps.spots.map(func(s): return s.p))
 	dressing.player = _player if title == null else title.camera
 	_city.add_child(dressing)
 	var area := Outline.bounds().grow(60.0)

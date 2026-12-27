@@ -124,6 +124,31 @@ static func _laid(t: SceneTree) -> void:
 	d.free()
 	who.free()
 
+	# Lamps where the first forty along the curb stood: they move along or stay away, the others don't care.
+	d = Dressing.new()
+	d.setup(b, [], [], [door])
+	t.root.add_child(d)
+	d.set_process(false)
+	d.finish(START)
+	var before := _pieces(d).size()
+	var posts := _pieces(d).map(func(n): return Vector2(n.position.x, n.position.z)).filter(func(p): return -b.ground.to_curb(p) < 1.5).slice(0, 40)
+	d.free()
+	d = Dressing.new()
+	d.setup(b, [], [], [door], [], posts)
+	t.root.add_child(d)
+	d.set_process(false)
+	d.finish(START)
+	var in_post := []
+	for n in _pieces(d):
+		var size: Vector3 = StreetKit.SOLID[n.get_meta("piece")[0]]
+		for p in posts:
+			var to: Vector3 = n.global_transform.affine_inverse() * Vector3(p.x, n.position.y, p.y)
+			if absf(to.x) < size.x * 0.5 + 0.1 and absf(to.z) < size.z * 0.5 + 0.1:
+				in_post.append([n.get_meta("piece")[0], p])
+	t._check(in_post.is_empty(), "nothing stands in a street lamp (%s)" % [in_post.slice(0, 5)])
+	t._check(_pieces(d).size() > before - 40, "and what would have mostly moves along (%d of %d)" % [_pieces(d).size(), before])
+	d.free()
+
 ## What hangs on the walls and stands on the roofs.
 static func _walls(t: SceneTree) -> void:
 	var b = t.les().builder

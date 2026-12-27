@@ -19,6 +19,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - The washers in laundromats have real doors with the wash turning behind the glass, furniture stores show proper sofas with lamps and pictures over them, and the people in the shops are sharper.
 - Pay phones have a back, padded sides, a directory on its shelf and instructions, and are no longer hollow from behind.
 - Street lamps stand between two shops rather than before one, and doors keep away from them.
+- Pay phones, mailboxes and old furniture no longer stand inside a street lamp.
 - Walkers go around sign posts and lamps at the corners, and nothing is put out on the curb where they walk.
 - The names that float over places, like a gate to tag or a shop for sale, are no longer cut in half by the wall when you see them from the side.
 - Shops that were walled in by the house next door are gone: every shop with a sign can be reached.

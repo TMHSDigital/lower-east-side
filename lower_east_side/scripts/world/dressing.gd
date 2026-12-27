@@ -41,6 +41,7 @@ const NEAR_IRON := 62.0  # and within which a fire escape has all its bars
 const IRON_FADE := 9.0  # meters over which the flat ones come in, and then the bars go
 const ROOF_SEEN := {"tank": 420.0, "hut": 300.0, "chimney": 200.0, "antenna": 110.0, "vent": 90.0, "dish": 90.0}
 const FOOD := ["GROCERY", "DELI", "LIQUORS", "WINES", "FISH MARKET", "PIZZA", "COFFEE SHOP", "TAQUERIA", "DUMPLINGS", "CHINESE FOOD", "BAGELS", "BAKERY"]  # shops that put crates out
+const POST := 0.25  # meters kept free round the middle of a street lamp
 const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' line begins behind it (pedestrian.gd)
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
 const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
@@ -71,6 +72,7 @@ var _hurry := false  # after a jump, until all is dressed again
 var _parked := {}  # 8 m cell -> [where the middle of a parked car is]
 var _walls := {}  # tile -> its walls with windows (city_builder.gd, upper_walls)
 var _lines := {}  # 8 m cell -> [[a, b]] where walkers go by (pedestrian.gd)
+var _posts := {}  # 8 m cell -> [Vector2] of the street lamps
 var _stood := {}  # 8 m cell -> [Vector3(x, y, meters round it)] of what stands along the curb
 static var _kept := {}  # meshes and materials
 
@@ -79,7 +81,10 @@ func _ready() -> void:
 
 ## `keep_off`: [Vector3(x, y, meters)] nothing solid may stand in. `ways_in`: [Vector2] doors, job
 ## places and the like, to be walked up to straight from the street. `doors`: the shops' (doors.gd).
-func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = [], doors: Array = []) -> void:
+## `posts`: [Vector2] the street lamps, which nothing may stand in.
+func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = [], doors: Array = [], posts: Array = []) -> void:
+	for p in posts:
+		_sort_posts(p)
 	for d in doors:
 		var c := Vector2i((d.p / 8.0).floor())
 		if not _doors.has(c):
@@ -403,9 +408,9 @@ func _furnish(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> vo
 	var span: float = s.get("span", 15.0)
 	var thick := share(s.p)
 	var place := func(kind: String, along: float, off: float, turn := 0.0) -> bool:
-		for aside in [0.0, 0.9, -0.9]:  # a little further, if that is before a door
+		for aside in [0.0, 0.9, -0.9]:  # a little further, if that is before a door or in a lamp
 			var p: Vector2 = s.p + s.dir * (along + aside) + out * (hw + off)
-			if _off_doors(p, 0.12 + StreetKit.SOLID[kind].x * 0.4):
+			if _off_doors(p, 0.12 + StreetKit.SOLID[kind].x * 0.4) and _off_posts(p, StreetKit.SOLID[kind], atan2(out.x, out.y) + turn):
 				return _stand(node, small, kind, p, out, turn)
 		return false
 	if hw > 4.0 and rng.randf() < 0.75 * thick and absi(hash([Tiles.tile_of(s.p), "meters"])) % 5 < 3:
@@ -555,6 +560,8 @@ func _stand(node: Node3D, small: Dictionary, kind: String, p: Vector2, out: Vect
 	var r := maxf(size.x, size.z) * 0.5
 	if _car_near(p) < 1.45 or not _clear(p, r - 1.0) or not _off_ways(p) or not _room(p, r * 0.95) or not _off_lines(p, minf(size.x, size.z) * 0.5):
 		return false
+	if not _off_posts(p, size, atan2(out.x, out.y) + turn):
+		return false
 	for way: Vector2 in [out, -out, along, -along]:  # a sidewalk to get by on, not a ledge under a wall
 		if _b.in_building(p + way * (r + (1.4 if way == out else 0.3))):
 			return false
@@ -570,6 +577,20 @@ func _set_down(node: Node3D, small: Dictionary, kind: String, p: Vector2, turn: 
 	var body := StreetKit.body(kind, small[kind][-1])
 	body.set_meta("piece", [kind, small[kind].size() - 1, small[kind]])
 	node.add_child(body)
+
+func _sort_posts(p: Vector2) -> void:
+	_posts.get_or_add(Vector2i((p / 8.0).floor()), []).append(p)
+
+## Whether a piece of this size at p, turned by `turn`, leaves the street lamps free, by POST.
+func _off_posts(p: Vector2, size: Vector3, turn: float) -> bool:
+	var c := Vector2i((p / 8.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for q: Vector2 in _posts.get(Vector2i(x, y), []):
+				var to := (q - p).rotated(turn)  # as the piece sees it: x along its front, y out of it
+				if absf(to.x) < size.x * 0.5 + POST and absf(to.y) < size.z * 0.5 + POST:
+					return false
+	return true
 
 func _mark(p: Vector2, r: float) -> void:
 	var c := Vector2i((p / 8.0).floor())
