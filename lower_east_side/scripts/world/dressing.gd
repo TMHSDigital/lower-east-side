@@ -49,6 +49,7 @@ var player: Node3D
 var _b  # city_builder.gd
 var _avoid := {}  # 8 m cell -> [Vector3(x, y, meters to keep off)]
 var _ways := {}  # what has a way in -> where that starts, on the street
+var _doors := {}  # 8 m cell -> [a shop's door (doors.gd)]
 var _samples := {}  # tile -> [street sample]
 var _hydrants := {}  # tile -> [{p, out}]
 var _fronts := {}  # tile -> [shop front]
@@ -67,8 +68,13 @@ func _ready() -> void:
 	add_to_group("dressing")
 
 ## `keep_off`: [Vector3(x, y, meters)] nothing solid may stand in. `ways_in`: [Vector2] doors, job
-## places and the like, to be walked up to straight from the street.
-func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = []) -> void:
+## places and the like, to be walked up to straight from the street. `doors`: the shops' (doors.gd).
+func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = [], doors: Array = []) -> void:
+	for d in doors:
+		var c := Vector2i((d.p / 8.0).floor())
+		if not _doors.has(c):
+			_doors[c] = []
+		_doors[c].append(d)
 	name = "Dressing"
 	now = self
 	_b = builder
@@ -332,7 +338,7 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 		var mid := rng.randf_range(-0.4, 0.4) * span
 		for i in rng.randi_range(3, 9):
 			var p: Vector2 = s.p + s.dir * (mid + rng.randfn(0.0, 0.75)) + out * (hw + 0.42 + rng.randf() * 0.55)
-			if absf(mid - hydrant) > 1.5 and _on_walk(p) and _clear(p, -2.5) and _off_ways(p) and _room(p, 0.3):
+			if absf(mid - hydrant) > 1.5 and _off_doors(p, 0.1) and _on_walk(p) and _clear(p, -2.5) and _off_ways(p) and _room(p, 0.3):
 				var kind: String = "bag" if rng.randf() < 0.78 else "box"
 				_put(small, kind, p, rng.randf() * TAU, rng.randf_range(0.8, 1.15), 0.42 if i > 5 and kind == "bag" else 0.0)
 		if rng.randf() < 0.3:
@@ -343,7 +349,7 @@ func _curb(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> void:
 	if wall > 0.0 and rng.randf() < 0.4 * thick:  # cans by the door
 		for i in rng.randi_range(1, 3):
 			var p: Vector2 = s.p + s.dir * (rng.randf_range(-0.3, 0.3) * span * 0.2 + i * 0.75) + out * (wall - 0.5)
-			if _on_walk(p) and not _b.in_building(p) and _clear(p, -1.0) and _off_ways(p):
+			if _on_walk(p) and not _b.in_building(p) and _clear(p, -1.0) and _off_ways(p) and _off_doors(p, 0.35):
 				_put(small, "can", p, rng.randf() * TAU, 1.0)
 	elif wall < 0.0 and rng.randf() < 0.9 * thick:
 		_fence(node, s, out, hw, span)
@@ -358,7 +364,11 @@ func _furnish(node: Node3D, s: Dictionary, side: float, small: Dictionary) -> vo
 	var span: float = s.get("span", 15.0)
 	var thick := share(s.p)
 	var place := func(kind: String, along: float, off: float, turn := 0.0) -> bool:
-		return _stand(node, small, kind, s.p + s.dir * along + out * (hw + off), out, turn)
+		for aside in [0.0, 0.9, -0.9]:  # a little further, if that is before a door
+			var p: Vector2 = s.p + s.dir * (along + aside) + out * (hw + off)
+			if _off_doors(p, 0.12 + StreetKit.SOLID[kind].x * 0.4):
+				return _stand(node, small, kind, p, out, turn)
+		return false
 	if hw > 4.0 and rng.randf() < 0.75 * thick and absi(hash([Tiles.tile_of(s.p), "meters"])) % 5 < 3:
 		var slots := maxi(1, int(span / SLOT))  # as the cars park
 		for i in slots:
@@ -471,6 +481,18 @@ func _kit(node: Node3D, kind: String, at: Array, seen: float, tints := []) -> Mu
 		mi.name = "Kit_" + kind
 		mi.set_meta("at", at)
 	return mi
+
+## Whether p, and `r` meters to either side, is clear of what one sees of a shop's door from the street.
+func _off_doors(p: Vector2, r: float) -> bool:
+	var c := Vector2i((p / 8.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for d in _doors.get(Vector2i(x, y), []):
+				var to: Vector2 = p - d.p
+				var ahead := to.dot(d.n)
+				if ahead > -0.5 and ahead < 7.0 and absf(to.dot(d.n.orthogonal())) < d.half + r:
+					return false
+	return true
 
 ## Whether p is beside every way from the street to a door, not in it: trash is no wall, but nobody
 ## puts it out in front of a shop.

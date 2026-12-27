@@ -72,6 +72,7 @@ var tag_gates: Array = []
 var live_layout := false  # --unbaked or --world-seed: draw the layout from the map, not the baked files
 var _spawn_xz := Vector2.ZERO
 var _placed := {}
+var _own_fronts := []  # the storefronts behind the player's businesses and the pawn shop
 var _shop_fronts := []  # every shop sign in the city as data (signs.gd), for a job at a shop front
 var _tiles: Node  # world/tiles.gd, once gameplay is spawned
 ## For the STARTUP line: when the launch started, when the turf zones were in, when reading the
@@ -129,6 +130,7 @@ const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
 const PEDESTRIANS := 16  # one of each in Crowd.PEDESTRIANS
 const CityBuilder := preload("res://scripts/city_builder.gd")
 const Knocks := preload("res://scripts/world/knocks.gd")
+const Doors := preload("res://scripts/world/doors.gd")
 const Dressing := preload("res://scripts/world/dressing.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const Placement := preload("res://scripts/placement.gd")
@@ -820,6 +822,7 @@ func _spawn_gameplay() -> void:
 				var z: Vector3 = placed[key].global_basis.z
 				own.append([Vector2(placed[key].position.x, placed[key].position.z), sells[key], Vector2(z.x, z.z)])
 		Signs.stock(_builder.facade_material, _shop_fronts, _builder.shop_edges, own)
+		_own_fronts = Signs.own_fronts(_builder.shop_edges, own)
 	# Tag spots go on shut storefronts the signs left bare, so they come after the signs.
 	placed["tags"] = _place_tags(corners)
 	placed["shops"] = _open_shops()
@@ -1358,8 +1361,9 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 		keep_off.append(Vector3(d.xz.x, d.xz.y, 2.0))
 	for s in lamps.spots:
 		keep_off.append(Vector3(s.p.x, s.p.y, 0.3))
+	var doors := _doors(corners, lamps)
 	dressing = Dressing.new()
-	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in())
+	dressing.setup(_builder, _shop_fronts, keep_off, _ways_in(), doors)
 	dressing.player = _player if title == null else title.camera
 	_city.add_child(dressing)
 	var area := Outline.bounds().grow(60.0)
@@ -1390,6 +1394,29 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	var rain := get_tree().get_first_node_in_group("weather")
 	if rain:
 		rain.street_materials.append_array(Dressing.materials())
+
+## A door in every storefront that isn't shut, clear of the lamps, the street signs, the stoops and
+## whoever sits or works on the sidewalk, as far as there is room.
+func _doors(corners: Array, lamps: Node3D) -> Array:
+	var t0 := Time.get_ticks_msec()
+	var blocks := []
+	for s in lamps.spots:
+		blocks.append([s.p, 0.3, 1.0])
+	for d in corners:
+		blocks.append([d.xz, 0.25, 1.0])
+	for s in hydrants.spots:
+		blocks.append([s.p, 0.4, 1.0])
+	for g in regulars.groups:
+		blocks.append([Vector2(g.origin.x, g.origin.z), 1.5, Doors.NEVER if g.def.seat == "stoop" else 5.0])
+	for n in _city.get_children():
+		if n is Interactable and not n in _placed.shops:
+			blocks.append([Vector2(n.global_position.x, n.global_position.z), 1.5 if n == _placed.get("dice") else 0.9, Doors.NEVER if n == _placed.get("dice") else 3.0])
+	var doors := Doors.lay(_builder.front_walls, _builder, _shop_fronts, _own_fronts, _placed.shops.map(func(s): return s.front.xz), blocks)
+	if _builder.facade_material:
+		Doors.chart(_builder.facade_material, doors)
+	doors = doors.filter(func(d): return not d.none)
+	print("DOORS %d in %d ms" % [doors.size(), Time.get_ticks_msec() - t0])
+	return doors
 
 ## What the player walks up to from the street: doors, tables, contacts, tag gates and the places
 ## of the jobs. A car is parked in front of none of them.

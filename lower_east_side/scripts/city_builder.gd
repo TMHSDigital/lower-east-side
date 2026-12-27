@@ -55,6 +55,7 @@ var tiles := {}
 var facade_material: ShaderMaterial  # every tile's buildings share it, for day_night.gd; null with none
 var sign_spots: Array = []  # street ends, for corner signs
 var shop_edges: Array = []  # [a, b, outward normal] for ground-floor walls
+var front_walls: Array = []  # the same with the short ones, for world/doors.gd
 var roads := RoadGrid.new()  # every street surface
 ## [{p: Vector2, dir: Vector2, w: float, i: int}]. `i` counts every sample the map would have
 ## untrimmed: what alternates along a street goes by it, so a trimmed street elsewhere
@@ -357,6 +358,8 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + n2 * 0.05, pts):
 			n2 = -n2
 		var n := Vector3(n2.x, 0, n2.y)
+		if base < 0.5 and edge.length() >= 1.6:
+			front_walls.append([a, b, n2])
 		if base < 0.5 and edge.length() >= 6.5:
 			shop_edges.append([a, b, n2])
 		var a0 := Vector3(a.x, base, a.y)
@@ -366,16 +369,17 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		f.verts.append_array([a0, b0, b1, a0, b1, a1])
 		f.normals.append_array([n, n, n, n, n, n])
 		f.colors.append_array([col, col, col, col, col, col])
-		# For shaders/facade.gdshader: meters along the wall and its length, the building's height
-		# and a number of its own.
+		# For shaders/facade.gdshader: meters along the wall and its length (less than 0 where the
+		# meters run against those of the storefronts), the building's height and a number of its own.
 		var l := edge.length()
+		var ll := l if edge.dot(Vector2(-n2.y, n2.x)) > 0.0 else -l
 		if base < 0.5 and l > 3.0 and h > 7.5:
 			upper_walls.append({"a": a, "along": edge / l, "n": n2, "l": l, "h": h, "seed": own.y})
 		if base < 0.5 and l >= 7.0 and h > 13.0 and h < 30.0 and rng.randf() < 0.42:
 			# As the shader lays out the windows: between the two in the middle.
 			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
 			escapes.append({"p": a + edge / bays * floorf(bays * 0.5), "n": n2, "w": minf(l / bays * 2.0 - 0.25, 5.2), "floors": int((h - 1.0) / LEVEL_HEIGHT)})
-		f.uvs.append_array([Vector2(0, l), Vector2(l, l), Vector2(l, l), Vector2(0, l), Vector2(l, l), Vector2(0, l)])
+		f.uvs.append_array([Vector2(0, ll), Vector2(l, ll), Vector2(l, ll), Vector2(0, ll), Vector2(l, ll), Vector2(0, ll)])
 		f.uvs2.append_array([own, own, own, own, own, own])
 
 	# Roof.
@@ -443,6 +447,7 @@ func _furnish_roof(pts: PackedVector2Array, h: float, id: int, tank: bool) -> vo
 ## outer row closes off street views, like a far T-junction.
 func _add_backdrop() -> void:
 	var keep := shop_edges.size()
+	var keep_walls := front_walls.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var id := 900000
@@ -470,6 +475,7 @@ func _add_backdrop() -> void:
 			id += 1
 			if _add_building(quad, {"height": str(h)}, id):
 				n += 1
+	front_walls.resize(keep_walls)
 	shop_edges.resize(keep)  # no storefronts or signs out here
 	print("BACKDROP blocks=%d" % n)
 
