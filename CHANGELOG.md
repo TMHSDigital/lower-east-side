@@ -6,6 +6,11 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+### On the street
+
+- Ludlow Street between Rivington and Delancey has shops with names of their own now, and no two signs are alike: painted boards, light boxes, awnings, a banner, a name on a gate, and a corner store that never needed a sign. Posters, price cards and concert bills hang in the windows, and the apartment doors have names and numbers.
+- Some vans and trucks belong to other companies.
+
 ## [0.2.0] - 2026-12-27
 
 Streets that feel alive: cars send what stands on the sidewalk flying, shop fronts have doors, there are people behind the windows, and a lot more has been thrown out on the curb.

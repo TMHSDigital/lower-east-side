@@ -384,7 +384,8 @@ static func _reading_signs(t: SceneTree, tiles: Node, fronts: Array, who: Node3D
 	tiles.set_process(true)
 
 static func _signs_near(city: Node3D) -> int:
-	return city.get_tree().get_nodes_in_group("shop_sign").filter(func(n): return not n.is_queued_for_deletion()).size()
+	# The plain names, and the fronts with a look of their own (world/shop_front.gd).
+	return (city.get_tree().get_nodes_in_group("shop_sign") + city.get_tree().get_nodes_in_group("shop_front")).filter(func(n): return not n.is_queued_for_deletion()).size()
 
 static func _fronts_near(fronts: Array, xz: Vector2) -> int:
 	var c := Tiles.tile_of(xz)

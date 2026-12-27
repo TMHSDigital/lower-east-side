@@ -159,6 +159,22 @@ func _signs(cam: Camera3D) -> Array:
 			var r := on_screen(cam, l)
 			if r.size.x > 0.0:
 				out.append([d, r])
+	for b: Node3D in get_tree().get_nodes_in_group("shop_board"):
+		var board: Rect2 = b.get_meta("board")
+		var mid := b.to_global(Vector3(0, board.get_center().y, 0))
+		var d := cam.global_position.distance_to(mid)
+		if d > SIGN_NEAR or b.global_basis.z.dot(cam.global_position - mid) < 0.0:
+			continue
+		var r := Rect2()
+		for c in [board.position, board.end, Vector2(board.position.x, board.end.y), Vector2(board.end.x, board.position.y)]:
+			var q := b.to_global(Vector3(c.x, c.y, 0))
+			if cam.is_position_behind(q):
+				r = Rect2()
+				break
+			var at := cam.unproject_position(q)
+			r = Rect2(at, Vector2.ZERO) if r.size == Vector2.ZERO and r.position == Vector2.ZERO else r.expand(at)
+		if r.size.x > 0.0 and r.intersects(cam.get_viewport().get_visible_rect()):
+			out.append([d, r])
 	return out
 
 ## Where a label's words are on the screen; an empty Rect2 behind the camera or off the screen.

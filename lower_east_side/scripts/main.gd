@@ -883,7 +883,7 @@ func _spawn_gameplay() -> void:
 	_tiles = Tiles.new()
 	add_child(_tiles)
 	# The title looks at the start, wherever the saved run left the player.
-	_tiles.start(_city, _builder.tiles, corners + _shop_fronts, lamps, _player if title == null else title.camera)
+	_tiles.start(_city, _builder.tiles, corners + _shop_fronts + Signs.Looks.houses(), lamps, _player if title == null else title.camera)
 	if creator != null:
 		_open_creator()
 	elif title == null:

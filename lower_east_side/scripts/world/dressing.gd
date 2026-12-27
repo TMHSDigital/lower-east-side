@@ -13,6 +13,7 @@ const Art := preload("res://scripts/art.gd")
 const Cars := preload("res://scripts/cars.gd")
 const ParkedBody := preload("res://scripts/vehicles/parked_body.gd")
 const Knocks := preload("res://scripts/world/knocks.gd")
+const ShopFront := preload("res://scripts/world/shop_front.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
@@ -190,6 +191,8 @@ static func share(p: Vector2) -> float:
 
 ## The sign that hangs at a shop front: its number in the picture, or -1 for none.
 static func neon_at(front: Dictionary) -> int:
+	if front.has("look"):
+		return front.look.neon
 	var h := absi(hash(Vector3i(roundi(front.xz.x * 4.0), roundi(front.xz.y * 4.0), 77)))
 	return (h / 1000) % 8 if h % 1000 < 330.0 * share(front.xz) else -1
 
@@ -823,7 +826,7 @@ static func _material(shader: String) -> ShaderMaterial:
 
 ## The materials that show the street's light or get wet.
 static func materials() -> Array:
-	return [_iron(), _look(0), _look(1), _look(2), _steam_mat()]
+	return [_iron(), _look(0), _look(1), _look(2), _steam_mat()] + ShopFront.materials()
 
 static func _look(what: int) -> ShaderMaterial:
 	var key := "look %d" % what
@@ -887,7 +890,7 @@ func _over_shops(node: Node3D, fronts: Array) -> void:
 		var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
 		# A garage has its own board and doors: no neighbor's awning over them.
 		var bare := garages.any(func(g): return Vector2(g.global_position.x, g.global_position.z).distance_to(f.xz) < 6.5)
-		if h % 100 < 34.0 * share(f.xz) and not bare:
+		if h % 100 < 34.0 * share(f.xz) and not bare and not f.has("look"):
 			var c: Color = AWNINGS[(h / 100) % AWNINGS.size()]
 			c.a = 1.0 if (h / 1000) % 5 < 2 else 0.0
 			cloth.append(Transform3D(b, Vector3(f.xz.x, AWNING, f.xz.y)))

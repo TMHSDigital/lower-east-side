@@ -27,6 +27,7 @@ const PAINTS: Array[Color] = [Color(0.36, 0.07, 0.07), Color(0.16, 0.2, 0.27), C
 const OWN_PAINT := {"taxi80": Color(0.86, 0.55, 0.06), "van92": Color(0.66, 0.65, 0.61), "box95": Color(0.68, 0.67, 0.63)}
 
 ## Number plates: three of these letters and four digits. No vowels, so they never spell a word.
+const LETTERED := ["van92", "box95"]  # they belong to one of two companies, by their number
 const LETTERS := "BCDFGHJKLMNPRSTVWXYZ"
 const PLATES := 8000 * 10000
 
@@ -78,6 +79,8 @@ static func make(id: String, paint := PAINTS[0], plate := -1) -> Node3D:
 			var part := mi.mesh.surface_get_material(i).resource_name
 			mi.set_surface_override_material(i, _paint(OWN_PAINT.get(id, paint), id == "cop80") if part == "car_paint" else _part(part))
 	set_plate(holder, plate if plate >= 0 else next_plate())
+	if id in LETTERED and plate_of(holder) % 2 == 1:
+		_letter(holder)
 	var about: Dictionary = MODELS[COATS.get(id, id)]
 	var under := MeshInstance3D.new()
 	under.name = "Under"
@@ -105,6 +108,13 @@ void fragment() {
 		_under.size = Vector2.ONE
 		_under.material = m
 	return _under
+
+## Gives a van or a truck to the second company: the same places in another picture.
+static func _letter(car: Node3D) -> void:
+	for mi in _meshes(car):
+		for i in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(i).resource_name == "car_decal":
+				mi.set_surface_override_material(i, _part("car_decal_2"))
 
 ## Paints a car over.
 static func repaint(car: Node3D, paint: Color, stripe := Color.TRANSPARENT) -> void:
@@ -246,8 +256,8 @@ static func _part(part: String) -> Material:
 			m.albedo_color = Color(0.02, 0.026, 0.028, 0.74)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.roughness = 0.08
-		"car_decal":  # the lettering
-			m.albedo_texture = load(DIR + "car_decals.webp")
+		"car_decal", "car_decal_2":  # the lettering
+			m.albedo_texture = load(DIR + ("car_decals.webp" if part == "car_decal" else "car_decals_2.webp"))
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.roughness = 0.5
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

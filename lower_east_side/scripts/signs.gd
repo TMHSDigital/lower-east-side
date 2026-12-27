@@ -19,6 +19,8 @@ const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "
 	"BAGELS": 10, "BEEPERS": 22, "LOCKSMITH": 23, "TATTOO": 26, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
 	"THRIFT": 3, "FISH MARKET": 16, "BOTANICA": 19, "DISCOUNT": 1, "CANDY & NUTS": 20, "TAQUERIA": 14, "OPTICAL": 21,
 	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
+const Looks := preload("res://scripts/catalog/shop_looks.gd")
+const ShopFront := preload("res://scripts/world/shop_front.gd")
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
 const STAND := [0.2, 0.4, 0.8, 1.2]  # metres before a front that have to be free for somebody to look at it
@@ -104,8 +106,8 @@ static func corner_signs(places, sign_spots: Array) -> Array:
 	print("SIGNS placed=%d" % out.size())
 	return out
 
-## The names on the painted sign bands of street-facing storefronts, as data: [{xz, n: the
-## wall's outward normal, text}], none within 5 m of a point in `avoid`, nor where the next house stands
+## The shops in the street-facing storefronts, as data: [{xz, n: the wall's outward normal, text: the
+## kind of shop, look: its own sign and posters, for those in catalog/shop_looks.gd}], none within 5 m of a point in `avoid`, nor where the next house stands
 ## against the wall or over it (`in_building`), so that nobody could ever stand before it. The facade shader
 ## splits ground floors into 6 m fronts along the same world-space axis used here.
 static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Callable()) -> Array:
@@ -147,6 +149,7 @@ static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Ca
 				sealed += 1
 				continue
 			out.append({"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()]})
+	Looks.dress(out)
 	print("SHOP_SIGNS placed=%d sealed=%d edges=%d" % [out.size(), sealed, shop_edges.size()])
 	return out
 
@@ -194,9 +197,14 @@ static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, ow
 	material.set_shader_parameter("shop_kinds", ImageTexture.create_from_image(img))
 	material.set_shader_parameter("kinds_from", box.position)
 
-## Makes one sign from corner_signs() or shop_fronts() under `parent`, as one child.
+## Makes one sign from corner_signs(), shop_fronts() or shop_looks.gd's houses() under `parent`, as one child.
 static func put_up(parent: Node3D, d: Dictionary) -> void:
-	parent.add_child(_shop_sign(d) if d.has("n") else _corner_sign(d))
+	if d.has("look") or d.has("house"):
+		var front := ShopFront.make(d)
+		fade_beyond(front, ShopFront.RANGE)
+		parent.add_child(front)
+	else:
+		parent.add_child(_shop_sign(d) if d.has("n") else _corner_sign(d))
 
 static func _corner_sign(d: Dictionary) -> Node3D:
 	var pole := MeshInstance3D.new()
