@@ -251,6 +251,121 @@ function Test-PackList([string]$ListFile) {
 	Write-Host "the pack has everything the game needs and nothing else ($($packed.Count) files)"
 }
 
+## Loads LesExeIcon, which reads and writes the icon in an exe. It never runs the exe.
+function Add-IconTool {
+	if (-not ('LesExeIcon' -as [type])) {
+		Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class LesExeIcon {
+	delegate bool EnumProc(IntPtr module, IntPtr type, IntPtr name, IntPtr param);
+	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryExW(string file, IntPtr none, uint flags);
+	[DllImport("kernel32")] static extern bool FreeLibrary(IntPtr module);
+	[DllImport("kernel32")] static extern bool EnumResourceNamesW(IntPtr module, IntPtr type, EnumProc found, IntPtr param);
+	[DllImport("kernel32")] static extern IntPtr FindResourceW(IntPtr module, IntPtr name, IntPtr type);
+	[DllImport("kernel32")] static extern uint SizeofResource(IntPtr module, IntPtr resource);
+	[DllImport("kernel32")] static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+	[DllImport("kernel32")] static extern IntPtr LockResource(IntPtr data);
+	static byte[] Bytes(IntPtr module, IntPtr resource) {
+		if (resource == IntPtr.Zero) throw new Exception("the exe's icon is broken");
+		var bytes = new byte[SizeofResource(module, resource)];
+		Marshal.Copy(LockResource(LoadResource(module, resource)), bytes, 0, bytes.Length);
+		return bytes;
+	}
+	public static SortedDictionary<int, byte[]> Read(string file) {
+		var pictures = new SortedDictionary<int, byte[]>();
+		IntPtr module = LoadLibraryExW(file, IntPtr.Zero, 2);  // as data
+		if (module == IntPtr.Zero) throw new Win32Exception();
+		try {
+			byte[] group = null;
+			EnumResourceNamesW(module, (IntPtr)14, (m, type, name, p) => { group = Bytes(m, FindResourceW(m, name, type)); return false; }, IntPtr.Zero);
+			if (group == null) return pictures;
+			for (int i = 0; i < BitConverter.ToUInt16(group, 4); i++) {
+				int at = 6 + 14 * i;
+				pictures[group[at] == 0 ? 256 : group[at]] = Bytes(module, FindResourceW(module, (IntPtr)BitConverter.ToUInt16(group, at + 12), (IntPtr)3));
+			}
+		} finally { FreeLibrary(module); }
+		return pictures;
+	}
+
+	delegate bool EnumLangProc(IntPtr module, IntPtr type, IntPtr name, ushort language, IntPtr param);
+	[DllImport("kernel32")] static extern bool EnumResourceLanguagesW(IntPtr module, IntPtr type, IntPtr name, EnumLangProc found, IntPtr param);
+	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr BeginUpdateResourceW(string file, bool deleteAll);
+	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool UpdateResourceW(IntPtr update, IntPtr type, IntPtr name, ushort language, byte[] data, int size);
+	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool UpdateResourceW(IntPtr update, IntPtr type, string name, ushort language, byte[] data, int size);
+	[DllImport("kernel32", SetLastError = true)] static extern bool EndUpdateResourceW(IntPtr update, bool discard);
+	static void Must(bool worked) { if (!worked) throw new Win32Exception(); }
+
+	public static void Write(string file, byte[] ico) {
+		// What is there now: icons (3) and their lists (14), by number or by name.
+		var old = new List<Tuple<int, object, ushort>>();
+		IntPtr module = LoadLibraryExW(file, IntPtr.Zero, 2);
+		if (module == IntPtr.Zero) throw new Win32Exception();
+		try {
+			foreach (int kind in new[] { 3, 14 })
+				EnumResourceNamesW(module, (IntPtr)kind, (m, type, name, p) => {
+					object id = (long)name >> 16 == 0 ? (object)(int)name : Marshal.PtrToStringUni(name);
+					EnumResourceLanguagesW(m, type, name, (m2, t2, n2, language, p2) => { old.Add(Tuple.Create(kind, id, language)); return true; }, IntPtr.Zero);
+					return true;
+				}, IntPtr.Zero);
+		} finally { FreeLibrary(module); }
+		IntPtr update = BeginUpdateResourceW(file, false);
+		if (update == IntPtr.Zero) throw new Win32Exception();
+		bool done = false;
+		try {
+			foreach (var o in old) {
+				if (o.Item2 is string) Must(UpdateResourceW(update, (IntPtr)o.Item1, (string)o.Item2, o.Item3, null, 0));
+				else Must(UpdateResourceW(update, (IntPtr)o.Item1, (IntPtr)(int)o.Item2, o.Item3, null, 0));
+			}
+			// The window asks for the icon by the name Godot gave it.
+			var list = old.Find(o => o.Item1 == 14);
+			if (list == null || !(list.Item2 is string)) throw new Exception("the exe has no icon with a name");
+			int count = BitConverter.ToUInt16(ico, 4);
+			var group = new byte[6 + 14 * count];  // as in the file, but with a number where that has a position
+			Array.Copy(ico, group, 6);
+			for (int i = 0; i < count; i++) {
+				var picture = new byte[BitConverter.ToInt32(ico, 14 + 16 * i)];
+				Array.Copy(ico, BitConverter.ToInt32(ico, 18 + 16 * i), picture, 0, picture.Length);
+				Array.Copy(ico, 6 + 16 * i, group, 6 + 14 * i, 12);
+				group[18 + 14 * i] = (byte)(i + 1);
+				Must(UpdateResourceW(update, (IntPtr)3, (IntPtr)(i + 1), list.Item3, picture, picture.Length));
+			}
+			Must(UpdateResourceW(update, (IntPtr)14, (string)list.Item2, list.Item3, group, group.Length));
+			done = true;
+		} finally { bool ended = EndUpdateResourceW(update, !done); if (done) Must(ended); }
+	}
+}
+'@
+	}
+}
+
+## Puts an .ico into the exe as it is, in the place of the icon there. Godot's export takes only
+## 16, 32, 48, 64, 128 and 256 pixels from it, and taskbars also use 24, 30, 36 and others.
+function Set-ExeIcon([string]$Exe, [string]$IconFile) {
+	Add-IconTool
+	[LesExeIcon]::Write($Exe, [IO.File]::ReadAllBytes($IconFile))
+}
+
+## The exe must carry the game's icon, every size of it, and not the one Godot puts there.
+function Test-Icon([string]$Exe, [string]$IconFile) {
+	$ico = [IO.File]::ReadAllBytes($IconFile)
+	Add-IconTool
+	$there = [LesExeIcon]::Read($Exe)
+	$sizes = for ($i = 0; $i -lt [BitConverter]::ToUInt16($ico, 4); $i++) {
+		$at = 6 + 16 * $i
+		$size = if ($ico[$at]) { [int]$ico[$at] } else { 256 }
+		$from = [BitConverter]::ToInt32($ico, $at + 12)
+		$picture = [byte[]]$ico[$from..($from + [BitConverter]::ToInt32($ico, $at + 8) - 1)]
+		if (-not $there.ContainsKey($size)) { throw "the exe's icon has no $size pixel picture" }
+		if (-not [Linq.Enumerable]::SequenceEqual($picture, $there[$size])) { throw "the exe's $size pixel icon is not the game's" }
+		$size
+	}
+	if (-not $sizes) { throw "$IconFile has no pictures" }
+	Write-Host "the exe has the game's icon, at $($sizes -join ', ') pixels"
+}
+
 ## Copies the build to a folder of its own and starts it there with an empty user folder.
 function Test-Build([string]$Game, [string]$Version, [string]$Pictures) {
 	$scratch = Join-Path ([IO.Path]::GetTempPath()) "les_release_$([guid]::NewGuid().ToString('N'))"
@@ -318,6 +433,7 @@ function Invoke-Build {
 		Invoke-Import $godot $project $userData
 		Invoke-Quiet $godot ($quiet + @('--export-release', 'Windows', (Join-Path $game $exeName))) 'export' $userData
 		if (-not (Test-Path (Join-Path $game $exeName))) { throw 'the export wrote no exe' }
+		Set-ExeIcon (Join-Path $game $exeName) (Join-Path $project 'assets/icon/icon.ico')
 
 		# The licenses, as files a player can open: the pack isn't one.
 		$licenses = Join-Path $game 'licenses'
@@ -331,6 +447,7 @@ function Invoke-Build {
 		Invoke-Quiet $godot @('--headless', '--audio-driver', 'Dummy', '--script', (Join-Path $PSScriptRoot 'godot_notices.gd'), '--', $notices) "Godot's notices" $userData
 		if (-not (Select-String -LiteralPath $notices -SimpleMatch 'Permission is hereby granted' -Quiet)) { throw "Godot's license is missing" }
 
+		Test-Icon (Join-Path $game $exeName) (Join-Path $project 'assets/icon/icon.ico')
 		Test-Build $game $version $pictures
 		Get-ChildItem -Recurse -File $game | ForEach-Object { '{0,10:N1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring($game.Length + 1) } | Write-Host
 		if ($NoZip) { return }

@@ -5,6 +5,7 @@ extends RefCounted
 
 const GROUP := "release"
 const Title := preload("res://scripts/ui/title_screen.gd")
+const WindowIcon := preload("res://scripts/window_icon.gd")
 
 static func _read(path: String) -> String:
 	return FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(path)).replace("\r\n", "\n")
@@ -26,9 +27,30 @@ static func run(t: SceneTree) -> void:
 		t._check(presets.get_value("preset.0.options", key) == "", "%s is left to the project's version" % key)
 	var leaves_out: PackedStringArray = str(presets.get_value("preset.0", "exclude_filter")).split(", ")
 	t._check("tests/*" in leaves_out and "scripts/debug/*" in leaves_out, "it leaves out the tests and the debug scripts")
+	# The game's own icon. The .ico has a drawing for every size Windows uses. It goes into the exe,
+	# and into the pack for the window (scripts/window_icon.gd).
+	const ICO := "res://assets/icon/icon.ico"
+	t._check(presets.get_value("preset.0.options", "application/icon") == ICO and presets.get_value("preset.0.options", "application/modify_resources") == true, "the exe gets the game's icon")
+	var icon := load(str(ProjectSettings.get_setting("application/config/icon", ""))) as Texture2D
+	t._check(icon != null and icon.get_size() == Vector2(256, 256), "and there is a big picture of it")
+	var ico := FileAccess.get_file_as_bytes(ICO)
+	var sizes := []
+	for i in (ico.decode_u16(4) if ico.size() > 6 else 0):
+		sizes.append(ico[6 + 16 * i] if ico[6 + 16 * i] > 0 else 256)
+	t._check(sizes == [16, 20, 24, 30, 32, 36, 40, 48, 64, 128, 256], "the icon has every size Windows uses (%s)" % [sizes])
+	var file := FileAccess.get_file_as_bytes(ICO)
+	for want in [[16, 16], [32, 32], [33, 36], [48, 48], [65, 128], [300, 256]]:
+		var drawing := WindowIcon.picture(file, want[0])
+		t._check(drawing != null and drawing.get_size() == Vector2i(want[1], want[1]), "a window that wants %d pixels gets the drawing of %d" % want)
+	var small := WindowIcon.picture(file, 32)
+	t._check(small.get_pixel(24, 31).r > 0.9 and small.get_pixel(24, 31).b < 0.5 and small.get_pixel(24, 0).b > small.get_pixel(24, 0).r, "the right way up and in its colors: orange below, blue above")
+	t._check(WindowIcon.picture(PackedByteArray(), 32) == null and WindowIcon.wanted(96) == 32 and WindowIcon.wanted(144) == 48, "and the size goes with the screen's scale")
+	t._check("\tWindowIcon.apply()" in _read("lower_east_side/scripts/main.gd"), "the game sets it when it is up")
+	for step in ["Set-ExeIcon", "Test-Icon"]:
+		t._check("\t\t%s (Join-Path $game $exeName)" % step in _read("tools/release.ps1"), "a build goes through %s" % step)
 	# Files the engine doesn't import are only exported if the preset names them.
 	var takes: PackedStringArray = str(presets.get_value("preset.0", "include_filter")).split(", ")
-	var plain := ["LICENSE-APACHE-2.0.txt", "assets/CREDITS.md", "assets/people/LICENSE-Rocketbox.txt"]
+	var plain := ["LICENSE-APACHE-2.0.txt", "assets/CREDITS.md", "assets/people/LICENSE-Rocketbox.txt", "assets/icon/icon.ico"]
 	for f in DirAccess.get_files_at("res://data"):
 		if f.get_extension() in ["json", "bin"]:
 			plain.append("data/" + f)

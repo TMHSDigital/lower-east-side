@@ -11,6 +11,9 @@ lower_east_side/override.cfg
 # Written by tools/release.ps1: Godot, the Windows build and its zip
 /build/
 
+# Notes and pictures for the store page: they stay on this computer
+/steam/
+
 # Local work folders, not part of the game
 shots/
 tools/*

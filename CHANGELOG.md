@@ -15,6 +15,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Travel agencies have posters on the walls, tattoo parlors sheets of designs, and check cashers tellers' windows.
 - There is more thrown out on the streets: crates in several colors stacked before the groceries and liquor stores, broken chairs, bed frames, microwaves, dressers with their drawers gone, bundles of cardboard and newspapers, litter along the curb, a dumpster here and there, and heaps in the gaps between houses. Sofas and mattresses come in different colors. Cars knock all of it over, too.
 - Awnings hang higher and no longer cover the top of a door, and two houses that share a storefront have one door between them instead of two side by side.
+- The game has its own icon, on the exe, in the window and in the taskbar: two street signs that cross, against an evening sky.
 
 ## [0.1.0] - 2026-12-26
 
