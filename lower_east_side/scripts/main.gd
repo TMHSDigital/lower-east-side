@@ -33,6 +33,7 @@ const PlaceCatalog := preload("res://scripts/catalog/places.gd")
 const Creator := preload("res://scripts/creator/creator.gd")
 const Look := preload("res://scripts/look.gd")
 const TurfAreas := preload("res://scripts/catalog/turf_areas.gd")
+const WindowIcon := preload("res://scripts/window_icon.gd")
 const World := preload("res://scripts/world/world.gd")
 const WorldData := preload("res://scripts/world/world_data.gd")
 const Zones := preload("res://scripts/world/zones.gd")
@@ -882,6 +883,7 @@ func _log_ready() -> void:
 	var now := Time.get_ticks_msec()
 	print("STARTUP zones=%d menus=%d parse=%d build=%d spawn=%d total=%d" % [_startup[1] - _startup[0], _startup[2] - _startup[1],
 		_startup[3] - _startup[2], _startup[4] - _startup[3], now - _startup[4], now - _startup[0]])
+	WindowIcon.apply()
 
 ## A parked car's spot drawn from the map, as world_data.gd's place() gives a baked one;
 ## {} if there is no room.

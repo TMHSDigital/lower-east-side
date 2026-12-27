@@ -6,6 +6,8 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+- The game has its own icon, on the exe, in the window and in the taskbar: two street signs that cross, against an evening sky.
+
 ## [0.1.0] - 2026-12-26
 
 The first numbered version of Lower East Side: an open-world crime game on the real streets of Manhattan's Lower East Side, sometime in the 90s. You start with nothing and hustle your way up. It is still in development, so expect rough edges.

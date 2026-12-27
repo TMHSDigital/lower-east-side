@@ -17,6 +17,7 @@ Every file bundled in `assets/`:
 |---|---|---|
 | fonts/LeagueGothic.ttf | League Gothic, The League of Moveable Type (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-LeagueGothic.txt) |
 | fonts/AtkinsonHyperlegible-Regular.ttf, fonts/AtkinsonHyperlegible-Bold.ttf | Atkinson Hyperlegible, Braille Institute (via github.com/google/fonts) | SIL OFL 1.1 (fonts/OFL-AtkinsonHyperlegible.txt) |
+| icon/icon.png, icon/icon.ico | The game's icon, drawn for this game: two street signs that cross. The letters from 64 pixels up are League Gothic (above), the smaller ones are set pixel by pixel. The drawings are in art/icon in the repository | TMHSDigital, all rights reserved (LICENSE in the repository) |
 | tex/brick_color.jpg, tex/brick_normal.jpg | ambientCG (ambientcg.com) | CC0 |
 | tex/asphalt_color.jpg, tex/concrete_color.jpg | ambientCG: Asphalt031 and Concrete042A (ambientcg.com). Changed: evened out to a gray grain, which the shaders color | CC0 |
 | tex/graffiti.webp, props/neon.webp | Made for this game: invented letterforms and plain words | TMHSDigital, all rights reserved (LICENSE in the repository); Apache-2.0 up to commit 89ba40d |
