@@ -89,7 +89,8 @@ class Near:
 		return out
 
 ## Moves trades that would stand close together apart: each front keeps its `text` (the kind of shop) if none of
-## its trade is within APART, and gets the trade that is farthest away otherwise. `fixed`: those with `keeps` set
+## its trade is within APART, and gets the trade that is farthest away otherwise. A shared front with every
+## trade that near is marked `full`: there is no room for one more shop. `fixed`: those with `keeps` set
 ## don't change. `taken`: [[Vector2, trade]] of the places that aren't among the fronts.
 static func spread(fronts: Array, taken: Array) -> void:
 	var near := Near.new()
@@ -107,13 +108,17 @@ static func spread(fronts: Array, taken: Array) -> void:
 		var want := "bar" if h % 45 == 0 else trade_of(f.text)
 		var there := near.of(f.xz, FAR)
 		if there.get(want, FAR) < APART:
-			var best := -1.0
+			var best := -INF
 			for i in all.size():
 				var t: String = all[(i + h) % all.size()]
-				var d: float = there.get(t, FAR) - used.get(t, 0) * 0.02  # those there are few of come first
+				var d: float = there.get(t, FAR)
+				d = d - 1000.0 if d < APART else d - used.get(t, 0) * 0.02  # those there are few of come first
 				if d > best:
 					best = d
 					want = t
+			if best < 0.0 and f.has("part"):
+				f.full = true
+				continue
 		if want != trade_of(f.text):
 			var kinds: Array = Names.TRADES[want].kinds
 			f.text = kinds[(h / 100) % kinds.size()]
@@ -137,6 +142,11 @@ static func dress(fronts: Array) -> void:
 		if names.is_empty():
 			continue
 		var how := sort_of(trade, h % 100)
+		if f.has("part"):  # a narrower board is all there is room for
+			look.part = f.part
+			look.neon = -1
+			if how != "" or f.part.y - f.part.x < 4.5:  # nor is there much of a window for papers
+				how = "lit" if how == "lit" else "board"
 		var c := roll(f.xz, 22)
 		if how == "cloth" and (h / 100) % 3 > 0:  # only the banner: whose shop it is, nobody has painted yet
 			look.how = how
@@ -161,7 +171,7 @@ static func dress(fronts: Array) -> void:
 		if trade == "bakery" and not mine[2].contains("BAGELS"):
 			look.neon = -1
 		look.merge({"name": mine[0], "how": how, "big": mine[1], "sub": mine[2], "colors": colors(how, c, f.get("shut", false))}, true)
-		if how in ["board", "lit"] and PANELS.has(trade) and (c / 7) % 3 == 0:
+		if how in ["board", "lit"] and PANELS.has(trade) and not f.has("part") and (c / 7) % 3 == 0:
 			look.panel = [[-1 if (c / 21) % 2 == 0 else 1] + PANELS[trade]]
 
 static func sort_of(trade: String, h: int) -> String:
@@ -198,10 +208,10 @@ const TOP := 2.25  # and its upper edge
 const DOOR_ROOM := 0.12  # meters from a door's frame to the first paper
 
 ## The parts of the window where paper can hang: not on the door, `at` meters to the right of the middle
-## and `half` as wide. A front whose door isn't known has none.
-static func panes(at: float, half: float) -> Array:
+## and `half` as wide, nor on the next building (`part`). A front whose door isn't known has none.
+static func panes(at: float, half: float, part := Vector2(-3, 3)) -> Array:
 	var out := []
-	for p in [Vector2(PANE.x, at - half - DOOR_ROOM), Vector2(at + half + DOOR_ROOM, PANE.y)]:
+	for p in [Vector2(maxf(PANE.x, part.x + 0.14), at - half - DOOR_ROOM), Vector2(at + half + DOOR_ROOM, minf(PANE.y, part.y - 0.14))]:
 		if p.y - p.x > 0.5:
 			out.append(p)
 	out.sort_custom(func(a, b): return a.y - a.x > b.y - b.x)
@@ -223,7 +233,7 @@ static func hang(f: Dictionary) -> void:
 			look.how = ""
 			look.name = ""
 		return
-	var free := panes(f.door[0], f.door[1])
+	var free := panes(f.door[0], f.door[1], f.get("part", Vector2(-3, 3)))
 	if look.how == "paint":
 		look.colors = colors("paint", roll(f.xz, 22), false)
 		var p: Vector2 = free[0] if not free.is_empty() else Vector2.ZERO

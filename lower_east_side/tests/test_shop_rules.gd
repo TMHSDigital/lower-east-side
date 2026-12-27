@@ -32,7 +32,10 @@ static func run(t: SceneTree) -> void:
 static func _names(t: SceneTree, fronts: Array, b) -> void:
 	t._check(fronts.size() > 2500 and fronts.all(func(f): return f.has("look")), "every shop front in the city has a look (%d)" % fronts.size())
 	var made := fronts.filter(func(f): return not f.look.has("sign"))
-	t._check(made.filter(func(f): return f.look.name != "").size() > made.size() * 0.85, "most of them a name")
+	var pieces := made.filter(func(f): return f.has("part"))
+	var whole := made.size() - pieces.size()
+	t._check(made.filter(func(f): return f.look.name != "" and not f.has("part")).size() > whole * 0.85, "most of them a name")
+	t._check(pieces.size() > 400 and pieces.filter(func(f): return f.look.name != "").size() > pieces.size() * 0.4, "also where two buildings share a front (%d of %d)" % [pieces.filter(func(f): return f.look.name != "").size(), pieces.size()])
 	var wrong := made.filter(func(f): return f.look.name != "" and not Names.TRADES[Rules.trade_of(f.text)].names.any(func(n): return n[0] == f.look.name))
 	t._check(wrong.is_empty(), "each name is one of its trade (%s)" % [wrong.slice(0, 3).map(func(f): return [f.text, f.look.name])])
 	var again: Array = Signs.shop_fronts(b.roads, b.shop_edges, [], b.in_building)
@@ -79,6 +82,8 @@ static func _hang(t: SceneTree, fronts: Array) -> void:
 		var g: Dictionary = f.duplicate(true)
 		g.door = [[-1.9, Doors.SINGLE], [0.0, Doors.DOUBLE], [1.4, Doors.SINGLE]][doors % 3]
 		doors += 1
+		if g.has("part"):
+			g.door[0] = clampf(g.door[0], g.part.x + g.door[1], g.part.y - g.door[1])
 		Rules.hang(g)
 		if g.shut and not g.look.up.is_empty():
 			on_gate.append(f.xz)
@@ -88,7 +93,7 @@ static func _hang(t: SceneTree, fronts: Array) -> void:
 			var half: float = Sheet.AT[u[0]][4] * 0.5
 			if absf(u[1] - g.door[0]) < half + g.door[1]:
 				over_door.append([u[0], g.door])
-			if u[1] - half < Rules.PANE.x - 0.01 or u[1] + half > Rules.PANE.y + 0.01 or u[2] + Sheet.AT[u[0]][5] * 0.5 > Rules.TOP:
+			if g.has("part") and (u[1] - half < g.part.x or u[1] + half > g.part.y) or u[1] - half < Rules.PANE.x - 0.01 or u[1] + half > Rules.PANE.y + 0.01 or u[2] + Sheet.AT[u[0]][5] * 0.5 > Rules.TOP:
 				off.append([u[0], u[1], u[2]])
 	t._check(on_gate.is_empty(), "no poster is on a gate or behind one (%s)" % [on_gate.slice(0, 3)])
 	t._check(over_door.is_empty(), "none over a door (%s)" % [over_door.slice(0, 3)])
@@ -134,7 +139,8 @@ static func _lines(t: SceneTree, fronts: Array) -> void:
 static func _gates(t: SceneTree, b, fronts: Array, bare: Array) -> void:
 	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
 	t._check(code.contains("%.2f" % Signs.GATES) and code.contains("SHUT = %d" % Signs.SHUT), "the wall and the posters go by the same gates")
-	t._check(absf(fronts.filter(func(f): return f.shut).size() / float(fronts.size()) - (1.0 - Signs.GATES)) < 0.04, "about half of them are down")
+	var whole := fronts.filter(func(f): return not f.has("part"))  # of the shared ones only those that are open are among them
+	t._check(absf(whole.filter(func(f): return f.shut).size() / float(whole.size()) - (1.0 - Signs.GATES)) < 0.04, "about half of them are down")
 	var mat := ShaderMaterial.new()
 	Signs.stock(mat, fronts, b.shop_edges, [], bare)
 	var img: Image = mat.get_shader_parameter("shop_kinds").get_image()

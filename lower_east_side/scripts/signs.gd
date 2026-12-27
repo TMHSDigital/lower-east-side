@@ -20,6 +20,7 @@ const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "
 	"THRIFT": 3, "FISH MARKET": 16, "BOTANICA": 19, "DISCOUNT": 1, "CANDY & NUTS": 20, "TAQUERIA": 14, "OPTICAL": 21,
 	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17, "BAR": 2}
 const Looks := preload("res://scripts/catalog/shop_looks.gd")
+const Houses := preload("res://scripts/world/houses.gd")
 const Rules := preload("res://scripts/catalog/shop_rules.gd")
 const Shops := preload("res://scripts/catalog/shops.gd")
 const ShopFront := preload("res://scripts/world/shop_front.gd")
@@ -31,6 +32,7 @@ const OPEN := 128  # added to a kind: always open, as in the shader
 const EMPTY := 64  # and this: nobody to be seen in it
 
 const SHUT := 32  # and this: its gate is down
+const NARROW := 3.3  # meters: the least a building has of a front it shares for a shop there
 const GATES := 0.52  # the share of the fronts whose gate is up, as in the shader
 
 const PLATE := Color(0.05, 0.4, 0.22)
@@ -123,10 +125,12 @@ static func gate_down(k: int, own: float) -> bool:
 ## and shop_rules.gd)}], none within 5 m of a point in `avoid`, nor where the next house stands
 ## against the wall or over it (`in_building`), so that nobody could ever stand before it. The facade shader
 ## splits ground floors into 6 m fronts along the same world-space axis used here. `own`: [[Vector2, trade]] the
-## game's own places. `bare` gets the fronts that have no shop, `left` those beside `avoid`.
+## game's own places. Where two buildings share a front, the longer piece has the shop: `part` says from
+## where to where it goes, in meters to the right of the front's middle. `bare` gets the fronts that have no shop, `left` those beside `avoid`.
 static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Callable(), own := [], bare := [], left := []) -> Array:
 	var t0 := Time.get_ticks_msec()
 	var all := []
+	var shared := {}  # [front, way it faces] -> the longest piece of it, where two buildings share one
 	var sealed := 0
 	for e in shop_edges:
 		var a: Vector2 = e[0]
@@ -156,6 +160,19 @@ static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Ca
 			if h % 10 < 1:  # a few fronts stay blank
 				f.text = ""
 			all.append(f)
+		for k in range(floori(lo / 6.0), ceili(hi / 6.0)):
+			var from := maxf(lo, k * 6.0)
+			var to := minf(hi, (k + 1) * 6.0)
+			if to - from > 5.99:
+				continue
+			var uc := (k + 0.5) * 6.0
+			var p: Vector2 = a + t * (uc - ua)
+			var key := [Vector2i(p.round()), Vector2i((n2 * 4.0).round())]
+			if shared.has(key) and shared[key].part.y - shared[key].part.x >= to - from:
+				continue
+			var h := absi(hash(Vector2i(k, int(p.x * 3.0 + p.y * 7.0) + 5)))
+			shared[key] = {"xz": p + n2 * 0.05, "n": n2, "text": SHOP_NAMES[h % SHOP_NAMES.size()], "part": Vector2(uc - to, uc - from),
+				"shut": to - from < NARROW or e.size() > 3 and gate_down(k, e[3])}
 	# Who is where is settled before any is left out, so that it doesn't hang on what else is in the street.
 	var shops := all.filter(func(f): return f.text != "")
 	for shop in Shops.OPEN:
@@ -167,12 +184,29 @@ static func shop_fronts(roads, shop_edges: Array, avoid := [], in_building := Ca
 	Looks.dress(shops)
 	Rules.spread(shops, own)
 	Rules.dress(shops)
+	# The pieces come after the whole ones, which stay who they are.
+	var whole := {}
+	for f in all:
+		whole[Vector2i(f.xz.round())] = true
+	var pieces := shared.values().filter(func(f): return not whole.has(Vector2i(f.xz.round())))
+	for f in pieces:
+		f.shut = f.shut or Houses.FIXED.any(func(h): return h[0].distance_to(f.xz) < 2.0)
+	left.append_array(pieces.filter(func(f): return f.shut))
+	pieces = pieces.filter(func(f): return not f.shut)
+	Rules.spread(pieces, own + shops.map(func(f): return [f.xz, Rules.trade_of(f.text)]))
+	left.append_array(pieces.filter(func(f): return f.has("full")))
+	pieces = pieces.filter(func(f): return not f.has("full"))
+	Rules.dress(shops + pieces)
+	all.append_array(pieces)
 	var out := []
 	for f in all:
-		if avoid.any(func(q): return q.distance_to(f.xz) < CLEAR):
+		var mid: Vector2 = f.xz
+		if f.has("part"):
+			mid += Vector2(f.n.y, -f.n.x) * (f.part.x + f.part.y) * 0.5
+		if avoid.any(func(q): return q.distance_to(mid) < CLEAR):
 			left.append(f)
 			continue
-		if in_building.is_valid() and STAND.any(func(d): return in_building.call(f.xz + f.n * (d - 0.05))):
+		if in_building.is_valid() and STAND.any(func(d): return in_building.call(mid + f.n * (d - 0.05))):
 			sealed += 1
 			continue
 		(bare if f.text == "" else out).append(f)

@@ -79,7 +79,8 @@ static func make(d: Dictionary) -> MeshInstance3D:
 		mi.add_to_group("shop_front")
 		if d.look.how in ["board", "lit", "cloth", "awning"]:  # titles keep off its lettering (ui/titles.gd)
 			var low := AWNING_EDGE.x - VALANCE if d.look.how == "awning" else BAND - 0.33
-			mi.set_meta("board", Rect2(-2.81, low, 5.62, AWNING_TOP.x - low))
+			var ends := _ends(d.look)
+			mi.set_meta("board", Rect2(ends.x, low, ends.y - ends.x, AWNING_TOP.x - low))
 			mi.add_to_group("shop_board")
 	return mi
 
@@ -220,12 +221,18 @@ static func _row(to: Corners, p: Array, line: String, ground: Color, letters: Co
 	to.quad(p, _round(Rect2((mid - half) / Lines.SIZE, half * 2.0 / Lines.SIZE)), color,
 		Vector4((a[0] + 0.5) / Lines.SIZE.x, (a[1] + 0.5) / Lines.SIZE.y, (a[0] + a[2] - 0.5) / Lines.SIZE.x, (a[1] + a[3] - 0.5) / Lines.SIZE.y), ground, letters)
 
+## From where to where a sign goes: as wide as the front, or as the piece of it the shop has.
+static func _ends(look: Dictionary) -> Vector2:
+	var part: Vector2 = look.get("part", Vector2(-3, 3))
+	return Vector2(maxf(part.x + 0.1, -SIGN.x * 0.5), minf(part.y - 0.1, SIGN.x * 0.5))
+
 ## A painted board, or a box with tubes in it, with the name over what there is to buy.
 static func _board(to: Corners, look: Dictionary) -> void:
 	var lit: bool = look.how == "lit"
 	var deep := 0.17 if lit else 0.05
-	var lo := Vector2(-SIGN.x * 0.5, BAND - SIGN.y * 0.5)
-	var hi := Vector2(SIGN.x * 0.5, BAND + SIGN.y * 0.5)
+	var ends := _ends(look)
+	var lo := Vector2(ends.x, BAND - SIGN.y * 0.5)
+	var hi := Vector2(ends.y, BAND + SIGN.y * 0.5)
 	var c: Dictionary = look.colors
 	var rim: Color = Color(0.36, 0.35, 0.33) if lit else c.paper.darkened(0.6)
 	for side in _sides(lo, hi, deep):
