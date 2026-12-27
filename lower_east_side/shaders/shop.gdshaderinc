@@ -116,19 +116,76 @@ vec3 shop_kitchen(float pans, float a, float y, float cell, float seed) {
 	return c;
 }
 
-// Two rows of washers, each with a round door.
-vec3 shop_washers(float a, float y, float cell, vec3 room) {
-	if (y > 1.95) {
-		return room;
+// 1 between a and b, 0 outside, with an edge `w` wide.
+float soft(float x, float a, float b, float w) {
+	return smoothstep(a - w, a + w, x) * smoothstep(b + w, b - w, x);
+}
+
+// Two rows of washers, each with a round door one looks through into the drum. `lean` as for the
+// shelves: what is deeper in moves against what is before it.
+vec3 shop_washers(float a, float y, float cell, vec3 room, vec2 lean, float px) {
+	if (y > 1.97) {
+		return room * mix(0.55, 1.0, smoothstep(1.97, 2.2, y));
 	}
+	lean = clamp(lean, vec2(-1.6), vec2(1.6));
+	vec2 id = vec2(floor(a / 0.72), floor(y / 0.975));
 	vec2 p = vec2(fract(a / 0.72) * 0.72 - 0.36, mod(y, 0.975) - 0.42);
+	float w = max(px, 0.003);
+	float own = hash(id + cell * 3.0);
 	float r = length(p);
-	vec3 c = vec3(0.33, 0.33, 0.31) * step(abs(p.x), 0.345) * step(p.y, 0.53);
-	c = mix(c, vec3(0.09, 0.12, 0.2), step(abs(p.x), 0.31) * box2(p.y, 0.36, 0.49));
-	c = mix(c, vec3(0.5, 0.1, 0.05), step(length(p - vec2(0.22, 0.425)), 0.025));
-	c = mix(c, vec3(0.45), step(r, 0.27));
-	vec3 wash = mix(vec3(0.02, 0.03, 0.04), vec3(0.1, 0.12, 0.16), step(p.y, -0.05) * step(0.4, hash(vec2(floor(a / 0.72), floor(y / 0.975) + cell))));
-	return mix(c, wash, step(r, 0.215));
+	// The case: white enamel, rounded at its edges, lit from above, darker toward the floor.
+	float edge = min(0.348 - abs(p.x), min(0.54 - p.y, p.y + 0.405));
+	vec3 c = vec3(0.31, 0.31, 0.295) * (0.72 + 0.32 * smoothstep(-0.42, 0.5, p.y)) * (0.93 + 0.1 * own);
+	c *= mix(0.45, 1.0, smoothstep(0.0, 0.028, edge));
+	c += 0.10 * soft(p.y, 0.522, 0.534, w) * step(abs(p.x), 0.33);
+	c = mix(vec3(0.012), c, smoothstep(-w, w, edge));
+	c *= 1.0 - 0.35 * soft(p.y, -0.335, -0.325, w) * step(abs(p.x), 0.33);  // the kick plate
+	// The controls, set back under a lip: a dial, a coin slide, a lamp that is on while it runs.
+	float board = soft(abs(p.x), -1.0, 0.315, w) * soft(p.y, 0.36, 0.495, w);
+	c = mix(c, vec3(0.055, 0.075, 0.125) * (1.0 - 0.6 * smoothstep(0.455, 0.495, p.y)), board);
+	float dial = length(p - vec2(-0.2, 0.425));
+	c = mix(c, vec3(0.34) * (0.7 + 6.0 * (p.y - 0.425)), smoothstep(0.042 + w, 0.042 - w, dial));
+	c = mix(c, vec3(0.03), smoothstep(0.007 + w, 0.007 - w, abs(p.x + 0.2)) * step(dial, 0.036) * step(0.425, p.y));
+	c = mix(c, vec3(0.3, 0.29, 0.27), soft(p.x, 0.02, 0.12, w) * soft(p.y, 0.392, 0.462, w));
+	c = mix(c, vec3(0.02), soft(p.x, 0.035, 0.105, w) * soft(p.y, 0.421, 0.431, w));
+	bool runs = own > 0.45;
+	c = mix(c, runs ? vec3(0.9, 0.12, 0.05) : vec3(0.10, 0.02, 0.015), smoothstep(0.014 + w, 0.014 - w, length(p - vec2(0.24, 0.425))));
+	// The door stands out: a shadow under it, a steel ring that catches the light above.
+	c *= 1.0 - 0.45 * smoothstep(0.33, 0.24, length(p + vec2(0.0, 0.03))) * step(0.262, r);
+	float round_ = clamp((r - 0.205) / 0.06, 0.0, 1.0);
+	float over = dot(p / max(r, 0.01), vec2(-0.25, 0.97));
+	float steel = 0.24 + 0.17 * over * (round_ - 0.35) * 2.0 + 0.22 * pow(max(over, 0.0), 6.0) * soft(round_, 0.55, 0.8, 0.12);
+	c = mix(c, vec3(steel, steel, steel * 0.97), smoothstep(0.265 + w, 0.265 - w, r));
+	c = mix(c, vec3(0.2), soft(p.x, 0.225, 0.262, w) * soft(p.y, -0.05, 0.05, w));  // the handle
+	float hole = smoothstep(0.205 + w, 0.205 - w, r);
+	if (hole > 0.0) {
+		// Behind the glass: the rubber lip, the drum's wall and its back, with the wash lying in it.
+		vec2 q = p + lean * 0.09;
+		vec3 in_ = vec3(0.022, 0.022, 0.024);
+		if (length(q) < 0.185) {
+			vec2 e = p + lean * 0.34;  // where the look meets the back
+			float back = length(e);
+			vec2 g = back < 0.2 ? e : normalize(e) * 0.2;
+			float far = back < 0.2 ? 1.0 : clamp(0.2 / back, 0.0, 1.0);
+			vec2 dots = fract(vec2(atan(g.y, g.x) * 6.0, back < 0.2 ? back * 26.0 : far * 9.0)) - 0.5;
+			in_ = vec3(0.10, 0.103, 0.108) * (back < 0.2 ? 0.75 : 0.35 + 0.5 * (1.0 - far)) * (1.0 - 0.55 * step(length(dots), 0.24) * smoothstep(0.012, 0.004, px));
+			in_ *= 0.55 + 0.45 * smoothstep(0.18, -0.18, g.y);
+			if (hash(id + cell + 5.0) > 0.35) {
+				vec2 h = p + lean * 0.16;
+				float turn = runs ? TIME * 2.2 + own * 20.0 : own * 6.0;
+				float heap = -0.055 + 0.03 * sin(h.x * 24.0 + turn) + 0.022 * sin(h.x * 41.0 - turn * 1.6 + own * 9.0);
+				float n = floor(h.x * 11.0 + sin(h.y * 23.0 + own * 9.0 + turn * 0.5) * 0.9 + own * 7.0);
+				float dye = hash(vec2(n, own * 31.0));
+				vec3 cloth = dye < 0.35 ? vec3(0.27, 0.26, 0.24) : dye < 0.6 ? vec3(0.035, 0.065, 0.16) : dye < 0.8 ? vec3(0.22, 0.045, 0.04) : vec3(0.17, 0.13, 0.05);
+				in_ = mix(in_, cloth * (0.55 + 3.2 * (h.y + 0.2)) * (0.8 + 0.25 * sin(h.x * 70.0 + h.y * 30.0)), smoothstep(heap + 0.01, heap - 0.01, h.y));
+			}
+		}
+		// The glass bulges and mirrors the tubes on the ceiling.
+		vec2 m = p - lean * 0.05 - vec2(-0.05, 0.10);
+		in_ += vec3(0.20, 0.21, 0.20) * soft(m.x + m.y * 0.35, -0.055, 0.035, 0.012) * soft(m.y, -0.028, 0.022, 0.01);
+		c = mix(c, in_, hole);
+	}
+	return c;
 }
 
 // Mirrors with a light over each. The chairs before them: shop_people.gdshaderinc.
@@ -241,22 +298,75 @@ vec3 shop_records(float a, float y, float cell, vec3 room) {
 	return mix(one, two, in_it);
 }
 
-// Sofas and standing lamps, a picture over each.
-vec3 shop_sofas(float a, float y, float cell, float seed, vec3 room) {
-	float n = floor(a / 2.4);
-	float x = fract(a / 2.4) * 2.4 - 1.05;
-	float h = hash(vec2(n, cell + seed * 3.0));
-	vec3 cloth = h < 0.3 ? vec3(0.13, 0.03, 0.03) : h < 0.55 ? vec3(0.17, 0.13, 0.07) : h < 0.8 ? vec3(0.04, 0.08, 0.07) : vec3(0.05, 0.06, 0.1);
-	vec3 c = room * 0.9;
-	c = mix(c, 0.3 * vec3(0.5 + 0.5 * h, 0.45, 1.0 - 0.6 * h), step(abs(x), 0.45) * box2(y, 1.3, 1.85));
-	c = mix(c, vec3(0.03), step(abs(x), 0.5) * box2(y, 1.25, 1.9) * (1.0 - step(abs(x), 0.45) * box2(y, 1.3, 1.85)));
-	float seams = 0.7 + 0.3 * smoothstep(0.0, 0.05, abs(fract((x + 0.85) / 0.57) - 0.5) * 0.57);
-	c = mix(c, cloth * 0.75 * seams, step(abs(x), 0.85) * box2(y, 0.4, 0.98));
-	c = mix(c, cloth * 1.25, step(abs(x), 0.88) * box2(y, 0.38, 0.55));
-	c = mix(c, cloth, step(abs(abs(x) - 0.9), 0.1) * box2(y, 0.12, 0.72) + step(abs(x), 0.9) * box2(y, 0.12, 0.38));
-	float lamp = x - 1.18;
-	c = mix(c, vec3(0.05), step(abs(lamp), 0.012) * box2(y, 0.1, 1.4));
-	return mix(c, vec3(1.5, 1.15, 0.65), step(abs(lamp), 0.2 - 0.25 * (y - 1.4)) * box2(y, 1.4, 1.75));
+const float SOFA = 2.4;  // meters from one sofa along the wall to the next
+
+vec3 sofa_cloth(float a, float cell) {
+	float h = hash(vec2(floor(a / SOFA), cell));
+	return h < 0.3 ? vec3(0.15, 0.03, 0.03) : h < 0.55 ? vec3(0.21, 0.155, 0.08) : h < 0.8 ? vec3(0.04, 0.095, 0.08) : vec3(0.055, 0.075, 0.14);
+}
+
+// Sofas and standing lamps, a picture over each. A sofa is a few planes, one before the other: the
+// back, the seat, the arms and the front, each where the look meets it (`lean` as for the shelves).
+vec3 shop_sofas(float a, float y, float cell, float seed, vec3 room, vec2 lean, float px) {
+	lean = clamp(lean, vec2(-1.7), vec2(1.7));
+	float own = cell + seed * 3.0;
+	float w = max(px, 0.004);
+	float n = floor(a / SOFA);
+	float x = fract(a / SOFA) * SOFA - 1.05;
+	float h = hash(vec2(n, own));
+	vec3 c = room * 0.9 * mix(0.45, 1.0, smoothstep(0.0, 0.9, y + 0.5 * smoothstep(0.8, 1.2, abs(x))));
+	// The picture: hills under a sky, or a few flat shapes, in a frame that throws a shadow.
+	c *= 1.0 - 0.5 * soft(abs(x - 0.02), -1.0, 0.5, 0.03) * soft(y, 1.2, 1.88, 0.03);
+	c = mix(c, vec3(0.13, 0.085, 0.035) * (0.7 + 0.8 * step(1.87, y)), soft(abs(x), -1.0, 0.5, w) * soft(y, 1.25, 1.9, w));
+	float hill = 1.5 + 0.09 * sin(x * 5.0 + h * 20.0) + 0.04 * sin(x * 13.0 + h * 50.0);
+	vec3 pic = y > hill ? mix(vec3(0.42, 0.33, 0.24), vec3(0.16, 0.24, 0.33), smoothstep(hill, 1.85, y)) : mix(vec3(0.05, 0.08, 0.04), vec3(0.16, 0.13, 0.05), h) * (0.6 + 1.6 * (hill - y));
+	pic = h > 0.6 ? mix(vec3(0.36, 0.33, 0.27), h > 0.8 ? vec3(0.3, 0.06, 0.04) : vec3(0.04, 0.09, 0.2), step(length(vec2(x + 0.12, y - 1.58)), 0.17) + step(abs(x - 0.2), 0.09) * step(abs(y - 1.55), 0.2)) : pic;
+	c = mix(c, pic, soft(abs(x), -1.0, 0.45, w) * soft(y, 1.3, 1.85, w));
+	// The top of the back, then the back itself: three cushions, each full in the middle.
+	vec2 q = vec2(a, y) - lean * 0.32;
+	x = fract(q.x / SOFA) * SOFA - 1.05;
+	vec3 cloth = sofa_cloth(q.x, own);
+	if (lean.y < -0.02) {
+		float z = (0.93 - y) / -lean.y;
+		float tx = fract((a - lean.x * z) / SOFA) * SOFA - 1.05;
+		c = mix(c, sofa_cloth(a - lean.x * z, own) * 1.25, step(0.0, z) * step(z, 0.32) * step(abs(tx), 0.84));
+	}
+	float part = abs(fract((x + 0.82) / 0.5467) - 0.5) * 2.0;
+	float puff = (1.0 - pow(part, 5.0)) * smoothstep(0.93, 0.86, q.y - 0.02 * part);
+	c = mix(c, cloth * (0.38 + 0.62 * puff) * mix(0.55, 1.15, smoothstep(0.42, 0.85, q.y)), soft(abs(x), -1.0, 0.84, w) * soft(q.y, 0.3, 0.94 - 0.03 * pow(part, 4.0), w));
+	// The seat, seen from above, darker where it meets the back and the arms.
+	if (lean.y < -0.02) {
+		float z = (0.45 - y) / -lean.y;
+		if (z > 0.3 && z < 0.86) {
+			float sa = a - lean.x * z;
+			float sx = fract(sa / SOFA) * SOFA - 1.05;
+			float seam = abs(fract((sx + 0.82) / 0.5467) - 0.5) * 2.0;
+			c = mix(c, sofa_cloth(sa, own) * 1.45 * mix(0.45, 1.0, smoothstep(0.3, 0.5, z)) * mix(0.5, 1.0, smoothstep(0.84, 0.7, abs(sx))) * (1.0 - 0.5 * smoothstep(0.93, 0.99, seam)), step(abs(sx), 0.84));
+		}
+		z = (0.66 - y) / -lean.y;  // and the arms
+		if (z > 0.0 && z < 0.88) {
+			float sx = fract((a - lean.x * z) / SOFA) * SOFA - 1.05;
+			c = mix(c, sofa_cloth(a - lean.x * z, own) * 1.35 * mix(0.65, 1.0, smoothstep(0.1, 0.05, abs(abs(sx) - 0.93))), soft(abs(sx), 0.83, 1.03, w));
+		}
+	}
+	// A lamp between two sofas, on a foot, its shade lit from inside.
+	vec2 l = vec2(fract((a - lean.x * 0.42) / SOFA) * SOFA - 1.23 + 0.03, y - lean.y * 0.42);
+	c = mix(c, vec3(0.14, 0.11, 0.06), soft(abs(l.x), -1.0, 0.012, w * 0.5) * soft(l.y, 0.03, 1.42, w) + soft(abs(l.x), -1.0, 0.13, w) * soft(l.y, 0.02, 0.055, w));
+	c = mix(c, vec3(1.5, 1.12, 0.62) * (0.55 + 0.55 * smoothstep(0.24, 0.0, abs(l.x))) * (0.75 + 0.3 * smoothstep(0.2, 0.0, abs(l.y - 1.55))), step(abs(l.x), 0.21 - 0.28 * (l.y - 1.4)) * soft(l.y, 1.4, 1.74, w));
+	// The front: the edge of the seat's cushions, the frame under it, and the arms with their scrolls.
+	q = vec2(a, y) - lean * 0.88;
+	x = fract(q.x / SOFA) * SOFA - 1.05;
+	cloth = sofa_cloth(q.x, own);
+	float seam = abs(fract((x + 0.82) / 0.5467) - 0.5) * 2.0;
+	float roll = 1.0 - pow(abs((q.y - 0.365) / 0.09), 3.0);
+	vec3 front = q.y > 0.275 ? cloth * (0.45 + 0.6 * roll) * (1.0 - 0.5 * smoothstep(0.92, 0.99, seam)) : cloth * mix(0.35, 0.62, smoothstep(0.08, 0.26, q.y));
+	c = mix(c, front, soft(abs(x), -1.0, 0.84, w) * soft(q.y, 0.09, 0.455, w));
+	float ax = abs(x) - 0.93;
+	float scroll = length(vec2(ax, q.y - 0.575));
+	float arm = max(soft(ax, -0.09, 0.09, w) * soft(q.y, 0.09, 0.575, w), smoothstep(0.105 + w, 0.105 - w, scroll));
+	vec3 side = cloth * (scroll < 0.105 ? 0.62 + 0.35 * smoothstep(0.105, 0.03, scroll) - 0.3 * soft(scroll, 0.045, 0.055, 0.006) : mix(0.45, 0.75, smoothstep(0.09, 0.5, q.y)) * (1.0 - 0.35 * smoothstep(0.05, 0.09, abs(ax))));
+	c = mix(c, side, arm);
+	return mix(c, vec3(0.03, 0.017, 0.01), soft(abs(ax), -1.0, 0.03, w) * soft(q.y, 0.0, 0.09, w));
 }
 
 const float SHELF = 0.32;  // meters deep
@@ -303,7 +413,7 @@ vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, v
 	} else if (cooks(kind)) {
 		return shop_kitchen(kind == 15 || kind == 16 ? 0.0 : 1.0, a, y, cell, seed);
 	} else if (kind == 5) {
-		return shop_washers(a, y, cell, room);
+		return shop_washers(a, y, cell, room, lean, px);
 	} else if (kind == 6 || kind == 24) {
 		return shop_mirrors(a, y, cell, room);
 	} else if (kind == 25) {
@@ -315,7 +425,7 @@ vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, v
 	} else if (kind == 8) {
 		return shop_records(a, y, cell, room);
 	} else if (kind == 9) {
-		return shop_sofas(a, y, cell, seed, room);
+		return shop_sofas(a, y, cell, seed, room, lean, px);
 	}
 	return shop_shelves(kind, a, y, cell, seed, room, lean, px);
 }

@@ -40,7 +40,7 @@ vec4 figure(int id, vec3 at, float own, vec3 p, vec3 d, float eye, float px, ino
 	vec2 cam = p.xz - d.xz * eye - at.xy;
 	float side = clamp(atan(cam.x * flip, -cam.y) / SIDES + 3.0, 0.0, 5.999);
 	float first = floor(side);
-	float blend = smoothstep(0.3, 0.7, side - first);
+	float blend = smoothstep(0.42, 0.58, side - first);  // both at once only for a moment: two pictures of a face are a blur
 	vec2 size = id >= 16 ? vec2(1.18125, 2.7) : vec2(0.875, 2.0);
 	vec4 sum = vec4(0.0);
 	float where = 0.0;
@@ -77,7 +77,13 @@ vec4 figure(int id, vec3 at, float own, vec3 p, vec3 d, float eye, float px, ino
 		if (off) {
 			continue;
 		}
-		vec4 c = textureLod(people_tex, (cell + uv) * PERSON, clamp(log2(px * (id >= 16 ? 190.0 : 256.0)), 0.0, 4.0));
+		float lod = clamp(log2(px * (id >= 16 ? 190.0 : 256.0)) - 0.6, 0.0, 4.0);
+		vec4 c = textureLod(people_tex, (cell + uv) * PERSON, lod);
+		// Close by, what the picture has of folds and faces is brought out against its own blur.
+		if (lod < 1.5 && c.a > 0.5) {
+			vec4 blur = textureLod(people_tex, (cell + uv) * PERSON, lod + 1.6);
+			c.rgb = max(c.rgb + (c.rgb - blur.rgb) * 0.75 * (1.0 - lod / 1.5) * smoothstep(0.5, 1.0, blur.a), c.rgb * 0.5);
+		}
 		c.a *= much;
 		sum += vec4(c.rgb * c.a, c.a);
 		where += t * c.a;
