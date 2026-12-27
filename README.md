@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.jpg" alt="Lower East Side at night: the player on a sidewalk under neon signs, lit shop windows, an orange street lamp and parked cars" width="100%" />
+<img src=".github/assets/banner.jpg" alt="A green street sign that says Lower East Side, over a night chase in the rain: a patrol car with its lights on behind a black sedan" width="100%" />
 
 <br />
 <br />
@@ -33,42 +33,62 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/jog.gif" alt="Moving picture: the player jogs along a Delancey Street sidewalk, past shops, a PIZZA sign and parked cars" width="100%" />
-      <sub><b>On foot.</b> Walk, jog, sprint and jump through some 2,000 buildings, all where the real ones stand.</sub>
+      <img src=".github/assets/chase.gif" alt="Moving picture: on a rainy night, a patrol car with red and blue lights follows a black sedan up Allen Street" width="100%" />
+      <sub><b>Lights in the mirror.</b> Drive while you are Wanted and the patrol cars come after you. Get out of their sight and stay there.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/drive.gif" alt="Moving picture: a stolen sedan brakes for a corner and leans hard as it turns off Delancey Street onto Essex" width="100%" />
-      <sub><b>Mind the corner.</b> The body leans, the tyres hold only so much, and a crash leaves its dents.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src=".github/assets/fight.gif" alt="Moving picture: the player and a rival trade punches outside a candy store until the rival goes down" width="100%" />
-      <sub><b>Fists first.</b> A punch counts when it lands. Three quick ones stagger, and one more puts them down.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src=".github/assets/rain.gif" alt="Moving picture: the player walks down the middle of Delancey Street on a rainy night; lamps and signs glow and the wet road shines" width="100%" />
-      <sub><b>After dark, in the rain.</b> Lamps, neon and lit windows shine on the wet street, and fewer people see what you do.</sub>
+      <img src=".github/assets/smash.gif" alt="Moving picture: a purple pickup truck drives along the sidewalk, sends newspaper boxes and a mattress flying and bends a lamp post" width="100%" />
+      <sub><b>Not a parking spot.</b> Cars knock over what stands on the sidewalk. Newspaper boxes fly, lamps bend, and each hit costs you speed.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/default.jpg" alt="The player at a crosswalk on a gray day; across the street, brick buildings and the bodega with its FOR SALE sign" width="100%" />
-      <sub><b>Down the block from Rivington and Ludlow.</b> The bodega across the street is for sale. $600 and it's yours.</sub>
+      <img src=".github/assets/fight.gif" alt="Moving picture: outside a lit discount store, the player fights two rivals in teal; one runs off and one goes down" width="100%" />
+      <sub><b>Two against one.</b> A punch counts when it lands. Three quick ones stagger, and one more puts them down.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/cards.jpg" alt="The player at a folding card table; a timing bar asks to press E when the card lines up with the green" width="100%" />
+      <img src=".github/assets/dice.gif" alt="Moving picture: the player kneels at a stoop and throws dice; a five and a two win $25" width="100%" />
+      <sub><b>Street dice.</b> A dice game on a stoop: 7 or 11 wins, 2, 3 or 12 loses, anything else is the point.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/bodega.jpg" alt="The player stands in front of the corner bodega after dark; a prompt offers to buy it for $600" width="100%" />
+      <sub><b>The corner bodega.</b> $600 and it is yours, with somebody in an apron behind the counter.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/barber.jpg" alt="A lit barber shop at night: a barber at work on a customer in a cape, seen through the window" width="100%" />
+      <sub><b>Open late.</b> Every shop has a door that fits its trade, and there are people inside.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/lenny.jpg" alt="The player talks to Lenny Two-Carts, a courier in a plaid shirt with a hand truck full of boxes" width="100%" />
+      <sub><b>Lenny Two-Carts.</b> Your first contact. He has boxes that need to be somewhere else.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/cards.jpg" alt="The player at a folding card table on the sidewalk; a timing bar asks to press E in the green zone" width="100%" />
       <sub><b>Find the Queen.</b> Stop the needle on the green to win, or on the yellow for the big payout.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/traffic.jpg" alt="Driving a stolen sedan up Essex Street, past parked cars and steam from a manhole" width="100%" />
-      <sub><b>Essex Street.</b> Take any car at the curb or in traffic. The others follow the real street network and turn at the corners.</sub>
+      <img src=".github/assets/hydrant.jpg" alt="People stand on the sidewalk around an open hydrant that sprays water across the street" width="100%" />
+      <sub><b>Heat wave.</b> On hot days somebody opens a hydrant, and the block comes out to stand around it.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/signs.jpg" alt="Storefronts on Delancey Street with painted sign bands, lit windows and hanging PIZZA and HOTEL signs" width="100%" />
-      <sub><b>Storefronts.</b> Over 1,500 shop signs, placed only on walls that face a street.</sub>
+      <img src=".github/assets/night.gif" alt="Moving picture: the player walks past graffiti and a bright discount store at night; behind them, somebody carries an umbrella" width="100%" />
+      <sub><b>After dark.</b> Lamps, neon and lit windows shine on the street, and fewer people see what you do.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/tag.jpg" alt="The player sprays a large pink and orange NOVA tag on a white shop gate" width="100%" />
+      <sub><b>Putting up a tag.</b> A street crew wants its name up, and pays by the gate.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/creator.jpg" alt="The character creator in the thrift shop: the player beside shelves of shirts, jackets and jeans to choose from" width="100%" />
+      <sub><b>The thrift shop.</b> Face, build, hair, skin and clothes: you make your own character on a real block of the map.</sub>
     </td>
   </tr>
 </table>
@@ -109,10 +129,10 @@ Each milestone shows a banner and a toast once, the first time, and saves the ru
 | **Protection** | Every zone you hold has a PROTECTION point on a sidewalk near its middle: the blocks pay $6 a minute into it, up to $60. All your zones together pay at most $70 a minute, so past eleven zones each one pays a bit less. Press E there to collect it into the cash on you. The arrow points to one worth collecting once nothing more pressing is on. Lose the zone and what was waiting goes with it. | Income from turf |
 | **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $42 every 15 seconds, up to $2,000. | $126 a minute after upkeep |
 | **Upkeep** | Once a day (8 minutes of play) each business you own pays its bills from its register: a quarter of what it earns in a day, so $112 for a new bodega, and more as you upgrade. If the register is short the rest is owed, never more than one day's worth, and what the business makes next pays it off first. Upkeep never touches the cash on you or the stash, and you never lose a business over it. One message a day says what was paid and owed. A business you've just bought gets at least one full day before its first bill. | Costs you, a little |
-| **Upgrades** | Every business you own has two upgrades, bought at its door: hold E (X) for a second, one level at a time. Level 2 costs $300 at the bodega, $450 at the laundromat and $750 at the pizzeria, and makes the register hold half as much again and pay a quarter more each time (the bodega: up to $600, $18 every 15 seconds). Level 3 costs the full price and makes laying low there cool heat six times as fast instead of four, keeping level 2's register and income. The prompt shows the next level's price and what it does. You pay from the cash on you first, then the stash. Each upgrade is +25 rep. An upgraded storefront's sign changes colour (gold at level 2, mint at level 3) and its title shows LV 2 or LV 3. | Bigger income, a better hideout |
+| **Upgrades** | Every business you own has two upgrades, bought at its door: hold E (X) for a second, one level at a time. Level 2 costs $300 at the bodega, $450 at the laundromat and $750 at the pizzeria, and makes the register hold half as much again and pay a quarter more each time (the bodega: up to $600, $18 every 15 seconds). Level 3 costs the full price and makes laying low there cool heat six times as fast instead of four, keeping level 2's register and income. The prompt shows the next level's price and what it does. You pay from the cash on you first, then the stash. Each upgrade is +25 rep. An upgraded storefront's sign changes color (gold at level 2, mint at level 3) and its title shows LV 2 or LV 3. | Bigger income, a better hideout |
 | **The ledger** | A second tab in the pause menu (Esc, then Ledger): every business you own with its level, income a minute after upkeep, what's in its register and any upkeep it owes; every zone you hold with its control and any push on it, with the time left; the protection money waiting; and your cash on you, stash and total income a minute after upkeep. | Your empire at a glance |
-| **The map** | Press M (Back on a controller) for the full map; the game pauses while it's up, and M, Esc or B closes it. It shows the streets, each block washed in the colour of whoever holds it (gold for you, teal for the Vesper Boys, faint for nobody), your businesses and the ones for sale, the contacts you're known to, the job's next stop, a push on your turf (its blocks pulse red), protection money waiting, the LOCKUP and you, pointing the way the camera looks. A small key in the corner names the marks. Zoom with the mouse wheel or +/- (LB/RB or the triggers), pan by dragging or with WASD, the arrows or the left stick. Click to set a waypoint, click it again to clear it (A at the cross in the middle on a controller). A waypoint comes before everything else the arrow would show, a push or a job included, and clears itself once you're within 10 m. It isn't saved. | Find your way |
-| **The minimap** | A small map in the bottom-left corner, 120 m round you each way, turned so the way the camera looks is up: the streets and the turf colours, a push on your turf, cops and patrol cars (blue dots), anyone fighting you (red dots), the job's next stop (orange) and where the arrow points (a yellow pin, held to the edge when it's further off). It stays up while you drive. | Your surroundings |
+| **The map** | Press M (Back on a controller) for the full map; the game pauses while it's up, and M, Esc or B closes it. It shows the streets, each block washed in the color of whoever holds it (gold for you, teal for the Vesper Boys, faint for nobody), your businesses and the ones for sale, the contacts you're known to, the job's next stop, a push on your turf (its blocks pulse red), protection money waiting, the LOCKUP and you, pointing the way the camera looks. A small key in the corner names the marks. Zoom with the mouse wheel or +/- (LB/RB or the triggers), pan by dragging or with WASD, the arrows or the left stick. Click to set a waypoint, click it again to clear it (A at the cross in the middle on a controller). A waypoint comes before everything else the arrow would show, a push or a job included, and clears itself once you're within 10 m. It isn't saved. | Find your way |
+| **The minimap** | A small map in the bottom-left corner, 120 m round you each way, turned so the way the camera looks is up: the streets and the turf colors, a push on your turf, cops and patrol cars (blue dots), anyone fighting you (red dots), the job's next stop (orange) and where the arrow points (a yellow pin, held to the edge when it's further off). It stays up while you drive. | Your surroundings |
 
 ### Heat
 
@@ -138,7 +158,7 @@ The Vesper Boys stand on the corners of their zones in twos, two to four to a zo
 
 **Pushes.** Every few minutes the Vesper Boys push on one of your zones that borders theirs: a toast says where ("The Vesper Boys are moving on Ridge Street (240 m)"), a PUSH ON YOUR TURF banner shows, and the arrow points to them with the time left, before anything else, even a job. Three to five of them gather on open ground in the middle of the zone for 90 seconds, and they've come to fight. Every second they stand there the zone loses a point of control, whether you're there or not. Put them all down (or run them off) and you hold it: TURF HELD, +30 rep, and the zone is back at 100. Let its control reach 0 and the zone is theirs again. Pushes come less often at night and for five minutes after you beat one, and never while none of your zones touches theirs. A push in progress is not saved.
 
-Below Wanted, cops leave you be, and those who came for you walk off. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few metres off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
+Below Wanted, cops leave you be, and those who came for you walk off. From Wanted up they come for you and **fight back**: a baton up close, and in a Manhunt a handgun from a few meters off. A cop you knock out gets up after 15 seconds and, if the heat is still on, comes after you again.
 
 If a cop catches you while you're Wanted or worse, you're **busted**: they take half the cash on you (not your stash), any goods in your hands and every weapon, and your heat resets.
 
@@ -150,11 +170,11 @@ People on the sidewalk run from trouble: a break-in within 12 m, or you with the
 
 ### Driving
 
-Any parked car can still be broken into with E, or **stolen with F** and driven off (+18 heat, a little more than a break-in, less at night, and its alarm goes off if it has one). A car in traffic that has stopped or is crawling can be **carjacked** with F (+30 heat, less at night): the driver jumps out and runs. Inside, the chase camera sits behind the car, pulling back and widening as you speed up; the mouse or right stick looks around and the view swings back behind once you drive on. The tyres hold only so much: at town speed the car turns in its own street, but fast it runs wide, squealing, so brake for the corner. The body leans in turns and dips under the brakes, and the handbrake swings the back round for a tight turn. Walls and other cars don't stop you dead: you scrape along them, but a hard knock dents the car, breaks glass and damages it, and it then drives slower and slides more, smokes below 40%, and at 0 is a wreck that won't move: get out. The HUD shows your speed in MPH and the car's condition. You can't punch or shoot from the wheel.
+Any parked car can still be broken into with E, or **stolen with F** and driven off (+18 heat, a little more than a break-in, less at night, and its alarm goes off if it has one). A car in traffic that has stopped or is crawling can be **carjacked** with F (+30 heat, less at night): the driver jumps out and runs. Inside, the chase camera sits behind the car, pulling back and widening as you speed up; the mouse or right stick looks around and the view swings back behind once you drive on. The tires hold only so much: at town speed the car turns in its own street, but fast it runs wide, squealing, so brake for the corner. The body leans in turns and dips under the brakes, and the handbrake swings the back round for a tight turn. Walls and other cars don't stop you dead: you scrape along them, but a hard knock dents the car, breaks glass and damages it, and it then drives slower and slides more, smokes below 40%, and at 0 is a wreck that won't move: get out. The HUD shows your speed in MPH and the car's condition. You can't punch or shoot from the wheel.
 
 **Car chases.** Drive while you're Wanted or worse and the patrol car comes after you: faster than traffic, always turning your way, passing cars in its lane, and once it's close with a clear line it leaves the lane to pull alongside or nose into you. A ram at speed knocks a little off your car's health. Hunted brings a second patrol car and a Manhunt a third, from out of view at least 120 m off; while you drive, patrol cars out of view get red arrows at the screen edge too. While they're on you your heat doesn't cool. Break line of sight with every patrol car and cop (nobody within 60 m with a clear view of your car) for 12 seconds while Wanted, 20 while Hunted or 30 in a Manhunt and you've **lost them**: the toast says so, heat cools again and the extra cars drive off, until a cop or patrol car runs into you again. Stop with a patrol car up against you (within 4 m, under 1 m/s, for 3 seconds) and you're **boxed in**: pulled out and busted, the same as a bust on foot. Anyone you're fighting can't reach you at the wheel: their blows and bullets hit the car instead, until it's a wreck, and you can always get out of a wreck.
 
-People on the sidewalk jump out of the way of a slow car; at speed there's no time, and running someone down knocks them out and counts as assaulting them (heat and -5 rep). A fighter or a cop you hit takes a beating by how fast you were going, never a killing. Traffic brakes for you and swerves round a car left in its lane. F again gets you out, on the curb side if there's room, else the other side, else the nearest open spot: never inside a wall. A car you leave stays where you left it until you're far away. Jump out of one that is still rolling, and whoever it hits is on you. Above about 13 mph you hit the street in a roll and it hurts, the more the faster you went; at 56 mph it costs two thirds of your health, though a jump alone never knocks you out. Cars at the curb and in traffic rock and dent when you run into them. A car flipped onto its side or roof is put back on its wheels after 3 seconds, and the edge of the map stops a car as it stops you. Saving at the wheel puts you back on foot beside where the car was.
+People on the sidewalk jump out of the way of a slow car; at speed there's no time, and running someone down knocks them out and counts as assaulting them (heat and -5 rep). A fighter or a cop you hit takes a beating by how fast you were going, never a killing. Traffic brakes for you and swerves round a car left in its lane. F again gets you out, on the curb side if there's room, else the other side, else the nearest open spot: never inside a wall. A car you leave stays where you left it until you're far away. Jump out of one that is still rolling, and whoever it hits is on you. Above about 13 mph you hit the street in a roll and it hurts, the more the faster you went; at 56 mph it costs two thirds of your health, though a jump alone never knocks you out. Cars at the curb and in traffic rock and dent when you run into them. What stands on the sidewalk goes flying: pay phones, mailboxes, newspaper boxes, meters, trash and old furniture. Each hit costs a little speed. Lamp posts and street signs bend, and a broken hydrant sends up a fountain. A car flipped onto its side or roof is put back on its wheels after 3 seconds, and the edge of the map stops a car as it stops you. Saving at the wheel puts you back on foot beside where the car was.
 
 <a id="quick-start"></a>
 
@@ -211,7 +231,8 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 - **More than 2,000 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
 - **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map on land. On the river side there is a promenade with a railing, the East River and its far shore. You can drive the FDR Drive from Houston Street down to South Street; the rest of it runs overhead, like the Williamsburg, Manhattan and Brooklyn Bridges, which are closed.
 - **Gameplay is placed by searching the map**, not by hand. The bodega, laundromat, pizzeria, card table, dice stoop, fence and courier go on open sidewalk at the building line, cars park at the curb, and corner signs go where there's room for the plate.
-- **Rain showers** roll in every few minutes and last a minute or two. The sky goes grey, the streets turn wet and glossy and reflect the street lamps and shop windows, rings spread on the puddles, and the rain hisses. The sky greys a little before a shower and clears a little after. Walkers hurry, and about half of them put up an umbrella. It's only atmosphere: nothing about the game changes in the rain.
+- **Shops** have a door that fits the trade, with a card behind the glass that says whether they are open, and people inside: somebody behind the counter, a barber at work, now and then a customer. You see them from the street; the ones you can go into are the barbers and thrift shops described above.
+- **Rain showers** roll in every few minutes and last a minute or two. The sky goes gray, the streets turn wet and glossy and reflect the street lamps and shop windows, rings spread on the puddles, and the rain hisses. The sky grays a little before a shower and clears a little after. Walkers hurry, and about half of them put up an umbrella. It's only atmosphere: nothing about the game changes in the rain.
 - **Traffic** honks at you if you stand in its way on the road (never on the sidewalk): a short double beep after about a second, a longer honk if you stay put. Brake lights glow as cars slow, and an amber blinker flashes before a car turns at a corner. The horn is made in code, with no sound files.
 - **The regulars** sit on the stoops, crates and chairs of eight blocks: 22 people, each always the same, out at their own hours. They talk to each other and to whoever comes by, about what you did lately, how you look and what the police are up to, and a line you've heard doesn't come back for at least eight minutes. They look at whoever speaks, make room when you walk up, run from shots, a fight beside them or a car coming at them, and come back when it's quiet. Hurting one costs what hurting any passer-by does, and the block won't speak to you for a while.
 - **Mrs. Baptiste** has the third step from the top on Allen Street. Bring her a coffee ($1 from the urn beside the bodega) and she tells you where the nearest patrol car is; for 90 seconds the minimap shows the police however far off they are.
@@ -241,6 +262,9 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`world/ground.gd`](lower_east_side/scripts/world/ground.gd) | The roadway, the curbs and the sidewalks: a map of how far every spot is from the curb, and the paint and manholes on it (`data/streets.bin`) |
 | [`world/dressing.gd`](lower_east_side/scripts/world/dressing.gd) | What fills the streets near you: parked cars, trash, hydrants, fences, awnings, neon, fire escapes, air conditioners, what stands on the roofs, steam |
 | [`world/street_kit.gd`](lower_east_side/scripts/world/street_kit.gd) | The pay phones, mailboxes, newspaper boxes, meters and old furniture that `dressing.gd` puts along the curb |
+| [`world/knocks.gd`](lower_east_side/scripts/world/knocks.gd), [`world/keeper.gd`](lower_east_side/scripts/world/keeper.gd) | What cars knock over or bend, and how it flies; how the people who work on the sidewalk get out of the way and set up again |
+| [`world/doors.gd`](lower_east_side/scripts/world/doors.gd) | Where each storefront has its door |
+| [`window_icon.gd`](lower_east_side/scripts/window_icon.gd) | The game's icon on its window and in the taskbar |
 | [`cars.gd`](lower_east_side/scripts/cars.gd) | The cars: which models there are, their paint and where their lamps sit |
 | [`world/tiles.gd`](lower_east_side/scripts/world/tiles.gd) | How much detail each 160 m tile of the city has, by where the player is |
 | [`cop_director.gd`](lower_east_side/scripts/cop_director.gd) | Sends cops in, or away, as your heat changes, runs the patrol cars and the car chase |
@@ -259,7 +283,7 @@ There are no hand-built levels. At startup the game reads an OpenStreetMap expor
 | [`graffiti.gd`](lower_east_side/scripts/graffiti.gd) | Tag spots: finding the gates, spraying, pay and heat; `shaders/graffiti.gdshader` draws the shutter, chalk and tag |
 | [`world/waterfront.gd`](lower_east_side/scripts/world/waterfront.gd), [`catalog/waterfront.gd`](lower_east_side/scripts/catalog/waterfront.gd) | The river side: promenade, railing, water and far shore, the three bridges, the raised FDR, the barriers and the footbridges; where they go, as data |
 | [`pigeons.gd`](lower_east_side/scripts/pigeons.gd) | Flocks of pigeons that peck, scatter from runners, cars, chases and crimes, and land again; one MultiMesh, animated by `shaders/pigeon.gdshader` |
-| [`weather.gd`](lower_east_side/scripts/weather.gd) | Rain showers: streaks, wet streets, greyer light and the rain sound |
+| [`weather.gd`](lower_east_side/scripts/weather.gd) | Rain showers: streaks, wet streets, grayer light and the rain sound |
 | [`pause_menu.gd`](lower_east_side/scripts/pause_menu.gd) | Pause menu, settings and key rebinding |
 | [`world/upkeep.gd`](lower_east_side/scripts/world/upkeep.gd) | The businesses' daily bills |
 | [`ui/ledger.gd`](lower_east_side/scripts/ui/ledger.gd) | The ledger tab in the pause menu: businesses, turf, protection and totals |
@@ -409,7 +433,7 @@ What others made:
 - **The player:** body, clothes and hair made from [MakeHuman](http://www.makehumancommunity.org) data (MPFB and the MakeHuman system assets), CC0.
 - **Everyone else:** [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatar library, Copyright (c) 2020 Microsoft, MIT ([notice](lower_east_side/assets/people/LICENSE-Rocketbox.txt)), some of them repainted.
 - **Walking, fighting, gun, fall and driving animations** from [Quaternius](https://quaternius.com)' Universal Animation Library, CC0, retargeted to all of them. The standing move and what people do on the stoops (sitting, talking, drinking) are from Microsoft Rocketbox as well.
-- **Fonts:** League Gothic and Atkinson Hyperlegible, under the SIL Open Font License (licence files in `lower_east_side/assets/fonts`).
+- **Fonts:** League Gothic and Atkinson Hyperlegible, under the SIL Open Font License (license files in `lower_east_side/assets/fonts`).
 - **Cars** by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: badges and lettering removed, simplified, repainted. Each model is listed in the full credits.
 - **The bag** the player carries: "Handbag" by [RichArtCG](https://sketchfab.com/3d-models/handbag-0c32b5e717bd4a76a0420120f919e003), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: simplified, handles and straps made new, repainted.
 - **Street textures** from [ambientCG](https://ambientcg.com), the **sky** and the **street props** from [Poly Haven](https://polyhaven.com), CC0. Graffiti, neon and signs are made up for this game.
