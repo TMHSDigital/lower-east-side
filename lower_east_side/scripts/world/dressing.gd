@@ -40,6 +40,8 @@ const CURB_STRIP := 1.05  # meters from the curb left to things: the walkers' li
 const PER_FRAME := 900  # microseconds a frame may spend on dressing
 const PER_FRAME_TITLE := 6000  # behind the menus nobody feels it, nor right after a jump
 const AT_ONCE := 50.0  # after a jump, the tiles this near are dressed before the next picture
+const AWNING := 2.47  # meters: where it is fixed to the wall, right over the windows
+const UNDER_AWNING := 2.1  # and its lowest edge
 const AWNINGS: Array[Color] = [Color(0.05, 0.13, 0.08), Color(0.2, 0.035, 0.03), Color(0.04, 0.06, 0.15), Color(0.24, 0.15, 0.03), Color(0.06, 0.06, 0.065), Color(0.05, 0.12, 0.13)]
 const NEON: Array[Color] = [Color(1, 0.2, 0.15), Color(1, 0.7, 0.3), Color(0.3, 0.65, 1), Color(0.35, 1, 0.5), Color(1, 0.4, 0.7), Color(0.4, 1, 0.8), Color(1, 0.65, 0.2), Color(1, 0.3, 0.22)]
 
@@ -717,7 +719,7 @@ func _over_shops(node: Node3D, fronts: Array) -> void:
 		if h % 100 < 34.0 * share(f.xz) and not bare:
 			var c: Color = AWNINGS[(h / 100) % AWNINGS.size()]
 			c.a = 1.0 if (h / 1000) % 5 < 2 else 0.0
-			cloth.append(Transform3D(b, Vector3(f.xz.x, 2.36, f.xz.y)))
+			cloth.append(Transform3D(b, Vector3(f.xz.x, AWNING, f.xz.y)))
 			colors.append(c)
 		var k := neon_at(f)
 		if k >= 0:
@@ -732,16 +734,19 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 		st.set_uv(Vector2(k[1], k[2]))
 		st.add_vertex(k[0])
 
+## High enough that one sees the whole door under it from across the sidewalk.
 static func _awning() -> Mesh:
 	if not _kept.has("awning"):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var w := 2.6
-		var out := 1.15
-		_quad(st, Vector3(-w, -0.42, out), Vector3(w, -0.42, out), Vector3(w, 0.0, 0.03), Vector3(-w, 0.0, 0.03))
-		_quad(st, Vector3(-w, -0.64, out), Vector3(w, -0.64, out), Vector3(w, -0.42, out), Vector3(-w, -0.42, out))
+		var out := 1.0
+		var down := AWNING - UNDER_AWNING
+		var edge := 0.17 - down  # it ends in a strip that hangs
+		_quad(st, Vector3(-w, edge, out), Vector3(w, edge, out), Vector3(w, 0.0, 0.03), Vector3(-w, 0.0, 0.03))
+		_quad(st, Vector3(-w, -down, out), Vector3(w, -down, out), Vector3(w, edge, out), Vector3(-w, edge, out))
 		for x in [-w, w]:
-			_quad(st, Vector3(x, -0.42, 0.03), Vector3(x, -0.42, out), Vector3(x, -0.40, out), Vector3(x, 0.0, 0.03))
+			_quad(st, Vector3(x, edge, 0.03), Vector3(x, edge, out), Vector3(x, edge + 0.02, out), Vector3(x, 0.0, 0.03))
 		var m := st.commit()
 		m.surface_set_material(0, _look(1))
 		_kept.awning = m
