@@ -11,6 +11,8 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - What was knocked over stays where it landed for a while. You can climb over it, people walk around it, and it is back in its place once you have moved on.
 - People who work on the sidewalk jump out of the way of a car, then come back and set up their table again.
 - Every shop has a door now: aluminum and glass at the taqueria, painted wood at the bakery, steel with bars at the liquor store, two leaves at the big ones. A card behind the glass says whether it is open, and trash cans, meters and the like no longer stand right in front of it.
+- There are people in the shops: somebody in an apron behind the counter of the deli, a pharmacist in white, a barber at work on somebody in a cape, and now and then a customer or two. Shops have cash registers, and barbers real chairs.
+- Travel agencies have posters on the walls, tattoo parlors sheets of designs, and check cashers tellers' windows.
 
 ## [0.1.0] - 2026-12-26
 

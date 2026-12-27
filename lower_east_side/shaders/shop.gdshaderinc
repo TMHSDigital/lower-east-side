@@ -131,8 +131,8 @@ vec3 shop_washers(float a, float y, float cell, vec3 room) {
 	return mix(c, wash, step(r, 0.215));
 }
 
-// Mirrors with a light over each, and the chairs before them.
-vec3 shop_mirrors(float a, float y, float cell, float shop, vec3 room) {
+// Mirrors with a light over each. The chairs before them: shop_people.gdshaderinc.
+vec3 shop_mirrors(float a, float y, float cell, vec3 room) {
 	float x = fract(a / 1.35) * 1.35 - 0.675;
 	vec3 c = y < 1.0 ? room * 0.55 : vec3(0.24, 0.23, 0.2);
 	c = mix(c, vec3(0.05), step(abs(x), 0.44) * box2(y, 0.98, 1.92));
@@ -141,32 +141,82 @@ vec3 shop_mirrors(float a, float y, float cell, float shop, vec3 room) {
 	c = mix(c, vec3(0.1, 0.06, 0.04), step(abs(x), 0.55) * box2(y, 0.86, 0.92));
 	float jar = hash(vec2(floor(a / 0.09), cell));
 	c = mix(c, mix(vec3(0.05, 0.15, 0.3), vec3(0.4, 0.35, 0.3), jar), step(abs(x), 0.5) * box2(y, 0.92, 0.97 + 0.1 * jar) * step(0.45, jar));
-	vec3 seat = shop < 0.4 ? vec3(0.16, 0.015, 0.015) : shop < 0.7 ? vec3(0.02, 0.02, 0.022) : vec3(0.02, 0.07, 0.06);
-	float chair = max(step(abs(x), 0.25) * box2(y, 0.5, 1.2), step(abs(x), 0.33) * box2(y, 0.45, 0.62));
-	c = mix(c, seat * (0.6 + 0.6 * smoothstep(0.3, -0.3, x)), chair);
-	return mix(c, vec3(0.3), step(abs(x), 0.05) * box2(y, 0.12, 0.45) + step(abs(x), 0.24) * box2(y, 0.08, 0.13));
+	return c;
 }
 
-// Pictures and notices in frames over a glass case: travel, tattoos, checks cashed.
-vec3 shop_pictures(float a, float y, float cell, float seed, vec3 room) {
+// A plain counter along the wall, with this and that on it.
+vec3 shop_case(float a, float y, float cell) {
+	float thing = hash(vec2(floor(a / 0.11), cell + 3.0));
+	vec3 c = mix(vec3(0.05, 0.035, 0.025), vec3(0.2, 0.2, 0.18), step(0.55, y));
+	c = mix(c, 0.35 * vec3(thing, 0.6 * fract(thing * 7.0), fract(thing * 3.0)), box2(fract(a / 0.11), 0.2, 0.8) * box2(y, 0.62, 0.66 + 0.1 * thing) * step(0.3, thing));
+	return mix(c, vec3(0.42), box2(y, 0.95, 1.0));
+}
+
+// A travel agency: posters of places with a sun, a sea and something that stands there.
+vec3 shop_posters(float a, float y, float cell, float seed, vec3 room) {
 	if (y < 1.0) {
-		float thing = hash(vec2(floor(a / 0.11), cell + 3.0));
-		vec3 c = mix(vec3(0.05, 0.035, 0.025), vec3(0.2, 0.2, 0.18), step(0.55, y));
-		c = mix(c, 0.35 * vec3(thing, 0.6 * fract(thing * 7.0), fract(thing * 3.0)), box2(fract(a / 0.11), 0.2, 0.8) * box2(y, 0.62, 0.66 + 0.1 * thing) * step(0.3, thing));
-		return mix(c, vec3(0.42), box2(y, 0.95, 1.0));
+		return shop_case(a, y, cell);
 	}
-	vec2 id = vec2(floor(a / 0.62), floor((y - 1.08) / 0.52));
-	vec2 p = vec2(fract(a / 0.62), fract((y - 1.08) / 0.52));
-	float h = hash(id + cell + seed * 5.0);
-	float h2 = hash(id + cell + 17.0);
-	if (y < 1.08 || y > 2.12 || h < 0.12 || abs(p.x - 0.5) > 0.42 || abs(p.y - 0.5) > 0.42) {
+	float n = floor(a / 0.86);
+	vec2 p = vec2(fract(a / 0.86), (y - 1.12) / 1.02);
+	float h = hash(vec2(n, cell + seed * 5.0));
+	float h2 = hash(vec2(n, cell + 17.0));
+	if (p.y < 0.0 || p.y > 1.0 || abs(p.x - 0.5) > 0.42) {
 		return room * 0.9;
 	}
-	vec3 low = 0.4 * (0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67))));
-	vec3 high = 0.5 * (0.6 + 0.4 * cos(6.2831 * (h2 + vec3(0.1, 0.25, 0.45))));
-	vec3 pic = mix(mix(low, vec3(0.1), 0.35), high, smoothstep(0.4, 0.45, p.y + 0.15 * sin(p.x * 7.0 + h * 20.0)));
-	pic = mix(pic, vec3(0.5, 0.48, 0.42), step(abs(p.x - 0.5), 0.3) * box2(p.y, 0.14, 0.22));
-	return abs(p.x - 0.5) > 0.38 || abs(p.y - 0.5) > 0.37 ? vec3(0.03) : pic;
+	vec3 low = h < 0.35 ? vec3(0.02, 0.16, 0.22) : h < 0.7 ? vec3(0.03, 0.07, 0.2) : vec3(0.3, 0.19, 0.07);
+	vec3 high = h2 < 0.4 ? vec3(0.55, 0.22, 0.05) : h2 < 0.7 ? vec3(0.16, 0.38, 0.55) : vec3(0.42, 0.10, 0.14);
+	vec3 pic = mix(low * (0.8 + 0.4 * step(0.5, fract(p.y * 14.0 + sin(p.x * 9.0) * 0.4))), mix(high * 1.3, high * 0.7, p.y), step(0.42, p.y));
+	pic = mix(pic, vec3(0.75, 0.6, 0.25), step(length((p - vec2(0.3 + 0.4 * h2, 0.62)) * vec2(0.86, 1.02)), 0.11));
+	float x = p.x - 0.32 - 0.36 * h;
+	float it = h2 < 0.33 ? step(abs(x), 0.22 * (0.74 - p.y)) : h2 < 0.66 ? step(abs(x + 0.06 * sin(p.y * 6.0)), 0.018) * step(p.y, 0.72) + step(length(vec2(x * (1.0 + 2.0 * step(0.5, fract(atan(p.y - 0.7, x) * 1.3))), p.y - 0.72)), 0.16)
+		: step(abs(x), 0.05 + 0.05 * step(0.5, fract(p.y * 7.0))) * step(p.y, 0.8);
+	pic = mix(pic, vec3(0.02, 0.025, 0.03), min(it, 1.0) * step(0.3, p.y));
+	float word = step(0.2, hash(vec2(floor(p.x * 13.0), n))) * step(abs(p.x - 0.5), 0.33);
+	pic = mix(pic, vec3(0.65, 0.6, 0.48), box2(p.y, 0.09, 0.19) * word * step(0.18, fract(p.x * 13.0)));
+	return abs(p.x - 0.5) > 0.39 || abs(p.y - 0.5) > 0.475 ? vec3(0.6, 0.57, 0.5) : pic;
+}
+
+// A tattoo parlor: sheets of flash, side by side to the ceiling.
+vec3 shop_flash(float a, float y, float cell, float seed, vec3 room) {
+	if (y < 1.0) {
+		return shop_case(a, y, cell);
+	}
+	vec2 page = vec2(fract(a / 0.44), fract((y - 1.04) / 0.4));
+	if (y < 1.04 || y > 2.24 || abs(page.x - 0.5) > 0.47 || abs(page.y - 0.5) > 0.46) {
+		return room * 0.55;
+	}
+	vec2 id = vec2(floor(a / 0.44 * 2.0), floor((y - 1.04) / 0.4 * 2.0));
+	vec2 p = fract(vec2(a / 0.44, (y - 1.04) / 0.4) * 2.0) * 2.0 - 1.0;
+	float h = hash(id + cell + seed * 5.0);
+	vec2 q = vec2(abs(p.x), p.y);
+	float heart = length(vec2(q.x - 0.24, q.y - 0.12)) < 0.3 || (q.y < 0.14 && q.x < 0.5 + q.y * 0.85 && q.y > -0.55) ? 1.0 : 0.0;
+	float r = length(p);
+	float it = h < 0.25 ? heart : h < 0.45 ? step(r, 0.28 + 0.24 * abs(cos(atan(p.y, p.x) * 2.5))) : h < 0.65 ? max(step(q.x, 0.07) * step(q.y, 0.55) * step(-0.5, q.y), box2(r, 0.42, 0.56) * step(p.y, -0.05))
+		: h < 0.82 ? step(abs(p.x - 0.3 * sin(p.y * 5.0)), 0.13) * step(abs(p.y), 0.65) : max(step(length(p - vec2(0.0, 0.12)), 0.4), step(q.x, 0.22) * box2(p.y, -0.5, 0.0)) * (1.0 - step(length(q - vec2(0.17, 0.1)), 0.11));
+	vec3 ink = fract(h * 13.0) < 0.45 ? vec3(0.42, 0.035, 0.03) : fract(h * 13.0) < 0.75 ? vec3(0.03, 0.03, 0.04) : vec3(0.03, 0.16, 0.10);
+	return mix(vec3(0.5, 0.46, 0.36), ink, it);
+}
+
+// Where checks are cashed: tellers' windows behind thick glass, each with a slot and a light over it.
+vec3 shop_tellers(float a, float y, float cell, float seed, vec3 room) {
+	float n = floor(a / 1.3);
+	float x = fract(a / 1.3) * 1.3 - 0.65;
+	vec3 c = vec3(0.075, 0.05, 0.03) * (0.8 + 0.3 * step(0.04, fract(a / 0.325)));
+	c = mix(c, vec3(0.3, 0.29, 0.26), box2(y, 0.98, 1.05));
+	if (y > 1.05) {
+		vec3 inside = mix(vec3(0.10, 0.105, 0.09), vec3(0.17, 0.18, 0.155), smoothstep(1.05, 1.9, y));
+		inside = mix(inside, vec3(0.05, 0.05, 0.055), box2(abs(x + 0.2), 0.0, 0.2) * box2(y, 1.05, 1.32));  // an adding machine
+		inside += 0.05 * step(abs(fract((x + y * 0.6) * 1.2 + 0.1 * n) - 0.5), 0.07);  // what the glass mirrors
+		c = abs(x) > 0.58 ? vec3(0.13, 0.13, 0.125) : inside;
+		c = mix(c, vec3(0.02), step(abs(x), 0.17) * box2(y, 1.07, 1.12));
+		c = mix(c, vec3(0.35), box2(length(vec2(x, y - 1.5)), 0.075, 0.095));
+		c = y > 2.0 ? room : c;
+		float word = step(0.22, hash(vec2(floor(x * 16.0), n + cell))) * step(0.2, fract(x * 16.0));
+		vec3 board = mix(vec3(0.62, 0.44, 0.05), vec3(0.03, 0.03, 0.03), word * step(abs(x), 0.44) * box2(y, 2.07, 2.17));
+		c = mix(c, board, step(abs(x), 0.56) * box2(y, 2.02, 2.22));
+	}
+	return c;
 }
 
 // Record sleeves on the wall over bins full of more.
@@ -255,9 +305,13 @@ vec3 shop_wall(int kind, float a, float y, float cell, float shop, float seed, v
 	} else if (kind == 5) {
 		return shop_washers(a, y, cell, room);
 	} else if (kind == 6 || kind == 24) {
-		return shop_mirrors(a, y, cell, shop, room);
+		return shop_mirrors(a, y, cell, room);
 	} else if (kind == 25) {
-		return shop_pictures(a, y, cell, seed, room);
+		return shop_posters(a, y, cell, seed, room);
+	} else if (kind == 26) {
+		return shop_flash(a, y, cell, seed, room);
+	} else if (kind == 27) {
+		return shop_tellers(a, y, cell, seed, room);
 	} else if (kind == 8) {
 		return shop_records(a, y, cell, room);
 	} else if (kind == 9) {

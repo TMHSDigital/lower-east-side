@@ -48,6 +48,7 @@ uniform sampler2D shop_kinds : hint_default_black, filter_nearest, repeat_disabl
 uniform vec2 kinds_from = vec2(0.0);
 const float KIND_CELL = 2.0;
 const int OPEN = 128;
+const int EMPTY = 64;  // and this: nobody to be seen in it
 // Where the doors are (world/doors.gd, chart()): one texel to a meter from doors_from.
 uniform sampler2D door_map : hint_default_black, filter_nearest, repeat_disable;
 uniform vec2 doors_from = vec2(0.0);
@@ -77,29 +78,46 @@ vec4 spray(float n, vec2 at) {
 // pixel from the camera ray ("interior mapping"), so the shelves, ceiling lights and
 // floor move with parallax instead of being painted flat on the pane.
 #include "res://shaders/shop.gdshaderinc"
+#include "res://shaders/shop_people.gdshaderinc"
 
 // The colour seen through the glass at wall point (u, v) along world ray d. `door`: its middle in the
-// front and half its width; there are no goods in the window there.
-vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float seed, float fh, float fw, float eye, vec2 door) {
+// front and half its width; there are no goods in the window there. `busy`: 0 if nobody is
+// in, less if there is no register either.
+vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float seed, float fh, float fw, float eye, vec2 door, float busy) {
 	float cell = floor(u / 6.0);
 	float shop = hash(vec2(cell, seed + 21.0));
 	float x0 = 0.45;
 	float x1 = 5.91;
 	float y0 = 0.125 * fh;
 	float y1 = 0.695 * fh;
+	const float ground = 0.05;  // the floor, a step up from the sidewalk
+	const float over = 2.75;  // the ceiling, higher than the window
 	float depth = mix(3.5, 6.5, hash(vec2(cell, seed + 3.0)));
 	vec3 d = vec3(dot(dw.xz, t), dw.y, -dot(dw.xz, n2));
 	d.z = max(d.z, 0.02);
 	vec3 p = vec3(fract(u / 6.0) * 6.0, v, 0.0);
+	vec3 room = shop_room(kind);
+	// The ledge behind the glass that the goods stand on comes first: what it hides need not be drawn.
+	float ledge = y0 + 0.24;
+	const float deep = 0.62;
+	bool shows = kind != 5 && kind < 25;  // a laundromat has nothing to show
+	if (shows && p.y < ledge && abs(p.x - door.x) >= door.y) {  // the board under it
+		return room * 0.55 * (0.8 + 0.2 * step(0.04, fract(p.x / 0.9))) * mix(0.62, 1.0, smoothstep(ground, y1, p.y));
+	}
+	float sl = (ledge - p.y) / (abs(d.y) < 1e-4 ? -1e-4 : d.y);
+	bool on_ledge = shows && sl > 0.0 && sl * d.z < deep && abs(p.x + d.x * sl - door.x) > door.y + 0.05
+		&& p.x + d.x * sl > x0 && p.x + d.x * sl < x1;
 	float sb = depth / d.z;
 	float sx = abs(d.x) < 1e-4 ? 1e6 : ((d.x > 0.0 ? x1 : x0) - p.x) / d.x;
-	float sy = abs(d.y) < 1e-4 ? 1e6 : ((d.y > 0.0 ? y1 : y0) - p.y) / d.y;
+	float sy = abs(d.y) < 1e-4 ? 1e6 : ((d.y > 0.0 ? over : ground) - p.y) / d.y;
 	float s = min(sb, min(sx, sy));
+	s = on_ledge ? min(s, sl) : s;
 	vec3 h = p + d * s;
-	vec3 room = shop_room(kind);
 	float px = fw * (1.0 + s / eye);
 	vec3 c;
-	if (s == sy && d.y > 0.0) {
+	if (on_ledge && s == sl) {
+		c = room * (1.15 - 0.5 * h.z / deep);
+	} else if (s == sy && d.y > 0.0) {
 		// Ceiling: rows of fluorescent tubes across the room.
 		float tube = step(abs(fract(h.z / 1.7) - 0.5), 0.05) * step(0.9, h.x) * step(h.x, 5.4);
 		c = mix(room * 0.7, vec3(2.0, 1.9, 1.65), tube);
@@ -113,46 +131,79 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	}
 	// A counter just inside the glass, up to hip height, on the left of the shop.
 	float left = shop < 0.5 ? 0.9 : 2.9;
-	vec3 lo = vec3(left, y0, 1.5);
-	vec3 hi = vec3(left + 2.2, y0 + 0.98, 2.1);
+	vec3 lo = vec3(left, ground, 1.5);
+	vec3 hi = vec3(left + 2.2, ground + 0.98, 2.1);
 	vec3 inv = 1.0 / mix(d, vec3(1e-4), lessThan(abs(d), vec3(1e-4)));
 	vec3 ta = (lo - p) * inv;
 	vec3 tb = (hi - p) * inv;
 	vec3 tn = min(ta, tb);
 	vec3 tf = min(max(ta, tb), vec3(s));
 	float sc = max(tn.x, max(tn.y, tn.z));
-	if (kind != 5 && kind != 6 && kind != 24 && sc < min(tf.x, min(tf.y, tf.z))) {
+	bool counter = kind != 5 && kind != 6 && kind != 24;
+	float floor_z = s == sy && d.y < 0.0 ? h.z : -1.0;
+	bool room_seen = !(on_ledge && s == sl);
+	if (room_seen && counter && sc < min(tf.x, min(tf.y, tf.z))) {
 		h = p + d * sc;
+		s = sc;
+		floor_z = -1.0;
 		if (sc == tn.y) {
 			c = vec3(0.17, 0.15, 0.12);  // the top, under the lamps
 		} else {
-			float up = h.y - y0;
+			float up = h.y - ground;
 			float along = sc == tn.z ? h.x : h.z;
 			vec3 wood = mix(vec3(0.10, 0.052, 0.026), vec3(0.055, 0.07, 0.075), step(0.5, fract(shop * 7.0)));
 			c = wood * (0.75 + 0.35 * step(0.03, fract(along / 0.55)) * step(0.06, up)) * step(0.05, up);
 			c = mix(c, vec3(0.2, 0.18, 0.15), step(0.94, up));
-			if (sc == tn.z && shop < 0.7 && kind != 25 && up > 0.42 && up < 0.88) {  // a glass case
+			if (sc == tn.z && shop < 0.7 && kind < 25 && up > 0.42 && up < 0.88) {  // a glass case
 				c = vec3(0.05, 0.047, 0.04) * (0.6 + up);
 				vec4 g = goods(kind, h.x + 0.4 * d.x, up - 0.43, 0.3, cell + 71.0, px);
 				c = mix(c, g.rgb * 0.8, g.a);
 			}
 		}
 	}
-	// The window itself: two rows of goods on a ledge behind the glass, dearest to the front.
-	float ledge = y0 + 0.24;
-	float deep = 0.62;
-	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
-	float full = kind == 5 || kind == 25 ? 0.0 : cooks(kind) ? 0.75 : 1.0;  // a laundromat has nothing to show
-	float sl = (ledge - p.y) / (abs(d.y) < 1e-4 ? -1e-4 : d.y);
-	bool by_door = abs(p.x - door.x) < door.y;
-	if (full > 0.0 && p.y < ledge && !by_door) {
-		c = room * 0.55 * (0.8 + 0.2 * step(0.04, fract(p.x / 0.9)));  // the board under it
-		h = p;
-	} else if (full > 0.0) {
-		if (sl > 0.0 && sl * d.z < deep && sl < s && abs(p.x + d.x * sl - door.x) > door.y + 0.05) {
-			h = p + d * sl;
-			c = room * (1.15 - 0.5 * h.z / deep);
+	// Who is in, and what stands there with them.
+	if (room_seen && px < 0.12) {
+		int c6 = int(mod(cell, 6.0));
+		int odd = c6 % 2;  // the two sides of a wall between two shops never have the same people
+		float r = hash(vec2(cell, seed + 77.0));
+		vec4 on = vec4(c, h.y);
+		if (counter) {
+			float side = r < 0.5 ? 0.72 : 1.48;
+			vec4 till = busy < 0.0 ? vec4(0.0) : cash_register(old_register(kind), vec3(left + 2.2 - side, 1.8, ground + 0.98), p, d, inv, px, s);
+			if (till.a > 0.0) {
+				on = vec4(till.rgb, (p + d * s).y);
+				floor_z = -1.0;
+			}
+			if (busy > 0.0) {
+				put(clerk_of(kind, odd), vec3(left + side, 2.52, ground), cell, p, d, eye, px, h.x, floor_z, s, on);
+			}
+		} else if (kind != 5) {
+			// Three chairs before the mirrors. In one there is somebody, with the barber beside them.
+			float taken = busy > 0.0 ? floor(r * 2.999) : -1.0;
+			float n = clamp(floor((p.x + d.x / d.z * (depth - 1.35) - 2.02) / 1.35 + 0.5), 0.0, 2.0);  // the one looked at
+			put(n == taken ? 16 + odd : 18, vec3(1.35 * n + 2.02, depth - 1.35, ground), cell + n, p, d, eye, px, h.x, floor_z, s, on);
+			if (taken >= 0.0) {
+				put(9 + odd, vec3(1.35 * taken + 2.64, depth - 1.05, ground), cell, p, d, eye, px, h.x, floor_z, s, on);
+			}
 		}
+		// One or two look round, or none.
+		float some = counter || kind == 5 ? busy * floor(hash(vec2(cell, seed + 31.0)) * 3.2) : 0.0;
+		float free = left < 2.0 ? 4.5 : 1.75;  // the middle of where no counter is
+		if (some > 0.0) {
+			float r2 = hash(vec2(cell * 2.0, seed + 13.0));
+			put(11 + (c6 * 2) % 5, vec3(free + 0.4 + r2 * 0.3, mix(1.4, depth - 1.5, r2), ground), cell + 7.0, p, d, eye, px, h.x, floor_z, s, on);
+		}
+		if (some > 1.0) {
+			float r2 = hash(vec2(cell * 2.0 + 1.0, seed + 13.0));
+			put(11 + (c6 * 2 + 1) % 5, vec3(free - 0.65 + r2 * 0.3, depth - 0.8, ground), cell + 14.0, p, d, eye, px, h.x, floor_z, s, on);
+		}
+		c = on.rgb;
+		h.y = on.a;
+	}
+	// The window itself: two rows of goods on a ledge behind the glass, dearest to the front.
+	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
+	float full = cooks(kind) ? 0.75 : 1.0;
+	if (shows) {
 		for (int i = 1; i >= 0; i--) {
 			float z = i == 0 ? 0.16 : 0.44;
 			vec3 g3 = p + d * (z / d.z);
@@ -166,7 +217,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 		}
 	}
 	// Light: dimmer low down.
-	c *= mix(0.62, 1.0, smoothstep(y0, y1, h.y));
+	c *= mix(0.62, 1.0, smoothstep(ground, y1, h.y));
 	return c;
 }
 
@@ -174,7 +225,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 // small window behind bars, where there is something to steal.
 int door_of(int kind) {
 	return kind == 2 || kind == 7 || kind == 22 || kind == 23 ? 2
-		: kind == 3 || kind == 6 || kind == 8 || kind == 10 || kind == 12 || kind == 15 || kind == 19 || kind == 20 || kind == 25 ? 1 : 0;
+		: kind == 3 || kind == 6 || kind == 8 || kind == 10 || kind == 12 || kind == 15 || kind == 19 || kind == 20 || kind >= 25 ? 1 : 0;
 }
 
 // The paint on a shop's sign band and its door.
@@ -347,6 +398,8 @@ void fragment() {
 			int kind = int(texelFetch(shop_kinds, ivec2(floor((middle - kinds_from) / KIND_CELL)), 0).r * 255.0 + 0.5);
 			bool open = kind >= OPEN;
 			kind -= open ? OPEN : 0;
+			bool empty = kind >= EMPTY;  // nobody to be seen in it: signs.gd
+			kind -= empty ? EMPTY : 0;
 			for (int i = 0; i < 5; i++) {
 				open = open || distance(middle, open_shops[i]) < 1.0;
 			}
@@ -417,7 +470,7 @@ void fragment() {
 						if (kind == 0) {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}
-						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y));
+						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y), empty ? -1.0 : float(lit));
 						vec3 light = shop_lamps(kind);
 						col = inside * 0.12;
 						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));

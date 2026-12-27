@@ -12,16 +12,18 @@ const SHOP_NAMES := ["DELI", "LAUNDROMAT", "NAIL SALON", "99c STORE", "CHECK CAS
 ## and cans, 2 bottles, 3 clothes, 4 pizza, 5 washers, 6 mirrors, 7 secondhand things, 8 records, 9 sofas,
 ## 10 bread, 11 tools, 12 shoes, 13 dumplings and noodles, 14 tacos, 15 coffee and donuts, 16 fish on
 ## ice, 17 groceries, 18 medicine, 19 candles and herbs, 20 jars of candy and nuts, 21 glasses, 22 beepers,
-## 23 locks and keys, 24 nail polish, 25 nothing: a counter, with pictures on the walls.
-const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "CHECK CASHING": 25, "PIZZA": 4,
+## 23 locks and keys, 24 nail polish. Nothing in the window: 25 posters of far places, 26 tattoos,
+## 27 tellers' windows.
+const KINDS := {"DELI": 17, "LAUNDROMAT": 5, "NAIL SALON": 24, "99c STORE": 1, "CHECK CASHING": 27, "PIZZA": 4,
 	"TAILOR": 3, "LIQUORS": 2, "PHARMACY": 18, "HARDWARE": 11, "BARBER": 6, "DUMPLINGS": 13, "CHINESE FOOD": 13,
-	"BAGELS": 10, "BEEPERS": 22, "LOCKSMITH": 23, "TATTOO": 25, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
+	"BAGELS": 10, "BEEPERS": 22, "LOCKSMITH": 23, "TATTOO": 26, "DRY CLEANING": 3, "BAKERY": 10, "RECORDS": 8,
 	"THRIFT": 3, "FISH MARKET": 16, "BOTANICA": 19, "DISCOUNT": 1, "CANDY & NUTS": 20, "TAQUERIA": 14, "OPTICAL": 21,
 	"SHOE REPAIR": 12, "WINES": 2, "COFFEE SHOP": 15, "TRAVEL AGENCY": 25, "FURNITURE": 9, "PAWN": 7, "GROCERY": 17}
 const KIND_CELL := 2.0  # metres to a pixel of kinds_map, as in the shader
 const FRONT := 6.0  # metres, the width of a storefront
 const CLEAR := 5.0  # metres from a place of the game's own to the next shop's sign
 const OPEN := 128  # added to a kind: always open, as in the shader
+const EMPTY := 64  # and this: nobody to be seen in it
 
 const PLATE := Color(0.05, 0.4, 0.22)
 ## Far-off signs are a few pixels tall but still cost a draw call each (two for an
@@ -162,13 +164,17 @@ static func own_fronts(shop_edges: Array, own: Array) -> Array:
 	return out
 
 ## Tells the storefronts' material what is sold where: under each of `fronts` (shop_fronts) what
-## its sign says, and behind each of `own` (own_fronts) what that place sells, open and lit.
+## its sign says, and behind each of `own` (own_fronts) what that place sells, open and lit. Several
+## fronts behind one place are one shop: whoever works there is in the one nearest to its door.
 static func stock(material: ShaderMaterial, fronts: Array, shop_edges: Array, own := []) -> void:
 	var at := []
 	for f in fronts:
 		at.append([f.xz, int(KINDS.get(f.text, 0))])
-	for f in own_fronts(shop_edges, own):
-		at.append([f[0], f[1] + OPEN])
+	for o in own:
+		var mine := own_fronts(shop_edges, [o])
+		mine.sort_custom(func(a, b): return a[0].distance_squared_to(o[0]) < b[0].distance_squared_to(o[0]))
+		for f in mine:  # walls lie on each other: the same front can be in it twice
+			at.append([f[0], f[1] + OPEN + (0 if f[0].distance_to(mine[0][0]) < 1.0 else EMPTY)])
 	if at.is_empty():
 		return
 	var box := Rect2(at[0][0], Vector2.ZERO)
