@@ -154,7 +154,7 @@ vec3 shop_washers(float a, float y, float cell, vec3 room, vec2 lean, float px) 
 	c *= 1.0 - 0.45 * smoothstep(0.33, 0.24, length(p + vec2(0.0, 0.03))) * step(0.262, r);
 	float round_ = clamp((r - 0.205) / 0.06, 0.0, 1.0);
 	float over = dot(p / max(r, 0.01), vec2(-0.25, 0.97));
-	float steel = 0.24 + 0.17 * over * (round_ - 0.35) * 2.0 + 0.22 * pow(max(over, 0.0), 6.0) * soft(round_, 0.55, 0.8, 0.12);
+	float steel = 0.24 + 0.17 * over * (round_ - 0.35) * 2.0 + 0.22 * pow(clamp(over, 0.0, 1.0), 6.0) * soft(round_, 0.55, 0.8, 0.12);
 	c = mix(c, vec3(steel, steel, steel * 0.97), smoothstep(0.265 + w, 0.265 - w, r));
 	c = mix(c, vec3(0.2), soft(p.x, 0.225, 0.262, w) * soft(p.y, -0.05, 0.05, w));  // the handle
 	float hole = smoothstep(0.205 + w, 0.205 - w, r);
@@ -332,8 +332,8 @@ vec3 shop_sofas(float a, float y, float cell, float seed, vec3 room, vec2 lean, 
 		c = mix(c, sofa_cloth(a - lean.x * z, own) * 1.25, step(0.0, z) * step(z, 0.32) * step(abs(tx), 0.84));
 	}
 	float part = abs(fract((x + 0.82) / 0.5467) - 0.5) * 2.0;
-	float puff = (1.0 - pow(part, 5.0)) * smoothstep(0.93, 0.86, q.y - 0.02 * part);
-	c = mix(c, cloth * (0.38 + 0.62 * puff) * mix(0.55, 1.15, smoothstep(0.42, 0.85, q.y)), soft(abs(x), -1.0, 0.84, w) * soft(q.y, 0.3, 0.94 - 0.03 * pow(part, 4.0), w));
+	float puff = (1.0 - pow(clamp(part, 0.0, 1.0), 5.0)) * smoothstep(0.93, 0.86, q.y - 0.02 * part);
+	c = mix(c, cloth * (0.38 + 0.62 * puff) * mix(0.55, 1.15, smoothstep(0.42, 0.85, q.y)), soft(abs(x), -1.0, 0.84, w) * soft(q.y, 0.3, 0.94 - 0.03 * pow(clamp(part, 0.0, 1.0), 4.0), w));
 	// The seat, seen from above, darker where it meets the back and the arms.
 	if (lean.y < -0.02) {
 		float z = (0.45 - y) / -lean.y;
@@ -358,7 +358,7 @@ vec3 shop_sofas(float a, float y, float cell, float seed, vec3 room, vec2 lean, 
 	x = fract(q.x / SOFA) * SOFA - 1.05;
 	cloth = sofa_cloth(q.x, own);
 	float seam = abs(fract((x + 0.82) / 0.5467) - 0.5) * 2.0;
-	float roll = 1.0 - pow(abs((q.y - 0.365) / 0.09), 3.0);
+	float roll = 1.0 - pow(clamp(abs((q.y - 0.365) / 0.09), 0.0, 1.0), 3.0);
 	vec3 front = q.y > 0.275 ? cloth * (0.45 + 0.6 * roll) * (1.0 - 0.5 * smoothstep(0.92, 0.99, seam)) : cloth * mix(0.35, 0.62, smoothstep(0.08, 0.26, q.y));
 	c = mix(c, front, soft(abs(x), -1.0, 0.84, w) * soft(q.y, 0.09, 0.455, w));
 	float ax = abs(x) - 0.93;
