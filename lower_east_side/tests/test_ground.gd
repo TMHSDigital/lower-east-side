@@ -114,8 +114,37 @@ static func run(t: SceneTree) -> void:
 	var glow := StreetGlow.new(Rect2(0, 0, 100, 100))
 	glow.add(Vector2(50, 50), 12.0, Color(1, 0.6, 0.2))
 	t._check(glow.at(Vector2(50, 50)).r > glow.at(Vector2(56, 50)).r and glow.at(Vector2(80, 50)).r == 0.0, "a lamp's light falls off and ends")
+	_bent_lamp(t)
 	_edge(t)
 	t._finished.append(GROUP)
+
+## A lamp that a car bends takes its light along, and brings it back.
+static func _bent_lamp(t: SceneTree) -> void:
+	var lamps := preload("res://scripts/street_lights.gd").new()
+	t.root.add_child(lamps)
+	lamps.build([{"p": Vector2(50, 50), "to_road": Vector2(0, 1)}])
+	var glow := StreetGlow.new(Rect2(0, 0, 100, 100))
+	var was: Vector3 = lamps.heads[0]
+	glow.add(Vector2(was.x, was.z), lamps.POOL, lamps.WARM, lamps.POOL_LIGHT)
+	glow.give([])
+	lamps.pools = glow
+	var straight := Transform3D(Basis(), Vector3(50, 0, 50))
+	var bent := Transform3D(Basis(Vector3(0, 0, 1), 1.0), Vector3(50, 0, 50))
+	var before := glow.at(Vector2(was.x, was.z))
+	var posts: MultiMeshInstance3D = lamps._posts.get_child(0)
+	var tops: MultiMeshInstance3D = lamps._heads.get_child(0)
+	lamps._draw_at(bent, posts, 0, tops, 0)
+	lamps._follow(1.0)
+	var now: Vector3 = lamps.heads[0]
+	t._check(now.distance_to(bent * Vector3(0, lamps.HEIGHT - 0.25, lamps.ARM)) < 0.01 and lamps.nearest(now, 1) == [now], "the light hangs where the bent lamp's head is")
+	t._check(glow.at(Vector2(now.x, now.z)).r > glow.at(Vector2(was.x, was.z)).r + 0.1, "and falls on the ground under it")
+	var shown: Image = glow._picture
+	var c := Vector2i((Vector2(now.x, now.z) / glow.CELL).floor())
+	t._check(absf(shown.get_pixelv(c).r - glow.at(Vector2(now.x, now.z)).r) < 0.02, "in the map the shaders look at, too")
+	lamps._draw_at(straight, posts, 0, tops, 0)
+	lamps._follow(1.0)
+	t._check(lamps.heads[0].distance_to(was) < 0.001 and absf(glow.at(Vector2(was.x, was.z)).r - before.r) < 0.001, "a lamp that stands again has its light back")
+	lamps.free()
 
 ## The sidewalk's edge is smoothed by the engine's alpha edge, which gives half of every pixel away
 ## near the camera if the share comes out of anything but the way to the curb: at the curb itself

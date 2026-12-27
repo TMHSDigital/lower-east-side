@@ -1369,7 +1369,8 @@ func _dress_streets(corners: Array, lamps: Node3D) -> void:
 	var area := Outline.bounds().grow(60.0)
 	var glow := StreetGlow.new(area)
 	for h in lamps.heads:
-		glow.add(Vector2(h.x, h.z), 14.0, StreetLights.WARM, 0.95)
+		glow.add(Vector2(h.x, h.z), StreetLights.POOL, StreetLights.WARM, StreetLights.POOL_LIGHT)
+	lamps.pools = glow
 	Dressing.light(glow, _shop_fronts)
 	if layout.has("cards"):  # no street lamp reaches into that alley: one on the wall by the table
 		var at: Vector2 = layout.cards.xz

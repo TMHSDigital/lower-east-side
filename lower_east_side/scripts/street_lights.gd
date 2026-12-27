@@ -21,6 +21,9 @@ const LIGHT_RANGE := 14.0
 const LIGHT_ENERGY := 2.2
 const HEAD_GLOW := 5.0  # emission strength of a lit head at full night
 const WARM := Color(1.0, 0.58, 0.2)  # sodium
+const POOL := 14.0  # meters: how far its light reaches in the map of world/street_glow.gd
+const POOL_LIGHT := 0.95
+const SETTLE := 0.12  # seconds a bent lamp has to be still before its light goes after it
 const FADE := 0.4  # seconds for a real light to fade out, or in at a new lamp
 
 ## How lit the lamps are, 0 by day to 1 at night. day_night.gd sets it through glow().
@@ -32,6 +35,8 @@ var heads: Array[Vector3] = []  # where each lamp's light hangs
 var looked_at := 0  # how many lamps nearest() has gone through, for the tests
 var _heads_by_tile := {}  # tile -> [Vector3], the same heads by the tile they hang in
 var spots: Array = []  # what build() was given: [{p, to_road}]
+var pools: RefCounted  # the map the lamps' light is in (world/street_glow.gd), once there is one
+var _bent := {}  # lamp -> [where its light hangs now, seconds]: a car just moved it
 var _lights: Array[OmniLight3D] = []
 var _at: Array = []  # per real light: the lamp head (Vector3) it hangs at, or null
 var _fade: Array[float] = []  # per real light: 0 (out) to 1 (full)
@@ -196,9 +201,33 @@ func build(at: Array) -> void:
 		_fade.append(0.0)
 	_update(true)
 
-static func _draw_at(at: Transform3D, posts: MultiMeshInstance3D, nth: int, tops: MultiMeshInstance3D, i: int) -> void:
+func _draw_at(at: Transform3D, posts: MultiMeshInstance3D, nth: int, tops: MultiMeshInstance3D, i: int) -> void:
 	posts.multimesh.set_instance_transform(nth, at)
 	tops.multimesh.set_instance_transform(i, at * Transform3D(Basis(), Vector3(0, HEIGHT - 0.12, ARM)))
+	_bent[i] = [at * Vector3(0, HEIGHT - 0.25, ARM), 0.0]
+
+## Takes the light of the lamps that a car bent, or that stand again, to where their heads are now.
+func _follow(delta: float) -> void:
+	for i in _bent.keys():
+		_bent[i][1] += delta
+		if _bent[i][1] < SETTLE:
+			continue
+		var to: Vector3 = _bent[i][0]
+		var from := heads[i]
+		_bent.erase(i)
+		if to.is_equal_approx(from):
+			continue
+		heads[i] = to
+		_heads_by_tile[Tiles.tile_of(Vector2(from.x, from.z))].erase(from)
+		_heads_by_tile.get_or_add(Tiles.tile_of(Vector2(to.x, to.z)), []).append(to)
+		for k in _at.size():
+			if _at[k] == from:
+				_at[k] = to
+		var w := _wanted.find(from)
+		if w >= 0:
+			_wanted[w] = to
+		if pools:
+			pools.move(Vector2(from.x, from.z), Vector2(to.x, to.z), POOL, WARM, POOL_LIGHT)
 
 func _holder(what: String) -> Node3D:
 	var n := Node3D.new()
@@ -272,6 +301,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_retarget -= delta
+	if not _bent.is_empty():
+		_follow(delta)
 	_update(false, delta)
 
 ## Which lamp each real light should hang at, given where each is now (at, a lamp

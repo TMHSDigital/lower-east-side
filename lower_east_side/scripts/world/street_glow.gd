@@ -13,6 +13,7 @@ static var _map := {}  # what give() set last
 var origin := Vector2.ZERO
 var size := Vector2i.ONE
 var _light := PackedFloat32Array()  # r, g, b for each pixel
+var _picture: Image  # what give() made of it
 
 ## `area`: what it covers, in map meters.
 func _init(area: Rect2) -> void:
@@ -46,11 +47,35 @@ func at(p: Vector2) -> Color:
 func give(materials: Array) -> void:
 	var picture := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBF, _light.to_byte_array())
 	picture.convert(Image.FORMAT_RGBE9995)
+	_picture = picture
 	var map := ImageTexture.create_from_image(picture)
 	_materials = materials + _joined
 	_map = {"glow_map": map, "glow_origin": origin, "glow_size": Vector2(size) * CELL}
 	for m: ShaderMaterial in _materials:
 		_tell(m)
+
+## Moves a light that was added before, also while the map is shown: a lamp post that a car bent.
+func move(from: Vector2, to: Vector2, reach: float, color: Color, strength := 1.0) -> void:
+	add(from, reach, color, -strength)
+	add(to, reach, color, strength)
+	if _picture == null or _map.get("glow_origin") != origin or not _map.get("glow_map") is ImageTexture:
+		return
+	# Only the pixels that changed are worked out anew.
+	var r := reach + CELL
+	var box := Rect2(from, Vector2.ZERO).expand(to).grow(r)
+	box.position = (box.position - origin) / CELL
+	box.size /= CELL
+	var part := Rect2i(box).intersection(Rect2i(Vector2i.ZERO, size))
+	if not part.has_area():
+		return
+	var bits := PackedFloat32Array()
+	for y in range(part.position.y, part.end.y):
+		for i in range((y * size.x + part.position.x) * 3, (y * size.x + part.end.x) * 3):
+			bits.append(maxf(_light[i], 0.0))  # what is taken away again can end a hair under 0
+	var picture := Image.create_from_data(part.size.x, part.size.y, false, Image.FORMAT_RGBF, bits.to_byte_array())
+	picture.convert(Image.FORMAT_RGBE9995)
+	_picture.blit_rect(picture, Rect2i(Vector2i.ZERO, part.size), part.position)
+	(_map.glow_map as ImageTexture).update(_picture)
 
 static func _tell(m: ShaderMaterial) -> void:
 	for k in _map:
