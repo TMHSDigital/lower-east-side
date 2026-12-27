@@ -44,6 +44,7 @@ void fragment() {
 	vec3 c;
 	vec3 shine = vec3(0.0);
 	float rough = 0.8;
+	vec3 lit = vec3(0.0);  // the color the lamps' light meets, where it isn't the same
 	if (what == 0) {
 		c = texture(picture, UV).rgb * mix(0.8, 1.1, own.r);
 		bool bag = UV.x < 0.333 && UV.y < 0.5;
@@ -66,12 +67,14 @@ void fragment() {
 			if (glow_on > 0.0) {
 				// The lamps are light on a map (glow.gdshaderinc) and shine on nothing. Where it gets
 				// brighter is where they stand: a soft sheen, and small lights on the creases.
-				vec3 at = street_glow(wpos.xz);
+				vec3 at = street_glow_on_things(wpos.xz);
 				float l = dot(at, vec3(0.33));
 				vec2 to = vec2(dot(street_glow(wpos.xz + vec2(2.0, 0.0)), vec3(0.33)), dot(street_glow(wpos.xz + vec2(0.0, 2.0)), vec3(0.33))) - l;
 				vec3 lamp = normalize(vec3(to.x, 0.55 * length(to) + 0.15 * l + 0.001, to.y));
 				float s = clamp(dot(n, normalize(lamp + normalize(CAMERA_POSITION_WORLD - wpos))), 0.0, 1.0);
-				shine = mix(at, vec3(l), 0.65) * (0.022 * pow(s, 7.0) + 0.17 * pow(s, 60.0));
+				shine = mix(at, vec3(l), 0.65) * (0.034 * pow(s, 5.0) + 0.17 * pow(s, 60.0));
+				// Film this thin isn't quite black with a light on it.
+				lit = vec3(0.034, 0.033, 0.036) / (1.0 + 2.0 * l);
 			}
 		}
 		rough = bag ? 0.36 : 0.75;
@@ -101,7 +104,7 @@ void fragment() {
 	}
 	ALBEDO = c * mix(1.0, 0.75, wetness);
 	if (what != 2) {
-		EMISSION = c * (what == 0 ? 0.35 + 0.65 * clamp(up, 0.0, 1.0) : 1.0) * street_glow(wpos.xz) * 0.9 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0)) + shine;
+		EMISSION = (c + lit) * (what == 0 ? 0.45 + 0.55 * clamp(up, 0.0, 1.0) : 1.0) * (what == 0 ? street_glow_on_things(wpos.xz) : street_glow(wpos.xz)) * 0.9 / (1.0 + pow(clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0), 2.0)) + shine;
 	}
 	ROUGHNESS = mix(rough, 0.35, wetness * 0.7);
 }
