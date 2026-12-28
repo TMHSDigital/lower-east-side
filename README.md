@@ -12,7 +12,8 @@
 [![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-e8c547?style=flat-square&labelColor=0a0a0e)](LICENSE)
 
 **A small open-world crime game set on the real streets of Manhattan's Lower East Side.**<br />
-Break into cars, work the card table, buy the corner bodega, and stay one step ahead of the cops.
+Break into cars, work the card table, buy the corner grocery, and stay one step ahead of the cops.<br />
+The streets are real. The shops, the brands and the people are invented.
 
 [**Website**](https://tmhsdigital.github.io/lower-east-side/) ·
 [Screenshots](#screenshots) ·
@@ -44,6 +45,16 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <img src=".github/assets/flat.gif" alt="Moving picture: at night, a dark red sedan drives past lit shops on a bare rear rim that throws sparks" width="100%" />
+      <sub><b>Flat tire.</b> Police bullets, a curb or a hydrant can burst one. Drive on long enough and the bare rim throws sparks.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/corner.jpg" alt="The player in front of a corner store that has no sign; notes in its window say no credit and that the cat is not for sale" width="100%" />
+      <sub><b>No sign needed.</b> About two hundred shops have names of their own, and a few never bothered. The cat is not for sale.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src=".github/assets/fight.gif" alt="Moving picture: outside a lit discount store, the player fights two rivals in teal; one runs off and one goes down" width="100%" />
       <sub><b>Two against one.</b> A punch counts when it lands. Three quick ones stagger, and one more puts them down.</sub>
     </td>
@@ -54,8 +65,8 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/bodega.jpg" alt="The player stands in front of the corner bodega after dark; a prompt offers to buy it for $600" width="100%" />
-      <sub><b>The corner bodega.</b> $600 and it is yours, with somebody in an apron behind the counter.</sub>
+      <img src=".github/assets/bodega.jpg" alt="The player stands in front of Tres Lunas Grocery after dark; a prompt offers to buy it for $600" width="100%" />
+      <sub><b>Tres Lunas Grocery.</b> $600 and it is yours, with somebody in an apron behind the counter.</sub>
     </td>
     <td width="50%" valign="top">
       <img src=".github/assets/barber.jpg" alt="A lit barber shop at night: a barber at work on a customer in a cape, seen through the window" width="100%" />
@@ -78,14 +89,14 @@ Break into cars, work the card table, buy the corner bodega, and stay one step a
       <sub><b>Heat wave.</b> On hot days somebody opens a hydrant, and the block comes out to stand around it.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/night.gif" alt="Moving picture: the player walks past graffiti and a bright discount store at night; behind them, somebody carries an umbrella" width="100%" />
+      <img src=".github/assets/night.gif" alt="Moving picture: the player walks past a bright discount store on a rainy night, next to somebody under an umbrella" width="100%" />
       <sub><b>After dark.</b> Lamps, neon and lit windows shine on the street, and fewer people see what you do.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/tag.jpg" alt="The player sprays a large pink and orange NOVA tag on a white shop gate" width="100%" />
-      <sub><b>Putting up a tag.</b> A street crew wants its name up, and pays by the gate.</sub>
+      <img src=".github/assets/tag.jpg" alt="The player sprays a large pink and orange KRUMB tag on a white shop gate" width="100%" />
+      <sub><b>Putting up a tag.</b> The KRUMB crew wants its name up, and pays by the gate.</sub>
     </td>
     <td width="50%" valign="top">
       <img src=".github/assets/creator.jpg" alt="The character creator in the thrift shop: the player beside shelves of shirts, jackets and jeans to choose from" width="100%" />
@@ -115,20 +126,20 @@ Each milestone shows a banner and a toast once, the first time, and saves the ru
 | Hustle | How it works | Pays |
 |---|---|---|
 | **Car break-ins** | Walk up to a parked car and press E. You come away with a car stereo, a camcorder, a cassette player, a pager or a sunglasses case. The car is back 75 seconds later. About one car in four has a blinking red alarm light: it gives a camcorder or a pager, but the alarm adds more than twice the heat. | Loot to sell |
-| **The fence** | Sell whatever you're carrying, no questions asked. He's a long walk from where you start. Every 3 minutes he asks for one item and pays double for it; his prompt says which. | $60 to $440 an item |
+| **The fence** | He works out of Goldfinch Pawn & Gold. Sell whatever you're carrying, no questions asked. He's a long walk from where you start. Every 3 minutes he asks for one item and pays double for it; his prompt says which. | $60 to $440 an item |
 | **Find the Queen** | A street card game with a timing bar. Green wins, yellow wins big, anything else loses. It draws heat, more on a loss than a win, and the dealer won't play while the cops are after you. | $55, or $90 on yellow |
 | **Street dice** | A dice game on a stoop. Pick a stake of $25, $50 or $100, then roll two dice: 7 or 11 wins, 2, 3 or 12 loses, and any other total is the point, rolled again until it comes back (win) or a 7 (lose). Win or lose, it draws heat, and nobody plays while the cops are after you. | Your stake, or you lose it |
 | **Package runs** | Lenny Two-Carts, the courier on the sidewalk, is your first contact. Press E to talk and he offers a package run; press E again to take it, or walk away to pass. He names a drop-off 120 to 300 m away: get there before the clock runs out (the HUD shows the objective and the time left, the arrow shows the way) and the package is delivered. It draws a little heat, he won't deal while the cops are after you, and there's one job at a time, with 45 seconds between his runs. Late, knocked out or busted, the package is gone and there's no pay. | $120 to $200, more for the longer runs, and a little rep |
 | **Contacts and jobs** | Contacts are people around the neighborhood who give out jobs. Talk to one (E) to hear what they have, E again to take it, walk off to pass. One job at a time; while you're on one, other contacts tell you to come back. A job can have a time limit, and fails if the clock runs out or you go down or get busted: no pay, but you can take it again. Done, it pays to the cash on you, adds rep and saves the game. A second contact, Dot Varga, only shows up once you reach rep level 2. A job you were on when the game saved is dropped when you continue, and a message says so (the contact offers it again).<br><br>**Lenny Two-Carts** (the courier): package runs from the start; at rep level 1 a **special order**: steal one particular parked truck, orange with white stripes (the arrow shows it), and drive it to Brisk Auto Body within 4 minutes, in one piece (a wreck fails it); at rep level 2 **back rent**: stand in the doorway of a shop in Vesper Boys turf for a few seconds till the owner pays, unless he calls two of the crew, who you put down first.<br>**Dot Varga**: at rep level 2 a **beat-down**: find Wick Danner, a Vesper Boy with his name over his head, and put him down (fists pay in full; a gun kills him, pays half and brings the heat of a killing); at rep level 3 **stand your ground**: hold a spot in a zone you hold for a minute while the crew comes at you in waves (leave the spot and the minute starts again). She won't offer it while you hold no zone. The back rent and the beat-down are jobs against the Vesper Boys: take one and the crew is hostile everywhere for good. | Package runs $120 to $200; the other jobs $550 to $1,250 (about two and a half times what hustling makes in the same time), +40 rep each (the defense also counts as a push held) |
 | **Pickpocketing** | Come up behind or beside someone strolling the sidewalk and press E to lift their wallet. Not from the front, not on someone running, and each person has a 3-minute cooldown. Hang about in front of someone, or by someone you've already robbed, and the game tells you why there's no wallet. It draws a little heat; one time in four they notice and run, which adds more, and more again with a cop close by. The slowest money in the game, but the heat fades faster than it builds. | $10 to $30 |
-| **Graffiti tags** | A street crew wants its name up. Ten shut shop gates around the map are marked with chalk and a spray can. Stand at one and press E: spraying takes 2.5 seconds, with a hiss and a bar, and walking off or a cop coming close stops it. The HUD shows how many gates the crew has left, and the arrow points to the nearest one once there's nothing more pressing. It draws a little heat, more if someone sees it. The tag stays on the gate for the rest of the run. | $40 to $80, more on the wide streets, and $150 for tagging every gate |
-| **The bodega** | Buy it for $600. The register fills by $14 every 15 seconds, up to $400. Come back and collect. | $42 a minute after upkeep |
-| **The laundromat** | Buy it for $1,500 once the bodega is yours. The register fills by $25 every 15 seconds, up to $1,000. | $75 a minute after upkeep |
+| **Graffiti tags** | A street crew called KRUMB wants its name up. Ten shut shop gates around the map are marked with chalk and a spray can. Stand at one and press E: spraying takes 2.5 seconds, with a hiss and a bar, and walking off or a cop coming close stops it. The HUD shows how many gates the crew has left, and the arrow points to the nearest one once there's nothing more pressing. It draws a little heat, more if someone sees it. The tag stays on the gate for the rest of the run. | $40 to $80, more on the wide streets, and $150 for tagging every gate |
+| **The bodega** | Tres Lunas Grocery, on the corner. Buy it for $600. The register fills by $14 every 15 seconds, up to $400. Come back and collect. | $42 a minute after upkeep |
+| **The laundromat** | Bluebird Laundromat. Buy it for $1,500 once the bodega is yours. The register fills by $25 every 15 seconds, up to $1,000. | $75 a minute after upkeep |
 | **The stash** | Press G (d-pad down) at a business you own, or at the steel LOCKUP door near where you start, to bank all the cash on you. Hold it for 0.6 seconds to take the whole stash back out. A bust takes half your cash on you and never touches the stash; the Established milestone counts both. The HUD shows STASH under your cash. For now buying a business is paid from cash on you, so take your money out first; upgrades can take from the stash. | Safe money |
 | **Reputation** | Your name on the street, shown as REP level and progress above the health bar. Hustles earn a little (sells, card and dice wins, deliveries, wallets, tags), buying a business earns more, and a bust (-15) or hurting a civilian (-5) costs. Levels start at 100, 300 and 700 rep and each shows a banner. | Standing |
 | **Turf** | The map is cut into turf zones of a few city blocks each. A rival crew, the **Vesper Boys** (in teal jackets and hoodies), holds four zones in the middle of the east side, well away from where you start; a toast says when you step into or out of their turf. Take a zone and it's yours: a banner, +60 rep. Hustles in a zone you hold draw a quarter less heat: car break-ins, pickpocketing (a mark who notices and shouts too), tags, the card game and street dice. Gunfire, fights, car theft, carjacking and killings don't get the cut, and nor do jobs or package runs. In their zones each of their corner guys you put down moves the zone +15 your way, and owning a business there +40, until it reaches 100. A zone nobody holds is yours once you own a business there and do work there (a business and a job, or two jobs); businesses alone, however many, get it only halfway. A package run delivered in a zone nobody holds counts a quarter (four packages take it, or a business and two packages), but not in a crew's; the back rent and the beat-down count toward the zone they're done in (+25 control). | Turf and rep |
 | **Protection** | Every zone you hold has a PROTECTION point on a sidewalk near its middle: the blocks pay $6 a minute into it, up to $60. All your zones together pay at most $70 a minute, so past eleven zones each one pays a bit less. Press E there to collect it into the cash on you. The arrow points to one worth collecting once nothing more pressing is on. Lose the zone and what was waiting goes with it. | Income from turf |
-| **The pizzeria** | Buy it for $2,500 once the laundromat is yours. The register fills by $42 every 15 seconds, up to $2,000. | $126 a minute after upkeep |
+| **The pizzeria** | Pizzeria Zagarella. Buy it for $2,500 once the laundromat is yours. The register fills by $42 every 15 seconds, up to $2,000. | $126 a minute after upkeep |
 | **Upkeep** | Once a day (8 minutes of play) each business you own pays its bills from its register: a quarter of what it earns in a day, so $112 for a new bodega, and more as you upgrade. If the register is short the rest is owed, never more than one day's worth, and what the business makes next pays it off first. Upkeep never touches the cash on you or the stash, and you never lose a business over it. One message a day says what was paid and owed. A business you've just bought gets at least one full day before its first bill. | Costs you, a little |
 | **Upgrades** | Every business you own has two upgrades, bought at its door: hold E (X) for a second, one level at a time. Level 2 costs $300 at the bodega, $450 at the laundromat and $750 at the pizzeria, and makes the register hold half as much again and pay a quarter more each time (the bodega: up to $600, $18 every 15 seconds). Level 3 costs the full price and makes laying low there cool heat six times as fast instead of four, keeping level 2's register and income. The prompt shows the next level's price and what it does. You pay from the cash on you first, then the stash. Each upgrade is +25 rep. An upgraded storefront's sign changes color (gold at level 2, mint at level 3) and its title shows LV 2 or LV 3. | Bigger income, a better hideout |
 | **The ledger** | A second tab in the pause menu (Esc, then Ledger): every business you own with its level, income a minute after upkeep, what's in its register and any upkeep it owes; every zone you hold with its control and any push on it, with the time left; the protection money waiting; and your cash on you, stash and total income a minute after upkeep. | Your empire at a glance |
@@ -172,6 +183,8 @@ People on the sidewalk run from trouble: a break-in within 12 m, or you with the
 ### Driving
 
 Any parked car can still be broken into with E, or **stolen with F** and driven off (+18 heat, a little more than a break-in, less at night, and its alarm goes off if it has one). A car in traffic that has stopped or is crawling can be **carjacked** with F (+30 heat, less at night): the driver jumps out and runs. Inside, the chase camera sits behind the car, pulling back and widening as you speed up; the mouse or right stick looks around and the view swings back behind once you drive on. The tires hold only so much: at town speed the car turns in its own street, but fast it runs wide, squealing, so brake for the corner. The body leans in turns and dips under the brakes, and the handbrake swings the back round for a tight turn. Walls and other cars don't stop you dead: you scrape along them, but a hard knock dents the car, breaks glass and damages it, and it then drives slower and slides more, smokes below 40%, and at 0 is a wreck that won't move: get out. The HUD shows your speed in MPH and the car's condition. You can't punch or shoot from the wheel.
+
+**Flat tires.** Armed police shoot at your tires in a manhunt: the first bullets rarely find one, but the longer they keep hitting the car, the likelier it gets. Hitting a curb, a hydrant or a wall at high speed can burst one too; ordinary bumps and curb hops never do. A flat goes with a bang and a hiss, wobbles and flaps, and FLAT stands next to your speed. The car pulls a little to that side, is slower and brakes worse, but it still drives; two flats are much worse. After a while the bare rim scrapes along in a shower of sparks. To fix it, stop in front of **Brisk Auto Body** (it is on the map) and press E at the wheel: $40 a tire. Or take another car. It works the other way round as well: shoot out a tire of a patrol car and it drops out of the chase, though the shots bring more heat.
 
 **Car chases.** Drive while you're Wanted or worse and the patrol car comes after you: faster than traffic, always turning your way, passing cars in its lane, and once it's close with a clear line it leaves the lane to pull alongside or nose into you. A ram at speed knocks a little off your car's health. Hunted brings a second patrol car and a Manhunt a third, from out of view at least 120 m off; while you drive, patrol cars out of view get red arrows at the screen edge too. While they're on you your heat doesn't cool. Break line of sight with every patrol car and cop (nobody within 60 m with a clear view of your car) for 12 seconds while Wanted, 20 while Hunted or 30 in a Manhunt and you've **lost them**: the toast says so, heat cools again and the extra cars drive off, until a cop or patrol car runs into you again. Stop with a patrol car up against you (within 4 m, under 1 m/s, for 3 seconds) and you're **boxed in**: pulled out and busted, the same as a bust on foot. Anyone you're fighting can't reach you at the wheel: their blows and bullets hit the car instead, until it's a wreck, and you can always get out of a wreck.
 
