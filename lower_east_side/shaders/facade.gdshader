@@ -87,29 +87,102 @@ vec4 spray(float n, vec2 at) {
 #include "res://shaders/shop.gdshaderinc"
 #include "res://shaders/shop_people.gdshaderinc"
 
-// What hangs in the window, `y` meters down from its top: roast ducks, salamis and garlic, beads.
+// What hangs in a shop's window from its top, big enough to be made out from across the street: roast
+// ducks, hams and salamis, fish, clothes on a rail, guitars, pans, buckets and balls, beads. `x` meters
+// along the front, `y` down from the window's top.
 vec4 hung(int kind, float x, float y, float own, float px) {
-	float gap = kind == 13 ? 0.24 : kind == 17 ? 0.17 : 0.09;
+	float gap = kind == 13 ? 0.31 : kind == 17 ? 0.23 : kind == 16 ? 0.36 : kind == 3 ? 0.20 : kind == 7 ? 0.52 : kind == 11 ? 0.40 : kind == 1 ? 0.36 : kind == 19 ? 0.09 : 0.0;
+	if (gap == 0.0 || y < 0.0 || y > 1.45) {
+		return vec4(0.0);
+	}
 	float n = floor(x / gap);
 	float r = hash(vec2(n, own + 3.0));
-	if (y > 0.62 || y < 0.0 || !(kind == 13 || kind == 17 || kind == 19) || hash(vec2(floor(x / 1.45), own)) < 0.45 || r < 0.12) {
+	float r2 = hash(vec2(n, own + 8.0));
+	if (hash(vec2(floor(x / 1.45), own)) < (kind == 3 || kind == 13 ? 0.12 : 0.28) || r < 0.08) {
 		return vec4(0.0);
 	}
 	float a = (fract(x / gap) - 0.5) * gap;
 	float w = max(px, 0.002);
-	float line = span(a, -0.004, 0.004, w) * step(y, 0.1);
-	if (kind == 19) {
-		float bead = 1.0 - smoothstep(0.009, 0.009 + w, length(vec2(a, (fract(y / 0.022) - 0.5) * 0.022)));
-		vec3 dye = r < 0.35 ? vec3(0.35, 0.03, 0.03) : r < 0.55 ? vec3(0.42, 0.4, 0.36) : r < 0.75 ? vec3(0.03, 0.09, 0.28) : vec3(0.4, 0.28, 0.04);
-		return vec4(dye, mix(bead, 0.4 * step(abs(a), 0.012), smoothstep(0.004, 0.012, px)) * step(y, 0.3 + 0.25 * r));
+	vec3 dye = r2 < 0.16 ? vec3(0.62, 0.035, 0.025) : r2 < 0.32 ? vec3(0.03, 0.13, 0.55) : r2 < 0.48 ? vec3(0.70, 0.42, 0.03) : r2 < 0.62 ? vec3(0.04, 0.32, 0.11)
+		: r2 < 0.76 ? vec3(0.62, 0.60, 0.54) : r2 < 0.88 ? vec3(0.55, 0.08, 0.28) : vec3(0.04, 0.045, 0.06);
+	vec4 c = vec4(vec3(0.06), span(a, -0.004, 0.004, w) * step(y, 0.1));
+	if (kind == 19) {  // strings of beads
+		float bead = 1.0 - smoothstep(0.013, 0.013 + w, length(vec2(a, (fract(y / 0.03) - 0.5) * 0.03)));
+		return vec4(dye, mix(bead, 0.5 * step(abs(a), 0.015), smoothstep(0.005, 0.015, px)) * step(y, 0.35 + 0.35 * r));
 	}
-	float t = (y - 0.08) / (kind == 13 ? 0.42 : 0.24 + 0.2 * r);  // from its top to its lower end
-	float round_ = t < 0.0 || t > 1.0 ? 0.0 : kind == 13 ? mix(0.022, 0.082, smoothstep(0.22, 0.62, t)) * sqrt(max(1.0 - pow(max(t - 0.62, 0.0) / 0.38, 2.0), 0.0))
-		: r > 0.72 ? 0.045 * abs(sin(t * 12.0)) + 0.01 : 0.024 * sqrt(max(1.0 - pow(clamp(abs(t * 2.0 - 1.0), 0.0, 1.0), 8.0), 0.0));
+	if (kind == 3) {  // clothes, some in the cleaner's plastic
+		float long_ = 0.75 + 0.5 * r;
+		float half_ = mix(0.02, 0.092, smoothstep(0.07, 0.17, y)) + 0.012 * smoothstep(0.3, 1.2, y);
+		float in_ = span(a, -half_, half_, w) * span(y, 0.07, long_, w);
+		vec3 cloth = mix(dye, vec3(0.05, 0.055, 0.07), step(0.62, r)) * (0.6 + 0.5 * cos(a * 14.0)) * (0.85 + 0.15 * sin(y * 9.0 + r * 20.0));
+		cloth = mix(cloth, vec3(0.75, 0.80, 0.84), (0.16 + 0.5 * span(a, 0.015, 0.035, w) + 0.3 * span(a, -0.06, -0.05, w)) * step(0.45, r2));
+		c = vec4(mix(vec3(0.4), cloth, in_), max(in_, span(y, 0.03, 0.055, w)));
+		return c;
+	}
+	if (kind == 7) {  // guitars
+		vec2 q = vec2(a, y);
+		float body = min(length((q - vec2(0.0, 0.92)) * vec2(1.0, 1.05)) - 0.165, length(q - vec2(0.0, 0.70)) - 0.125);
+		float in_ = 1.0 - smoothstep(-w, w, body);
+		vec3 wood = mix(r2 < 0.5 ? vec3(0.50, 0.24, 0.07) : r2 < 0.75 ? vec3(0.40, 0.04, 0.025) : vec3(0.04, 0.04, 0.045), vec3(0.02), smoothstep(-0.05, 0.0, body) * 0.7);
+		wood = mix(wood, vec3(0.015), 1.0 - smoothstep(0.045, 0.045 + w, length(q - vec2(0.0, 0.76))));
+		c = mix(c, vec4(wood, 1.0), in_);
+		return mix(c, vec4(vec3(0.10, 0.055, 0.03), 1.0), max(span(a, -0.022, 0.022, w) * span(y, 0.12, 0.70, w), span(a, -0.045, 0.045, w) * span(y, 0.07, 0.2, w)));
+	}
+	if (kind == 11) {  // frying pans and saws
+		float big = 0.10 + 0.07 * r;
+		float at = length(vec2(a, y - 0.42 - big));
+		c = mix(c, vec4(vec3(0.07, 0.07, 0.075) * (1.0 + 2.5 * smoothstep(big - 0.03, big, at)) + step(0.6, r2) * vec3(0.20, 0.19, 0.18), 1.0), 1.0 - smoothstep(big, big + w, at));
+		return mix(c, vec4(dye * 0.8, 1.0), span(a, -0.016, 0.016, w) * span(y, 0.08, 0.44, w));
+	}
+	if (kind == 1) {  // balls in nets, and buckets
+		float drop = 0.12 + 0.3 * hash(vec2(n, own + 5.0));
+		vec2 q = vec2(a, y - drop - 0.15);
+		float ball = length(q);
+		float pail = max(abs(q.x) - 0.145 + 0.18 * (q.y + 0.13), abs(q.y) - 0.13);
+		float in_ = 1.0 - smoothstep(-w, w, r > 0.5 ? ball - 0.15 : pail);
+		return mix(vec4(vec3(0.3), span(a, -0.004, 0.004, w) * step(y, drop)), vec4(dye * (0.55 + 0.6 * smoothstep(0.2, -0.1, q.y + q.x * 0.6)), 1.0), in_);
+	}
+	// Meat and fish: `t` from its top to its lower end, `round_` half as wide as it is there.
+	float t = (y - 0.08) / (kind == 13 ? 0.56 : kind == 16 ? 0.62 : r > 0.7 ? 0.46 : 0.34 + 0.22 * r);
+	float round_ = 0.0;
+	vec3 skin;
+	if (t >= 0.0 && t <= 1.0) {
+		if (kind == 13) {
+			round_ = mix(0.028, 0.115, smoothstep(0.22, 0.62, t)) * sqrt(max(1.0 - pow(max(t - 0.62, 0.0) / 0.38, 2.0), 0.0));
+		} else if (kind == 16) {
+			round_ = t < 0.14 ? 0.07 * (1.0 - t / 0.17) : 0.02 + 0.085 * sin(clamp((t - 0.14) / 0.86, 0.0, 1.0) * 3.14159);
+		} else {
+			round_ = r > 0.7 ? 0.095 * sin(clamp(pow(clamp(t, 0.0, 1.0), 0.7), 0.0, 1.0) * 3.14159) + 0.012 : 0.038 * sqrt(max(1.0 - pow(clamp(abs(t * 2.0 - 1.0), 0.0, 1.0), 8.0), 0.0));
+		}
+	}
+	skin = kind == 13 ? mix(vec3(0.40, 0.095, 0.02), vec3(0.62, 0.22, 0.045), r) : kind == 16 ? mix(vec3(0.33, 0.37, 0.40), vec3(0.52, 0.17, 0.12), step(0.6, r2))
+		: r > 0.7 ? vec3(0.50, 0.20, 0.10) : mix(vec3(0.30, 0.055, 0.035), vec3(0.48, 0.34, 0.27), step(0.4, r2));
 	float in_ = round_ > 0.0 ? 1.0 - smoothstep(round_ - w, round_ + w, abs(a)) : 0.0;
 	float shade = sqrt(max(1.0 - pow(clamp(abs(a + round_ * 0.25) / max(round_, 0.001), 0.0, 1.0), 2.0), 0.0));
-	vec3 skin = kind == 13 ? mix(vec3(0.26, 0.075, 0.02), vec3(0.42, 0.16, 0.04), r) : r > 0.72 ? vec3(0.42, 0.39, 0.33) : mix(vec3(0.20, 0.045, 0.03), vec3(0.32, 0.22, 0.17), step(0.45, r));
-	return mix(vec4(vec3(0.06), line), vec4(skin * (0.35 + 0.8 * shade), 1.0), in_);
+	return mix(c, vec4(skin * (0.4 + 0.85 * shade), 1.0), in_);
+}
+
+// Candles in tall glasses, side by side, lit: `y` over what they stand on.
+vec4 candles(float x, float y, float own, float px, out float flame) {
+	float n = floor(x / 0.105);
+	float a = (fract(x / 0.105) - 0.5) * 0.105;
+	float r = hash(vec2(n, own));
+	float w = max(px, 0.002);
+	vec3 c = r < 0.28 ? vec3(0.65, 0.03, 0.025) : r < 0.42 ? vec3(0.65, 0.60, 0.48) : r < 0.58 ? vec3(0.04, 0.12, 0.55) : r < 0.74 ? vec3(0.70, 0.45, 0.04) : r < 0.88 ? vec3(0.03, 0.34, 0.10) : vec3(0.45, 0.05, 0.35);
+	float in_ = span(a, -0.036, 0.036, w) * span(y, 0.0, 0.25, w);
+	float label = span(a, -0.026, 0.026, w) * span(y, 0.07, 0.17, w);
+	flame = in_ * smoothstep(0.17, 0.24, y) * step(0.35, fract(r * 13.0));
+	return vec4(mix(c * (0.8 + 0.9 * smoothstep(0.0, 0.25, y)), vec3(0.62, 0.56, 0.42), label * 0.8), in_);
+}
+
+// The light in a shop of the houses of world/fuller.gd, by its trade: cold tubes over fish and drugs,
+// bulbs over bread and shoes, pink at the nail salon. Its own shade and strength on top of that.
+vec3 trade_light(int kind, float own, float own2) {
+	vec3 c = kind == 16 || kind == 18 || kind == 5 || kind == 27 ? vec3(0.78, 1.0, 1.06) : kind == 1 || kind == 11 || kind == 3 ? vec3(0.95, 1.05, 0.92)
+		: kind == 13 || kind == 22 ? vec3(0.80, 1.10, 0.74) : kind == 10 || kind == 12 || kind == 15 || kind == 4 ? vec3(1.25, 0.86, 0.48) : kind == 24 ? vec3(1.20, 0.78, 0.92)
+		: kind == 19 ? vec3(1.30, 0.80, 0.50) : kind == 8 || kind == 26 ? vec3(0.95, 0.68, 1.0) : kind == 2 ? vec3(1.15, 0.92, 0.58) : kind == 7 || kind == 9 ? vec3(1.15, 0.85, 0.55)
+		: mix(vec3(1.12, 0.92, 0.66), vec3(0.90, 1.02, 0.94), step(0.5, own));
+	return c * mix(0.72, 1.45, own2 * own2);
 }
 
 // The colour seen through the glass at wall point (u, v) along world ray d. `door`: its middle in the
@@ -268,7 +341,36 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	// The window itself: two rows of goods on a ledge behind the glass, dearest to the front.
 	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
 	float full = cooks(kind) ? 0.75 : 1.0;
-	if (shows) {
+	if (shows && fuller > 0.5) {
+		// Three steps of them, up to one's chest, under a cloth or bare: the same things side by side.
+		float own = hash(vec2(cell * 2.3, seed * 60.0 + 9.0));
+		vec3 cover = own < 0.25 ? vec3(0.42, 0.03, 0.025) : own < 0.4 ? vec3(0.04, 0.22, 0.08) : own < 0.6 ? vec3(0.50, 0.47, 0.40) : own < 0.75 ? vec3(0.03, 0.09, 0.30) : own < 0.88 ? vec3(0.50, 0.33, 0.05) : room;
+		float size = big * (kind == 3 || kind == 9 ? 0.8 : kind == 23 || kind == 22 ? 0.85 : 1.2);
+		int steps = kind == 3 || kind == 9 || kind == 6 || kind == 24 ? 1 : kind == 16 || kind == 13 ? 2 : 3;
+		for (int i = steps - 1; i >= 0; i--) {
+			float z = 0.14 + 0.17 * float(i);
+			vec3 g3 = p + d * (z / d.z);
+			float up = g3.y - ledge - 0.21 * float(i);
+			if (g3.x < x0 + 0.05 || g3.x > x1 - 0.05 || abs(g3.x - door.x) < door.y + 0.05 || up > size || up < -0.21) {
+				continue;
+			}
+			vec4 g;
+			float flame = 0.0;
+			if (up < 0.0) {
+				g = vec4(cover * (0.75 + 0.9 * (up + 0.21)), i > 0 ? 1.0 : 0.0);
+			} else if (kind == 19) {
+				g = candles(g3.x + 0.05 * float(i), up, cell + float(i) * 7.0, px, flame);
+				g.rgb += vec3(1.6, 0.85, 0.28) * flame;
+			} else {
+				// Every heap is of one thing, half a meter to a meter of it.
+				float at = g3.x + float(i) * size * 0.5;
+				g = goods(kind, at, up, size, cell * 5.0 + seed * 17.0 + float(i) * 9.0, px);
+				g.rgb = g.rgb * 1.05;
+			}
+			c = mix(c, g.rgb, g.a);
+			h.y = mix(h.y, y1, g.a);
+		}
+	} else if (shows) {
 		for (int i = 1; i >= 0; i--) {
 			float z = i == 0 ? 0.16 : 0.44;
 			vec3 g3 = p + d * (z / d.z);
@@ -282,7 +384,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 		}
 	}
 	if (fuller > 0.5) {
-		vec3 g3 = p + d * (0.3 / d.z);
+		vec3 g3 = p + d * (0.34 / d.z);
 		vec4 g = hung(kind, g3.x, y1 + 0.02 - g3.y, cell + seed * 9.0, px);
 		if (abs(g3.x - door.x) > door.y + 0.1 && g3.x > x0 + 0.1 && g3.x < x1 - 0.1) {
 			c = mix(c, g.rgb, g.a);
@@ -611,7 +713,7 @@ void fragment() {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}
 						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y), empty ? -1.0 : float(lit));
-						vec3 light = fuller > 0.5 ? mix(vec3(1.0, 0.78, 0.5), vec3(0.86, 1.0, 0.95), step(0.45, hash(vec2(id6, seed * 60.0 + 15.0)))) * mix(0.75, 1.1, hash(vec2(id6, seed + 19.0))) : shop_lamps(kind);
+						vec3 light = fuller > 0.5 ? trade_light(kind, hash(vec2(id6, seed * 60.0 + 15.0)), hash(vec2(id6, seed + 19.0))) : shop_lamps(kind);
 						col = inside * 0.12;
 						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
 						glow = lit ? glow : min(glow, vec3(0.08));  // its tubes are off

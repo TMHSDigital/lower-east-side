@@ -309,6 +309,8 @@ func _dress(tile: Vector2i) -> void:
 	for f in _fronts.get(tile, []):
 		if f.text in FOOD:
 			_jobs.append([tile, _crates.bind(node, f, small)])
+		if Fuller.has(f.xz):
+			_jobs.append([tile, func(): Fuller.goods_out(self, node, f, small)])
 	_jobs.append([tile, func():
 		for kind in small:
 			if StreetKit.SOLID.has(kind) or kind in StreetKit.FLAT:
@@ -319,7 +321,8 @@ func _dress(tile: Vector2i) -> void:
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
 	_jobs.append([tile, _on_the_walls.bind(node, _walls.get(tile, []), _escapes.get(tile, []))])
-	_jobs.append([tile, func(): Fuller.walls(self, node, tile)])
+	for job: Callable in Fuller.jobs(self, node, tile):
+		_jobs.append([tile, job])
 
 ## Tells world/knocks.gd what a car can knock over on a tile.
 func _loosen(node: Node3D, small: Dictionary) -> void:
@@ -943,19 +946,22 @@ func _fire_escapes(node: Node3D, all: Array) -> void:
 func has_escape(e: Dictionary) -> bool:
 	return e.floors >= 2 and [4.0, 7.0, 10.0].any(func(d): return _b.roads.on_road(e.p + e.n * d, 0.5))
 
+## Whether a wall is along a sidewalk.
+func seen_from_street(w: Dictionary) -> bool:
+	var off: float = -_b.ground.to_curb(w.a + w.along * w.l * 0.5 + w.n)
+	return off >= 0.0 and off <= 9.0
+
 ## Air conditioners in the windows, as the shader lays those out (facade.gdshader), and a dish
-## here and there; none behind a fire escape. The houses of world/fuller.gd have more than that.
+## here and there; none behind a fire escape.
 func _on_the_walls(node: Node3D, walls: Array, escapes: Array) -> void:
 	var at := []
 	var tints := []
 	var dishes := []
 	for w in walls:
-		if w.has("full"):
+		if not seen_from_street(w):
 			continue
 		var mid: Vector2 = w.a + w.along * w.l * 0.5
-		var off: float = -_b.ground.to_curb(mid + w.n * 1.0)
-		if off < 0.0 or off > 9.0:  # only what a street sees
-			continue
+		w["cooled"] = {}  # story and bay -> true, for world/fuller.gd
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([Vector2i((mid * 8.0).round()), "windows"])
 		var many := rng.randf_range(0.03, 0.2)
@@ -970,6 +976,7 @@ func _on_the_walls(node: Node3D, walls: Array, escapes: Array) -> void:
 				var p: Vector2 = w.a + w.along * (bay + 0.5) * wide
 				if escapes.any(func(e): return e.p.distance_to(p) < e.w * 0.5 + 0.7 and e.n.dot(w.n) > 0.9):
 					continue
+				w["cooled"][Vector2i(fl, bay)] = true
 				if roll < many * 0.06:
 					dishes.append(Transform3D(turn, Vector3(p.x + w.along.x * wide * 0.5, fl * 3.3 + 1.2, p.y + w.along.y * wide * 0.5)))
 					continue

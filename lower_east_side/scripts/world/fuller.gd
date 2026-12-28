@@ -1,7 +1,8 @@
 extends RefCounted
 ## What makes a block look lived in: roofs with a low wall round them and tar paper, ducts and wash
 ## lines on them (#122); pots, window boxes, fans, downspouts, cables, vents and clotheslines on the
-## walls (#123); and shops that differ from the next one of their kind (#120, in facade.gdshader).
+## walls (#123), with people at some windows; and shops that differ from the next one of their kind
+## (#120, in facade.gdshader), with goods out on the sidewalk.
 ## For now one block has it, the one the game starts at: BLOCK.
 ##
 ## city_builder.gd asks covers() for each building and roof_of() for its roof; dressing.gd calls
@@ -24,11 +25,22 @@ const REACH := Vector2(3.5, 16.0)  # from wall to wall, for one
 const FRIED := ["PIZZA", "DUMPLINGS", "CHINESE FOOD", "TAQUERIA", "COFFEE SHOP", "BAGELS", "BAKERY"]  # shops with a kitchen
 const CLOTHS := ["shirt", "trousers", "sheet", "sheet2", "towel", "socks"]
 const WIDTH := {"shirt": 0.95, "trousers": 0.5, "sheet": 1.65, "sheet2": 1.4, "towel": 0.6, "socks": 0.7}  # on a line
-const DYES: Array[Color] = [Color(1, 1, 1), Color(0.95, 0.9, 0.78), Color(0.5, 0.62, 0.85), Color(0.75, 0.25, 0.22), Color(0.3, 0.34, 0.45),
-	Color(0.85, 0.72, 0.35), Color(0.45, 0.62, 0.5), Color(0.85, 0.6, 0.62), Color(0.28, 0.27, 0.27), Color(0.9, 0.9, 0.95)]
-const SEEN := {"wire": 80.0, "socks": 60.0, "geranium": 60.0, "snake": 55.0, "can": 55.0, "hood": 60.0, "ventbox": 70.0, "junction": 50.0, "boxfan": 65.0,
-	"windowbox": 70.0, "ac": 110.0, "ac2": 110.0, "downspout": 110.0, "spouthead": 70.0, "duct": 150.0, "ductfoot": 110.0, "ducthead": 150.0,
-	"coop": 200.0, "roofduct": 170.0, "rooffan": 170.0, "skylight": 170.0, "condenser": 130.0}
+const DYES: Array[Color] = [Color(1, 1, 1), Color(0.93, 0.86, 0.68), Color(0.22, 0.38, 0.75), Color(0.62, 0.10, 0.09), Color(0.13, 0.16, 0.30),
+	Color(0.88, 0.62, 0.14), Color(0.20, 0.46, 0.30), Color(0.82, 0.38, 0.45), Color(0.12, 0.12, 0.13), Color(0.9, 0.9, 0.95)]
+## How far off they are drawn, in meters: less than the 160 to the next tile that may be bare.
+const SEEN := {"wire": 65.0, "socks": 60.0, "geranium": 60.0, "snake": 55.0, "can": 55.0, "hood": 60.0, "ventbox": 70.0, "junction": 50.0, "boxfan": 65.0,
+	"windowbox": 70.0, "ac": 110.0, "ac2": 110.0, "downspout": 90.0, "spouthead": 70.0, "duct": 115.0, "ductfoot": 110.0, "ducthead": 130.0,
+	"coop": 135.0, "roofduct": 130.0, "rooffan": 130.0, "skylight": 130.0, "condenser": 115.0,
+	"vine": 60.0, "openwin": 80.0, "openwin2": 80.0, "shutwin": 80.0, "pillow": 60.0, "leaner0": 75.0, "leaner1": 75.0, "leaner2": 75.0, "leaner3": 75.0,
+	"rug": 100.0, "winpoles": 65.0, "tubplant": 80.0, "aerial": 120.0, "bigdish": 135.0, "bigvent": 120.0}
+const SQUARE := 32.0  # meters: walls and fronts are looked up by squares of this
+const LEANERS := 4  # people in assets/street/leaners.glb
+## What a shop puts out before its window, first to last.
+const OUT := {"GROCERY": ["fruitstand", "vegstand", "flowers"], "DELI": ["flowers", "fruitstand"], "FISH MARKET": ["fishbox", "fishbox"], "99c STORE": ["bargain", "brooms", "luggage"],
+	"DISCOUNT": ["luggage", "bargain", "brooms"], "HARDWARE": ["brooms"], "THRIFT": ["rack", "dinette", "rack"], "SHOE REPAIR": ["shoetable"], "RECORDS": ["recordbin"],
+	"FURNITURE": ["dinette", "rugs"], "BOTANICA": ["herbs", "flowers"]}
+const PASS := 1.4  # meters of sidewalk left between that and what stands along the curb
+const CURTAINS: Array[Color] = [Color(1, 1, 1), Color(0.75, 0.85, 1.0), Color(1.0, 0.55, 0.5), Color(0.7, 1.0, 0.75), Color(1.0, 0.85, 0.45), Color(0.55, 0.5, 0.5)]
 const CABLE := Color(0.05, 0.05, 0.05, 0.0)
 const ROPE := Color(0.75, 0.72, 0.66, 0.0)
 
@@ -39,6 +51,15 @@ static func covers(pts: PackedVector2Array) -> bool:
 		if not Geometry2D.is_point_in_polygon(p, block):
 			return false
 	return true
+
+## Whether a point is on it.
+static func has(p: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(p, PackedVector2Array(BLOCK))
+
+## How much people have put out of a house, from 0.1, nearly nothing, to 1.9: the same all round it.
+static func life(w: Dictionary) -> float:
+	var r := hash21(Vector2(w.seed * 37.0, 9.1))
+	return 0.12 if r < 0.2 else lerpf(0.7, 1.1, (r - 0.2) / 0.3) if r < 0.5 else lerpf(1.3, 1.9, (r - 0.5) / 0.5)
 
 # ---------------------------------------------------------------- roofs
 
@@ -75,8 +96,14 @@ static func _triangles(pts: PackedVector2Array) -> PackedVector2Array:
 static func _ring(outer: PackedVector2Array, inner: PackedVector2Array) -> PackedVector2Array:
 	var pairs := []
 	for i in outer.size():
+		var near := INF
+		var which := 0
 		for j in inner.size():
-			pairs.append(Vector3(outer[i].distance_to(inner[j]), i, j))
+			var far := outer[i].distance_squared_to(inner[j])
+			if far < near:
+				near = far
+				which = j
+		pairs.append(Vector3(near, i, which))
 	pairs.sort()
 	var back := inner.duplicate()
 	if Geometry2D.is_polygon_clockwise(outer) == Geometry2D.is_polygon_clockwise(inner):
@@ -108,15 +135,30 @@ static func along(pts: PackedVector2Array) -> Vector2:
 	return best.normalized()
 
 ## What stands on the roofs besides what every roof has (city_builder.gd): `all` is its full_roofs.
+## Sorts the roofs by tiles, with the number of kitchens under each. What stands on them comes with the
+## rest of a tile (jobs): all of it at once took a third of a second at the start.
 static func roofs(d: Node3D, all: Array, fronts: Array) -> void:
-	var by := {}  # tile -> kind -> [[Transform3D], [Color]]
+	# The kitchens by squares: asking every shop at every roof took seconds.
+	var kitchens := {}
+	for f in fronts:
+		if f.text in FRIED:
+			var p: Vector2 = f.xz - f.n * 1.5
+			kitchens.get_or_add(Vector2i((p / SQUARE).floor()), []).append(p)
+	var by := {}
 	for r in all:
-		var tile: Vector2i = Tiles.tile_of(r.pts[0])
-		if not by.has(tile):
-			by[tile] = {}
-		_one_roof(by[tile], r, fronts.filter(func(f): return f.text in FRIED and Geometry2D.is_point_in_polygon(f.xz - f.n * 1.5, r.pts)).size())
-	for tile in by:
-		_hang(d, by[tile], "Roof_")
+		var box := box_of(r.pts)
+		var cooks := 0
+		for c in _squares(box):
+			for p: Vector2 in kitchens.get(c, []):
+				cooks += 1 if box.has_point(p) and Geometry2D.is_point_in_polygon(p, r.pts) else 0
+		by.get_or_add(Tiles.tile_of(r.pts[0]), []).append([r, cooks])
+	d.set_meta("fuller_roofs", by)
+
+static func box_of(pts: PackedVector2Array) -> Rect2:
+	var box := Rect2(pts[0], Vector2.ZERO)
+	for p in pts:
+		box = box.expand(p)
+	return box
 
 static func _one_roof(out: Dictionary, r: Dictionary, kitchens: int) -> void:
 	var size := area(r.pts)
@@ -126,9 +168,7 @@ static func _one_roof(out: Dictionary, r: Dictionary, kitchens: int) -> void:
 	rng.seed = hash([r.id, "fuller roof"])
 	var stood: Array = r.stood.duplicate()
 	var way := along(r.pts)
-	var box := Rect2(r.pts[0], Vector2.ZERO)
-	for p in r.pts:
-		box = box.expand(p)
+	var box := box_of(r.pts)
 	var find := func(room: float, goes := 8) -> Vector2:
 		for go in goes:
 			var p := box.position + Vector2(rng.randf(), rng.randf()) * box.size
@@ -147,7 +187,7 @@ static func _one_roof(out: Dictionary, r: Dictionary, kitchens: int) -> void:
 	if rng.randf() < 0.42 and size > 90.0:
 		_wash(out, r, way, rng, stood, find)
 	for i in clampi(roundi(size / 260.0), 1, 6):
-		for w in [["skylight", 0.55, 1.15], ["pipes", 0.8, 0.5], ["condenser", 0.35, 0.75], ["pipes", 0.4, 0.5], ["coop", 0.16 if size > 120.0 and i == 0 else 0.0, 1.7], ["tarstuff", 0.3, 0.9], ["roofduct", 0.2, 1.75]]:
+		for w in [["skylight", 0.55, 1.15], ["pipes", 0.8, 0.5], ["condenser", 0.35, 0.75], ["pipes", 0.4, 0.5], ["bigdish", 0.14 if size > 90.0 and i == 0 else 0.0, 1.35], ["coop", 0.16 if size > 120.0 and i == 0 else 0.0, 1.7], ["tarstuff", 0.3, 0.9], ["roofduct", 0.2, 1.75]]:
 			if rng.randf() < w[1]:
 				stand.call(w[0], w[2])
 	if rng.randf() < 0.5:  # where people sit on a warm night
@@ -200,12 +240,12 @@ static func _wash(out: Dictionary, r: Dictionary, way: Vector2, rng: RandomNumbe
 
 ## A line that hangs a little from one point to another, and the wash on it: `full` is how much of it
 ## has some.
-static func line(out: Dictionary, from: Vector3, to: Vector3, sag: float, color: Color, rng: RandomNumberGenerator, full := 0.0) -> void:
+static func line(out: Dictionary, from: Vector3, to: Vector3, sag: float, color: Color, rng: RandomNumberGenerator, full := 0.0, thick := 1.0) -> void:
 	var length := from.distance_to(to)
-	var parts := clampi(roundi(length / 1.1), 1, 14) if sag > 0.0 else 1
+	var parts := clampi(roundi(length / 1.5), 1, 11) if sag > 0.0 else 1
 	var at := func(t: float) -> Vector3: return from.lerp(to, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t)
 	for i in parts:
-		bar(out, at.call(float(i) / parts), at.call(float(i + 1) / parts), color)
+		bar(out, at.call(float(i) / parts), at.call(float(i + 1) / parts), color, thick)
 	var x := 0.45
 	var turn := Basis(Vector3.UP, -Vector2(to.x - from.x, to.z - from.z).angle())
 	while full > 0.0 and x < length - 1.0:
@@ -243,38 +283,97 @@ static func lit(w: Dictionary, bay: int, story: int) -> bool:
 static func boarded(w: Dictionary, bay: int, story: int) -> bool:
 	return hash21(Vector2(bay, story) + Vector2.ONE * w.seed * 170.0) > 0.93
 
-## Everything on the walls of a tile. `d`: dressing.gd.
-static func walls(d: Node3D, node: Node3D, tile: Vector2i) -> void:
+## Everything on the walls and roofs of a tile, in small pieces: one for each of them and then one for each kind of
+## thing on them, so that no frame has to wait for a whole tile of it. `d`: dressing.gd.
+static func jobs(d: Node3D, node: Node3D, tile: Vector2i) -> Array:
 	var mine: Array = d._walls.get(tile, []).filter(func(w): return w.has("full"))
-	if mine.is_empty():
-		return
+	var tops: Array = d.get_meta("fuller_roofs", {}).get(tile, [])
+	if mine.is_empty() and tops.is_empty():
+		return []
+	var up := {}
 	var out := {}
-	var near := []
-	var fronts := []
-	for x in range(-1, 2):
-		for y in range(-1, 2):
-			near.append_array(d._walls.get(tile + Vector2i(x, y), []))
-			fronts.append_array(d._fronts.get(tile + Vector2i(x, y), []))
-	for w in mine:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([Vector2i(((w.a + w.along * w.l * 0.5) * 8.0).round()), "upstairs"])
-		var escapes: Array = d._escapes.get(tile, []).filter(func(e): return e.n.dot(w.n) > 0.9 and absf((e.p - w.a).dot(w.n)) < 0.3 and d.has_escape(e) and (e.p - w.a).dot(w.along) > 0.0 and (e.p - w.a).dot(w.along) < w.l)
-		var signs := fronts.filter(func(f): return absf((f.xz - w.a).dot(w.n)) < 0.8 and f.n.dot(w.n) > 0.9)
-		var used: Array[Vector2] = []  # stretches of the wall between the windows with something on them
-		for f in signs:
-			if d.neon_at(f) >= 0:
-				var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
-				var x: float = (f.xz + Vector2(b.x.x, b.x.z) * 2.55 - w.a).dot(w.along)
-				used.append(Vector2(x - 0.3, x + 0.3))
-		for e in escapes:
-			var x: float = (e.p - w.a).dot(w.along)
-			used.append(Vector2(x - e.w * 0.5 - 0.1, x + e.w * 0.5 + 0.1))
-			_on_escape(out, w, e, rng)
-		_duct(out, w, signs, near, used, d)
-		_in_windows(out, w, escapes, rng)
-		_between(out, w, signs, used, rng)
-		_lines(out, w, near, rng, d)
-	_hang(node, out, "Up_")
+	var all: Array = mine.map(func(w): return func(): _one_wall(out, w, d))
+	for t in tops:
+		all.append(func(): _one_roof(up, t[0], t[1]))
+	all.append(func():
+		for kind in out:
+			d._jobs.push_front([tile, func(): _hang(node, {kind: out[kind]}, "Up_")])
+		for kind in up:
+			d._jobs.push_front([tile, func(): _hang(node, {kind: up[kind]}, "Roof_")]))
+	return all
+
+## The walls and shop fronts of the city by the squares of SQUARE meters they are in, sorted once: what
+## is near a wall would take far too long to find among all of them.
+static func _sorted(d: Node3D) -> Dictionary:
+	if d.has_meta("fuller_near"):
+		return d.get_meta("fuller_near")
+	var by := {"walls": {}, "fronts": {}, "escapes": {}}
+	var id := 0
+	for tile in d._walls:
+		for w in d._walls[tile]:
+			var box := Rect2(w.a, Vector2.ZERO).expand(w.a + w.along * w.l)
+			w["box"] = box
+			w["id"] = id
+			id += 1
+			for c in _squares(box):
+				by.walls.get_or_add(c, []).append(w)
+	for tile in d._fronts:
+		for f in d._fronts[tile]:
+			by.fronts.get_or_add(Vector2i((f.xz / SQUARE).floor()), []).append(f)
+	for tile in d._escapes:
+		for e in d._escapes[tile]:
+			by.escapes.get_or_add(Vector2i((e.p / SQUARE).floor()), []).append(e)
+	d.set_meta("fuller_near", by)
+	return by
+
+static func _squares(box: Rect2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var to := Vector2i((box.end / SQUARE).floor())
+	for x in range(floori(box.position.x / SQUARE), to.x + 1):
+		for y in range(floori(box.position.y / SQUARE), to.y + 1):
+			out.append(Vector2i(x, y))
+	return out
+
+static func _near_walls(d: Node3D, box: Rect2) -> Array:
+	var by: Dictionary = _sorted(d).walls
+	var had := {}  # a long one is in several squares
+	for c in _squares(box):
+		for w in by.get(c, []):
+			if w.box.grow(0.01).intersects(box):
+				had[w.id] = w
+	return had.values()
+
+static func _near(d: Node3D, what: String, box: Rect2) -> Array:
+	var by: Dictionary = _sorted(d)[what]
+	var out := []
+	for c in _squares(box):
+		out.append_array(by.get(c, []))
+	return out
+
+static func _one_wall(out: Dictionary, w: Dictionary, d: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([Vector2i(((w.a + w.along * w.l * 0.5) * 8.0).round()), "upstairs"])
+	_sorted(d)
+	var near := _near_walls(d, w.box.grow(REACH.y + 1.0))
+	var escapes: Array = _near(d, "escapes", w.box.grow(1.0)).filter(func(e): return e.n.dot(w.n) > 0.9 and absf((e.p - w.a).dot(w.n)) < 0.3 and d.has_escape(e) and (e.p - w.a).dot(w.along) > 0.0 and (e.p - w.a).dot(w.along) < w.l)
+	var signs := _near(d, "fronts", w.box.grow(3.0)).filter(func(f): return absf((f.xz - w.a).dot(w.n)) < 0.8 and f.n.dot(w.n) > 0.9 and (f.xz - w.a).dot(w.along) > -3.0 and (f.xz - w.a).dot(w.along) < w.l + 3.0)
+	var used: Array[Vector2] = []  # stretches of the wall between the windows with something on them
+	for f in signs:
+		if d.neon_at(f) >= 0:
+			var b := Basis(Vector3.UP, atan2(f.n.x, f.n.y))
+			var x: float = (f.xz + Vector2(b.x.x, b.x.z) * 2.55 - w.a).dot(w.along)
+			used.append(Vector2(x - 0.3, x + 0.3))
+	for e in escapes:
+		var x: float = (e.p - w.a).dot(w.along)
+		used.append(Vector2(x - e.w * 0.5 - 0.1, x + e.w * 0.5 + 0.1))
+		_on_escape(out, w, e, rng)
+	_duct(out, w, signs, used, d)
+	var taken := {}  # windows with something in them: Vector2i(story, bay)
+	_street_kitchen(out, w, signs, used, taken, escapes, rng, d)
+	_in_windows(out, w, escapes, taken, rng, d)
+	_between(out, w, signs, used, rng)
+	_droop(out, w, near, escapes, rng)
+	_lines(out, w, near, rng, d)
 
 static func _turn(w: Dictionary) -> Basis:
 	return Basis(Vector3.UP, atan2(w.n.x, w.n.y))
@@ -284,30 +383,131 @@ static func on(w: Dictionary, x: float, y: float, off := 0.0) -> Vector3:
 	var p: Vector2 = w.a + w.along * x + w.n * off
 	return Vector3(p.x, y, p.y)
 
-## Air conditioners of three kinds, fans and boxes of flowers, more of one or the other by the house.
-static func _in_windows(out: Dictionary, w: Dictionary, escapes: Array, rng: RandomNumberGenerator) -> void:
+## Whether a landing of a fire escape is before a window whose middle is x meters along the wall.
+static func behind(w: Dictionary, x: float, escapes: Array) -> bool:
+	return escapes.any(func(e): return absf((e.p - w.a).dot(w.along) - x) < e.w * 0.5 + 0.7)
+
+## What is in the windows and hangs out of them, more of it the more life there is in the house. The air
+## conditioners toward the street are dressing.gd's, as everywhere; those of a yard are from here.
+static func _in_windows(out: Dictionary, w: Dictionary, escapes: Array, taken: Dictionary, rng: RandomNumberGenerator, d: Node3D) -> void:
 	var win := windows(w)
-	var cool := rng.randf_range(0.07, 0.28)
-	var green := rng.randf_range(0.0, 0.03) if rng.randf() < 0.45 else rng.randf_range(0.08, 0.18)
+	var much := life(w)
+	var cool := 0.0 if d.seen_from_street(w) else rng.randf_range(0.04, 0.16)
+	var green := rng.randf_range(0.03, 0.2)  # some like flowers, some don't
 	var turn := _turn(w)
+	var last := Vector2i(-9, -9)  # no two that lean out side by side
 	for story in range(1, int((w.h - 1.0) / FLOOR)):
+		var high := 1.0 if story < 6 else 0.6  # up there one hardly makes it out
 		for bay in win.n:
 			var roll := rng.randf()
 			var which := rng.randf()
 			var dirt := rng.randf()
+			var at := Vector2i(story, bay)
 			var x: float = (bay + 0.5) * win.wide
-			if roll > cool + green or boarded(w, bay, story):
+			if roll >= cool and roll > cool + (green + 0.5) * much * high:
+				continue  # nothing: most of them
+			if boarded(w, bay, story) or taken.has(at) or w.get("cooled", {}).has(at) or behind(w, x, escapes) or d._b.in_building(w.a + w.along * x + w.n * 0.9):
 				continue
 			var p := on(w, x, story * FLOOR + 0.88)
-			if escapes.any(func(e): return absf((e.p - w.a).dot(w.along) - x) < e.w * 0.5 + 0.7):
+			var wide := turn.scaled_local(Vector3(win.half * 2.0, 1, 1))
+			var dark := not lit(w, bay, story)
+			if roll < cool:
+				if dark:
+					_add(out, "ac" if which < 0.5 else "ac2", Transform3D(turn.scaled_local(Vector3(win.half * 2.0 / 1.02, 1, 1)), p), Color.WHITE.lerp(Color(0.62, 0.55, 0.42), dirt).darkened(which * 0.3))
 				continue
-			if roll > cool:
+			roll = (roll - cool) / (1.0 - cool) / (much * high)
+			if roll < green:
 				_add(out, "windowbox", Transform3D(turn, p), Color.WHITE)
-			elif not lit(w, bay, story):
-				if which < 0.16:
-					_add(out, "boxfan", Transform3D(turn, p + turn.x * (win.half - 0.33) * (1.0 if dirt < 0.5 else -1.0)), Color.WHITE.darkened(dirt * 0.3))
-				else:
-					_add(out, "ac" if which < 0.6 else "ac2", Transform3D(turn.scaled_local(Vector3(win.half * 2.0 / 1.02, 1, 1)), p), Color.WHITE.lerp(Color(0.62, 0.55, 0.42), dirt).darkened(which * 0.3))
+				if which < 0.55 and story >= 2:  # clear of the signs
+					_add(out, "vine", Transform3D(turn.scaled_local(Vector3(1, 0.6 + dirt * 0.5, 1)), p + turn.z * 0.17), Color.WHITE.darkened(dirt * 0.3))
+				continue
+			roll -= green
+			if roll < 0.09:
+				if dark:
+					_add(out, "openwin" if which < 0.5 else "openwin2", Transform3D(wide, p), CURTAINS[int(dirt * 5.99)])
+			elif roll < 0.14:
+				if dark and story < 5 and last.distance_to(at) > 2.5:
+					last = at
+					_add(out, "shutwin", Transform3D(wide, p), Color.WHITE)
+					_add(out, "pillow", Transform3D(turn, p), Color.WHITE)
+					_add(out, "leaner%d" % (int(which * 97.0) % LEANERS), Transform3D(turn, p), Color.WHITE)
+			elif roll < 0.25 and story >= 2:
+				var dye := DYES[int(which * 9.99)]
+				dye.a = 0.0
+				_add(out, "rug", Transform3D(turn, p), dye.lightened(0.15))
+			elif roll >= 0.25 and roll < 0.44:
+				if story >= 2 and d._b.ground.to_curb(Vector2(p.x, p.z) + w.n * 0.75) < 0.0:  # poles with the wash, clear of the signs and the roadway
+					_add(out, "winpoles", Transform3D(turn, p), Color.WHITE)
+					var along := -0.6
+					while along < 0.3:
+						var kind: String = ["shirt", "towel", "trousers", "shirt", "socks", "towel"][rng.randi() % 6]
+						if along + WIDTH[kind] > 0.72:
+							break
+						var dye := DYES[rng.randi() % DYES.size()]
+						dye.a = 0.0
+						_add(out, kind, Transform3D(turn, p + turn.x * (along + WIDTH[kind] * 0.5) + turn.z * 0.66 + Vector3.UP * 0.02), dye)
+						along += WIDTH[kind] + 0.05
+			elif roll >= 0.44 and roll < 0.5 and dark:
+				_add(out, "boxfan", Transform3D(turn, p + turn.x * (win.half - 0.33) * (1.0 if dirt < 0.5 else -1.0)), Color.WHITE.darkened(dirt * 0.3))
+
+## Over a shop that cooks, on the street: a big fan where a window was, or a duct up to the roof.
+static func _street_kitchen(out: Dictionary, w: Dictionary, signs: Array, used: Array[Vector2], taken: Dictionary, escapes: Array, rng: RandomNumberGenerator, d: Node3D) -> void:
+	if not d.seen_from_street(w):
+		return
+	var win := windows(w)
+	var ducts := 0
+	for f in signs:
+		if not f.text in FRIED or f.get("shut", false):
+			continue
+		var x: float = (f.xz - w.a).dot(w.along)
+		if x < 0.0 or x > w.l:
+			continue
+		var at: float = clampi(roundi(x / win.wide), 1, maxi(win.n - 1, 1)) * win.wide
+		if ducts == 0 and w.h < 32.0 and win.n > 1 and win.wide * 0.5 - win.half > 0.4 and rng.randf() < 0.85 and used.all(func(u): return at + 0.4 < u.x or at - 0.4 > u.y):
+			ducts += 1
+			used.append(Vector2(at - 0.45, at + 0.45))
+			_up(out, w, at)
+			continue
+		for bay in [int(x / win.wide), int(x / win.wide) + 1, int(x / win.wide) - 1]:
+			var mid: float = (bay + 0.5) * win.wide
+			if bay < 0 or bay >= win.n or taken.has(Vector2i(1, bay)) or w.get("cooled", {}).has(Vector2i(1, bay)) or lit(w, bay, 1) or behind(w, mid, escapes) or win.wide < 1.6:
+				continue
+			taken[Vector2i(1, bay)] = true
+			_add(out, "bigvent", Transform3D(_turn(w), on(w, mid, FLOOR + 1.16)), Color.WHITE.darkened(rng.randf() * 0.35))
+			break
+
+## Cables that sag from one house to the next and along the wall, over and between the windows.
+static func _droop(out: Dictionary, w: Dictionary, near: Array, escapes: Array, rng: RandomNumberGenerator) -> void:
+	var much := life(w)
+	var stories := int((w.h - 1.0) / FLOOR)
+	if stories < 2 or w.l < 4.0:
+		return
+	var free := func(a: float, b: float) -> bool:
+		return escapes.all(func(e): return maxf(a, b) < (e.p - w.a).dot(w.along) - e.w * 0.5 - 0.1 or minf(a, b) > (e.p - w.a).dot(w.along) + e.w * 0.5 + 0.1)
+	if rng.randf() < 0.25 + 0.5 * much:
+		var y: float = rng.randi_range(1, mini(stories - 1, 3)) * FLOOR + 3.12
+		var x := rng.randf_range(0.2, 1.5)
+		while x < w.l - 2.5:
+			var to := minf(x + rng.randf_range(3.0, 6.0), w.l - 0.2)
+			if free.call(x, to):
+				for k in rng.randi_range(1, 2):
+					_loop(out, on(w, x, y - k * 0.05, 0.05), on(w, to, y - k * 0.05, 0.05), rng.randf_range(0.15, 0.55), rng)
+			x = to
+	for o in near:
+		var gap: float = o.a.distance_to(w.a + w.along * w.l)
+		if o == w or gap > 4.0 or o.n.dot(w.n) < 0.97 or absf((o.a - w.a).dot(w.n)) > 0.5 or o.along.dot(w.along) < 0.9 or o.l < 3.0 or rng.randf() > 0.35 + 0.4 * much:
+			continue
+		var y: float = minf(rng.randi_range(1, 3) * FLOOR + 3.1, minf(w.h, o.h) - 1.3)
+		var x: float = w.l - rng.randf_range(1.0, minf(4.0, w.l - 1.0))
+		if y > LINE_FROM - 1.5 and free.call(x, w.l):
+			for k in rng.randi_range(2, 3):
+				_loop(out, on(w, x, y - k * 0.06, 0.07), on(o, rng.randf_range(1.0, minf(3.5, o.l - 0.5)), y + rng.randf_range(-0.3, 0.3), 0.07), rng.randf_range(0.35, 0.8), rng)
+		break
+
+static func _loop(out: Dictionary, from: Vector3, to: Vector3, sag: float, rng: RandomNumberGenerator) -> void:
+	line(out, from, to, sag, CABLE, rng, 0.0, 2.0)
+	for p in [from, to]:  # where they go in
+		_add(out, "junction", Transform3D(Basis.from_scale(Vector3(0.6, 0.35, 0.6)) if absf(to.x - from.x) < 0.001 else Basis(Vector3.UP, -Vector2(to.x - from.x, to.z - from.z).angle()).scaled_local(Vector3(0.6, 0.35, 0.6)), p + Vector3.DOWN * 0.12), Color.WHITE.darkened(0.3))
 
 ## Vents over the shops, a pipe for the rain, and the cables nobody ever took down.
 static func _between(out: Dictionary, w: Dictionary, signs: Array, used: Array[Vector2], rng: RandomNumberGenerator) -> void:
@@ -341,30 +541,39 @@ static func _between(out: Dictionary, w: Dictionary, signs: Array, used: Array[V
 		var from: float = rng.randf_range(0.5, w.l * 0.3)
 		var pins := maxi(1, roundi((w.l - 0.4 - from) / 2.6))
 		for i in pins:
-			line(out, on(w, lerpf(from, w.l - 0.4, float(i) / pins), y, 0.03), on(w, lerpf(from, w.l - 0.4, float(i + 1) / pins), y, 0.03), rng.randf_range(0.03, 0.09), CABLE, rng)
+			line(out, on(w, lerpf(from, w.l - 0.4, float(i) / pins), y, 0.03), on(w, lerpf(from, w.l - 0.4, float(i + 1) / pins), y, 0.03), rng.randf_range(0.03, 0.09), CABLE, rng, 0.0, 1.8)
 		_add(out, "junction", Transform3D(turn, on(w, from, y)), Color.WHITE.darkened(rng.randf() * 0.4))
 		var up: float = roundi(rng.randf_range(0.0, win.n)) * win.wide
 		up = clampf(up, from + 0.1, w.l - 0.4) if up < 0.5 or up > w.l - 0.5 else up
 		if up > from:
-			bar(out, on(w, up, y - 0.02, 0.03), on(w, up, top, 0.03), CABLE)
+			bar(out, on(w, up, y - 0.02, 0.03), on(w, up, top, 0.03), CABLE, 1.8)
+	if w.h < 32.0 and w.l > 5.0 and rng.randf() < 0.3 + 0.35 * life(w):  # for the television
+		for i in rng.randi_range(1, 2):
+			_add(out, "aerial", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), on(w, rng.randf_range(1.0, w.l - 1.0), w.h, -THICK - 0.1)), Color.WHITE.darkened(rng.randf() * 0.4))
 
 ## A kitchen's duct, up a wall that isn't on the street: one for a building, on the wall next to the shop.
-static func _duct(out: Dictionary, w: Dictionary, signs: Array, near: Array, used: Array[Vector2], d: Node3D) -> void:
-	if faces_street(d, w):
-		return
+static func _house(d: Node3D, f: Dictionary) -> Vector2:
+	if not f.has("over"):
+		f["over"] = Vector2.INF
+		for o in _near_walls(d, Rect2(f.xz, Vector2.ZERO).grow(1.0)):
+			if o.n.dot(f.n) > 0.9 and Geometry2D.get_closest_point_to_segment(f.xz, o.a, o.a + o.along * o.l).distance_to(f.xz) < 0.8:
+				f["over"] = Vector2(o.seed, o.h)
+				break
+	return f["over"]
+
+static func _duct(out: Dictionary, w: Dictionary, signs: Array, used: Array[Vector2], d: Node3D) -> void:
 	var win := windows(w)
 	if win.wide * 0.5 - win.half < 0.44 or win.n < 2:
 		return
 	var mid: Vector2 = w.a + w.along * w.l * 0.5
 	var best := Vector2.INF
-	for x in range(-1, 2):
-		for y in range(-1, 2):
-			for f in d._fronts.get(Tiles.tile_of(mid) + Vector2i(x, y), []):
-				if f.text in FRIED and f.xz.distance_to(mid) < minf(28.0, best.distance_to(mid)) \
-						and near.any(func(o): return o.seed == w.seed and o.h == w.h and o.n.dot(f.n) > 0.9 and Geometry2D.get_closest_point_to_segment(f.xz, o.a, o.a + o.along * o.l).distance_to(f.xz) < 0.8):
-					best = f.xz
-	if best == Vector2.INF:
+	var round_ := Rect2(mid, Vector2.ZERO).grow(28.0)
+	for f in _near(d, "fronts", round_):
+		if f.text in FRIED and f.xz.distance_to(mid) < minf(28.0, best.distance_to(mid)) and _house(d, f) == Vector2(w.seed, w.h):
+			best = f.xz
+	if best == Vector2.INF or faces_street(d, w):
 		return
+	var near := _near_walls(d, round_).filter(func(o): return o.seed == w.seed and o.h == w.h)
 	for o in near:  # another of its walls is nearer
 		if o.seed == w.seed and o.h == w.h and o != w and not faces_street(d, o) and o.l >= 4.0 and (o.a + o.along * o.l * 0.5).distance_to(best) < mid.distance_to(best):
 			return
@@ -372,6 +581,10 @@ static func _duct(out: Dictionary, w: Dictionary, signs: Array, near: Array, use
 	if used.any(func(u): return at + 0.4 > u.x and at - 0.4 < u.y):
 		return
 	used.append(Vector2(at - 0.45, at + 0.45))
+	_up(out, w, at)
+
+## A duct from over the shops to the roof, `at` meters along a wall.
+static func _up(out: Dictionary, w: Dictionary, at: float) -> void:
 	var turn := _turn(w)
 	var from := OVER_SHOPS + 1.05
 	var top: float = w.h - 0.2
@@ -395,21 +608,24 @@ static func _on_escape(out: Dictionary, w: Dictionary, e: Dictionary, rng: Rando
 	var x: float = (e.p - w.a).dot(w.along)
 	var win := windows(w)
 	var bay := int(floorf(win.n * 0.5))
+	var much := life(w)
 	# The landing's own right is against or along the wall's meters.
 	var way := 1.0 if turn.x.x * w.along.x + turn.x.z * w.along.y > 0.0 else -1.0
 	for story in range(1, e.floors):
 		var y := story * FLOOR + 0.6
 		var free := way if story % 2 == 0 else -way  # the steps begin at the other end
-		if rng.randf() < 0.38:
+		if rng.randf() < 0.3 + 0.5 * much:
+			if rng.randf() < 0.5:
+				_add(out, "tubplant", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * 0.8), on(w, x + free * (e.w * 0.5 - 0.3), y + 0.02, 0.72)), Color.WHITE)
 			for i in rng.randi_range(1, 3):
 				_add(out, ["geranium", "snake", "can"][rng.randi() % 3], Transform3D(Basis(Vector3.UP, rng.randf() * TAU), on(w, x + free * (e.w * 0.5 - 0.24), y + 0.02, 0.24 + i * 0.19 + rng.randf() * 0.04)), Color.WHITE)
-		if rng.randf() < 0.3 and not lit(w, bay, story) and not lit(w, bay - 1, story):
+		if rng.randf() < 0.2 + 0.55 * much and not (lit(w, bay, story) and lit(w, bay - 1, story)):
 			var from: float = x - e.w * 0.5 + 0.2
 			while from < x + e.w * 0.5 - 0.9:
-				var kind: String = ["shirt", "towel", "trousers", "socks", "sheet2", "towel"][rng.randi() % 6]
+				var kind: String = ["shirt", "towel", "socks", "shirt", "trousers", "sheet2"][rng.randi() % (6 if story > 1 else 4)]  # the long ones clear of the signs
 				if from + WIDTH[kind] > x + e.w * 0.5 - 0.1:
 					break
-				if rng.randf() < 0.6:
+				if rng.randf() < 0.45 + 0.35 * much:
 					var dye := DYES[rng.randi() % DYES.size()]
 					dye.a = 0.0
 					_add(out, kind, Transform3D(turn, on(w, from + WIDTH[kind] * 0.5, y + 0.95, 1.11)), dye)
@@ -417,7 +633,7 @@ static func _on_escape(out: Dictionary, w: Dictionary, e: Dictionary, rng: Rando
 
 ## Clotheslines from a wall to the one across a yard, over what is lower between them.
 static func _lines(out: Dictionary, w: Dictionary, near: Array, rng: RandomNumberGenerator, d: Node3D) -> void:
-	if w.l < 3.0:
+	if w.l < 3.0 or not near.any(func(o): return o.n.dot(w.n) < -0.85 and (o.a - w.a).dot(w.n) > REACH.x - 1.0):
 		return
 	var win := windows(w)
 	for story in range(2, int((w.h - 1.0) / FLOOR)):
@@ -444,6 +660,41 @@ static func across(p: Vector2, dir: Vector2, y: float, near: Array) -> Dictionar
 		if hit != null and (best.is_empty() or p.distance_to(hit) < best.far):
 			best = {"o": o, "far": p.distance_to(hit)}
 	return best
+
+# ---------------------------------------------------------------- on the sidewalk
+
+## What an open shop puts out before its window: against the wall, off its door and everybody's way,
+## where the sidewalk is wide enough for it.
+static func goods_out(d: Node3D, node: Node3D, f: Dictionary, small: Dictionary) -> void:
+	if not OUT.has(f.text) or f.get("shut", false):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([f.xz.round(), "out"])
+	var wide: float = -d._b.ground.to_curb(f.xz) + 0.05
+	var along: Vector2 = Vector2(f.n.y, -f.n.x)
+	var part: Vector2 = f.get("part", Vector2(-3, 3))  # of the front, around a corner of the house
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var turn := atan2(f.n.x, f.n.y)
+	for kind: String in OUT[f.text]:
+		var size: Vector3 = StreetKit.SOLID[kind]
+		if wide - size.z - 0.1 - d.CURB_STRIP < PASS:
+			continue
+		for i in 9:
+			var step := (2.0 - i * 0.5) * side
+			if step - size.x * 0.5 < part.x + 0.25 or step + size.x * 0.5 > part.y - 0.25:
+				continue
+			var p: Vector2 = f.xz + along * step + f.n * (size.z * 0.5 + 0.08)
+			if stands_free(d, p, size, f.n, turn) and small.values().all(func(l): return l.all(func(t): return Vector2(t.origin.x, t.origin.z).distance_to(p) > size.x * 0.5 + 0.3)):
+				d._mark(p, size.x * 0.5)
+				d._set_down(node, small, kind, p, turn)
+				break
+
+static func stands_free(d: Node3D, p: Vector2, size: Vector3, n: Vector2, turn: float) -> bool:
+	var along := Vector2(-n.y, n.x) * size.x * 0.5
+	var ends := [p - along, p, p + along]
+	return d._off_doors(p, size.x * 0.5 + 0.15) and d._off_posts(p, size, turn) and d._off_ways(p) and d._room(p, size.x * 0.5) \
+		and ends.all(func(q): return d._clear(q, 0.1) and d._off_lines(q, size.z * 0.5) and not d._b.in_building(q) and d._b.in_building(q - n * (size.z * 0.5 + 0.4))) \
+		and not (is_instance_valid(d.player) and Vector2(d.player.global_position.x, d.player.global_position.z).distance_to(p) < size.x * 0.5 + 0.7)
 
 static func _add(out: Dictionary, kind: String, at: Transform3D, tint: Color) -> void:
 	if not out.has(kind):

@@ -35,6 +35,10 @@ const KINDS := {
 	"crate": [3.0, 0.0, "clatter", ""], "stool": [5.0, 0.0, "clatter", ""], "chair": [5.0, 0.0, "clatter", ""],
 	"truck": [14.0, 0.0, "clang", ""], "parcel": [4.0, 0.0, "thump", ""], "stand": [110.0, 0.0, "clatter", ""],
 	"board": [10.0, 0.0, "clatter", ""], "urn": [12.0, 0.0, "clang", ""],
+	"fruitstand": [70.0, 0.0, "clatter", ""], "vegstand": [70.0, 0.0, "clatter", ""], "rack": [25.0, 0.0, "clang", ""], "shoetable": [25.0, 0.0, "clatter", ""],
+	"fishbox": [95.0, 0.0, "clang", ""], "brooms": [12.0, 0.0, "clatter", ""], "bargain": [35.0, 0.0, "clatter", ""], "recordbin": [45.0, 0.0, "clatter", ""],
+	"rugs": [40.0, 0.0, "thump", ""], "herbs": [30.0, 0.0, "clatter", ""], "luggage": [14.0, 0.0, "thump", ""], "flowers": [15.0, 0.0, "clatter", ""],
+	"dinette": [14.0, 0.0, "clatter", ""],
 }
 const BENDS := ["lamp", "sign"]
 const BENT := 0.42  # radians at most

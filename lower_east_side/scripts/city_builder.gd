@@ -415,15 +415,14 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 ## it, 0 across on the inside of the wall, so that the shader draws plain brick there.
 func _add_roof(f: Faces, top: Dictionary, pts: PackedVector2Array, h: float, col: Color, own: Vector2) -> void:
 	var way := Fuller.along(pts)
-	var put := func(p: Vector3, n: Vector3, uv: Vector2) -> void:
-		f.verts.append(p)
-		f.normals.append(n)
-		f.colors.append(col)
-		f.uvs.append(uv)
-		f.uvs2.append(own)
+	var aside := way.orthogonal()
+	var from := f.verts.size()
 	for part in [[top.floor, top.y], [top.ring, h]]:
+		var y: float = part[1]
 		for p: Vector2 in part[0]:
-			put.call(Vector3(p.x, part[1], p.y), Vector3.UP, Vector2((p - pts[0]).dot(way), (p - pts[0]).dot(way.orthogonal())))
+			f.verts.append(Vector3(p.x, y, p.y))
+			f.normals.append(Vector3.UP)
+			f.uvs.append(Vector2((p - pts[0]).dot(way), (p - pts[0]).dot(aside)))
 	var inner: PackedVector2Array = top.inner
 	for i in inner.size():
 		var a := inner[i]
@@ -431,8 +430,15 @@ func _add_roof(f: Faces, top: Dictionary, pts: PackedVector2Array, h: float, col
 		var n := (b - a).orthogonal().normalized()
 		if not Geometry2D.is_point_in_polygon((a + b) * 0.5 + n * 0.02, inner):
 			n = -n
-		for c in [[a, top.y], [b, top.y], [b, h], [a, top.y], [b, h], [a, h]]:
-			put.call(Vector3(c[0].x, c[1], c[0].y), Vector3(n.x, 0, n.y), Vector2(a.distance_to(c[0]), 0))
+		var y: float = top.y
+		var along := Vector2(a.distance_to(b), 0)
+		f.verts.append_array([Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(b.x, h, b.y), Vector3(a.x, y, a.y), Vector3(b.x, h, b.y), Vector3(a.x, h, a.y)])
+		f.uvs.append_array([Vector2.ZERO, along, along, Vector2.ZERO, along, Vector2.ZERO])
+		for k in 6:
+			f.normals.append(Vector3(n.x, 0, n.y))
+	for k in f.verts.size() - from:
+		f.colors.append(col)
+		f.uvs2.append(own)
 
 ## A water tank on about a third of the bigger roofs, where one has room.
 func _note_roof(pts: PackedVector2Array, h: float, rng: RandomNumberGenerator) -> void:
