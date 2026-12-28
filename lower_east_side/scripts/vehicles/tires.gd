@@ -39,6 +39,7 @@ const DRAG := 0.2  # m/s² more rolling resistance for each...
 const TOO_FAST := 4.0  # ...and so much while it still goes faster than it can now
 const SIDE_FRONT := 0.24  # share of the wheel's lock by which a flat front tire pulls to its side...
 const SIDE_REAR := 0.11  # ...and a rear one
+const SIDE_ONE := 0.5  # with only one flat, it pulls this much of that: short taps on a key hold it
 const SIDE_FROM := 3.0  # m/s from which it pulls in full
 const LOST := 0.06  # share of the speed the burst takes
 
@@ -88,9 +89,10 @@ static func share(of: Array[float], flats: int) -> float:
 ## Which way the flat ones pull, as a share of the wheel's lock: below 0 to the left.
 static func pulls(state: Array) -> float:
 	var out := 0.0
+	var share := SIDE_ONE if state.count(WHOLE) == state.size() - 1 else 1.0
 	for k in state.size():
 		if state[k] != WHOLE:
-			out += (SIDE_FRONT if k < 2 else SIDE_REAR) * (-1.0 if k % 2 == 0 else 1.0)
+			out += share * (SIDE_FRONT if k < 2 else SIDE_REAR) * (-1.0 if k % 2 == 0 else 1.0)
 	return out
 
 static func price(flats: int) -> int:

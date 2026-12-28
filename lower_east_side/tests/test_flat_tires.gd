@@ -189,6 +189,26 @@ static func _handling(t: SceneTree, root: Node3D) -> void:
 	t._check(by[1].drift > 5.0 and by[2].drift < -5.0 and by[3].drift > 2.0 and by[3].drift < by[1].drift, "it pulls to the side of the flat (%.0f, %.0f, rear %.0f degrees in a second)" % [by[1].drift, by[2].drift, by[3].drift])
 	t._check(by[4].top < by[1].top * 0.75 and by[4].brake > by[1].brake * 1.2, "a second flat makes it much worse (%.0f mph)" % (by[4].top * 2.237))
 	t._check(by[5].top > 5.0, "on four it still gets away (%.0f mph)" % (by[5].top * 2.237))
+	# Hands off from a standstill, and down a block on the keyboard: only short taps against the pull.
+	var off := []
+	for flat: Array in [[0], [2], [0, 2]]:
+		var c := _car(root)
+		await t.physics_frame
+		for k in flat:
+			c.body.flatten(k, true)
+		for i in 144:
+			c.drive_input(1.0, 0.0, false, DT)
+		var turned := rad_to_deg(c.rotation.y)
+		c.rotation.y = 0.0
+		c.global_position = Vector3(X0, 0.02, 0)
+		c.velocity = Vector3(0, 0, 12)
+		c._steer = 0.0
+		off.append(_taps(c).merged({"turned": turned}))
+		c.free()
+	print("taps: ", off)
+	t._check(off[0].turned > 12.0 and off[0].turned < 35.0 and off[1].turned > 5.0, "hands off, one flat is clearly felt but no U-turn (%.0f degrees in 2.4 s, rear %.0f)" % [off[0].turned, off[1].turned])
+	t._check(off[0].aside < 1.0 and off[1].aside < 1.0 and off[0].held < 0.35, "short taps keep it in its lane at 27 mph (%.2f m off, a key down %.0f%% of the time)" % [off[0].aside, off[0].held * 100.0])
+	t._check(off[2].turned > off[0].turned * 1.5, "two on one side stay hard (%.0f degrees)" % off[2].turned)
 	# Worn out besides, it still pulls away.
 	var c := _car(root)
 	await t.physics_frame
@@ -202,6 +222,31 @@ static func _handling(t: SceneTree, root: Node3D) -> void:
 	# Lenny's truck, to the shop: his time is for the walk there too, and no street is longer than this.
 	var order: Dictionary = Jobs.by_id("steal_order")
 	t._check(order.seconds > 400.0 / (by[4].top * 0.5), "the special order can be won on two flats (%.0f s for it)" % order.seconds)
+
+## 120 m at 27 mph by somebody with a keyboard: a tap of 0.12 s against the pull when the car has
+## been off by two degrees or 0.3 m for a quarter of a second, and never two within 0.2 s.
+static func _taps(c: Node3D) -> Dictionary:
+	var aside := 0.0
+	var down := 0
+	var n := 0
+	var seen := 0.0
+	var tap := 0.0
+	var rest := 0.0
+	var way := 0.0
+	while c.global_position.z < 120.0 and n < 60 * 30:
+		var off: float = c.rotation.y + (c.global_position.x - X0) * 0.1
+		seen = seen + DT if absf(off) > 0.035 else 0.0
+		tap -= DT
+		rest -= DT
+		if tap <= 0.0 and rest <= 0.0 and seen > 0.25:
+			tap = 0.12
+			rest = 0.32
+			way = signf(off)
+		c.drive_input(1.0 if c.speed < 12.0 else 0.0, way if tap > 0.0 else 0.0, false, DT)
+		aside = maxf(aside, absf(c.global_position.x - X0))
+		down += 1 if tap > 0.0 else 0
+		n += 1
+	return {"aside": aside, "held": float(down) / n, "secs": n * DT, "end": c.global_position.z}
 
 static func _causes(t: SceneTree, root: Node3D, gs: Node) -> void:
 	Tires.luck = 0.0  # if it can burst, it does
