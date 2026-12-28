@@ -4,7 +4,8 @@ render_mode cull_disabled;
 // each wall, cornices, storefronts with rooms behind the glass, roll-down gates and graffiti.
 // city_builder.gd gives every wall its measures: UV = (meters along the wall, its length),
 // UV2 = (the building's height, a number of its own from 0 to 1). The storefronts go by a grid of
-// 6 m along the world's axes instead, which signs.gd and graffiti.gd share.
+// 6 m along the world's axes instead, which signs.gd and graffiti.gd share. COLOR's alpha is under 1 on
+// the houses of world/fuller.gd, which have tar paper on their roofs and shops that differ more.
 
 uniform sampler2D brick_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D brick_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,6 +21,7 @@ uniform float night = 0.0;  // 0 by day, 1 at night (day_night.gd): lights some 
 
 varying vec3 wpos;
 varying vec3 wnrm;
+varying flat float fuller;  // 1 on those houses, or 0
 varying flat vec4 wall_of;  // wall length, height, seed, 1 or -1: the way UV.x runs along the storefronts
 
 // Hash without sin(): the sin() version loses precision on GPUs and turns tiny
@@ -62,6 +64,7 @@ uniform vec2 open_shops[5];  // where main.gd put doors to shops (catalog/shops.
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	fuller = step(COLOR.a, 0.75);
 	wall_of = vec4(abs(UV.y), UV2.x, UV2.y, UV.y < 0.0 ? -1.0 : 1.0);
 }
 
@@ -78,8 +81,36 @@ vec4 spray(float n, vec2 at) {
 // Shop interiors (#65): each lit shopfront is a box room behind the glass, traced per
 // pixel from the camera ray ("interior mapping"), so the shelves, ceiling lights and
 // floor move with parallax instead of being painted flat on the pane.
+// Which shop of its street this is, for more goods in some and not the same as next door.
+#define SHOP_OWN hash(vec2(floor(dot(wpos.xz, normalize(vec2(-wnrm.z, wnrm.x))) / 6.0) * 1.7, wall_of.z * 60.0 + 77.0))
+#define MORE_GOODS (fuller > 0.5)
 #include "res://shaders/shop.gdshaderinc"
 #include "res://shaders/shop_people.gdshaderinc"
+
+// What hangs in the window, `y` meters down from its top: roast ducks, salamis and garlic, beads.
+vec4 hung(int kind, float x, float y, float own, float px) {
+	float gap = kind == 13 ? 0.24 : kind == 17 ? 0.17 : 0.09;
+	float n = floor(x / gap);
+	float r = hash(vec2(n, own + 3.0));
+	if (y > 0.62 || y < 0.0 || !(kind == 13 || kind == 17 || kind == 19) || hash(vec2(floor(x / 1.45), own)) < 0.45 || r < 0.12) {
+		return vec4(0.0);
+	}
+	float a = (fract(x / gap) - 0.5) * gap;
+	float w = max(px, 0.002);
+	float line = span(a, -0.004, 0.004, w) * step(y, 0.1);
+	if (kind == 19) {
+		float bead = 1.0 - smoothstep(0.009, 0.009 + w, length(vec2(a, (fract(y / 0.022) - 0.5) * 0.022)));
+		vec3 dye = r < 0.35 ? vec3(0.35, 0.03, 0.03) : r < 0.55 ? vec3(0.42, 0.4, 0.36) : r < 0.75 ? vec3(0.03, 0.09, 0.28) : vec3(0.4, 0.28, 0.04);
+		return vec4(dye, mix(bead, 0.4 * step(abs(a), 0.012), smoothstep(0.004, 0.012, px)) * step(y, 0.3 + 0.25 * r));
+	}
+	float t = (y - 0.08) / (kind == 13 ? 0.42 : 0.24 + 0.2 * r);  // from its top to its lower end
+	float round_ = t < 0.0 || t > 1.0 ? 0.0 : kind == 13 ? mix(0.022, 0.082, smoothstep(0.22, 0.62, t)) * sqrt(max(1.0 - pow(max(t - 0.62, 0.0) / 0.38, 2.0), 0.0))
+		: r > 0.72 ? 0.045 * abs(sin(t * 12.0)) + 0.01 : 0.024 * sqrt(max(1.0 - pow(clamp(abs(t * 2.0 - 1.0), 0.0, 1.0), 8.0), 0.0));
+	float in_ = round_ > 0.0 ? 1.0 - smoothstep(round_ - w, round_ + w, abs(a)) : 0.0;
+	float shade = sqrt(max(1.0 - pow(clamp(abs(a + round_ * 0.25) / max(round_, 0.001), 0.0, 1.0), 2.0), 0.0));
+	vec3 skin = kind == 13 ? mix(vec3(0.26, 0.075, 0.02), vec3(0.42, 0.16, 0.04), r) : r > 0.72 ? vec3(0.42, 0.39, 0.33) : mix(vec3(0.20, 0.045, 0.03), vec3(0.32, 0.22, 0.17), step(0.45, r));
+	return mix(vec4(vec3(0.06), line), vec4(skin * (0.35 + 0.8 * shade), 1.0), in_);
+}
 
 // The colour seen through the glass at wall point (u, v) along world ray d. `door`: its middle in the
 // front and half its width; there are no goods in the window there. `busy`: 0 if nobody is
@@ -98,6 +129,14 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	d.z = max(d.z, 0.02);
 	vec3 p = vec3(fract(u / 6.0) * 6.0, v, 0.0);
 	vec3 room = shop_room(kind);
+	int laid = kind;  // the floor
+	if (fuller > 0.5) {  // every shop its own paint, floor and depth
+		float own = hash(vec2(cell * 1.3, seed * 60.0 + 5.0));
+		vec3 paint = own < 0.16 ? vec3(0.62, 0.56, 0.42) : own < 0.32 ? vec3(0.42, 0.55, 0.47) : own < 0.46 ? vec3(0.45, 0.52, 0.60)
+			: own < 0.58 ? vec3(0.62, 0.45, 0.40) : own < 0.72 ? vec3(0.44, 0.30, 0.19) : own < 0.86 ? vec3(0.60, 0.59, 0.55) : vec3(0.60, 0.52, 0.28);
+		room = mix(room, to_lin(paint) * 0.8, cooks(kind) ? 0.35 : 0.8);
+		laid = kind + 30 * int(own * 37.0);
+	}
 	// The ledge behind the glass that the goods stand on comes first: what it hides need not be drawn.
 	float ledge = y0 + 0.24;
 	const float deep = 0.62;
@@ -124,7 +163,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 		c = mix(room * 0.7, vec3(2.0, 1.9, 1.65), tube);
 	} else if (s == sy) {
 		// Floor tiles.
-		c = shop_floor(kind, h.xz, px / max(-d.y, 0.05));
+		c = shop_floor(laid, h.xz, px / max(-d.y, 0.05));
 	} else if (s == sb) {
 		c = shop_wall(kind, h.x, h.y, cell, shop, seed, room, d.xy / d.z, px);
 	} else {
@@ -159,6 +198,31 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 				c = vec3(0.05, 0.047, 0.04) * (0.6 + up);
 				vec4 g = goods(kind, h.x + 0.4 * d.x, up - 0.43, 0.3, cell + 71.0, px);
 				c = mix(c, g.rgb * 0.8, g.a);
+			}
+		}
+	}
+	// Shelves in the middle of the shop, behind the counter, lower than one's eyes.
+	if (fuller > 0.5 && room_seen && has_shelves(kind) && depth > 4.6) {
+		vec3 n;
+		vec3 half_ = vec3(0.42, 0.68, (depth - 4.3) * 0.5);
+		vec3 mid = vec3(left + 1.1, ground + 0.68, 3.4 + half_.z);
+		float t = into_box(p, inv, mid, half_, n);
+		if (t > 0.0 && t < s) {
+			s = t;
+			h = p + d * t;
+			floor_z = -1.0;
+			float up = h.y - ground;
+			if (n.y > 0.5) {
+				c = room * 0.5;
+			} else {
+				float at = n.x > 0.5 ? h.z : h.x + 9.0;
+				float px2 = fw * (1.0 + s / eye);
+				float row = floor((up - 0.08) / 0.42);
+				float in_row = up - 0.08 - row * 0.42;
+				c = room * 0.22 * (0.7 + in_row);
+				vec4 g = goods(kind, at, in_row - 0.03, max(goods_size(kind), 0.27), cell * 3.0 + row * 5.0 + 23.0, px2);
+				c = up < 0.08 ? vec3(0.03) : in_row < 0.03 || row > 2.5 ? vec3(0.2, 0.185, 0.155) : mix(c, g.rgb * 0.8, g.a);
+				c *= n.x > 0.5 ? 0.8 : 1.0;
 			}
 		}
 	}
@@ -217,8 +281,73 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 			}
 		}
 	}
+	if (fuller > 0.5) {
+		vec3 g3 = p + d * (0.3 / d.z);
+		vec4 g = hung(kind, g3.x, y1 + 0.02 - g3.y, cell + seed * 9.0, px);
+		if (abs(g3.x - door.x) > door.y + 0.1 && g3.x > x0 + 0.1 && g3.x < x1 - 0.1) {
+			c = mix(c, g.rgb, g.a);
+			h.y = mix(h.y, y1, g.a);
+		}
+	}
 	// Light: dimmer low down.
 	c *= mix(0.62, 1.0, smoothstep(ground, y1, h.y));
+	return c;
+}
+
+// A roof of tar: strips of paper with their seams, gravel, or paint of aluminum over it; mended,
+// stained, with water standing in the low places. `m`: meters along the building and across it.
+// `cope`: the top of the wall round it.
+vec3 tar_roof(vec2 m, float seed, bool cope, float fw, out float rough) {
+	float kind = hash(vec2(seed * 71.0, 2.3));
+	float grain = mix(hash(floor(m * 90.0)), 0.5, smoothstep(0.004, 0.02, fw));
+	float broad = vnoise(m * 0.32 + seed * 50.0);
+	float fine = vnoise(m * 2.3 + seed * 20.0) * 0.6 + vnoise(m * 7.0) * 0.4;
+	rough = 0.95;
+	if (cope) {
+		float k = hash(vec2(seed * 43.0, 6.1));
+		vec3 c = k < 0.45 ? vec3(0.21, 0.195, 0.165) : k < 0.75 ? vec3(0.17, 0.075, 0.05) : vec3(0.05, 0.05, 0.05);
+		return c * mix(0.55, 1.15, fine);
+	}
+	vec3 tar = vec3(0.050, 0.049, 0.048);
+	const float wide = 0.92;
+	float strip = floor(m.y / wide);
+	float across = fract(m.y / wide) * wide;
+	float run = m.x / 9.0 + hash(vec2(strip, seed * 31.0));
+	float own = hash(vec2(strip * 3.0 + 1.0, floor(run) + seed * 17.0));
+	float lap = max(span(across, 0.0, 0.07, fw), span(fract(run) * 9.0, 0.0, 0.08, fw));
+	float lip = span(across, 0.07, 0.1, fw);
+	vec3 c;
+	if (kind < 0.45) {
+		c = tar * mix(0.95, 2.1, own) * (0.75 + 0.5 * grain);
+		c = mix(c, vec3(0.022), lap * mix(0.6, 1.0, fine));
+		c *= 1.0 + 0.35 * lip;
+	} else if (kind < 0.8) {
+		c = mix(vec3(0.085, 0.078, 0.068), vec3(0.20, 0.185, 0.16), grain * 0.7 + 0.3 * fine);
+		c = mix(c, tar * 0.8, smoothstep(0.62, 0.7, fine * 0.6 + broad * 0.4));
+	} else {
+		c = vec3(0.135, 0.138, 0.138) * mix(0.75, 1.15, own) * (0.9 + 0.2 * grain);
+		c = mix(c, tar * 1.3, smoothstep(0.46, 0.62, fine * 0.7 + broad * 0.3));
+		c = mix(c, vec3(0.03), lap * smoothstep(0.25, 0.5, fine));
+		rough = 0.62;
+	}
+	// Where it leaked: a square of new tar, brushed over its edges.
+	vec2 at = floor(m / 4.6);
+	float r = hash(at + seed * 90.0);
+	if (r < 0.34) {
+		vec2 q = fract(m / 4.6) * 4.6 - vec2(1.7 + 4.0 * r, 2.9 - 3.0 * r);
+		q += (vec2(vnoise(m * 5.0), vnoise(m * 5.0 + 9.0)) - 0.5) * 0.16;
+		vec2 half_ = vec2(0.35 + 2.8 * fract(r * 7.0) * 0.4, 0.3 + 0.7 * fract(r * 13.0));
+		float mend = span(q.x, -half_.x, half_.x, fw + 0.02) * span(q.y, -half_.y, half_.y, fw + 0.02);
+		c = mix(c, vec3(0.026, 0.025, 0.025) * (0.7 + 0.6 * fine), mend * 0.92);
+		rough = mix(rough, 0.55, mend);
+	}
+	c *= mix(0.72, 1.12, broad);
+	// Puddles, with a rim of dried dirt.
+	float low = broad * 0.72 + 0.28 * vnoise(m * 1.1 + 40.0);
+	float wet = smoothstep(0.70, 0.73, low);
+	c = mix(c, c * 0.6 + vec3(0.045, 0.040, 0.032), smoothstep(0.63, 0.70, low) * 0.6);
+	c = mix(c, c * 0.4, wet);
+	rough = mix(rough, 0.22, wet);
 	return c;
 }
 
@@ -344,7 +473,11 @@ void fragment() {
 	float tall = wall_of.y;
 	float seed = wall_of.z;
 	float fw = max(length(fwidth(wpos)) * 0.6, 0.0005);
-	if (abs(wnrm.y) > 0.6) {
+	if (abs(wnrm.y) > 0.6 && fuller > 0.5) {
+		ALBEDO = tar_roof(UV, seed, wpos.y > tall - 0.1, fw, ROUGHNESS);
+		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		SPECULAR = 0.35;
+	} else if (abs(wnrm.y) > 0.6) {
 		// Flat tar roofs, patched and ponding.
 		float n = vnoise(wpos.xz * 0.35) * 0.6 + vnoise(wpos.xz * 1.7) * 0.4;
 		ALBEDO = mix(vec3(0.035), vec3(0.09, 0.088, 0.085), n) * mix(0.8, 1.6, step(0.7, hash(floor(wpos.xz / 4.0) + seed)));
@@ -478,7 +611,7 @@ void fragment() {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}
 						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y), empty ? -1.0 : float(lit));
-						vec3 light = shop_lamps(kind);
+						vec3 light = fuller > 0.5 ? mix(vec3(1.0, 0.78, 0.5), vec3(0.86, 1.0, 0.95), step(0.45, hash(vec2(id6, seed * 60.0 + 15.0)))) * mix(0.75, 1.1, hash(vec2(id6, seed + 19.0))) : shop_lamps(kind);
 						col = inside * 0.12;
 						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
 						glow = lit ? glow : min(glow, vec3(0.08));  // its tubes are off
@@ -524,6 +657,9 @@ void fragment() {
 			}
 			// The street splashes up.
 			soot += 0.5 * smoothstep(0.9, 0.0, v + (streaks - 0.5));
+		} else if (len < 0.01) {
+			// The inside of the wall round a roof, tarred at its foot.
+			col = mix(col, vec3(0.035) * (0.7 + 0.6 * lum), 1.0 - smoothstep(tall - 0.68, tall - 0.62, v + 0.05 * streaks));
 		} else if (v > tall - 1.0 && tall < 34.0 && tall > 9.0 && seed3 < 0.75) {
 			// A pressed tin cornice on brackets.
 			float c = (v - (tall - 1.0));

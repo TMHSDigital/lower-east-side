@@ -43,6 +43,7 @@ const SCRAP := 60.0  # metres of joined-up street below which traffic doesn't us
 const RoadGrid := preload("res://scripts/road_grid.gd")
 const Outline := preload("res://scripts/world/outline.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
+const Fuller := preload("res://scripts/world/fuller.gd")
 const TrafficCar := preload("res://scripts/traffic_car.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 const Ground := preload("res://scripts/world/ground.gd")
@@ -66,6 +67,7 @@ var ground  # world/ground.gd, once built
 var escapes: Array = []  # where fire escapes could hang: [{p on the wall, n, w, floors}], for world/dressing.gd
 var upper_walls: Array = []  # walls with windows over the ground floor: [{a, along, n, l, h, seed}]
 var roof_things: Array = []  # [{kind (street_kit.gd), p: Vector3, turn, size}]
+var full_roofs: Array = []  # those of world/fuller.gd: [{pts inside the parapet, y, id, stood: [Vector3(x, y, meters round it)]}]
 var tanks: Array = []  # and water tanks stand: [{p: Vector3, turn, size}]
 ## The drivable streets: [{pts: PackedVector2Array, w: float, oneway: bool, fast: bool, foot: bool}].
 ## A oneway one is driven in the order of its points, traffic does TrafficCar.FAST on a fast
@@ -339,9 +341,18 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 	col = col.lightened(rng.randf_range(-0.06, 0.06))
 
 	var own := Vector2(h, rng.randf())
+	var full := base < 0.5 and Fuller.covers(pts)
+	var top := Fuller.roof_of(pts, h) if full else {}
+	if full:
+		col.a = 0.5  # tells shaders/facade.gdshader
 	_note_roof(pts, h, rng)
 	if base < 0.5:
-		_furnish_roof(pts, h, id, not tanks.is_empty() and tanks[-1].p.y == h and Geometry2D.is_point_in_polygon(Vector2(tanks[-1].p.x, tanks[-1].p.z), pts))
+		var tank: bool = not tanks.is_empty() and tanks[-1].p.y == h and Geometry2D.is_point_in_polygon(Vector2(tanks[-1].p.x, tanks[-1].p.z), pts)
+		if tank and not top.is_empty():
+			tanks[-1].p.y = top.y
+		var stood := _furnish_roof(top.get("inner", pts), h, id, tank, top.get("y", h))
+		if not top.is_empty():
+			full_roofs.append({"pts": top.inner, "y": top.y, "id": id, "stood": stood})
 	# Walls. Orientation decides which way is "outside".
 	var ccw := _signed_area(pts) > 0.0
 	var f := _faces_in(_building_faces, _tile_for(pts))
@@ -375,6 +386,8 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		var ll := l if edge.dot(Vector2(-n2.y, n2.x)) > 0.0 else -l
 		if base < 0.5 and l > 3.0 and h > 7.5:
 			upper_walls.append({"a": a, "along": edge / l, "n": n2, "l": l, "h": h, "seed": own.y})
+			if full:
+				upper_walls[-1]["full"] = true
 		if base < 0.5 and l >= 7.0 and h > 13.0 and h < 30.0 and rng.randf() < 0.42:
 			# As the shader lays out the windows: between the two in the middle.
 			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
@@ -383,6 +396,9 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		f.uvs2.append_array([own, own, own, own, own, own])
 
 	# Roof.
+	if not top.is_empty():
+		_add_roof(f, top, pts, h, col.darkened(0.35), own)
+		return true
 	var tris := Geometry2D.triangulate_polygon(pts)
 	if tris.is_empty():
 		return true  # walls only for broken outlines
@@ -394,6 +410,29 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		f.uvs.append(Vector2.ZERO)
 		f.uvs2.append(own)
 	return true
+
+## A roof with a low wall round it (world/fuller.gd, roof_of). UV: meters along the building and across
+## it, 0 across on the inside of the wall, so that the shader draws plain brick there.
+func _add_roof(f: Faces, top: Dictionary, pts: PackedVector2Array, h: float, col: Color, own: Vector2) -> void:
+	var way := Fuller.along(pts)
+	var put := func(p: Vector3, n: Vector3, uv: Vector2) -> void:
+		f.verts.append(p)
+		f.normals.append(n)
+		f.colors.append(col)
+		f.uvs.append(uv)
+		f.uvs2.append(own)
+	for part in [[top.floor, top.y], [top.ring, h]]:
+		for p: Vector2 in part[0]:
+			put.call(Vector3(p.x, part[1], p.y), Vector3.UP, Vector2((p - pts[0]).dot(way), (p - pts[0]).dot(way.orthogonal())))
+	var inner: PackedVector2Array = top.inner
+	for i in inner.size():
+		var a := inner[i]
+		var b := inner[(i + 1) % inner.size()]
+		var n := (b - a).orthogonal().normalized()
+		if not Geometry2D.is_point_in_polygon((a + b) * 0.5 + n * 0.02, inner):
+			n = -n
+		for c in [[a, top.y], [b, top.y], [b, h], [a, top.y], [b, h], [a, h]]:
+			put.call(Vector3(c[0].x, c[1], c[0].y), Vector3(n.x, 0, n.y), Vector2(a.distance_to(c[0]), 0))
 
 ## A water tank on about a third of the bigger roofs, where one has room.
 func _note_roof(pts: PackedVector2Array, h: float, rng: RandomNumberGenerator) -> void:
@@ -408,10 +447,11 @@ func _note_roof(pts: PackedVector2Array, h: float, rng: RandomNumberGenerator) -
 	tanks.append({"p": Vector3(mid.x, h, mid.y), "turn": rng.randf() * TAU, "size": rng.randf_range(0.85, 1.25)})
 
 ## What stands on a roof: the stairs' head, chimneys, vents, an antenna or a dish. Its own random
-## numbers, and all of it inside the walls. `tank`: there is a water tank in the middle.
-func _furnish_roof(pts: PackedVector2Array, h: float, id: int, tank: bool) -> void:
+## numbers, and all of it inside the walls. `tank`: there is a water tank in the middle. `y`: how high
+## it stands. Returns where: [Vector3(x, y, meters round it)].
+func _furnish_roof(pts: PackedVector2Array, h: float, id: int, tank: bool, y: float) -> Array:
 	if h < 6.0 or h > 45.0 or absf(_signed_area(pts)) < 70.0:
-		return
+		return []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([id, "roof"])
 	var box := Rect2(pts[0], Vector2.ZERO)
@@ -438,8 +478,9 @@ func _furnish_roof(pts: PackedVector2Array, h: float, id: int, tank: bool) -> vo
 			if stood.any(func(o): return Vector2(o.x, o.y).distance_to(p) < o.z + w[2]):
 				continue
 			stood.append(Vector3(p.x, p.y, w[2]))
-			roof_things.append({"kind": w[0], "p": Vector3(p.x, h, p.y), "turn": rng.randf() * TAU if w[0] in ["antenna", "vent"] else turn + quarter, "size": rng.randf_range(0.9, 1.1)})
+			roof_things.append({"kind": w[0], "p": Vector3(p.x, y, p.y), "turn": rng.randf() * TAU if w[0] in ["antenna", "vent"] else turn + quarter, "size": rng.randf_range(0.9, 1.1)})
 			break
+	return stood
 
 ## Three rows of anonymous blocks just past the outline's land edges, so the city doesn't
 ## end in an empty plain; the river side stays open. A block is left out where it would

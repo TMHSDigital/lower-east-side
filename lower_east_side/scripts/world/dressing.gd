@@ -18,6 +18,7 @@ const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Ground := preload("res://scripts/world/ground.gd")
 const StreetGlow := preload("res://scripts/world/street_glow.gd")
 const StreetKit := preload("res://scripts/world/street_kit.gd")
+const Fuller := preload("res://scripts/world/fuller.gd")
 const StreetTrim := preload("res://scripts/world/street_trim.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 
@@ -106,6 +107,7 @@ func setup(builder, shop_fronts: Array, keep_off: Array, ways_in: Array = [], do
 	for w in builder.upper_walls:
 		_sort_in(_walls, w.a + w.along * w.l * 0.5, w)
 	_roofs(builder.tanks, builder.roof_things)
+	Fuller.roofs(self, builder.full_roofs, shop_fronts)
 	_steam()
 
 ## Remembers where walkers go, so that nothing is put down there.
@@ -317,6 +319,7 @@ func _dress(tile: Vector2i) -> void:
 	_jobs.append([tile, _over_shops.bind(node, _fronts.get(tile, []))])
 	_jobs.append([tile, _fire_escapes.bind(node, _escapes.get(tile, []))])
 	_jobs.append([tile, _on_the_walls.bind(node, _walls.get(tile, []), _escapes.get(tile, []))])
+	_jobs.append([tile, func(): Fuller.walls(self, node, tile)])
 
 ## Tells world/knocks.gd what a car can knock over on a tile.
 func _loosen(node: Node3D, small: Dictionary) -> void:
@@ -910,10 +913,7 @@ static func _blade() -> Mesh:
 ## wall, between two rows of windows; `w` is how wide both together are.
 func _fire_escapes(node: Node3D, all: Array) -> void:
 	for e in all:
-		var street := false
-		for d in [4.0, 7.0, 10.0]:
-			street = street or _b.roads.on_road(e.p + e.n * d, 0.5)
-		if not street or e.floors < 2:
+		if not has_escape(e):
 			continue
 		var at := []
 		var turn := Basis(Vector3.UP, atan2(e.n.x, e.n.y))
@@ -939,13 +939,19 @@ func _fire_escapes(node: Node3D, all: Array) -> void:
 				mi.visibility_range_begin_margin = IRON_FADE
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
+## Whether there is one: only on the street.
+func has_escape(e: Dictionary) -> bool:
+	return e.floors >= 2 and [4.0, 7.0, 10.0].any(func(d): return _b.roads.on_road(e.p + e.n * d, 0.5))
+
 ## Air conditioners in the windows, as the shader lays those out (facade.gdshader), and a dish
-## here and there; none behind a fire escape.
+## here and there; none behind a fire escape. The houses of world/fuller.gd have more than that.
 func _on_the_walls(node: Node3D, walls: Array, escapes: Array) -> void:
 	var at := []
 	var tints := []
 	var dishes := []
 	for w in walls:
+		if w.has("full"):
+			continue
 		var mid: Vector2 = w.a + w.along * w.l * 0.5
 		var off: float = -_b.ground.to_curb(mid + w.n * 1.0)
 		if off < 0.0 or off > 9.0:  # only what a street sees

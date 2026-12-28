@@ -35,6 +35,7 @@ static func facade_material() -> ShaderMaterial:
 		m.set_shader_parameter("graffiti_tex", g)
 		m.set_shader_parameter("has_graffiti", true)
 	m.set_shader_parameter("goods_tex", first([TEX + "shop_goods.webp"]))
+	m.set_shader_parameter("goods_more", first([TEX + "shop_goods2.webp"]))
 	m.set_shader_parameter("people_tex", first([TEX + "shop_people.webp"]))
 	m.set_shader_parameter("people_deep", first([TEX + "shop_people_deep.webp"]))
 	return m

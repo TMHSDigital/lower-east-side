@@ -1,8 +1,8 @@
 extends RefCounted
 ## The street's own furniture and what is thrown out beside it: pay phones, mailboxes, newspaper
 ## boxes, parking meters, litter baskets, benches, a sofa on the curb, crates, broken chairs, dumpsters,
-## and what hangs on the walls and stands on the roofs. All of it is in two files (street.glb and
-## clutter.glb in assets/street, a mesh for each) with one sheet of pictures and one material, to be
+## and what hangs on the walls and stands on the roofs. All of it is in three files (street.glb,
+## clutter.glb and upstairs.glb in assets/street, a mesh for each) with one sheet of pictures and one material, to be
 ## drawn many at once (dressing.gd).
 ##
 ## Every piece stands on the ground at 0 and faces +z. What hangs on a wall has its back at z 0.
@@ -46,7 +46,7 @@ static var _looks := {}
 
 ## A piece's mesh with its material on it, or null without the file.
 static func mesh(of: String) -> Mesh:
-	for file in ["street.glb", "clutter.glb"] if _meshes.is_empty() else []:
+	for file in ["street.glb", "clutter.glb", "upstairs.glb"] if _meshes.is_empty() else []:
 		if not ResourceLoader.exists(DIR + file):
 			continue
 		var all: Node = load(DIR + file).instantiate()

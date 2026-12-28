@@ -9,6 +9,22 @@ vec3 to_lin(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(2.2)); }
 uniform sampler2D goods_tex : source_color, filter_linear_mipmap, repeat_disable;
 const vec2 GOODS_GRID = vec2(8.0, 24.0);
 
+// Shops with shelves along their walls.
+bool has_shelves(int kind) {
+	return kind == 1 || kind == 2 || kind == 7 || kind == 10 || kind == 11 || kind == 12 || (kind >= 17 && kind <= 23);
+}
+
+#ifdef MORE_GOODS
+// More of the most common kinds: a row for each, two for a grocery.
+uniform sampler2D goods_more : source_color, filter_linear_mipmap, repeat_disable;
+const vec2 MORE_GRID = vec2(8.0, 8.0);
+
+// The first of a kind's rows there, or -1.
+float more_row(int kind) {
+	return kind == 17 ? 0.0 : kind == 1 ? 1.0 : kind == 10 || kind == 15 ? 2.0 : kind == 18 ? 3.0 : kind == 12 ? 4.0 : kind == 3 ? 5.0 : kind == 2 ? 6.0 : kind == 19 ? 7.0 : -1.0;
+}
+#endif
+
 // Food is cooked or laid out here: white tiles, a steel counter and a menu.
 bool cooks(int kind) {
 	return kind == 4 || (kind >= 13 && kind <= 16);
@@ -64,6 +80,20 @@ vec4 goods(int kind, float a, float y, float size, float seed, float px) {
 	vec2 cell = vec2(floor(three * 7.999), float(kind - 1));
 	float lod = clamp(log2(px * 128.0 / size), 0.0, 4.0);
 	float edge = 0.5 * exp2(lod) / 128.0;  // not into the next picture
+#ifdef MORE_GOODS
+	float row = more_row(kind);
+	if (MORE_GOODS && row >= 0.0) {
+		// A shop has nine of what there is for its kind, and the next one others.
+		float all = kind == 17 ? 24.0 : 16.0;
+		float it = mod(floor(SHOP_OWN * all) + floor(three * 8.999) * (kind == 17 ? 5.0 : 3.0), all);
+		if (it >= 8.0) {
+			cell = vec2(mod(it, 8.0), row + floor(it / 8.0) - 1.0);
+			vec4 m = textureLod(goods_more, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / MORE_GRID, lod);
+			return vec4(m.rgb * (0.8 + 0.4 * one), smoothstep(0.3, 0.6, m.a));
+		}
+		cell.x = it;
+	}
+#endif
 	vec4 c = textureLod(goods_tex, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / GOODS_GRID, lod);
 	return vec4(c.rgb * (0.8 + 0.4 * one), smoothstep(0.3, 0.6, c.a));
 }

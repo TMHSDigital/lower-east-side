@@ -26,6 +26,13 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - The ladders of the fire escapes are drawn up higher and no longer hang in front of the signs.
 - More vans and trucks belong to different companies.
 
+### Buildings
+
+- The block between Ludlow and Essex, from Rivington to Delancey, is the first with fuller houses.
+- Laundry hangs across the yards and on the fire escapes. There are cables, flower boxes, fans, kitchen vents and downspouts on the walls, more of one or the other from house to house.
+- The roofs have low walls round them, tar paper with patches and puddles, and ducts, skylights, pigeon coops and folding chairs.
+- The shops have paint, floors and lamps of their own, more shelves, and goods that go with the sign: bread and cakes at the bakery, jars at the candy store, shoes and belts at the shoe repair.
+
 ### Names
 
 - The places you can buy have names, on the street, on the map and in every message: Tres Lunas Grocery, Bluebird Laundromat and Pizzeria Zagarella. The fence works out of Goldfinch Pawn & Gold.
