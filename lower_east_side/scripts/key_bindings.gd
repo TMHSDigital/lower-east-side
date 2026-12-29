@@ -28,7 +28,8 @@ const MOUSE_NAMES := {"attack": "Attack: left mouse", "aim": "Aim (hold): right 
 const CONTEXTS := {
 	"move_forward": ["foot", "aiming", "vehicle"], "move_back": ["foot", "aiming", "vehicle"],
 	"move_left": ["foot", "aiming", "vehicle"], "move_right": ["foot", "aiming", "vehicle"],
-	"sprint": ["foot", "aiming"], "jump": ["foot", "aiming"], "interact": ["foot", "aiming"],
+	"sprint": ["foot", "aiming"], "jump": ["foot", "aiming"],
+	"interact": ["foot", "aiming", "vehicle"],  # at the wheel it buys new tires at the body shop (world/garage.gd)
 	"reload": ["foot", "aiming"], "weapon_next": ["foot", "aiming"], "weapon_prev": ["foot", "aiming"],
 	"block": ["foot"], "lock_cycle": ["foot", "aiming"], "enter_vehicle": ["foot", "aiming", "vehicle"],
 	"handbrake": ["vehicle"], "stash": ["foot"], "map": ["foot", "aiming", "vehicle"],
@@ -66,7 +67,8 @@ static func can_bind(key: int) -> bool:
 	return key != 0 and not key in RESERVED
 
 ## Binds a key to an action and saves it. An action that already had the key
-## takes this action's old key, so no key does two things and none is lost.
+## takes this action's old key, so no key does two things and none is lost. If that one
+## then meets a third on the old key (Use meets the handbrake on Space), the third takes the new key.
 static func bind(action: String, key: int) -> bool:
 	if not action in ACTIONS or not can_bind(key):
 		return false
@@ -76,6 +78,9 @@ static func bind(action: String, key: int) -> bool:
 	for other in ACTIONS:
 		if other != action and key_for(other) == key and shares_context(action, other):
 			_set_key(other, old)
+			for third in ACTIONS:
+				if not third in [action, other] and key_for(third) == old and shares_context(other, third):
+					_set_key(third, key)
 	_set_key(action, key)
 	if not conflicts(current()).is_empty():
 		# The swap would put two actions on one key in the same context: leave things as they were.
@@ -110,6 +115,10 @@ static func apply_saved() -> void:
 			chosen = DEFAULTS.duplicate()
 			break
 		chosen[action] = key
+	# Use and the handbrake could share a key until #136. Only the handbrake moves then, to the jump key,
+	# and the rest of the player's keys stay as they are.
+	if chosen.interact == chosen.handbrake:
+		chosen.handbrake = chosen.jump
 	if not conflicts(chosen).is_empty():
 		chosen = DEFAULTS.duplicate()
 	for action in ACTIONS:

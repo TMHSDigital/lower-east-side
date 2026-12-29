@@ -14,6 +14,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Quitting and continuing no longer helps you. You come back as hurt as you were, a crew's push on your turf goes on with the time and the people it had left, and an opened hydrant doesn't pay its rep again on the same day (#133).
 - The truck of Lenny's special order stays where you leave it. It used to vanish once you were far enough away, and the job went on asking you to drive it (#134).
 - "Stand your ground" is over when a crew takes the corner you are holding. It used to pay in full for a corner that was already lost (#135).
+- Use and the handbrake can't be on one key any more, so braking at the body shop no longer buys a tire. Settings that had both on one key move the handbrake to the jump key and keep the rest (#136).
 
 ## [0.3.0] - 2026-12-28
 

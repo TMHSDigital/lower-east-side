@@ -448,7 +448,9 @@ static func _menus(t: SceneTree) -> void:
 	f.physical_keycode = KeyBindings.key_for("enter_vehicle")
 	f.pressed = true
 	menu.take_key(f)
-	t._check("taken" in menu._key_buttons.jump.text and KeyBindings.key_for("jump") == KEY_SPACE, "a key that can't be given away says so (%s)" % menu._key_buttons.jump.text)
+	t._check(KeyBindings.key_for("jump") == KEY_F and KeyBindings.key_for("enter_vehicle") == KEY_SPACE and KeyBindings.key_for("handbrake") == KEY_F and KeyBindings.conflicts(KeyBindings.current()).is_empty(),
+		"jump on the car's key: the two swap, and the handbrake makes room for it on Space (%s)" % menu._key_buttons.jump.text)
+	KeyBindings.reset()
 	menu.close()
 	menu.free()
 	var title: CanvasLayer = load("res://scripts/ui/title_screen.gd").new()
