@@ -39,6 +39,11 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Some shops put goods out on the sidewalk where there is room: a fruit stand, a table of shoes, a bin of records, brooms and luggage.
 - Graffiti no longer stops halfway at the edge of a house, and the roof no longer cuts through the top row of windows.
 
+### Bridges
+
+- The bridges and the raised part of the FDR Drive look like the real thing up close: riveted steel girders with cross beams under a dark deck, columns on blocks of stone, old paint with rust and soot, and concrete with stains and bare iron. The approach of the Manhattan Bridge by Division Street has walls of cut stone, with graffiti on them.
+- The towers of the steel bridges have crossed beams, and the Brooklyn Bridge's have their pointed arches. It all gets wet in the rain, except underneath.
+
 ### Names
 
 - The places you can buy have names, on the street, on the map and in every message: Tres Lunas Grocery, Bluebird Laundromat and Pizzeria Zagarella. The fence works out of Goldfinch Pawn & Gold.

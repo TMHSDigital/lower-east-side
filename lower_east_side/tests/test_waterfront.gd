@@ -347,6 +347,22 @@ static func _closed(t: SceneTree, b, city: Node3D, places) -> void:
 				shut.append(s.p.round())
 	t._check(under > 10 and low >= 5.0, "at least 5 m of room under the viaduct and the bridges (%.2f m, over %d street points)" % [low, under])
 	t._check(shut.is_empty(), "and the streets under them stay open (not %s)" % [shut.slice(0, 3)])
+	# What is under the decks for looks (#128) hangs clear of everyone, and is only to be seen from near by.
+	var bays := city.find_children("Bays_*", "MultiMeshInstance3D", true, false)
+	var lowest := INF
+	var most := 0
+	for m: MultiMeshInstance3D in bays:
+		most = maxi(most, m.multimesh.mesh.get_faces().size() / 3)
+	for spec in Data.BRIDGES + [Data.VIADUCT]:
+		var laid := {}
+		Waterfront._lay_bays(laid, spec, spec.ramp[1] if not spec.ramp.is_empty() else 0.0, 1200.0)
+		for tile in laid:
+			for at: Transform3D in laid[tile][spec.id]:
+				lowest = minf(lowest, (at * Waterfront._bay(spec).mesh(null).get_aabb()).position.y)
+	t._check(bays.size() > 40 and lowest > 3.5, "beams run under every deck, over the roof of any truck (%.1f m at the lowest, by a ramp)" % lowest)
+	t._check(most < 400 and bays.all(func(m): return m.visibility_range_end > 0.0), "and cost little (%d triangles a bay)" % most)
+	var steel: ShaderMaterial = bays[0].multimesh.mesh.surface_get_material(0)
+	t._check(steel in b.street_materials and steel.get_shader_parameter("graffiti_tex") != null, "the rain wets them, and the lamps light them")
 	# A barrier across each approach: nothing gets up, at bonnet height or over a jump.
 	for spec in Data.BRIDGES + [Data.VIADUCT]:
 		if spec.closed < 0.0:
