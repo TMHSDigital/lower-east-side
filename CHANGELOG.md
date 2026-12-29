@@ -6,6 +6,10 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+A neighborhood that looks lived in: every shop has a name of its own, laundry hangs across the yards, and the bridges are made of steel and stone. And tires can go flat, yours and those of the cars behind you.
+
 ### Driving
 
 - Wheels run straight and round on every car. Most cars had front wheels that wobbled as they rolled, and a dark flap turned with the rear wheels of some, the patrol car among them. Parked cars may still stand with their front wheels turned; they come straight as the car pulls out.
@@ -13,7 +17,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - A flat announces itself with a bang and a hiss, then it wobbles, flaps and sags at its corner, and FLAT stands next to your speed. The car pulls to that side, is slower, brakes worse and slides sooner, but it still drives. Two flats are much worse. Drive on long enough and the bare rim scrapes along in a shower of sparks.
 - You can shoot out tires yourself. A patrol car with a flat drops out of the chase, but it counts as gunfire and brings more heat. Other drivers with a flat limp to the curb and put their hazard lights on.
 - Brisk Auto Body fits new tires for $40 each: stop in front of it and stay at the wheel. It is on the map now. Or just take another car.
-- A van, a truck or any other car between you and the view goes see-through, in the car and on foot, so you no longer end up looking at the side of a van. The view itself holds still past parked cars and through traffic, closes up gently after a crash, and eases back out once a wall is behind you.
+- A van, a truck or a car that blocks your view goes see-through, whether you drive or walk, so you no longer end up looking at the side of a van. The view also holds still as you pass parked cars, and it no longer jumps after a crash.
 
 ### On the street
 
@@ -23,9 +27,9 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Two shops of one trade no longer stand side by side, and a lit sign says what is under it: no more BILLIARDS over a record store. There are bars now, with the BAR sign over them.
 - Tattoo shops have no sign, only a drawing in the window. It was against the law then.
 - Apartment houses have front doors with numbers that go up along the street, and some have a name in the stone.
-- Stores that stand empty have their gates down instead of an open shop nobody owns.
+- Stores that stand empty have their gates down instead of looking like an open shop.
 - The ladders of the fire escapes are drawn up higher and no longer hang in front of the signs.
-- Walking along the edge of a crew's turf no longer tells you over and over that you are entering and leaving it. Coming in is still told at once; leaving is told once you are really out. Turf you have just taken isn't reported as left any more.
+- Walking along the edge of a crew's turf no longer tells you over and over that you are entering and leaving it. You still hear right away when you walk in, and you hear that you have left once you are really out. Turf you have just taken is no longer reported as left.
 - More vans and trucks belong to different companies.
 
 ### Buildings
@@ -35,7 +39,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Electric meters hang by the front doors of many houses.
 - Curtains blow out of open windows, with a room behind them that is dim by day and lamplit at night, and here and there somebody leans on the sill and watches the street.
 - Tall towers, public housing, schools and churches are plainer: no laundry lines and no loose cables there.
-- The roofs have low walls round them, tar paper with patches and puddles, and ducts, skylights, pigeon coops and folding chairs.
+- The roofs have low walls around them, tar paper with patches and puddles, and ducts, skylights, pigeon coops and folding chairs.
 - The shops have paint, floors and lamps of their own, more shelves, and goods that go with the sign: bread and cakes at the bakery, jars at the candy store, fish on hooks, clothes on a rail, rows of candles at the botanica. Each trade has its own light, so you can tell them apart from across the street.
 - Some shops put goods out on the sidewalk where there is room: a fruit stand, a table of shoes, a bin of records, brooms and luggage.
 - Graffiti no longer stops halfway at the edge of a house, and the roof no longer cuts through the top row of windows.
@@ -43,7 +47,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 ### Bridges
 
 - The bridges and the raised part of the FDR Drive look like the real thing up close: riveted steel girders with cross beams under a dark deck, columns on blocks of stone, old paint with rust and soot, and concrete with stains and bare iron. The approach of the Manhattan Bridge by Division Street has walls of cut stone, with graffiti on them.
-- The towers of the steel bridges have crossed beams, and the Brooklyn Bridge's have their pointed arches. It all gets wet in the rain, except underneath.
+- The towers of the steel bridges have crossed beams, and the Brooklyn Bridge's have their pointed arches. The footbridges over the FDR Drive got the same care. It all gets wet in the rain, except underneath.
 
 ### Names
 
@@ -56,6 +60,18 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 - The floating names you see through houses, such as LOCKUP, sit above the shop fronts in between now and no longer look like the name of somebody else's shop.
 - Coffee comes in plain paper cups, without the sleeves of later years.
+
+### Known problems
+
+- A car driven straight into one of the shops under the bridge near Division Street stops without a crash or any damage, and its speedometer keeps climbing.
+- Now and then two cars in traffic drive partly into each other.
+- Here and there a street lamp still stands right in front of a shop door.
+- The people inside the shops look flat from very close.
+- The street may still flicker in places while you run. The main cause is fixed, but we aren't sure it was the only one.
+- The arrow never leads to the dice game or to Lenny's package runs, and the map doesn't show the card game, the dice or the gates to tag.
+- There is one volume for everything, no setting for bigger text, and the game is in English only.
+- It hasn't been tried on many computers. If it runs slowly, turn on Low graphics in the settings.
+- There is one rival crew so far, and no ending yet.
 
 ## [0.2.0] - 2026-12-27
 
