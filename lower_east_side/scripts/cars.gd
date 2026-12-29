@@ -217,39 +217,63 @@ static func signal_lamps(car: Node3D, side: int) -> ArrayMesh:
 	var id: String = car.get_meta("car", "") if car else ""
 	if id == "":
 		return null
-	var key := "%s %d" % [COATS.get(id, id), side]
-	if not _signals.has(key):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var any := false
-		for mi in _meshes(car):
-			var to := Transform3D()
-			var n: Node = mi
-			while n != car and n is Node3D:
-				to = (n as Node3D).transform * to
-				n = n.get_parent()
-			for i in mi.mesh.get_surface_count():
-				if mi.mesh.surface_get_material(i).resource_name != "car_trim":
+	id = COATS.get(id, id)
+	if not _signals.has("%s %d" % [id, side]):
+		_cut_signals(car, id)
+	return _signals["%s %d" % [id, side]]
+
+## Cuts out both sides' glass in one go. A model has thousands of triangles and a car comes into
+## the street in the middle of play, so all but the few at the lamps are passed over quickly.
+static func _cut_signals(car: Node3D, id: String) -> void:
+	var boxes: Array = about(car).signals
+	var near: Array[AABB] = []  # each box on the left, then on the right
+	for side in [1, -1]:
+		for b: Array in boxes:
+			near.append(AABB(Vector3(b[0] if side == 1 else -b[1], b[2], b[4]), Vector3(b[1] - b[0], b[3] - b[2], b[5] - b[4])))
+	var all := near[0]
+	for b in near:
+		all = all.merge(b)
+	var st := [SurfaceTool.new(), SurfaceTool.new()]
+	var any := [false, false]
+	for s in st:
+		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for mi in _meshes(car):
+		var to := Transform3D()
+		var n: Node = mi
+		while n != car and n is Node3D:
+			to = (n as Node3D).transform * to
+			n = n.get_parent()
+		for i in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(i).resource_name != "car_trim":
+				continue
+			var a: Array = mi.mesh.surface_get_arrays(i)
+			var v: PackedVector3Array = to * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for k in range(0, idx.size(), 3):
+				var its := AABB(v[idx[k]], Vector3.ZERO).expand(v[idx[k + 1]]).expand(v[idx[k + 2]]).grow(0.001)
+				if not its.intersects(all):
 					continue
-				var a: Array = mi.mesh.surface_get_arrays(i)
-				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-				var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
-				for k in range(0, idx.size(), 3):
+				for b in near.size():
+					if not its.intersects(near[b]):
+						continue
 					var tri := []
 					for j in 3:
-						tri.append([to * v[idx[k + j]], to.basis * a[Mesh.ARRAY_NORMAL][idx[k + j]], a[Mesh.ARRAY_TEX_UV][idx[k + j]]])
-					for box in about(car).signals:
-						var cut := _within(tri, box, side)
-						for j in range(1, cut.size() - 1):
-							any = true
-							for c in [cut[0], cut[j], cut[j + 1]]:
-								st.set_normal(c[1])
-								st.set_uv(c[2])
-								st.add_vertex(c[0])
-		_signals[key] = st.commit() if any else null
-		if any:
-			_signals[key].surface_set_material(0, _signal_lamp())
-	return _signals[key]
+						tri.append([v[idx[k + j]], to.basis * normals[idx[k + j]], uvs[idx[k + j]]])
+					var right := b / boxes.size()
+					var cut := _within(tri, boxes[b % boxes.size()], 1 if right == 0 else -1)
+					for j in range(1, cut.size() - 1):
+						any[right] = true
+						for c in [cut[0], cut[j], cut[j + 1]]:
+							st[right].set_normal(c[1])
+							st[right].set_uv(c[2])
+							st[right].add_vertex(c[0])
+	for right in 2:
+		var mesh: ArrayMesh = st[right].commit() if any[right] else null
+		if mesh:
+			mesh.surface_set_material(0, _signal_lamp())
+		_signals["%s %d" % [id, 1 if right == 0 else -1]] = mesh
 
 ## What of a polygon of [place, normal, uv] lies in a box of MODELS.signals, on that side of the car.
 static func _within(poly: Array, box: Array, side: int) -> Array:
