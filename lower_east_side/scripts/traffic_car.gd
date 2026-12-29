@@ -125,6 +125,7 @@ static func lights_on(d: float) -> void:
 					c._show_brakes()
 	lit = d
 	var m := light_materials()
+	Cars.signal_power(lit)
 	m[0].emission_energy_multiplier = 4.0 * d
 	m[1].emission_energy_multiplier = 3.0 * d
 	m[2].albedo_color = Color(0.6 * d, 0.55 * d, 0.45 * d)  # additive: alpha stays 1
@@ -345,14 +346,15 @@ func _ready() -> void:
 	light_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	light_mesh.visible = lit > 0.01
 	chassis.sprung.add_child(light_mesh)
-	# Brake lights and blinkers: small meshes over the lamps with shared materials,
-	# hidden until needed, so a car that isn't braking or turning draws nothing extra.
+	# Brake lights and blinkers: the glass of the car's own lamps (cars.gd), lit, with shared
+	# materials; boxes over them for a car without a model. Hidden until needed, so a car that isn't braking or turning draws nothing extra.
 	var signals := signal_meshes(body, Cars.about(holder))
 	for k in signals.size():
 		var mi := MeshInstance3D.new()
 		mi.mesh = signals[k]
-		if k == 0 and Cars.tail_lamps(holder):
-			mi.mesh = Cars.tail_lamps(holder)
+		var own := Cars.tail_lamps(holder) if k == 0 else Cars.signal_lamps(holder, 1 if k == 1 else -1)
+		if own:
+			mi.mesh = own
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		chassis.sprung.add_child(mi)
@@ -414,7 +416,8 @@ static func car_lights(body: AABB, about: Dictionary) -> ArrayMesh:
 	mesh.surface_set_material(2, mats[2])
 	return mesh
 
-## [brake lights, left blinker, right blinker] for a car body (car space, +Z forward,
+## [brake lights, left blinker, right blinker] as plain boxes, for a car whose own lamps can't be
+## lit (cars.gd, tail_lamps() and signal_lamps()), for a car body (car space, +Z forward,
 ## so the driver's right is -X). The brake lights sit just behind the tail lights and
 ## cover them; each blinker is a front and a rear lamp at that corner.
 static func signal_meshes(body: AABB, about: Dictionary) -> Array:

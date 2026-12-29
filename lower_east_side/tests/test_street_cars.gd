@@ -30,6 +30,7 @@ static func _brake_lamps(t: SceneTree) -> void:
 		var car := Cars.make(id)
 		var lamps := Cars.tail_lamps(car)
 		t._check(lamps != null and lamps == Cars.tail_lamps(car), "%s has brake lamps of its own, made once" % id)
+		_signals(t, car, id)
 		if lamps != null:
 			var a := lamps.get_aabb()
 			var body := AABB()
@@ -289,3 +290,24 @@ static func _in_a_curve(t: SceneTree) -> void:
 		t._check(car.chassis.transform.is_equal_approx(car.chassis._rest), "and then it is where its car is")
 		car.free()
 	await t.process_frame
+
+## The turn signals are the glass of the car's own lamps, at the corners of that side, front and rear (#139).
+static func _signals(t: SceneTree, car: Node3D, id: String) -> void:
+	for side in [1, -1]:
+		var lamp := Cars.signal_lamps(car, side)
+		t._check(lamp != null and lamp == Cars.signal_lamps(car, side), "%s has signals of its own on side %d, made once" % [id, side])
+		if lamp == null:
+			continue
+		var front := false
+		var rear := false
+		var outside := 0
+		var about := Cars.about(car)
+		for p in lamp.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			outside += int(p.x * side < 0.3 or p.z > about.head[2] + 0.15 or p.z < about.tail[2] - 0.08)
+			front = front or p.z > 1.0
+			rear = rear or p.z < -1.0
+		t._check(front and rear and outside == 0, "%s: front and rear, on that side, none of it off the car (%d)" % [id, outside])
+	var traffic: Node3D = load("res://scripts/traffic_car.gd").new()
+	t.root.add_child(traffic)
+	t._check(traffic.blinker_meshes[0].mesh == Cars.signal_lamps(traffic.model_holder, 1) and traffic.blinker_meshes[1].mesh == Cars.signal_lamps(traffic.model_holder, -1), "traffic signals with them, left and right")
+	traffic.free()

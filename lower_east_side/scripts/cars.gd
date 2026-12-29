@@ -8,13 +8,20 @@ const DIR := "res://assets/cars/"
 ## `head` and `tail`: [how far from the middle, height, how far along, width, height of the lamp].
 ## `floor` and `room`: the height of the floor under the driver's feet, and from there to the roof. `seat`: how far along whoever drives has their feet under them. `wheels`: [how far from the middle, their radius, the front axle, the rear axle, half a tire's width].
 const MODELS := {
-	"sedan80": {"head": [0.56, 0.66, 2.24, 0.33, 0.15], "tail": [0.62, 0.66, -2.27, 0.23, 0.22], "floor": 0.12, "room": 1.16, "seat": 0.35, "wheels": [0.71, 0.298, 1.39, -1.165, 0.1]},
-	"wagon84": {"head": [0.59, 0.71, 2.08, 0.29, 0.1], "tail": [0.66, 0.71, -2.29, 0.12, 0.27], "floor": 0.12, "room": 1.2, "seat": 0.33, "wheels": [0.73, 0.31, 1.379, -1.209, 0.1]},
-	"sedan88": {"head": [0.55, 0.67, 2.21, 0.44, 0.12], "tail": [0.48, 0.72, -2.27, 0.59, 0.12], "floor": 0.12, "room": 1.16, "seat": 0.4, "wheels": [0.74, 0.326, 1.301, -1.31, 0.09]},
-	"sedan86": {"head": [0.59, 0.68, 2.03, 0.21, 0.12], "tail": [0.56, 0.79, -2.11, 0.42, 0.11], "floor": 0.12, "room": 1.18, "seat": 0.4, "wheels": [0.718, 0.3, 1.355, -1.164, 0.09]},
-	"van92": {"head": [0.66, 1.03, 2.41, 0.31, 0.1], "tail": [0.75, 0.97, -2.42, 0.16, 0.21], "floor": 0.5, "room": 1.4, "seat": 1.36, "wheels": [0.817, 0.357, 1.771, -1.364, 0.11]},
-	"box95": {"head": [0.79, 0.9, 3.0, 0.61, 0.25], "tail": [0.83, 0.65, -3.06, 0.39, 0.11], "floor": 0.8, "room": 1.4, "seat": 2.06, "wheels": [0.945, 0.405, 1.9, -1.653, 0.26]},
-	"pickup89": {"head": [0.56, 0.79, 2.25, 0.32, 0.17], "tail": [0.67, 0.78, -2.25, 0.08, 0.24], "floor": 0.4, "room": 1.2, "seat": 0.54, "wheels": [0.653, 0.352, 1.571, -1.1435, 0.12]},
+	"sedan80": {"head": [0.56, 0.685, 2.24, 0.33, 0.1], "tail": [0.62, 0.66, -2.27, 0.23, 0.22], "floor": 0.12, "room": 1.16, "seat": 0.35, "wheels": [0.71, 0.298, 1.39, -1.165, 0.1],
+		"signals": [[0.38, 0.76, 0.57, 0.64, 2.1, 2.3], [0.5, 0.75, 0.637, 0.685, -2.3, -2.2]]},
+	"wagon84": {"head": [0.59, 0.71, 2.08, 0.29, 0.1], "tail": [0.66, 0.71, -2.29, 0.12, 0.27], "floor": 0.12, "room": 1.2, "seat": 0.33, "wheels": [0.73, 0.31, 1.379, -1.209, 0.1],
+		"signals": [[0.665, 0.74, 0.655, 0.765, 2.0, 2.15], [0.72, 0.82, 0.41, 0.48, 1.78, 1.97], [0.58, 0.72, 0.775, 0.85, -2.31, -2.2]]},
+	"sedan88": {"head": [0.522, 0.67, 2.21, 0.385, 0.12], "tail": [0.48, 0.72, -2.27, 0.59, 0.12], "floor": 0.12, "room": 1.16, "seat": 0.4, "wheels": [0.74, 0.326, 1.301, -1.31, 0.09],
+		"signals": [[0.715, 0.8, 0.6, 0.74, 2.0, 2.2], [0.64, 0.8, 0.665, 0.795, -2.28, -2.08]]},
+	"sedan86": {"head": [0.59, 0.68, 2.03, 0.21, 0.12], "tail": [0.56, 0.79, -2.11, 0.42, 0.11], "floor": 0.12, "room": 1.18, "seat": 0.4, "wheels": [0.718, 0.3, 1.355, -1.164, 0.09],
+		"signals": [[0.715, 0.82, 0.6, 0.77, 1.87, 2.06], [0.6, 0.82, 0.475, 0.525, 1.98, 2.17], [0.54, 0.79, 0.782, 0.85, -2.13, -1.87]]},
+	"van92": {"head": [0.66, 1.03, 2.41, 0.31, 0.1], "tail": [0.75, 0.97, -2.42, 0.16, 0.21], "floor": 0.5, "room": 1.4, "seat": 1.36, "wheels": [0.817, 0.357, 1.771, -1.364, 0.11],
+		"signals": [[0.655, 0.802, 0.798, 0.871, 2.34, 2.395], [0.9, 0.96, 0.98, 1.05, 2.1, 2.27], [0.67, 0.83, 0.868, 0.93, -2.44, -2.36]]},
+	"box95": {"head": [0.69, 0.9, 3.0, 0.41, 0.25], "tail": [0.83, 0.65, -3.06, 0.39, 0.11], "floor": 0.8, "room": 1.4, "seat": 2.06, "wheels": [0.945, 0.405, 1.9, -1.653, 0.26],
+		"signals": [[0.88, 1.12, 0.78, 1.03, 2.75, 3.0], [0.88, 1.04, 0.59, 0.71, -3.08, -3.0]]},
+	"pickup89": {"head": [0.51, 0.79, 2.25, 0.22, 0.17], "tail": [0.67, 0.78, -2.25, 0.08, 0.24], "floor": 0.4, "room": 1.2, "seat": 0.54, "wheels": [0.653, 0.352, 1.571, -1.1435, 0.12],
+		"signals": [[0.62, 0.73, 0.72, 0.88, 2.03, 2.23], [0.62, 0.73, 0.735, 0.785, -2.27, -2.15]]},
 }
 ## The same car in another coat: the model it takes its lamps and its seat from.
 const COATS := {"taxi80": "sedan80", "cop80": "sedan80"}
@@ -39,6 +46,7 @@ static var _mats := {}
 static var _plates := 0  # how many next_plate() has given out
 static var _under: PlaneMesh
 static var _lamps := {}  # model -> tail_lamps()
+static var _signals := {}  # model and side -> signal_lamps()
 static var _roofs := {}  # model -> the middle of its roof
 
 ## A car of a model from `of`, picked by `roll` and `coat` (whole numbers, random unless given).
@@ -200,6 +208,84 @@ static func tail_lamps(car: Node3D) -> ArrayMesh:
 		if any:
 			_lamps[id].surface_set_material(0, _brake_lamp())
 	return _lamps[id]
+
+## The glass of a car's own turn signals on one side (1 its left, +X, or -1 its right), front and
+## rear in one mesh in its own space, to be lit amber; null for a plain box. MODELS says where they
+## are, as [x from, x to, y from, y to, z from, z to] for the left: the amber part of its lamps where
+## it has one, or else the outer end of the lamp. One for each model and side.
+static func signal_lamps(car: Node3D, side: int) -> ArrayMesh:
+	var id: String = car.get_meta("car", "") if car else ""
+	if id == "":
+		return null
+	var key := "%s %d" % [COATS.get(id, id), side]
+	if not _signals.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var any := false
+		for mi in _meshes(car):
+			var to := Transform3D()
+			var n: Node = mi
+			while n != car and n is Node3D:
+				to = (n as Node3D).transform * to
+				n = n.get_parent()
+			for i in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_material(i).resource_name != "car_trim":
+					continue
+				var a: Array = mi.mesh.surface_get_arrays(i)
+				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+				for k in range(0, idx.size(), 3):
+					var tri := []
+					for j in 3:
+						tri.append([to * v[idx[k + j]], to.basis * a[Mesh.ARRAY_NORMAL][idx[k + j]], a[Mesh.ARRAY_TEX_UV][idx[k + j]]])
+					for box in about(car).signals:
+						var cut := _within(tri, box, side)
+						for j in range(1, cut.size() - 1):
+							any = true
+							for c in [cut[0], cut[j], cut[j + 1]]:
+								st.set_normal(c[1])
+								st.set_uv(c[2])
+								st.add_vertex(c[0])
+		_signals[key] = st.commit() if any else null
+		if any:
+			_signals[key].surface_set_material(0, _signal_lamp())
+	return _signals[key]
+
+## What of a polygon of [place, normal, uv] lies in a box of MODELS.signals, on that side of the car.
+static func _within(poly: Array, box: Array, side: int) -> Array:
+	for k in 6:
+		var axis := k / 2
+		var less := k % 2 == 1  # the box's far end: what is under it stays
+		var out := []
+		for i in poly.size():
+			var a: Array = poly[i]
+			var b: Array = poly[(i + 1) % poly.size()]
+			var da: float = a[0][axis] * (side if axis == 0 else 1) - box[k]
+			var db: float = b[0][axis] * (side if axis == 0 else 1) - box[k]
+			if less:
+				da = -da
+				db = -db
+			if da >= 0.0:
+				out.append(a)
+			if (da >= 0.0) != (db >= 0.0):
+				var t := da / (da - db)
+				out.append([a[0].lerp(b[0], t), a[1].lerp(b[1], t), a[2].lerp(b[2], t)])
+		poly = out
+		if poly.size() < 3:
+			return []
+	return poly
+
+## The signals shine harder after dark (`lit`, 0 to 1), or the head and tail lights beside them drown them.
+static func signal_power(lit: float) -> void:
+	_signal_lamp().set_shader_parameter("night", lit)
+
+static func _signal_lamp() -> ShaderMaterial:
+	if not _mats.has("signal lamp"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/signal_lamp.gdshader")
+		m.set_shader_parameter("trim_tex", load(DIR + "car_trim.webp"))
+		_mats["signal lamp"] = m
+	return _mats["signal lamp"]
 
 static func _brake_lamp() -> ShaderMaterial:
 	if not _mats.has("brake lamp"):
