@@ -139,6 +139,7 @@ static func run(t: SceneTree) -> void:
 	player._stash_hold = 0.3
 	await t.process_frame
 	t._check(player._stash_hold == 0.0, "a stash hold with the key up is let go, taking nothing out")
+	await _stash_down(t, player)
 	t._check(player.shoot().is_empty(), "no gun in hand: no shot")
 
 	# A lock lets go only for a firm pull: small corrections spread over time keep it.
@@ -180,3 +181,39 @@ static func run(t: SceneTree) -> void:
 	for n in [wall, hidden, front, back, far]:
 		n.queue_free()
 	t._finished.append(GROUP)
+
+## Going down with the stash key held moves no money, then or when the key comes up (#137).
+static func _stash_down(t: SceneTree, player: Node3D) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var had := [gs.cash, gs.stash]
+	var code := GDScript.new()
+	code.source_code = "extends Node3D\nfunc can_stash() -> bool:\n\treturn true\n"
+	code.reload()
+	var place := Node3D.new()
+	place.set_script(code)
+	t.root.add_child(place)
+	place.global_position = player.global_position
+	player._nearby.append(place)
+	gs.cash = 40
+	gs.stash = 900
+	t._check(player.stash_press(), "at the stash the key is taken")
+	player.stash_tick(0.7)
+	t._check(gs.cash == 940 and gs.stash == 0, "held long enough, it all comes out")
+	player.stash_release()
+	gs.cash = 40
+	gs.stash = 900
+	player.stash_press()
+	player.stash_tick(0.2)
+	player.health.set_block_signals(true)
+	player.health.take(1000.0, 0, null)
+	player.health.set_block_signals(false)
+	player.stash_tick(0.7)
+	t._check(gs.cash == 40 and gs.stash == 900, "going down in the middle of it takes nothing out (%d on you, %d in it)" % [gs.cash, gs.stash])
+	player.stash_release()
+	t._check(gs.cash == 40 and gs.stash == 900, "nor does letting go put anything in")
+	t._check(not player.stash_press(), "and lying there the key does nothing")
+	player.health.revive(1.0)
+	player._nearby.erase(place)
+	place.free()
+	gs.cash = had[0]
+	gs.stash = had[1]

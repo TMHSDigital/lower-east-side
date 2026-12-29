@@ -15,6 +15,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - The truck of Lenny's special order stays where you leave it. It used to vanish once you were far enough away, and the job went on asking you to drive it (#134).
 - "Stand your ground" is over when a crew takes the corner you are holding. It used to pay in full for a corner that was already lost (#135).
 - Use and the handbrake can't be on one key any more, so braking at the body shop no longer buys a tire. Settings that had both on one key move the handbrake to the jump key and keep the rest (#136).
+- Going down with the stash key held no longer empties your stash into your pockets (#137).
 
 ## [0.3.0] - 2026-12-28
 

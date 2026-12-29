@@ -399,7 +399,7 @@ func nearest_stash_point():
 ## The stash key goes down: it deposits when let go, or withdraws when held 0.6 s.
 ## Returns false when no stash point is in reach.
 func stash_press() -> bool:
-	if frozen or vehicle != null or nearest_stash_point() == null:
+	if _use_blocked() or nearest_stash_point() == null:
 		return false
 	_stash_hold = 0.0001
 	_stash_done = false
@@ -407,7 +407,7 @@ func stash_press() -> bool:
 
 ## The stash key comes up: a short press puts all the cash on you in the stash.
 func stash_release() -> void:
-	if _stash_hold > 0.0 and not _stash_done and nearest_stash_point() != null:
+	if _stash_hold > 0.0 and not _stash_done and not _use_blocked() and nearest_stash_point() != null:
 		var n := GameState.cash
 		GameState.deposit(n)
 		if n > 0:
@@ -415,9 +415,13 @@ func stash_release() -> void:
 	_stash_hold = 0.0
 	_stash_done = false
 
-## Counts the hold; at the hold time everything in the stash comes back to you.
+## Counts the hold; at the hold time everything in the stash comes back to you. Going down in the
+## middle of it drops the hold (#137), as with the use key.
 func stash_tick(delta: float) -> void:
 	if _stash_hold <= 0.0 or _stash_done:
+		return
+	if _use_blocked():
+		_stash_hold = 0.0
 		return
 	_stash_hold += delta
 	if _stash_hold >= HOLD_TO_WITHDRAW:
