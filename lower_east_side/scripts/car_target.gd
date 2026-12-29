@@ -27,7 +27,9 @@ var alarm := false:
 
 var looted := false
 var taken := false  # driven off: hidden, and back when the drivable car is recycled
-var _solid: ParkedBody  # solid to driven cars only (their PARKED_LAYER), not to people or placement rays
+## Solid to whoever drives, fights or walks into it (#138), on a layer of its own: on the world layer the
+## camera would shy away from it, and placement and what the police see would take it for a wall.
+var _solid: ParkedBody
 var _timer := 0.0
 var model := ""  # which car it is (cars.gd), set before it goes into the tree; any one if empty
 var _model: Node3D
@@ -49,6 +51,14 @@ func _ready() -> void:
 	var colors := [Color(0.2, 0.25, 0.4), Color(0.5, 0.1, 0.1), Color(0.75, 0.75, 0.72), Color(0.1, 0.1, 0.1), Color(0.75, 0.6, 0.2)]
 	setup("", colors[randi() % colors.size()], Vector3(1.8, 1.4, 4.4))
 	label.visible = false
+	# In reach all along the car: from its nose as well as from its doors.
+	var reach := CapsuleShape3D.new()
+	reach.radius = 2.2
+	reach.height = 5.4
+	for c in get_children():
+		if c is CollisionShape3D:
+			c.shape = reach
+			c.rotation.x = PI / 2
 	add_to_group("parked_cars")
 	_solid = ParkedBody.new()
 	_solid.collision_layer = PARKED_LAYER
@@ -67,6 +77,10 @@ func _ready() -> void:
 		marker.visible = false
 		_model = holder
 		_solid.car = holder
+		# As large as it looks, like the parked cars nobody can take (world/dressing.gd).
+		var looks := Art._aabb(holder, Transform3D.IDENTITY)
+		box.size = Vector3(minf(looks.size.x, 1.9), looks.size.y, looks.size.z)
+		cs.position = Vector3(0, looks.size.y * 0.5, looks.get_center().z)
 	_light = MeshInstance3D.new()
 	var bulb := BoxMesh.new()
 	bulb.size = Vector3(0.2, 0.1, 0.2)

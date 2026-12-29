@@ -286,7 +286,7 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.6
 	add_child(_pivot)
-	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL | EnterExit.DrivableCar.DRESSED | Solid.LAYER
+	collision_mask = 1 | Waterfront.OVERHEAD | Waterfront.LOW_WALL | EnterExit.DrivableCar.DRESSED | EnterExit.DrivableCar.PARKED_LAYER | Solid.LAYER
 	_arm = SpringArm3D.new()
 	_arm.collision_mask = 1 | Waterfront.OVERHEAD
 	_arm.spring_length = ARM_LENGTH
@@ -1228,7 +1228,7 @@ func _room_to_stand(p: Vector2, _along: Vector2) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = body
 	q.transform = Transform3D(Basis(), Vector3(p.x, 1.1, p.y))
-	q.collision_mask = collision_mask | 2 | EnterExit.DrivableCar.PARKED_LAYER
+	q.collision_mask = collision_mask | 2
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 

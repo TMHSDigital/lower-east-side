@@ -9,6 +9,7 @@ extends StaticBody3D
 
 const LAYER := 64
 const STEPS := 32  # world/stoop.gd's, and what else is solid along the curb
+const CARS := 4  # the parked cars that can be taken (car_target.gd), solid since #138
 const PERSON := 0.3  # meters: half as wide as a person
 const BODY := 0.35  # and the player (player.gd)
 const FAR := 3.0  # meters: as far as somebody caught inside is moved
@@ -50,7 +51,7 @@ static func let_out(player: CharacterBody3D) -> void:
 		await player.get_tree().physics_frame
 		if not is_instance_valid(player) or not player.is_inside_tree():
 			return
-	if player.get("vehicle") != null or _room(player, at, BODY - 0.05, LAYER | STEPS):
+	if player.get("vehicle") != null or _room(player, at, BODY - 0.05, LAYER | STEPS | CARS):
 		return
 	var spot = free_spot(player, at)
 	if spot != null:

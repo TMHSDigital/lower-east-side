@@ -13,6 +13,7 @@ const CarTarget := preload("res://scripts/car_target.gd")
 const Pushes := preload("res://scripts/world/pushes.gd")
 const CrewCatalog := preload("res://scripts/catalog/crews.gd")
 const World := preload("res://scripts/world/world.gd")
+const Solid := preload("res://scripts/world/solid.gd")
 
 const ORDER_MODEL := "pickup89"  # the special order is a truck:
 const ORDER_PAINT := Color(0.95, 0.45, 0.08)  # orange...
@@ -51,6 +52,8 @@ func _car(entry: Dictionary, at: Vector2) -> Node3D:
 	if spot is Node3D:
 		car.rotation.y = spot.rotation.y
 	car.custom_paint(ORDER_PAINT, ORDER_STRIPE)
+	if player is CharacterBody3D and player.is_inside_tree():
+		Solid.let_out(player)  # it may have come where they stand
 	return car
 
 ## The crew a job's people come from: the crew it is against, else the crew holding the
