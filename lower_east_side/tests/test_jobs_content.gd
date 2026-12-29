@@ -50,6 +50,7 @@ static func run(t: SceneTree) -> void:
 	_order_truck(t)
 	_early_down(t, gs)
 	_defend(t, gs)
+	_corner_lost(t, gs)
 	_downed(t, gs)
 	gs.cash = saved[0]
 	gs.rep = saved[1]
@@ -415,6 +416,50 @@ static func _defend(t: SceneTree, gs: Node) -> void:
 	player.free()
 	r.free()
 	gs.turf = {}
+
+## The corner is taken while the job is on, on the way there or while it is held: the job is off (#135).
+static func _corner_lost(t: SceneTree, gs: Node) -> void:
+	var made := []
+	var r := _runner(t, made)
+	var turf := Node.new()
+	var code := GDScript.new()
+	code.source_code = "extends Node\nvar owner_now := \"player\"\nfunc owner_of(id: String) -> String:\n\treturn owner_now if id == \"z23\" else \"\"\nfunc credit(_id, _why) -> void:\n\tpass\n"
+	code.reload()
+	turf.set_script(code)
+	r.turf = turf
+	var why := []
+	var toasts := []
+	r.failed.connect(func(id, w): why.append([id, w]))
+	var hear := func(m: String) -> void: toasts.append(m)
+	gs.toast.connect(hear)
+	gs.turf = {"z23": {"owner": "player", "control": 100.0, "biz": []}}
+	var spot := _at(SPOTS["@my_zone"])
+	for held in [false, true]:
+		turf.owner_now = "player"
+		why.clear()
+		toasts.clear()
+		gs.job_wait = {}
+		t._check(r.start("defend"), "the defense is on")
+		if held:
+			r.tick(0.1, spot, false)
+			r.tick(40.0, spot, false)
+		t._check(gs.job.get("step") == int(held), "and goes on while the corner is yours")
+		var cash: int = gs.cash
+		var rep: int = gs.rep
+		turf.owner_now = "vesper"
+		r.tick(0.1, spot, false)
+		t._check(gs.job.is_empty() and why == [["defend", "lost"]] and gs.cash == cash and gs.rep <= rep, "a crew takes it %s: the job fails, with no pay (%s)" % ["while it is held" if held else "on the way there", why])
+		t._check(toasts.has(JobCat.by_id("defend").lines.lost) and _live(made).is_empty(), "Dot says so, and nobody is left about")
+	turf.owner_now = "vesper"
+	t._check(r.start("beat_down"), "a job that is about no corner of yours")
+	r.tick(0.1, _at(Vector2(500, 500)), false)
+	t._check(gs.job.get("id") == "beat_down", "doesn't mind who has the blocks")
+	r.fail("timeout")
+	gs.toast.disconnect(hear)
+	turf.free()
+	r.free()
+	gs.turf = {}
+	gs.job_wait = {}
 
 ## Review Focus 5: going down on a job fails it once, and the outcome is applied once.
 static func _downed(t: SceneTree, gs: Node) -> void:

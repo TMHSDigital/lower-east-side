@@ -2,7 +2,8 @@ extends Node
 ## Runs one job (catalog/jobs.gd) at a time: resolves its places when it starts, puts
 ## its people and cars in the world (through `spawner`), works through its steps, keeps
 ## its clock, and pays out once at the end. A job fails when its time runs out, the
-## player goes down (knocked out, killed or busted) or the car it wants is wrecked; a
+## player goes down (knocked out, killed or busted), the car it wants is wrecked or the
+## player's own corner it is about is taken by a crew; a
 ## failed job pays nothing and can be taken again. Either way, what it spawned goes.
 ##
 ## The job in progress lives in GameState.job so the HUD, the waypoint and the save can
@@ -25,6 +26,7 @@ const FAIL_LINES := {"timeout": "Out of time. The job's off, and so is the pay."
 	"busted": "The cops picked you up. The job's off.",
 	"downed": "You went down. The job's off.",
 	"wrecked": "The car's wrecked.",
+	"lost": "The corner's gone. So is the job.",
 	"none": "Nothing going out right now.",
 	"needs": "Not this one. Not yet."}
 ## The HUD objective for a step with no text of its own.
@@ -186,6 +188,11 @@ func start(job_id: String) -> bool:
 	var zone: String = def.zone
 	if zone == "@here":
 		zone = zone_of.call(Vector2(places[0][0], places[0][1]))
+	var corner := ""  # the blocks of the player's that have to stay theirs
+	if def.get("needs", "") == "zone":
+		corner = zone_of.call(Vector2(places[0][0], places[0][1]))
+		if turf == null or turf.owner_of(corner) != "player":
+			corner = ""
 	var flags := []
 	if str(def.get("roll", "")) != "" and rolls_trouble(def):
 		flags.append("trouble")
@@ -201,7 +208,7 @@ func start(job_id: String) -> bool:
 		secs = Courier.time_for(dist)
 	GameState.job = {"id": def.id, "step": 0, "left": secs if secs > 0.0 else -1.0, "places": places, "pay": pay,
 		"held": 0.0, "downs": 0, "package": def.steps.any(func(s): return s.kind == &"carry"),
-		"zone": zone, "flags": flags, "spawn_at": spawn_at, "spawned": [], "step_t": 0.0, "killed": false, "car": false}
+		"zone": zone, "flags": flags, "spawn_at": spawn_at, "spawned": [], "step_t": 0.0, "killed": false, "car": false, "corner": corner}
 	if def.get("start_heat", 0.0) > 0.0:
 		GameState.add_heat(def.start_heat)
 	if def.has("against"):
@@ -258,6 +265,9 @@ func tick(delta: float, at: Vector3, in_car: bool, car: Node = null) -> void:
 		if job.left <= 0.0:
 			fail("timeout")
 			return
+	if str(job.get("corner", "")) != "" and turf != null and turf.owner_of(job.corner) != "player":
+		fail("lost")
+		return
 	var s := current_step()
 	if s.is_empty():
 		return
@@ -472,7 +482,7 @@ func _package_counts(zone: String) -> void:
 	if turf.owner_of(zone) == "":
 		GameState.toast.emit("These blocks are getting to know you (%d of 100)." % roundi(turf.control(zone)))
 
-## Ends the job on with no pay: why is "timeout", "busted", "downed" or "wrecked" (or
+## Ends the job on with no pay: why is "timeout", "busted", "downed", "wrecked" or "lost" (or
 ## "stopped"). Everything it spawned goes.
 func fail(why: String) -> void:
 	var def := current()

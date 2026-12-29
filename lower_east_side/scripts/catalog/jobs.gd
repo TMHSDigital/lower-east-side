@@ -22,7 +22,7 @@ extends RefCounted
 ##             by courier.gd's pay_for() and time_for(), not from pay and seconds
 ##   start_heat  heat added when the job is taken (carrying for a stranger is a risk)
 ##   paid      the reason shown with the pay ("+$150  package delivered")
-##   lines     the toasts for a failure, by why: "timeout", "busted", "downed", "wrecked";
+##   lines     the toasts for a failure, by why: "timeout", "busted", "downed", "wrecked", "lost";
 ##             and "trouble" (the roll came out trouble), "killed" (paid kill_pay), "needs"
 ##   spawn     what the job puts in the world, each {what, place, step, ...}:
 ##               what   &"car" (one parked car, the one the job wants) or &"crew" (`count`
@@ -138,6 +138,7 @@ const ALL: Array[Dictionary] = [
 		"lines": {"timeout": "You never showed. They'll remember that.",
 			"busted": "Cops took you off your own corner. Think about that.",
 			"downed": "They put you down on your own corner. Bad look.",
+			"lost": "The corner's theirs now. Nothing left to stand on.",
 			"needs": "Hold a corner? You don't have a corner. Get one, then we talk."},
 		"steps": [
 			{"kind": &"go", "place": "@my_zone", "seconds": 0.0, "count": 0, "text": "Get to your corner"},
