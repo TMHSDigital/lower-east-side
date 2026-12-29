@@ -20,3 +20,14 @@ vec3 street_glow(vec2 p) {
 vec3 street_glow_on_things(vec2 p) {
 	return glow_on > 0.0 ? street_glow(p) + HAZE * glow_on : vec3(0.0);
 }
+
+const vec3 EYE = vec3(0.2126, 0.7152, 0.0722);  // how bright the colors are to the eye
+
+// Light on something, short of burning out. The picture is pure white from about 0.7 on, and ice,
+// plates and paper under a strong lamp came to more than twice that: flat white, with all their
+// shading and print gone. So what is brighter than `from` gets less and less of it, up to `most`.
+vec3 not_burnt(vec3 seen, float from, float most) {
+	float l = max(dot(seen, EYE), 0.0);
+	float over = max(l - from, 0.0);
+	return seen * (min(l, from) + over / (1.0 + over / (most - from))) / max(l, 0.0001);
+}

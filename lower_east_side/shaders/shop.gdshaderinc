@@ -1,6 +1,6 @@
 // What stands along the walls of a shop, seen from the street: through the windows of the houses
 // (facade.gdshader) and through the glass of a door (thing.gdshader). Whoever includes it has
-// hash(vec2).
+// hash(vec2) and glow.gdshaderinc.
 
 vec3 to_lin(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(2.2)); }
 
@@ -39,6 +39,12 @@ vec3 shop_room(int kind) {
 
 vec3 shop_lamps(int kind) {
 	return mix(vec3(1.0, 0.80, 0.55), vec3(0.88, 1.0, 0.93), step(0.5, hash(vec2(float(kind), 11.0))));
+}
+
+// What a shop's lamps make of the things in it: white stays short of burning out (glow.gdshaderinc).
+// Only what shines itself, a tube or a flame, is more than 1 before the light falls on it.
+vec3 shop_lit(vec3 c, vec3 light) {
+	return mix(not_burnt(c * light, 0.26, 0.62), c * light, smoothstep(1.25, 1.5, dot(c, EYE)));
 }
 
 // The floor: checkered linoleum, boards or plain tiles, worn by the way in.
@@ -95,6 +101,11 @@ vec4 goods(int kind, float a, float y, float size, float seed, float px) {
 	}
 #endif
 	vec4 c = textureLod(goods_tex, (cell + clamp(p, vec2(edge), vec2(1.0 - edge))) / GOODS_GRID, lod);
+	if (kind == 16) {
+		// Ice: its lumps differ too little in the picture, and what is in their shade is blue.
+		float white = smoothstep(0.3, 0.55, min(c.r, min(c.g, c.b)));
+		c.rgb = mix(c.rgb, c.rgb * c.rgb * c.rgb * vec3(1.12, 1.25, 1.36), white);
+	}
 	return vec4(c.rgb * (0.8 + 0.4 * one), smoothstep(0.3, 0.6, c.a));
 }
 

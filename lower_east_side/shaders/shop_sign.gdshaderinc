@@ -79,7 +79,7 @@ void fragment() {
 	ALBEDO = col * mix(1.0, 0.8, wetness) * mix(1.0, 0.5, COLOR.r * glow_on);
 	float high = clamp((wpos.y - 2.0) / 3.2, 0.0, 9.0);
 	// A box with its tubes on hardly shows the lamp over it, and never burns out to white.
-	EMISSION = col * street_glow(wpos.xz) * mix(0.9, 0.12, COLOR.r) / (1.0 + high * high) + col * COLOR.r * glow_on * 0.75;
+	EMISSION = not_burnt(col * street_glow(wpos.xz) * mix(0.9, 0.12, COLOR.r) / (1.0 + high * high), 0.13, 0.27) + col * COLOR.r * glow_on * 0.75;
 	ROUGHNESS = mix(mix(0.8, 0.35, COLOR.r), 0.35, wetness * 0.6);
 	SPECULAR = 0.3;
 }

@@ -9,6 +9,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 ### Fixed
 
 - Driving into a house stops the car and dents it at every front. At some, like the row of shops under the bridge near Division Street, the car stood still unharmed while its speed kept climbing. And scraping along a wall no longer counts as a crash now and then (#131).
+- White things in lit shops no longer burn out at night. The ice at the fish markets looks like ice again, plates and paper keep their shading, and you can read the cards in the windows, some of which were blank white squares (#132).
 
 ## [0.3.0] - 2026-12-28
 

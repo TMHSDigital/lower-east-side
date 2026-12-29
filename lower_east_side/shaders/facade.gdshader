@@ -707,7 +707,7 @@ void fragment() {
 						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y), empty ? -1.0 : float(lit));
 						vec3 light = trade_light(kind, hash(vec2(id6, seed * 60.0 + 15.0)), hash(vec2(id6, seed + 19.0)));
 						col = inside * 0.12;
-						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
+						glow = shop_lit(inside, lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
 						glow = lit ? glow : min(glow, vec3(0.08));  // its tubes are off
 						if (in_door) {
 							vec3 d = vec3(dot(look.xz, t), look.y, max(-dot(look.xz, n2), 0.02));

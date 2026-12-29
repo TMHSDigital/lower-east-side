@@ -98,7 +98,7 @@ void fragment() {
 		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 		vec3 room = behind(here, normalize(here - eye), distance(here, eye));
 		c = room * 0.12;
-		glow = room * shop_lamps(sells) * mix(0.8, 1.5, glow_on);
+		glow = shop_lit(room, shop_lamps(sells) * mix(0.8, 1.5, glow_on));
 	}
 #endif
 #ifdef OVER_SHOP
@@ -116,5 +116,5 @@ void fragment() {
 	}
 #endif
 	ALBEDO = c;
-	EMISSION = (glow + c * light) * on;
+	EMISSION = (glow + not_burnt(c * light, 0.16, 0.36)) * on;
 }
