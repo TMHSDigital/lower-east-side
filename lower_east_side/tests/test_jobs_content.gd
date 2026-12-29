@@ -130,7 +130,7 @@ static func _stub(what: StringName) -> GDScript:
 	if not _stubs.has(what):
 		var g := GDScript.new()
 		if what == &"car":
-			g.source_code = "extends Node3D\nvar origin: Node = null\nvar wrecked := false\nfunc is_wrecked() -> bool:\n\treturn wrecked\n"
+			g.source_code = "extends Node3D\nvar origin: Node = null\nvar wrecked := false\nvar kept := false\nfunc is_wrecked() -> bool:\n\treturn wrecked\n"
 		else:
 			g.source_code = "extends Node3D\nsignal downed(outcome: StringName)\n"
 		g.reload()
@@ -166,6 +166,7 @@ static func _steal(t: SceneTree, gs: Node) -> void:
 	t.root.add_child(mine)
 	r.tick(0.1, _at(SPOTS.order_car), true, mine)
 	t._check(gs.job.step == 1, "taking that car finishes the steal")
+	t._check(mine.kept and not other.kept, "and it stays where it is left while the order is on")
 	r.tick(0.1, _at(SPOTS.garage), false, null)
 	t._check(gs.job.step == 1, "arriving at the garage on foot doesn't count")
 	r.tick(0.1, _at(SPOTS.garage), true, other)
@@ -175,6 +176,7 @@ static func _steal(t: SceneTree, gs: Node) -> void:
 		"driving it to the garage pays the job's $%d and 40 rep (cash %d rep %d)" % [JobCat.by_id("steal_order").pay, gs.cash - cash0, gs.rep - rep0])
 	t._check(_live(made).is_empty() and is_instance_valid(mine) and not mine.is_queued_for_deletion(),
 		"the parked car it spawned is gone; the stolen one stays where it was left")
+	t._check(not mine.kept, "but like any other car now")
 	# Wrecked on the way.
 	made.clear()
 	t._check(r.start("steal_order"), "the order can be taken again (the runner doesn't stop it)")

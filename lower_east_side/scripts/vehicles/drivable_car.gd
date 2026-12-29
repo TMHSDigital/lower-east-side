@@ -95,6 +95,7 @@ var occupant: Node3D = null  # the driver, or null
 var _left_by: Node3D = null  # who got out of it last, of their own will
 var scripted := Callable()  # (car, delta) -> [throttle, steer, handbrake]: drives instead of the occupant (autotest, bench)
 var origin: Node = null  # the parked car this was taken from; it comes back when this is recycled
+var kept := false  # a job wants it (jobs/job_runner.gd): it stays where it is left, however far the player goes
 var odometer := 0.0  # metres driven
 var speed := 0.0  # signed forward speed, m/s
 var braking := false
@@ -973,7 +974,7 @@ const KEEPS := 8.0  # health a car has left whatever it knocks over
 
 ## Empty and far from the player: gone, and the parked car it came from is back.
 func _recycle_check(delta: float) -> void:
-	if occupant != null:
+	if occupant != null or kept:
 		_far_t = 0.0
 		return
 	_far_t += delta

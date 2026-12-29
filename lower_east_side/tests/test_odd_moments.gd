@@ -367,6 +367,10 @@ static func _back_at_the_curb(t: SceneTree) -> void:
 	car._recycle_check(2.0)
 	t._check(parked.taken, "nor while another car stands on the spot")
 	second.free()
+	car.kept = true
+	car._recycle_check(2.0)
+	t._check(parked.taken and not car.is_queued_for_deletion(), "nor while a job wants the stolen one (#134)")
+	car.kept = false
 	car._recycle_check(2.0)
 	t._check(not parked.taken and car.is_queued_for_deletion(), "then it is")
 	parked.free()

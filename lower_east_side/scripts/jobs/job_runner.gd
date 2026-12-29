@@ -267,6 +267,8 @@ func tick(delta: float, at: Vector3, in_car: bool, car: Node = null) -> void:
 		return
 	if car != null and _is_job_car(car):
 		_drivable = car
+		if "kept" in car:
+			car.kept = true  # or it would be back at its first curb once they are far off (#134)
 	if _drivable != null and is_instance_valid(_drivable) and _drivable.has_method("is_wrecked") and _drivable.is_wrecked():
 		fail("wrecked")
 		return
@@ -421,6 +423,8 @@ func _clear_spawns() -> void:
 			else:
 				n.free()
 	spawned = []
+	if _drivable != null and is_instance_valid(_drivable) and "kept" in _drivable:
+		_drivable.kept = false
 	_car = null
 	_drivable = null
 

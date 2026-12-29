@@ -12,6 +12,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - White things in lit shops no longer burn out at night. The ice at the fish markets looks like ice again, plates and paper keep their shading, and you can read the cards in the windows, some of which were blank white squares (#132).
 - The parked cars you can break into are solid now: you no longer walk or jump right through them. You can break in from the nose and the tail too, not only from the sides (#138).
 - Quitting and continuing no longer helps you. You come back as hurt as you were, a crew's push on your turf goes on with the time and the people it had left, and an opened hydrant doesn't pay its rep again on the same day (#133).
+- The truck of Lenny's special order stays where you leave it. It used to vanish once you were far enough away, and the job went on asking you to drive it (#134).
 
 ## [0.3.0] - 2026-12-28
 
