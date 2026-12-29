@@ -13,6 +13,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - A flat announces itself with a bang and a hiss, then it wobbles, flaps and sags at its corner, and FLAT stands next to your speed. The car pulls to that side, is slower, brakes worse and slides sooner, but it still drives. Two flats are much worse. Drive on long enough and the bare rim scrapes along in a shower of sparks.
 - You can shoot out tires yourself. A patrol car with a flat drops out of the chase, but it counts as gunfire and brings more heat. Other drivers with a flat limp to the curb and put their hazard lights on.
 - Brisk Auto Body fits new tires for $40 each: stop in front of it and stay at the wheel. It is on the map now. Or just take another car.
+- A van, a truck or any other car between you and the view goes see-through, in the car and on foot, so you no longer end up looking at the side of a van. The view itself holds still past parked cars and through traffic, closes up gently after a crash, and eases back out once a wall is behind you.
 
 ### On the street
 

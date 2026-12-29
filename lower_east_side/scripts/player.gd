@@ -73,6 +73,7 @@ const LOCK_TURN := 12.0  # how fast the view turns onto a locked target, per sec
 const MUZZLE := Vector3(0, 1.4, 0)  # where shots and lock sight lines start, above the feet
 const EnterExit := preload("res://scripts/vehicles/enter_exit.gd")
 const SeeThrough := preload("res://scripts/see_through.gd")
+const SeePastCars := preload("res://scripts/see_past_cars.gd")
 const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
 const CrashFx := preload("res://scripts/vehicles/crash_fx.gd")
 const Tires := preload("res://scripts/vehicles/tires.gd")
@@ -307,6 +308,7 @@ func _ready() -> void:
 	_tick_to = global_position
 	_place_camera(0.0, global_position)
 	add_child(SeeThrough.new())
+	add_child(SeePastCars.new())
 
 	add_to_group("player")
 
@@ -668,8 +670,7 @@ func _room_above(from: Vector3, want: float) -> float:
 	return want if hit.is_empty() else clampf(from.distance_to(hit.position) - CAMERA_RADIUS, 0.0, want)
 
 func _in_the_way(from: Vector3, to: Vector3) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(from, to, _arm.collision_mask, [get_rid()])
-	return get_world_3d().direct_space_state.intersect_ray(q)
+	return SeePastCars.wall_between(get_world_3d().direct_space_state, from, to, _arm.collision_mask, [get_rid()])
 
 ## Takes the camera `want` to the right of the pivot: less with a wall there, and over the left
 ## shoulder (below 0) where that has more room. `most` is how far it may come to go.

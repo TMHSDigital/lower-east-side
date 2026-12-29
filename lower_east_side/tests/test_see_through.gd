@@ -1,9 +1,14 @@
 extends RefCounted
 ## Who stands between the camera and the player goes faint (see_through.gd) and comes back whole:
-## smoothly, without flickering, their shadow and anybody else's looks untouched.
+## smoothly, without flickering, their shadow and anybody else's looks untouched. So do cars
+## (see_past_cars.gd), which never push the camera; walls still do.
 
 const GROUP := "see_through"
 const SeeThrough := preload("res://scripts/see_through.gd")
+const SeePastCars := preload("res://scripts/see_past_cars.gd")
+const CarCamera := preload("res://scripts/vehicles/car_camera.gd")
+const DrivableCar := preload("res://scripts/vehicles/drivable_car.gd")
+const Cars := preload("res://scripts/cars.gd")
 const STEP := 1.0 / 60.0
 
 ## A player with just what see_through.gd asks for.
@@ -16,6 +21,7 @@ static func run(t: SceneTree) -> void:
 	_comes_and_goes(t)
 	_wall_behind(t)
 	await _walls(t)
+	await _vans(t)
 	t._finished.append(GROUP)
 
 ## With a wall right behind the player the camera has hardly any room. It comes beside them: you see
@@ -229,4 +235,137 @@ static func _comes_and_goes(t: SceneTree) -> void:
 	t._check(s._faint.is_empty(), "somebody who is gone is forgotten")
 	if was != null:
 		was.make_current()
+	p.free()
+
+## A van as they stand at the curb (dressing.gd), or in traffic.
+class Van extends StaticBody3D:
+	var car: Node3D
+	var model_holder: Node3D
+
+static func _van(t: SceneTree, at: Vector3, group: String, layer: int) -> Van:
+	var v := Van.new()
+	v.car = Cars.make("van92")
+	v.model_holder = v.car
+	v.add_child(v.car)
+	v.add_to_group(group)
+	v.collision_layer = layer
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(2.0, 2.2, 5.4)
+	shape.position.y = 1.1
+	v.add_child(shape)
+	t.root.add_child(v)
+	v.global_position = at
+	return v
+
+static func _thin(v: Van) -> float:
+	return v.car.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name != "Under")[0].transparency
+
+## A van between the camera and you, or your car (#129): the camera stays where it is and the van
+## goes faint, parked or in traffic, smoothly and without flickering. Behind a wall it still comes closer.
+static func _vans(t: SceneTree) -> void:
+	var o := Vector3(7500, 0, 7500)
+	var was := t.root.get_camera_3d()
+	var p: CharacterBody3D = load("res://scripts/player.gd").new()
+	t.root.add_child(p)
+	p.set_process(false)
+	p.set_physics_process(false)
+	p.global_position = o
+	p._cam.make_current()
+	var s: Node = p.get_node("SeePastCars")
+	s.set_process(false)
+	for kind in [["parked_bodies", DrivableCar.DRESSED], ["parked_bodies", DrivableCar.PARKED_LAYER], ["traffic", 1]]:
+		var v := _van(t, o + Vector3(0, 0, 2.6), kind[0], kind[1])
+		v.rotation.y = PI * 0.5
+		s._passed_t = 0.0
+		s._physics_process(STEP)
+		for i in 3:
+			await t.physics_frame
+		_go(p, o, Vector3.ZERO, 60)
+		var most := 0.0
+		var last := 0.0
+		for i in 60:
+			s._process(STEP)
+			most = maxf(most, absf(_thin(v) - last))
+			last = _thin(v)
+		var what := "on foot, a van %s (layer %d)" % ["in traffic" if kind[0] == "traffic" else "at the curb", kind[1]]
+		t._check(p._arm.get_hit_length() > p.ARM_LENGTH - 0.1, "%s doesn't push the camera (%.1f m back)" % [what, p._arm.get_hit_length()])
+		t._check(is_equal_approx(last, SeePastCars.FAINT) and most < 0.2, "%s goes faint, not all at once (%.2f, %.2f a frame at most)" % [what, last, most])
+		# In and out of the way five times a second.
+		var least := 1.0
+		for i in 90:
+			v.global_position = o + Vector3(0 if i / 6 % 2 == 0 else 9, 0, 2.6)
+			if i % 6 == 0:
+				await t.physics_frame
+				await t.physics_frame
+			s._process(STEP)
+			least = minf(least, _thin(v))
+		t._check(is_equal_approx(least, SeePastCars.FAINT), "%s doesn't flicker (%.2f)" % [what, least])
+		v.global_position = o + Vector3(0, 0, -3.5)  # behind you, seen from the camera
+		await t.physics_frame
+		await t.physics_frame
+		for i in 90:
+			s._process(STEP)
+		t._check(_thin(v) == 0.0 and s._faint.is_empty(), "%s is whole again once out of the way" % what)
+		v.free()
+		s._process(STEP)
+	# In the car: a van behind it, then a wall.
+	var c: Node3D = DrivableCar.new()
+	c.model = Cars.make("sedan88")
+	t.root.add_child(c)
+	c.set_physics_process(false)
+	c.global_position = o
+	var cam: Camera3D = CarCamera.new()
+	t.root.add_child(cam)
+	cam.follow(c)
+	cam.current = true
+	p.vehicle = c
+	p._car_cam = cam
+	var back := Vector3.ZERO  # where the camera is, seen from the car
+	for i in 120:
+		cam._process(STEP)
+	var free_at: Vector3 = cam.global_position
+	back = Vector3(0, 0, 4.6 * signf(free_at.z - o.z))
+	var v := _van(t, o + back, "parked_bodies", DrivableCar.DRESSED)
+	v.rotation.y = PI * 0.5
+	for i in 3:
+		await t.physics_frame
+	for i in 60:
+		cam._process(STEP)
+		s._process(STEP)
+	t._check(cam.global_position.distance_to(free_at) < 0.02, "in the car, a van behind doesn't push the camera (%.2f m)" % cam.global_position.distance_to(free_at))
+	t._check(is_equal_approx(_thin(v), SeePastCars.FAINT), "but goes faint (%.2f)" % _thin(v))
+	t._check(c.find_children("*", "GeometryInstance3D", true, false).all(func(g): return g.transparency == 0.0), "and your own car doesn't")
+	v.remove_from_group("parked_bodies")  # now it is as good as a wall
+	v.collision_layer = 1
+	for i in 3:
+		await t.physics_frame
+	cam._process(STEP)
+	t._check(cam.global_position.distance_to(o) < free_at.distance_to(o) - 1.0, "a wall brings the camera in front of it at once")
+	v.free()
+	await t.physics_frame
+	await t.physics_frame
+	var leap := 0.0
+	for i in 180:
+		var from: Vector3 = cam.global_position
+		cam._process(STEP)
+		leap = maxf(leap, from.distance_to(cam.global_position))
+	t._check(leap < 0.25 and cam.global_position.distance_to(free_at) < 0.05, "and past it the camera eases back (%.2f m a frame at most)" % leap)
+	# A crash at full speed: the view closes up gently, not in a frame.
+	c.speed = 26.0
+	for i in 240:
+		cam._process(STEP)
+	c.speed = 0.0
+	leap = 0.0
+	for i in 120:
+		var from: Vector3 = cam.global_position
+		cam._process(STEP)
+		leap = maxf(leap, from.distance_to(cam.global_position))
+	t._check(leap < 0.2, "a crash doesn't make the camera hop (%.2f m a frame at most)" % leap)
+	if was != null:
+		was.make_current()
+	p.vehicle = null
+	p._car_cam = null
+	cam.free()
+	c.free()
 	p.free()

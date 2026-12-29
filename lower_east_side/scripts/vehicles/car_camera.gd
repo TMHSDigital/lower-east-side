@@ -3,10 +3,10 @@ extends Camera3D
 ## faster it goes, swinging round after the car's heading with a little lag so turns
 ## and drifts read. The mouse or right stick looks around; let go and, once the car is
 ## moving, the view eases back behind it. A wall between the car and the camera pulls
-## the camera in front of it. Placed every frame at the car's drawn position (between
-## physics steps), so it is smooth at any frame rate.
+## the camera in front of it; other cars don't, they go faint instead (see_past_cars.gd). Placed
+## every frame at the car's drawn position (between physics steps), so it is smooth at any frame rate.
 
-const Thrown := preload("res://scripts/thrown.gd")
+const SeePastCars := preload("res://scripts/see_past_cars.gd")
 const Waterfront := preload("res://scripts/world/waterfront.gd")
 const NEAR_DIST := 6.2  # metres behind the car at a standstill...
 const FAR_DIST := 8.8  # ...and at top speed
@@ -21,6 +21,8 @@ const SHAKE_FADE := 2.2  # per second
 const VIEW_IN := Vector2(0.45, 1.0)  # seconds the view takes to behind the car: from near there, and from its front...
 const ROUND_AT := 3.6  # ...and how far it stays from its middle on the way
 const RADIUS := 0.3  # the camera keeps this far off walls
+const PACE_EASE := 3.5  # per second: a crash stops the car at once, but not how far back the view is
+const BACK_OUT := 3.0  # per second: in front of a wall at once, but back out again gently
 
 var car: Node3D  # drivable_car.gd
 var _yaw := 0.0  # the heading the view follows, lagging the car's
@@ -28,6 +30,8 @@ var _look := 0.0  # extra yaw from looking around
 var _tilt := 0.0  # extra pitch from looking around
 var _idle := 99.0  # seconds since the last look
 var _snapped := false
+var _pace := 0.0  # the car's speed as the framing goes by it
+var _room := 1.0  # the share of the way back that a wall leaves, as it eases out
 var _shake := 0.0  # a knock, 1 for the worst, dying away
 var _from := Transform3D()  # where the view was before the player got in...
 var _blend := 0.0  # ...how much of it is left...
@@ -57,6 +61,7 @@ func follow(c: Node3D, from := Transform3D(), stay := 0.0) -> void:
 	_stay = stay if _blend > 0.0 else 0.0
 	_stays = _stay
 	_snapped = false
+	_room = 1.0
 	_look = 0.0
 	_tilt = 0.0
 	_idle = 99.0
@@ -100,8 +105,8 @@ func _come_round(mid: Vector3, k: float, space: PhysicsDirectSpaceState3D, skip:
 	var far := lerpf(flat_a.length(), flat_b.length(), k)
 	far = maxf(far, lerpf(flat_a.length(), ROUND_AT, minf(k * 4.0, 1.0)))
 	var at := mid + Vector3(cos(yaw) * far, lerpf(a.y, b.y, k), sin(yaw) * far)
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid, at, Thrown.HARD | Waterfront.OVERHEAD, skip))
-	if not hit.is_empty() and k > 0.0:  # not through a truck next to it either
+	var hit := SeePastCars.wall_between(space, mid, at, 1 | Waterfront.OVERHEAD, skip)
+	if not hit.is_empty() and k > 0.0:
 		at = (hit.position + (mid - at).normalized() * RADIUS).lerp(at, smoothstep(0.8, 1.0, k))
 	var aim := (mid + a - _from.basis.z * a.length()).lerp(global_position - global_basis.z * b.length(), k)
 	global_position = at
@@ -117,6 +122,7 @@ func _process(delta: float) -> void:
 	var heading := atan2(fwd.x, fwd.z) if fwd.length() > 0.01 else _yaw
 	if not _snapped:
 		_yaw = heading
+		_pace = absf(car.speed)
 		_snapped = true
 	_yaw = lerp_angle(_yaw, heading, 1.0 - exp(-FOLLOW * delta))
 	_idle += delta
@@ -124,22 +130,23 @@ func _process(delta: float) -> void:
 	if _idle > LOOK_RETURN and absf(spd) > 2.0:
 		_look = lerp_angle(_look, 0.0, 1.0 - exp(-2.5 * delta))
 		_tilt = lerpf(_tilt, 0.0, 1.0 - exp(-2.5 * delta))
-	var f := framing(spd, car.MAX_SPEED)
+	_pace = lerpf(_pace, absf(spd), 1.0 - exp(-PACE_EASE * delta))
+	var f := framing(_pace, car.MAX_SPEED)
 	var yaw := _yaw + _look
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var pivot := xf.origin + Vector3(0, 1.4, 0)
 	var want := pivot - back * f.x * cos(_tilt) + Vector3(0, f.y - 1.4 + f.x * sin(_tilt), 0)
 	var space := car.get_world_3d().direct_space_state
 	var skip: Array[RID] = [car.get_rid()]
-	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1 | Waterfront.OVERHEAD, skip)
-	var hit := space.intersect_ray(q)
-	if not hit.is_empty():
-		want = hit.position + (pivot - want).normalized() * RADIUS
+	var hit := SeePastCars.wall_between(space, pivot, want, 1 | Waterfront.OVERHEAD, skip)
+	var room := 1.0 if hit.is_empty() else maxf(pivot.distance_to(hit.position) - RADIUS, 0.05) / pivot.distance_to(want)
+	_room = room if room < _room else lerpf(_room, room, 1.0 - exp(-BACK_OUT * delta))
+	want = pivot.lerp(want, _room)
 	global_position = want
 	var aim := xf.origin + Vector3(0, 1.1, 0) + back * 3.0
 	if aim.distance_to(want) > 0.1:
 		look_at(aim, Vector3.UP)
-	fov = lerpf(fov, f.z, 1.0 - exp(-3.0 * delta))
+	fov = lerpf(fov, framing(spd, car.MAX_SPEED).z, 1.0 - exp(-3.0 * delta))
 	if _stay > 0.0:
 		_watch(xf.origin + Vector3(0, 1.1, 0), delta)
 	elif _blend > 0.0:
