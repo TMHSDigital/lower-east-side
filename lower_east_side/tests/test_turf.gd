@@ -24,6 +24,76 @@ static func _grid_roads() -> RoadGrid:
 	g.build()
 	return g
 
+## What the player is told about turf (#130): coming into it at once, leaving it only some meters
+## outside, and nothing over and over along a border. The rules themselves have no slack.
+static func _check_messages(t: SceneTree, turf: Node, z: Zones) -> void:
+	var gs: Node = t.root.get_node("GameState")
+	var player := Node3D.new()
+	player.add_to_group("player")
+	t.root.add_child(player)
+	turf.player = player
+	turf.set_process(false)
+	turf.set_physics_process(false)
+	# A border between a crew's turf and nobody's: `inside` it, and `out` the way out.
+	var border := Vector2.INF
+	var out := Vector2.ZERO
+	for id in turf.crew_zone_ids():
+		for b in z.by_id(id).blocks:
+			for way in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+				var c: Vector2 = z.blocks[b].center
+				if border == Vector2.INF and range(60, 100, 10).all(func(d): return turf.owner_of(z.zone_at(c + way * d)) == ""):
+					for d in 100:
+						if turf.owner_of(z.zone_at(c + way * d)) == "":
+							border = c + way * d
+							out = way
+							break
+	t._check(border != Vector2.INF, "the grid has a border between a crew's turf and nobody's")
+	var told := []
+	var hear := func(text: String): told.append(text)
+	gs.toast.connect(hear)
+	var walk := func(meters_out: float, secs := 0.25) -> void:
+		for i in roundi(secs / 0.25):
+			var at := border + out * meters_out
+			player.global_position = Vector3(at.x, 0, at.y)
+			turf._clock += 0.25
+			turf._check_player_zone()
+	walk.call(20.0, 10.0)
+	told.clear()
+	walk.call(-2.0)
+	t._check(told.size() == 1 and told[0].begins_with("Entering "), "coming into a crew's turf is told at once (%s)" % [told])
+	told.clear()
+	var exact := true
+	for i in 40:  # ten seconds of weaving along the border
+		walk.call(3.0 if i % 2 == 0 else -3.0)
+		exact = exact and (turf.in_crew_zone != "") == (i % 2 == 1)
+	t._check(told.is_empty(), "weaving along its border tells nothing more (%s)" % [told])
+	t._check(exact, "while whose turf it is still goes by the border itself")
+	walk.call(20.0)
+	t._check(told.size() == 1 and told[0].begins_with("Leaving "), "well outside, they are told they left (%s)" % [told])
+	told.clear()
+	for i in 4:
+		walk.call(-20.0 if i % 2 == 0 else 20.0, 0.5)
+	t._check(told.is_empty(), "straight back in and out again within a few seconds tells nothing (%s)" % [told])
+	walk.call(-20.0, 8.0)
+	t._check(told.size() == 1 and told[0].begins_with("Entering "), "but staying there does, after the pause (%s)" % [told])
+	told.clear()
+	walk.call(20.0, 8.0)
+	walk.call(-20.0, 0.25)
+	t._check(told.size() == 2, "a while later both are told again (%s)" % [told])
+	# Every zone the crew has becomes the player's while they stand in it: that isn't leaving.
+	told.clear()
+	var held: Dictionary = gs.turf.duplicate(true)
+	for id in turf.crew_zone_ids():
+		gs.turf[id].owner = "player"
+	walk.call(-20.0, 8.0)
+	t._check(told.is_empty() and turf.in_crew_zone == "", "turf the player has taken isn't left (%s)" % [told])
+	gs.turf = held
+	gs.toast.disconnect(hear)
+	turf.player = null
+	turf.in_crew_zone = ""
+	turf._player_zone = ""
+	player.free()
+
 ## Every block is in exactly one zone, zones hold 2 to 5 blocks, and each block's
 ## centre maps back to its zone.
 static func _check_cover(t: SceneTree, z: Zones, label: String) -> void:
@@ -79,6 +149,7 @@ static func run(t: SceneTree) -> void:
 	var crew_ids := turf.crew_zone_ids()
 	t._check(crew_ids.size() >= 3 and crew_ids.size() <= 4, "the crew holds 3 or 4 zones (%s)" % [crew_ids])
 	t._check(not crew_ids.has(z.zone_at(Vector2(50, 50))), "never the start's zone")
+	_check_messages(t, turf, z)
 	var cz: String = crew_ids[0]
 	t._check(turf.owner_of(cz) == "vesper" and turf.control(cz) == 0.0, "a crew zone starts the crew's, at 0")
 	# One corner guy counts once: knocked out, up again, hit and knocked out again is still +15.

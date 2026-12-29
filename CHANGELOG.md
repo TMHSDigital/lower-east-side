@@ -25,6 +25,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Apartment houses have front doors with numbers that go up along the street, and some have a name in the stone.
 - Stores that stand empty have their gates down instead of an open shop nobody owns.
 - The ladders of the fire escapes are drawn up higher and no longer hang in front of the signs.
+- Walking along the edge of a crew's turf no longer tells you over and over that you are entering and leaving it. Coming in is still told at once; leaving is told once you are really out. Turf you have just taken isn't reported as left any more.
 - More vans and trucks belong to different companies.
 
 ### Buildings

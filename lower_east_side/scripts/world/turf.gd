@@ -40,6 +40,8 @@ const SHADOW_DIST := 40.0  # guys further off cast no shadow
 const SPAWN_EVERY := 1.0
 const HOSTILE_EVERY := 0.5
 const ZONE_EVERY := 0.25
+const SLACK := 8.0  # meters past a border before the player is told they have left
+const PAUSE := 6.0  # seconds before they hear again of a crew they have just heard of
 
 var zones: Zones
 var player: Node3D
@@ -59,6 +61,8 @@ var _spawn_t := 0.0
 var _hostile_t := 0.0
 var _zone_t := 0.0
 var _player_zone := ""
+var _told := ""  # the crew whose turf the player has been told they are in
+var _told_at := {}  # crew id -> _clock when they last heard of it
 
 func _ready() -> void:
 	add_to_group("turf")
@@ -284,18 +288,34 @@ func _process(delta: float) -> void:
 func _player_xz() -> Vector2:
 	return Vector2(player.global_position.x, player.global_position.z)
 
-## Tells the player when they step into or out of a crew's turf.
+## Notes whose turf the player is in, and tells them when that changes.
 func _check_player_zone() -> void:
-	_player_zone = zone_at(_player_xz())
-	var now := _player_zone if crew_held(_player_zone) else ""
-	var crew_now := owner_of(now)
-	var crew_was := owner_of(in_crew_zone) if in_crew_zone != "" else ""
-	if crew_now != crew_was:
-		if crew_now != "":
-			GameState.toast.emit("Entering %s turf" % CrewCatalog.name_of(crew_now))
-		elif crew_was != "":
-			GameState.toast.emit("Leaving %s turf" % CrewCatalog.name_of(crew_was))
-	in_crew_zone = now
+	var at := _player_xz()
+	_player_zone = zone_at(at)
+	in_crew_zone = _player_zone if crew_held(_player_zone) else ""
+	_tell(owner_of(in_crew_zone) if in_crew_zone != "" else "", at)
+
+## Says so when the player comes into a crew's turf, at once, or leaves it. Someone who weaves along
+## a border hears it once: they have left only SLACK meters outside, and a crew that was just
+## spoken of has to wait PAUSE seconds.
+func _tell(crew_now: String, at: Vector2) -> void:
+	if crew_now == _told or (_told != "" and _near_turf_of(_told, at)):
+		return
+	if crew_now == "" and not zones.zones.any(func(z): return owner_of(z.id) == _told):
+		_told = ""  # it wasn't left: the player has just taken the last of it
+		return
+	var about := crew_now if crew_now != "" else _told
+	if _clock < float(_told_at.get(about, -INF)) + PAUSE:
+		return
+	GameState.toast.emit(("Entering %s turf" if crew_now != "" else "Leaving %s turf") % CrewCatalog.name_of(about))
+	_told_at[about] = _clock
+	_told = crew_now
+
+func _near_turf_of(crew: String, at: Vector2) -> bool:
+	for i in 9:
+		if owner_of(zone_at(at + (Vector2.RIGHT.rotated(TAU * i / 8.0) * SLACK if i < 8 else Vector2.ZERO))) == crew:
+			return true
+	return false
 
 ## Sets every corner guy's hostility by the rule, and his shadow by his distance.
 func update_hostility() -> void:
