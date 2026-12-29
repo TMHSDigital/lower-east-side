@@ -103,6 +103,25 @@ class Faces extends RefCounted:
 	var uvs := PackedVector2Array()
 	var uvs2 := PackedVector2Array()
 
+	## An upright wall from a to b that looks toward `n`. These triangles are what is solid, too, and a
+	## solid triangle has one side only: turned the other way, a car stops at it without any crash
+	## being reported, and a ray goes right through (#131). So their corners run clockwise, seen from
+	## where `n` points, whichever way the outline runs. `ua` and `ub` are the UVs at a and at b.
+	func wall(a: Vector2, b: Vector2, from_y: float, to_y: float, n: Vector2, ua: Vector2, ub: Vector2) -> void:
+		if (b - a).cross(n) > 0.0:
+			var c := a
+			a = b
+			b = c
+			var uc := ua
+			ua = ub
+			ub = uc
+		var a0 := Vector3(a.x, from_y, a.y)
+		var b1 := Vector3(b.x, to_y, b.y)
+		verts.append_array([a0, Vector3(b.x, from_y, b.y), b1, a0, b1, Vector3(a.x, to_y, a.y)])
+		uvs.append_array([ua, ub, ub, ua, ub, ua])
+		var up := Vector3(n.x, 0, n.y)
+		normals.append_array([up, up, up, up, up, up])
+
 	func mesh(mat: Material) -> ArrayMesh:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -366,17 +385,10 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		# Map projection can flip handedness, so test the normal against the outline itself.
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + n2 * 0.05, pts):
 			n2 = -n2
-		var n := Vector3(n2.x, 0, n2.y)
 		if base < 0.5 and edge.length() >= 1.6:
 			front_walls.append([a, b, n2])
 		if base < 0.5 and edge.length() >= 6.5:
 			shop_edges.append([a, b, n2, own.y])
-		var a0 := Vector3(a.x, base, a.y)
-		var b0 := Vector3(b.x, base, b.y)
-		var a1 := Vector3(a.x, h, a.y)
-		var b1 := Vector3(b.x, h, b.y)
-		f.verts.append_array([a0, b0, b1, a0, b1, a1])
-		f.normals.append_array([n, n, n, n, n, n])
 		f.colors.append_array([col, col, col, col, col, col])
 		# For shaders/facade.gdshader: meters along the wall and its length (less than 0 where the
 		# meters run against those of the storefronts), the building's height and a number of its own.
@@ -388,7 +400,7 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 			# As the shader lays out the windows: between the two in the middle.
 			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
 			escapes.append({"p": a + edge / bays * floorf(bays * 0.5), "n": n2, "w": minf(l / bays * 2.0 - 0.25, 5.2), "floors": int((h - 1.0) / LEVEL_HEIGHT)})
-		f.uvs.append_array([Vector2(0, ll), Vector2(l, ll), Vector2(l, ll), Vector2(0, ll), Vector2(l, ll), Vector2(0, ll)])
+		f.wall(a, b, base, h, n2, Vector2(0, ll), Vector2(l, ll))
 		f.uvs2.append_array([own, own, own, own, own, own])
 
 	# Roof.
@@ -427,12 +439,7 @@ func _add_roof(f: Faces, top: Dictionary, pts: PackedVector2Array, h: float, col
 		var n := (b - a).orthogonal().normalized()
 		if not Geometry2D.is_point_in_polygon((a + b) * 0.5 + n * 0.02, inner):
 			n = -n
-		var y: float = top.y
-		var along := Vector2(a.distance_to(b), 0)
-		f.verts.append_array([Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(b.x, h, b.y), Vector3(a.x, y, a.y), Vector3(b.x, h, b.y), Vector3(a.x, h, a.y)])
-		f.uvs.append_array([Vector2.ZERO, along, along, Vector2.ZERO, along, Vector2.ZERO])
-		for k in 6:
-			f.normals.append(Vector3(n.x, 0, n.y))
+		f.wall(a, b, top.y, h, n, Vector2.ZERO, Vector2(a.distance_to(b), 0))
 	for k in f.verts.size() - from:
 		f.colors.append(col)
 		f.uvs2.append(own)

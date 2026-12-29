@@ -6,6 +6,10 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ## [Unreleased]
 
+### Fixed
+
+- Driving into a house stops the car and dents it at every front. At some, like the row of shops under the bridge near Division Street, the car stood still unharmed while its speed kept climbing. And scraping along a wall no longer counts as a crash now and then (#131).
+
 ## [0.3.0] - 2026-12-28
 
 A neighborhood that looks lived in: every shop has a name of its own, laundry hangs across the yards, and the bridges are made of steel and stone. And tires can go flat, yours and those of the cars behind you.

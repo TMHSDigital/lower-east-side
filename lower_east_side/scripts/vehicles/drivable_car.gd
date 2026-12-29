@@ -176,11 +176,14 @@ func _ready() -> void:
 	collision_mask = SOLID
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
+	# At the engine's own 1 mm, a car that slides along a wall is now and then stopped dead, as if it
+	# had hit it head-on. From 1 to 4 cm it slides on, and a real crash costs the same at any angle.
+	safe_margin = 0.02
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(WIDTH, HEIGHT - CLEAR, LENGTH)
 	cs.shape = box
-	cs.position.y = CLEAR + box.size.y * 0.5
+	cs.position.y = CLEAR + safe_margin + box.size.y * 0.5  # it rests that much off the ground
 	add_child(cs)
 	_visual = Node3D.new()
 	_visual.name = "Body"
