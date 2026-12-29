@@ -91,6 +91,12 @@ var ammo := {}  # weapon id -> rounds
 var jobs_done: Array = []  # ids of the jobs finished
 var job_runs := {}  # job id -> how often it was done
 var contacts_met: Array = []  # ids of the contacts met
+var hp := FULL_HP  # the player's health when the run was saved (player.gd's save_health())
+const FULL_HP := 100.0
+## The push that was on when the run was saved: {"zone", "crew", "left" (seconds), "standing"}, or {}.
+## world/pushes.gd fills it in for a save and takes it up again after loading.
+var push := {}
+var thanked := {}  # what the block has thanked the player for (world/hydrants.gd): {"day": int, "for": [names]}
 var pos: Array = []  # [x, y, z] where the player stood when the run was saved, or [] for the start
 var business_levels := {}  # business id -> upgrade level
 var bills := {}  # business id -> {"owed": dollars, "day": the last day settled}
@@ -323,7 +329,7 @@ func to_save() -> Dictionary:
 		"tags": tags.map(func(p: Vector2): return [p.x, p.y]),
 			"stash": stash, "rep": rep, "crews": crews, "turf": turf, "weapons": weapons, "ammo": ammo,
 			"jobs_done": jobs_done, "contacts_met": contacts_met, "pos": pos, "business_levels": business_levels,
-			"protection": protection, "since_defense": since_defense,
+			"protection": protection, "since_defense": since_defense, "hp": hp, "push": push, "thanked": thanked,
 			"job_runs": job_runs, "bills": bills, "turf_rev": turf_rev,
 			"look": look, "closet": closet, "look_offered": look_offered, "coffee": coffee, "wrench": wrench, "spray_cap": spray_cap, "flat_told": flat_told}
 
@@ -389,6 +395,9 @@ func load_save(d: Dictionary) -> void:
 	protection = saved_counts(d.get("protection"))
 	var calm = d.get("since_defense")
 	since_defense = maxf(float(calm), 0.0) if typeof(calm) in [TYPE_INT, TYPE_FLOAT] else CALM_DEFAULT
+	hp = saved_hp(d.get("hp"))
+	push = saved_push(d.get("push"))
+	thanked = saved_thanks(d.get("thanked"))
 	job_wait = saved_waits(d.get("job_wait"))
 	# A job on when the run was saved is not resumed (its people and cars are gone);
 	# a package run from a save before jobs counts as one.
@@ -481,6 +490,27 @@ static func saved_job_id(j) -> String:
 		return ""
 	return j.id
 
+## Health from a save: 1 to FULL_HP, and all of it when it isn't there (a save from before #133) or
+## makes no sense.
+static func saved_hp(v) -> float:
+	return clampf(float(v), 1.0, FULL_HP) if typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(v) and v > 0.0 else FULL_HP
+
+## A push from a save, or {} for none or one with something missing. Whether its zone is still there
+## and still the player's is for world/pushes.gd to see.
+static func saved_push(d) -> Dictionary:
+	if typeof(d) != TYPE_DICTIONARY or typeof(d.get("zone")) != TYPE_STRING or typeof(d.get("crew")) != TYPE_STRING:
+		return {}
+	for key in ["left", "standing"]:
+		if not typeof(d.get(key)) in [TYPE_INT, TYPE_FLOAT] or not is_finite(d[key]) or d[key] <= 0.0:
+			return {}
+	return {"zone": d.zone, "crew": d.crew, "left": float(d.left), "standing": int(d.standing)}
+
+## What the block has thanked for, and on which day, from a save; {} if it makes no sense.
+static func saved_thanks(d) -> Dictionary:
+	if typeof(d) != TYPE_DICTIONARY or not typeof(d.get("day")) in [TYPE_INT, TYPE_FLOAT] or not is_finite(d.day) or d.day < 0 or d.day >= 1e9:
+		return {}
+	return {"day": int(d.day), "for": saved_strings(d.get("for"))}
+
 ## Job cooldowns from a save: job id -> seconds > 0; bad entries are skipped.
 static func saved_waits(d) -> Dictionary:
 	var out := {}
@@ -522,6 +552,9 @@ func reset() -> void:
 	turf_rev = 0
 	contacts_met = []
 	pos = []
+	hp = FULL_HP
+	push = {}
+	thanked = {}
 	look = Look.DEFAULT.duplicate(true)
 	closet = Look.clean_closet({}, look)
 	look_offered = false

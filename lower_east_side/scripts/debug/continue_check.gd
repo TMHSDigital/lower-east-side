@@ -74,6 +74,8 @@ func _first_pass(dt: Node, biz) -> void:
 	GameState.rep = 340  # level 2, 340/700: both survive the restart
 	GameState.rep_changed.emit(GameState.rep)
 	GameState.stash = 340  # banked money survives the restart too
+	player.health.hp = 40.0  # and so does being hurt (#133)
+	GameState.thanked = {"day": 0, "for": ["hydrant"]}
 	player.inventory.give("bat")
 	player.inventory.give("handgun")
 	GameState.look = GameState.Look.clean({"base": "f", "height": 1.62, "skin": 4, "hair": "bob01", "wear": {"all": ["overalls", ""], "shoe": ["black", ""]}})
@@ -187,6 +189,8 @@ func _second_pass(dt: Node, biz) -> void:
 		"the pizzeria is still owned with its register")
 	dt._check(GameState.bills == want.bills and pz2 != null and pz2.upkeep_owed() == 33 and want.bills.size() == 3,
 		"the bills come back, with the upkeep still owed (%s, saved %s)" % [GameState.bills, want.bills])
+	dt._check(player.health.hp >= 40.0 and player.health.hp < 75.0, "the player is as hurt as before (health %.0f, saved 40)" % player.health.hp)
+	dt._check(GameState.thanked == {"day": 0, "for": ["hydrant"]}, "the block has thanked them for the hydrant already (%s)" % [GameState.thanked])
 	dt._check(GameState.stash == want.stash and want.stash > 0, "the stash is restored (%d, saved %d)" % [GameState.stash, want.stash])
 	dt._check(player.inventory.melee == "bat" and player.inventory.gun == "handgun" and player.inventory.ammo.get("handgun", 0) == 32,
 		"the bat and the handgun with 32 rounds are restored (%s)" % [player.inventory.to_save()])

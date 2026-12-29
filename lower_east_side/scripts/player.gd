@@ -789,10 +789,18 @@ func save_spot() -> Vector3:
 		return respawn_point()
 	return global_position
 
+## The health a save made now should bring back. Someone lying on the ground has paid for it already
+## and comes back as they get up from it (_finish_down).
+func save_health() -> float:
+	if not health.is_down():
+		return health.hp
+	return health.max_hp * (1.0 if health.outcome() == &"killed" else 0.5)
+
 ## A save was read into GameState: the inventory follows it, so a cold Continue keeps
 ## the weapons and rounds that were saved instead of the launch defaults.
 func _on_state_loaded() -> void:
 	inventory.load_save(GameState.weapons, GameState.ammo)
+	health.hp = minf(GameState.hp, health.max_hp)
 
 ## Mirrors the inventory into GameState, which is what the save writes.
 func _sync_inventory() -> void:

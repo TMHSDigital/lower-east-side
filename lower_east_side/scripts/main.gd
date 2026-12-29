@@ -363,6 +363,8 @@ func save_run() -> bool:
 		var foot := foot_spot_near(Vector2(out.x, out.z))
 		at = Vector3(foot.x, 0.3, foot.y)
 	GameState.pos = [at.x, at.y, at.z]
+	GameState.hp = _player.save_health()
+	GameState.push = pushes.to_save()
 	var data := GameState.to_save()
 	var businesses := {}
 	for key in BusinessCatalog.ids():

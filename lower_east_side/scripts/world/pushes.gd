@@ -8,8 +8,8 @@ extends Node
 ## Down them all (or run them off) and the push is beaten: push_defended rep, the zone's
 ## control is back in full, and the next push waits longer. Let control reach 0 and the zone goes back to the crew. The
 ## members are only there while the player is within SPAWN_DIST of the zone; further
-## off the push runs on without bodies (control still drops). A push isn't saved: one
-## in progress is gone on a continued run.
+## off the push runs on without bodies (control still drops). A push is saved with the
+## run and goes on when it is continued (to_save(), _take_up()).
 ##
 ## Protection: each zone you hold gets a protection point (world/protection_point.gd)
 ## on a sidewalk near its middle, picked from the zone's own generator (world.gd), so
@@ -95,6 +95,31 @@ func start(the_turf: Node, who: Node3D, spots: Array) -> void:
 	if not turf.flipped.is_connected(_on_flipped):
 		turf.flipped.connect(_on_flipped)
 	refresh_points()
+	_take_up(GameState.push)
+	GameState.push = {}
+
+## The push on now for the save (GameState.push), or {}.
+func to_save() -> Dictionary:
+	if active.is_empty():
+		return {}
+	return {"zone": active.zone, "crew": active.crew, "left": active.left, "standing": standing().size() if _bodies_out else int(active.standing)}
+
+## Goes on with the push a loaded save was in the middle of, and says so: with as many of the crew
+## as still stood and the time that was left. One that can't be (the zone is no longer yours, or no
+## longer beside that crew) is dropped.
+func _take_up(was: Dictionary) -> void:
+	if was.is_empty() or not active.is_empty():
+		return
+	var zone := String(was.zone)
+	if turf.zones.by_id(zone).is_empty() or turf.owner_of(zone) != PLAYER or CrewCatalog.by_id(String(was.crew)).is_empty() or turf.crew_next_to(zone) != was.crew:
+		return
+	_begin(zone, was.crew, minf(was.left, PUSH_SECS), clampi(was.standing, 1, MAX_MEMBERS))
+	var line := "The %s are still on %s." % [CrewCatalog.name_of(was.crew), active.street if active.street != "" else "your blocks"]
+	if GameState.on_title:  # shown once play begins (main.gd)
+		GameState.queued_toast = line if GameState.queued_toast == "" else GameState.queued_toast + "\n" + line
+	else:
+		GameState.toast.emit(line)
+	print("PUSH goes on %s crew=%s left=%.0f members=%d" % [zone, was.crew, active.left, active.standing])
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -160,15 +185,8 @@ func start_push(zone_id: String) -> bool:
 	var crew: String = turf.crew_next_to(zone_id)
 	if crew == "":
 		return false
-	_due = -1.0
-	_drop = 0.0
-	var at := gather_point(zone_id)
-	active = {"zone": zone_id, "crew": crew, "left": PUSH_SECS, "at": at, "street": street_near(at),
-		"standing": _rng.randi_range(MIN_MEMBERS, MAX_MEMBERS)}
-	marker = Node3D.new()
-	marker.name = "PushMarker"
-	marker.position = Vector3(at.x, 0.0, at.y)
-	_holder().add_child(marker)
+	_begin(zone_id, crew, PUSH_SECS, _rng.randi_range(MIN_MEMBERS, MAX_MEMBERS))
+	var at: Vector2 = active.at
 	var where := String(active.street) if active.street != "" else "your blocks"
 	var dist := ""
 	if player != null and is_instance_valid(player):
@@ -182,6 +200,16 @@ func start_push(zone_id: String) -> bool:
 	push_started.emit(zone_id, crew)
 	_keep_bodies()
 	return true
+
+func _begin(zone_id: String, crew: String, left: float, count: int) -> void:
+	_due = -1.0
+	_drop = 0.0
+	var at := gather_point(zone_id)
+	active = {"zone": zone_id, "crew": crew, "left": left, "at": at, "street": street_near(at), "standing": count}
+	marker = Node3D.new()
+	marker.name = "PushMarker"
+	marker.position = Vector3(at.x, 0.0, at.y)
+	_holder().add_child(marker)
 
 ## The push's members still in it: standing, not running and not walking off.
 func standing() -> Array:

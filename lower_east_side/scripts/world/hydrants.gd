@@ -44,8 +44,6 @@ var _left := 0.0
 var _tick := 0.0
 var _done := -1  # the day he has opened one already
 var _heated := {}  # hydrant -> when the player last paid heat for it
-var _paid := {}  # what was thanked for today
-var _pays_day := -1
 var _overlay: StandardMaterial3D
 var _wetted: Node
 var _drip: GPUParticles3D
@@ -127,14 +125,13 @@ func shut(why := "") -> void:
 func capped() -> bool:
 	return running() and water.capped
 
-## The block likes it, once a day each.
+## The block likes it, once a day each. Saved with the run, or it would pay again after each load (#133).
 func _thank(what: StringName) -> void:
 	var day := day_of(GameState.elapsed)
-	if _pays_day != day:
-		_pays_day = day
-		_paid = {}
-	if not _paid.has(what):
-		_paid[what] = true
+	if GameState.thanked.get("day", -1) != day:
+		GameState.thanked = {"day": day, "for": []}
+	if not GameState.thanked["for"].has(String(what)):
+		GameState.thanked["for"].append(String(what))
 		GameState.add_rep_for(what)
 
 ## Who comes to stand by it: only his own hydrants have people.
