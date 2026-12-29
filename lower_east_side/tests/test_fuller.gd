@@ -8,12 +8,14 @@ const Fuller := preload("res://scripts/world/fuller.gd")
 const Dressing := preload("res://scripts/world/dressing.gd")
 const StreetKit := preload("res://scripts/world/street_kit.gd")
 const Signs := preload("res://scripts/signs.gd")
+const Houses := preload("res://scripts/world/houses.gd")
+const ShopFront := preload("res://scripts/world/shop_front.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 const PARTS: Array[Vector2] = [Vector2(-86, -43), Vector2(-200, -150), Vector2(330, -300)]  # what takes long only in the first
 const NEAR := 80.0  # meters from the middle of a part to what is looked at of it
 const PIECES := ["shirt", "trousers", "sheet", "sheet2", "towel", "socks", "wire", "windowbox", "ac2", "boxfan", "duct", "ductfoot", "ducthead", "ventbox", "hood", "downspout",
 	"spouthead", "rug", "winpoles", "vine", "openwin", "openwin2", "shutwin", "pillow", "aerial", "bigvent", "tubplant", "bigdish", "fruitstand", "vegstand", "rack", "shoetable", "fishbox", "brooms",
-	"bargain", "recordbin", "rugs", "herbs", "luggage", "flowers", "dinette", "junction", "geranium", "snake", "can", "coop", "rooffan", "roofduct", "skylight", "condenser", "pipes", "linepost", "tarstuff", "folding"]
+	"bargain", "recordbin", "rugs", "herbs", "luggage", "flowers", "dinette", "junction", "meterstack", "geranium", "snake", "can", "coop", "rooffan", "roofduct", "skylight", "condenser", "pipes", "linepost", "tarstuff", "folding"]
 
 static func run(t: SceneTree) -> void:
 	for id in PIECES:
@@ -27,6 +29,7 @@ static func run(t: SceneTree) -> void:
 	_walls(t)
 	_kinds(t)
 	_shops(t)
+	_meters(t)
 	t._finished.append(GROUP)
 
 ## Roofs of odd shapes: the wall goes all the way round, and there is no hole between it and the roof.
@@ -312,3 +315,41 @@ static func _shops(t: SceneTree) -> void:
 	t._check(more != null and more.get_size() == Vector2(1024, 1024) and b.facade_material.get_shader_parameter("goods_more") == more, "there are more goods for the shops")
 	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
 	t._check(code.contains("vec4 candles(") and code.contains("trade_light(kind"), "a botanica has its candles, and each trade a light of its own")
+
+## Electric meters by the front doors of the houses: on the pier beside the door, flat on the wall, off
+## every sign, door, tag gate and prompt, and where nobody walks.
+static func _meters(t: SceneTree) -> void:
+	var box := StreetKit.mesh("meterstack").get_aabb()
+	t._check(box.size.x < 0.36 and box.position.z > -0.01 and box.end.z < Fuller.METERS.z and box.size.y > 0.9, "two meters fit the pier beside a door (%s)" % box)
+	var b = t.les().builder
+	var bare := []
+	var fronts: Array = Signs.shop_fronts(b.roads, b.shop_edges, [], b.in_building, [], bare)
+	var spot: Dictionary = bare[bare.size() / 2]  # as if there were a gate to tag, or a job
+	var all: Array = Houses.lay(bare, b.street_samples, [])
+	var d: Node3D = Dressing.new()
+	d.setup(b, fronts + all, [], [spot.xz])
+	var out := {}
+	Fuller._meters(out, all, d)
+	var bad := []
+	for at: Transform3D in out.meterstack[0]:
+		var p := Vector2(at.origin.x, at.origin.z)
+		var n := Vector2(at.basis.z.x, at.basis.z.z)
+		var by_door := false
+		for h in all:
+			var side := Vector2(h.n.y, -h.n.x)
+			if h.xz.distance_to(p) > 9.0 or h.n.dot(n) < 0.9 or absf((p - h.xz).dot(h.n)) > 0.5:
+				continue
+			var off := absf((p - h.xz).dot(side) - h.house.x) - ShopFront.HOUSE.x * 0.5 - box.size.x * 0.5
+			by_door = by_door or off < 0.5
+			if off < 0.0:
+				bad.append(["on a door", p.round()])
+		if not by_door:
+			bad.append(["by no door", p.round()])
+		if at.origin.y + box.end.y > 2.0:
+			bad.append(["up at the signs", p.round()])
+		if fronts.any(func(f): return f.n.dot(n) > 0.9 and absf((p - f.xz).dot(f.n)) < 0.5 and absf((p - f.xz).dot(f.n.orthogonal())) < 2.6):
+			bad.append(["before a shop", p.round()])
+		if not d._off_lines(p + n * Fuller.METERS.z, 0.1) or not d._off_ways(p) or spot.xz.distance_to(p) < 0.7:
+			bad.append(["in the way", p.round()])
+	t._check(out.meterstack[0].size() > 60 and bad.is_empty(), "there are meters by the doors of houses, in nobody's way (%d of %d; %s)" % [out.meterstack[0].size(), all.size(), bad.slice(0, 5)])
+	d.free()

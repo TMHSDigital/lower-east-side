@@ -32,6 +32,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 - The houses all over the neighborhood look lived in, some blocks more than others.
 - Laundry hangs across the yards, on the fire escapes and on poles out of the windows, and bedding airs over the sills. There are drooping cables, flower boxes with vines, fans, big kitchen vents and ducts, downspouts and TV antennas. Some houses are crowded with it, others nearly bare.
+- Electric meters hang by the front doors of many houses.
 - Curtains blow out of open windows, with a room behind them that is dim by day and lamplit at night, and here and there somebody leans on the sill and watches the street.
 - Tall towers, public housing, schools and churches are plainer: no laundry lines and no loose cables there.
 - The roofs have low walls round them, tar paper with patches and puddles, and ducts, skylights, pigeon coops and folding chairs.

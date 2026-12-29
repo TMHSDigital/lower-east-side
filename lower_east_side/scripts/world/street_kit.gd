@@ -62,7 +62,39 @@ static func mesh(of: String) -> Mesh:
 		all.free()
 	if not _meshes.has("room"):
 		_meshes["room"] = _room()
+		if _meshes.has("meters"):
+			_meshes["meterstack"] = _stacked(_meshes["meters"])
 	return _meshes.get(of)
+
+## Two of the four electric meters on their board, one over the other: as wide as the brick pier
+## beside a house's door (facade.gdshader). Made of the same corners, so it takes no file of its own.
+static func _stacked(meters: Mesh) -> Mesh:
+	var a := meters.surface_get_arrays(0)
+	var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var tangents: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var colors: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(at.size()))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0, index.size(), 3):
+		var corners := [index[i], index[i + 1], index[i + 2]]
+		var board: bool = corners.all(func(k): return absf(at[k].x) > 0.52)
+		if not board and not corners.all(func(k): return absf(at[k].x + 0.12) < 0.11):  # the second from the left
+			continue
+		for up: float in [0.0] if board else [0.0, 0.46]:
+			for k: int in corners:
+				st.set_normal(normals[k])
+				st.set_uv(uvs[k])
+				if not tangents.is_empty():
+					st.set_tangent(Plane(tangents[k * 4], tangents[k * 4 + 1], tangents[k * 4 + 2], tangents[k * 4 + 3]))
+				if not colors.is_empty():
+					st.set_color(colors[k])
+				st.add_vertex(at[k] * Vector3(0.31, 1.62, 1.0) if board else at[k] + Vector3(0.12, up, 0))
+	var m := st.commit()
+	m.surface_set_material(0, meters.surface_get_material(0))
+	return m
 
 ## The pane of an open window, a meter wide and high at most, with the room behind it.
 static func _room() -> Mesh:

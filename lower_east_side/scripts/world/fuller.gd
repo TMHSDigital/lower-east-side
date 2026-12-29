@@ -38,7 +38,7 @@ const WIDTH := {"shirt": 0.95, "trousers": 0.5, "sheet": 1.65, "sheet2": 1.4, "t
 const DYES: Array[Color] = [Color(1, 1, 1), Color(0.93, 0.86, 0.68), Color(0.22, 0.38, 0.75), Color(0.62, 0.10, 0.09), Color(0.13, 0.16, 0.30),
 	Color(0.88, 0.62, 0.14), Color(0.20, 0.46, 0.30), Color(0.82, 0.38, 0.45), Color(0.12, 0.12, 0.13), Color(0.9, 0.9, 0.95)]
 ## How far off they are drawn, in meters: less than the 160 to the next tile that may be bare.
-const SEEN := {"wire": 52.0, "socks": 48.0, "geranium": 48.0, "snake": 42.0, "can": 42.0, "hood": 45.0, "ventbox": 45.0, "junction": 35.0, "boxfan": 50.0,
+const SEEN := {"wire": 52.0, "socks": 48.0, "geranium": 48.0, "snake": 42.0, "can": 42.0, "hood": 45.0, "ventbox": 45.0, "junction": 35.0, "meterstack": 40.0, "boxfan": 50.0,
 	"windowbox": 55.0, "ac": 95.0, "ac2": 95.0, "downspout": 75.0, "spouthead": 50.0, "duct": 100.0, "ductfoot": 75.0, "ducthead": 100.0,
 	"coop": 85.0, "roofduct": 85.0, "rooffan": 85.0, "skylight": 80.0, "condenser": 75.0,
 	"vine": 50.0, "openwin": 65.0, "openwin2": 65.0, "shutwin": 60.0, "pillow": 42.0, "leaner0": 60.0, "leaner1": 60.0, "leaner2": 60.0, "leaner3": 60.0,
@@ -50,6 +50,7 @@ const LEANERS := 4  # people in assets/street/leaners.glb
 const OUT := {"GROCERY": ["fruitstand", "vegstand", "flowers"], "DELI": ["flowers", "fruitstand"], "FISH MARKET": ["fishbox", "fishbox"], "99c STORE": ["bargain", "brooms", "luggage"],
 	"DISCOUNT": ["luggage", "bargain", "brooms"], "HARDWARE": ["brooms"], "THRIFT": ["rack", "dinette", "rack"], "SHOE REPAIR": ["shoetable"], "RECORDS": ["recordbin"],
 	"FURNITURE": ["dinette", "rugs"], "BOTANICA": ["herbs", "flowers"]}
+const METERS := Vector3(0.17, 0.80, 0.25)  # half as wide, over the ground, and how far off the wall
 const PASS := 1.4  # meters of sidewalk left between that and what stands along the curb
 const CURTAINS: Array[Color] = [Color(1, 1, 1), Color(0.75, 0.85, 1.0), Color(1.0, 0.55, 0.5), Color(0.7, 1.0, 0.75), Color(1.0, 0.85, 0.45), Color(0.55, 0.5, 0.5)]
 const CABLE := Color(0.05, 0.05, 0.05, 0.0)
@@ -334,11 +335,14 @@ static func boarded(w: Dictionary, bay: int, story: int) -> bool:
 static func jobs(d: Node3D, node: Node3D, tile: Vector2i) -> Array:
 	var mine: Array = d._walls.get(tile, [])
 	var tops: Array = d.get_meta("fuller_roofs", {}).get(tile, [])
-	if mine.is_empty() and tops.is_empty():
+	var doors: Array = d._fronts.get(tile, []).filter(func(f): return f.has("house"))
+	if mine.is_empty() and tops.is_empty() and doors.is_empty():
 		return []
 	var up := {}
 	var out := {}
 	var all: Array = mine.map(func(w): return func(): _one_wall(out, w, d))
+	if not doors.is_empty():
+		all.append(func(): _meters(out, doors, d))
 	for t in tops:
 		all.append(func(): _one_roof(up, t[0], t[1]))
 	all.append(func():
@@ -425,6 +429,27 @@ static func _one_wall(out: Dictionary, w: Dictionary, d: Node3D) -> void:
 		_between(out, w, signs, used, rng)
 		_droop(out, w, near, escapes, rng)
 		_lines(out, w, near, rng, d)
+
+## The electric meters of a house, on the brick pier beside its front door: some have theirs in the
+## cellar. The only thing here that hangs at arm's height, so it lies flat on the wall and is left out
+## wherever somebody walks close by, a door opens or the player has something to do.
+static func _meters(out: Dictionary, houses: Array, d: Node3D) -> void:
+	for f in houses:
+		if hash21(f.xz * 0.53) < 0.25:
+			continue
+		var p := meters_at(f)
+		var before: Vector2 = p + f.n * METERS.z
+		if d._b.in_building(before) or not d._b.in_building(p - f.n * 0.3 + Vector2(f.n.y, -f.n.x) * METERS.x) or not d._b.in_building(p - f.n * 0.3 - Vector2(f.n.y, -f.n.x) * METERS.x):
+			continue  # past the corner of the house, or in the next one
+		if not d._off_doors(p, METERS.x) or not d._off_ways(p) or not d._off_lines(before, 0.1) or not d._clear(before, 0.1):
+			continue
+		if _near(d, "fronts", Rect2(p, Vector2.ZERO).grow(3.0)).any(func(o): return not o.has("house") and o.n.dot(f.n) > 0.9 and absf((p - o.xz).dot(f.n)) < 0.5 and absf((p - o.xz).dot(f.n.orthogonal())) < 2.7):
+			continue  # the next front begins before this one ends, and there is a shop in it
+		_add(out, "meterstack", Transform3D(Basis(Vector3.UP, atan2(f.n.x, f.n.y)), Vector3(p.x, METERS.y, p.y)), Color.WHITE)
+
+## The middle of the pier next to the door, which is at one end of its front.
+static func meters_at(f: Dictionary) -> Vector2:
+	return f.xz + Vector2(f.n.y, -f.n.x) * (2.87 if f.house.x > 0.0 else -3.13) + f.n * 0.02
 
 static func _turn(w: Dictionary) -> Basis:
 	return Basis(Vector3.UP, atan2(w.n.x, w.n.y))
