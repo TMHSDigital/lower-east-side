@@ -169,7 +169,40 @@ static func _titles_make_way(t: SceneTree) -> void:
 		i.free()
 	t.root.size = was
 
+## The map's controls and credit stand on a band of their own, all of it on the screen, where no
+## name is written; and a prompt is away while the game is paused (#140).
+static func _map_lines(t: SceneTree) -> void:
+	var was := t.root.size
+	for screen in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(1720, 720)]:
+		t.root.size = screen
+		var map: CanvasLayer = load("res://scripts/ui/map_screen.gd").new()
+		t.root.add_child(map)
+		map.set_process(false)
+		map._hint.text = map.hint()
+		map.visible = true
+		await t.process_frame
+		await t.process_frame
+		map._keep_clear()
+		var all := Rect2(Vector2.ZERO, Vector2(screen))
+		var band: Rect2 = map.band.get_global_rect()
+		var lines: Array = map.band.get_child(0).get_children()
+		t._check(lines.size() == 2 and all.encloses(band) and lines.all(func(l): return band.encloses(l.get_global_rect())), "the controls and the credit are on the band at %s, and it is on the screen (%s)" % [screen, band])
+		t._check(is_equal_approx(band.size.x, screen.x) and band.size.y < 100.0, "it goes right across and takes little of the map (%s)" % band.size)
+		t._check(lines[0].get_line_count() * lines[0].get_line_height() <= lines[0].size.y + 1.0, "every line of the controls shows (%d)" % lines[0].get_line_count())
+		t._check(map.view.covered.has(band) and map.view.covered.has(map.legend.get_global_rect()) and not band.intersects(map.legend.get_global_rect()), "no name goes under the band or the key, and they keep apart")
+		map.free()
+	t.root.size = was
+	var hud: CanvasLayer = load("res://scripts/hud.gd").new()
+	t.root.add_child(hud)
+	hud.set_prompt("G: Stash $26900")
+	t.paused = true
+	var hidden: bool = not hud.prompt_label.visible
+	t.paused = false
+	t._check(hidden and hud.prompt_label.visible, "a prompt is away while the game is paused, and back after")
+	hud.free()
+
 static func run(t: SceneTree) -> void:
+	await _map_lines(t)
 	for height in [720.0, 900.0]:
 		for with in ["save", "unreadable", "notice"]:
 			var title: CanvasLayer = Title.new()

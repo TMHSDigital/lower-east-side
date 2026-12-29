@@ -417,6 +417,12 @@ func _player_down() -> bool:
 static func heat_text(level: int, cooling: bool) -> String:
 	return HEAT_NAMES[level] + ("  (cooling)" if cooling and level > 0 else "")
 
+## No prompt while the game is paused: nothing in it can be done then, and it would show around the
+## edge of the pause menu (#140).
+func _notification(what: int) -> void:
+	if prompt_label != null and what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED]:
+		prompt_label.visible = what == NOTIFICATION_UNPAUSED
+
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
 

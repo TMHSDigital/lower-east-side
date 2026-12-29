@@ -9,7 +9,7 @@ extends CanvasLayer
 ## the left stick. A left click sets the map waypoint (waypoint.gd) there; a click on the
 ## waypoint clears it. On a controller, A sets or clears it at the cross in the middle.
 ## A small key in the corner names the marks, and the OpenStreetMap credit sits along
-## the bottom (the map is drawn from its data).
+## the bottom (the map is drawn from its data), with the controls on a band of their own.
 
 const Outline := preload("res://scripts/world/outline.gd")
 const MapView := preload("res://scripts/ui/map_view.gd")
@@ -29,6 +29,8 @@ const LEGEND_W := 220.0
 
 var view: MapView
 var legend: Control
+var title: Label
+var band: PanelContainer  # along the bottom, under the controls and the credit
 var _hint: Label
 var _pressing := false
 var _dragged := false
@@ -50,12 +52,28 @@ func _ready() -> void:
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(view)
-	var title := _text(Strings.t("map_title"), 30, Color(1, 0.9, 0.6))
+	title = _text(Strings.t("map_title"), 30, Color(1, 0.9, 0.6))
 	title.position = Vector2(24, 16)
-	_hint = _text("", 15, Color(0.88, 0.86, 0.8))
-	_bottom_left(_hint, -60.0)
-	var credit := _text(Strings.t("map_credit"), 14, Color(0.75, 0.73, 0.68))
-	_bottom_left(credit, -34.0)
+	band = PanelContainer.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	band.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(MapView.PAPER, 0.94)
+	back.border_color = Color(0.85, 0.8, 0.68, 0.5)
+	back.border_width_top = 1
+	back.content_margin_left = 24
+	back.content_margin_right = 24
+	back.content_margin_top = 8
+	back.content_margin_bottom = 10
+	band.add_theme_stylebox_override("panel", back)
+	add_child(band)
+	var lines := VBoxContainer.new()
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.add_child(lines)
+	_hint = _text("", 15, Color(0.88, 0.86, 0.8), lines)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # on two lines in a narrow window
+	_text(Strings.t("map_credit"), 14, Color(0.75, 0.73, 0.68), lines)
 	view.crosshair = true
 	legend = Legend.new()
 	legend.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -66,14 +84,7 @@ func _ready() -> void:
 	add_child(legend)
 	visible = false
 
-func _bottom_left(l: Label, top: float) -> void:
-	l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	l.offset_left = 24
-	l.offset_right = 1200
-	l.offset_top = top
-	l.offset_bottom = top + 24
-
-func _text(s: String, font_size: int, col: Color) -> Label:
+func _text(s: String, font_size: int, col: Color, on: Node = self) -> Label:
 	var l := Label.new()
 	l.text = s
 	l.add_theme_font_size_override("font_size", font_size)
@@ -81,7 +92,7 @@ func _text(s: String, font_size: int, col: Color) -> Label:
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 5)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
+	on.add_child(l)
 	return l
 
 ## Hands the map what it draws (see map_view.gd's setup).
@@ -105,6 +116,7 @@ func open() -> bool:
 	_pressing = false
 	_hint.text = hint()
 	get_tree().paused = true
+	_keep_clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	view.queue_redraw()
 	return true
@@ -213,8 +225,13 @@ func _process(delta: float) -> void:
 	var trig := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
 	if absf(trig) > 0.2:
 		zoom_at(trig * 3.0 * delta, view.size * 0.5)
+	_keep_clear()
 	view.queue_redraw()
 	legend.queue_redraw()
+
+## No name on the map runs in under the heading, the key or the band.
+func _keep_clear() -> void:
+	view.covered.assign([title, legend, band].map(func(c: Control) -> Rect2: return c.get_global_rect()))
 
 ## The key: each mark the map uses, with its name.
 class Legend extends Control:

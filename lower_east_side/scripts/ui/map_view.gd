@@ -447,7 +447,7 @@ func _draw() -> void:
 ## The marks, labels, waypoint and player, in view pixels.
 func _draw_marks(pulse: float) -> void:
 	var font := get_theme_default_font()
-	_taken.clear()
+	_taken.assign(covered)
 	var names: Array = []  # [at, text, colour], your businesses first, then contacts, the rest
 	for p in protection():
 		_mark("protect", world_to_view(p.at), 12.0)
@@ -500,6 +500,7 @@ func _mark(kind: String, at: Vector2, s: float, pulse := 0.0) -> void:
 	draw_mark(self, kind, at, s, pulse)
 	_taken.append(Rect2(at - Vector2(s, s) * 0.5, Vector2(s, s)))
 
+var covered: Array[Rect2] = []  # what stands on the map (map_screen.gd): no name goes under it
 var _taken: Array[Rect2] = []  # the marks and names drawn so far this frame
 
 ## A name beside a mark, unless it would run into a mark or a name already drawn (busy
