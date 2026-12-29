@@ -1,7 +1,7 @@
 extends RefCounted
-## The block with fuller walls, roofs and shops (scripts/world/fuller.gd): a low wall round every flat
-## roof and nothing floating or hanging over it, and on the walls nothing in the way of a sign, a gate
-## to tag, a lit window or anybody on the street.
+## The city's walls, roofs and shops (scripts/world/fuller.gd): a low wall round every flat roof and
+## nothing floating or hanging over it, and on the walls nothing in the way of a sign, a gate to tag, a
+## lit window or anybody on the street. The walls are looked at in some parts of the city (PARTS).
 
 const GROUP := "fuller"
 const Fuller := preload("res://scripts/world/fuller.gd")
@@ -9,6 +9,8 @@ const Dressing := preload("res://scripts/world/dressing.gd")
 const StreetKit := preload("res://scripts/world/street_kit.gd")
 const Signs := preload("res://scripts/signs.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
+const PARTS: Array[Vector2] = [Vector2(-86, -43), Vector2(-200, -150), Vector2(330, -300)]  # what takes long only in the first
+const NEAR := 80.0  # meters from the middle of a part to what is looked at of it
 const PIECES := ["shirt", "trousers", "sheet", "sheet2", "towel", "socks", "wire", "windowbox", "ac2", "boxfan", "duct", "ductfoot", "ducthead", "ventbox", "hood", "downspout",
 	"spouthead", "rug", "winpoles", "vine", "openwin", "openwin2", "shutwin", "pillow", "aerial", "bigvent", "tubplant", "bigdish", "fruitstand", "vegstand", "rack", "shoetable", "fishbox", "brooms",
 	"bargain", "recordbin", "rugs", "herbs", "luggage", "flowers", "dinette", "junction", "geranium", "snake", "can", "coop", "rooffan", "roofduct", "skylight", "condenser", "pipes", "linepost", "tarstuff", "folding"]
@@ -23,6 +25,7 @@ static func run(t: SceneTree) -> void:
 	_tops(t)
 	_roofs(t)
 	_walls(t)
+	_kinds(t)
 	_shops(t)
 	t._finished.append(GROUP)
 
@@ -44,22 +47,31 @@ static func _tops(t: SceneTree) -> void:
 
 static func _roofs(t: SceneTree) -> void:
 	var b = t.les().builder
+	var by := {}  # the roofs by squares, to find them
+	for r in b.full_roofs:
+		for c in Fuller._squares(Fuller.box_of(r.pts)):
+			by.get_or_add(c, []).append(r)
+	var near := func(p: Vector2) -> Array: return by.get(Vector2i((p / Fuller.SQUARE).floor()), [])
 	var low := 0
+	var walls := 0
 	for w in b.upper_walls:
-		if w.has("full") and w.h <= Fuller.HIGHEST:
+		if w.h >= Fuller.LOWEST and w.h <= Fuller.HIGHEST and w.l > 2.5:
+			walls += 1
 			var mid: Vector2 = w.a + w.along * w.l * 0.5 - w.n * 0.8
-			low += 0 if b.full_roofs.any(func(r): return is_equal_approx(r.y, w.h - Fuller.DEEP) and Fuller.clear(mid, 0.0, r.pts)) else 1
-	t._check(b.full_roofs.size() >= 12 and low <= 2, "every house of the block has a wall round its roof (%d, %d walls without)" % [b.full_roofs.size(), low])
+			low += 0 if near.call(mid).any(func(r): return is_equal_approx(r.y, w.h - Fuller.DEEP) and Fuller.clear(mid, 0.0, r.pts)) else 1
+	t._check(b.full_roofs.size() >= 1500 and low < walls * 0.03, "the houses of the city have a wall round their roofs (%d, %d walls of %d without)" % [b.full_roofs.size(), low, walls])
 	var out := []
 	for r in b.roof_things + b.tanks:
 		var p := Vector2(r.p.x, r.p.z)
-		for f in b.full_roofs:
-			if Geometry2D.is_point_in_polygon(p, f.pts) and r.p.y > f.y + 0.01 and r.p.y < f.y + 1.2:
+		for f in near.call(p):
+			# Where the map has a house in another, it stands on the higher one.
+			if Geometry2D.is_point_in_polygon(p, f.pts) and r.p.y > f.y + 0.01 and r.p.y < f.y + 1.2 and not near.call(p).any(func(o): return absf(o.y - r.p.y) < 0.01 and Geometry2D.is_point_in_polygon(p, o.pts)):
 				out.append(r)
-	t._check(out.is_empty(), "what was on the roofs stands on them still (%s)" % [out.slice(0, 3)])
+	t._check(out.is_empty(), "what was on the roofs stands on them still (%d: %s)" % [out.size(), out.slice(0, 3)])
 	var bad := []
 	var kinds := {}
-	for r in b.full_roofs:
+	for i in range(0, b.full_roofs.size(), 9):
+		var r: Dictionary = b.full_roofs[i]
 		var had := {}
 		Fuller._one_roof(had, r, 1)
 		for kind in had:
@@ -83,7 +95,7 @@ static func _sum(tris: PackedVector2Array) -> float:
 
 static func _walls(t: SceneTree) -> void:
 	var b = t.les().builder
-	var mid := Vector2(-86, -43)
+	var mid := PARTS[0]
 	# As main.gd has the shops, near enough.
 	var fronts: Array = Signs.shop_fronts(b.roads, b.shop_edges, [], b.in_building)
 	var d: Node3D = Dressing.new()
@@ -91,6 +103,7 @@ static func _walls(t: SceneTree) -> void:
 	t.root.add_child(d)
 	d.set_process(false)
 	d.finish(mid)
+	Fuller._sorted(d)
 	var kinds := {}
 	var low := []
 	var road := []
@@ -105,10 +118,15 @@ static func _walls(t: SceneTree) -> void:
 			var p := Vector2(at.origin.x, at.origin.z)
 			# Two houses on Essex stand past the curb line of the map themselves: what sits in their
 			# windows cannot do better, but nothing may reach out from them.
-			var flat: bool = b.upper_walls.any(func(w): return w.has("full") and absf((p - w.a).dot(w.n)) < 0.1 and (p - w.a).dot(w.along) > 0.0 and (p - w.a).dot(w.along) < w.l)
-			if b.ground.to_curb(p) > 0.0 and not flat:
+			if b.ground.to_curb(p) <= 0.0 or b.in_building(p):
+				continue
+			var by := Rect2(p, Vector2.ZERO).grow(1.0)
+			var flat: bool = Fuller._near_walls(d, by).any(func(w): return absf((p - w.a).dot(w.n)) < 0.3 and (p - w.a).dot(w.along) > 0.0 and (p - w.a).dot(w.along) < w.l)
+			# Nor what is on a fire escape there.
+			var on_escape: bool = Fuller._near(d, "escapes", by.grow(3.0)).any(func(e): return e.p.distance_to(p) < e.w * 0.5 + 1.3)
+			if not flat and not on_escape:
 				road.append([kind, p.round()])
-	t._check(kinds.size() >= 14, "the walls of the block have all sorts on them (%s)" % [kinds])
+	t._check(kinds.size() >= 14, "the walls of the city have all sorts on them (%s)" % [kinds])
 	t._check(low.is_empty(), "all of it over the signs, the doors, the gates and everybody's head (%s)" % [low.slice(0, 5)])
 	t._check(road.is_empty(), "and none hangs out over the roadway (%s)" % [road.slice(0, 5)])
 	t._check(d.find_children("Up_*", "StaticBody3D", true, false).is_empty(), "nor is any of it solid")
@@ -122,7 +140,7 @@ static func _walls(t: SceneTree) -> void:
 					over.append([kind, at.origin])
 	t._check(over.is_empty(), "nothing hangs over a sign (%s)" % [over.slice(0, 5)])
 	_windows(t, b, d)
-	_uneven(t, b, d)
+	_uneven(t, b)
 	_sidewalk(t, b, d, fronts)
 	# In the windows, as the shader has them.
 	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
@@ -130,7 +148,7 @@ static func _walls(t: SceneTree) -> void:
 	t._check(code.contains("float home = hash(vec2(bay * 5.7, fl * 1.9) + seed * 110.0);") and code.contains("home < 0.27") and code.contains("float r = hash(vec2(bay, fl) + seed * 170.0);") and code.contains("r > 0.94"), "and lights and boards up the same ones")
 	var dark := 0
 	var all := 0
-	for w in b.upper_walls.filter(func(o): return o.has("full")):
+	for w in _of(b.upper_walls, mid, NEAR):
 		var win := Fuller.windows(w)
 		for kind in ["ac", "ac2", "boxfan"]:
 			for mi: MultiMeshInstance3D in d.find_children("Up_%s_*" % kind, "MultiMeshInstance3D", true, false):
@@ -141,6 +159,14 @@ static func _walls(t: SceneTree) -> void:
 						all += 1
 						dark += 0 if Fuller.lit(w, int(x / win.wide), int(at.origin.y / 3.3)) else 1
 	t._check(all > 40 and dark == all, "no machine stands in a window with the light on (%d of %d)" % [all - dark, all])
+	# What is left behind goes little by little.
+	d.finish(mid + Vector2(900, 0))
+	var there := d._gone.reduce(func(n, tile): return n + tile.get_child_count(), 0) as int
+	d._clear_away()
+	var after := d._gone.reduce(func(n, tile): return n + tile.get_child_count(), 0) as int
+	for i in there:
+		d._clear_away()
+	t._check(there > 500 and there - after == Dressing.AWAY and d._gone.is_empty(), "the tiles left behind are taken down a few things at a time (%d, %d after a frame)" % [there, after])
 	d.free()
 
 	# A yard between two houses: lines over it from wall to wall, and none through a house.
@@ -149,7 +175,7 @@ static func _walls(t: SceneTree) -> void:
 	var through := 0
 	d = Dressing.new()
 	d.setup(b, [], [])
-	for w in near.filter(func(o): return o.has("full")):
+	for w in _of(near, mid, NEAR):
 		var had := {}
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5
@@ -173,7 +199,7 @@ static func _windows(t: SceneTree, b, d: Node3D) -> void:
 	var all := []
 	for kind in places:
 		for p: Vector3 in places[kind]:
-			if Fuller.has(Vector2(p.x, p.z)):
+			if Vector2(p.x, p.z).distance_to(PARTS[0]) < NEAR:
 				all.append([kind, p])
 	for i in all.size():
 		for j in range(i + 1, all.size()):
@@ -181,18 +207,79 @@ static func _windows(t: SceneTree, b, d: Node3D) -> void:
 				twice.append([all[i], all[j][0]])
 	t._check(all.size() > 150 and twice.is_empty(), "one thing to a window (%d; %s)" % [all.size(), twice.slice(0, 4)])
 	var cooled := 0
-	for w in b.upper_walls.filter(func(o): return o.has("full")):
+	var walls := _of(b.upper_walls, PARTS[0], NEAR)
+	for w in walls:
 		cooled += w.get("cooled", {}).size()
 	var there := 0
 	for name in ["Coolers*", "Dishes*"]:
 		for mi: MultiMeshInstance3D in d.find_children(name, "MultiMeshInstance3D", true, false):
-			there += mi.get_meta("at").filter(func(at): return b.upper_walls.any(func(w): return w.has("full") and absf((Vector2(at.origin.x, at.origin.z) - w.a).dot(w.n)) < 0.02 and (Vector2(at.origin.x, at.origin.z) - w.a).dot(w.along) > 0.0 and (Vector2(at.origin.x, at.origin.z) - w.a).dot(w.along) < w.l + 0.02)).size()
+			there += mi.get_meta("at").filter(func(at): return walls.any(func(w): return absf((Vector2(at.origin.x, at.origin.z) - w.a).dot(w.n)) < 0.02 and (Vector2(at.origin.x, at.origin.z) - w.a).dot(w.along) > 0.0 and (Vector2(at.origin.x, at.origin.z) - w.a).dot(w.along) < w.l + 0.02)).size()
 	t._check(cooled > 40 and there >= cooled, "the air conditioners toward the street are all still there (%d picked, %d hung)" % [cooled, there])
 
-## Some houses are crowded and some nearly bare.
-static func _uneven(t: SceneTree, b, _d: Node3D) -> void:
-	var lives: Array = b.upper_walls.filter(func(o): return o.has("full")).map(func(w): return Fuller.life(w))
+## The walls within `far` meters of p.
+static func _of(walls: Array, p: Vector2, far: float) -> Array:
+	return walls.filter(func(w): return (w.a + w.along * w.l * 0.5).distance_to(p) < far)
+
+## Some houses are crowded and some nearly bare, and so are some blocks.
+static func _uneven(t: SceneTree, b) -> void:
+	var lives: Array = b.full_roofs.map(func(r): return Fuller.life(r))
 	t._check(lives.any(func(l): return l < 0.2) and lives.any(func(l): return l > 1.2), "houses differ in how much hangs out of them (%.2f to %.2f)" % [lives.min(), lives.max()])
+	var blocks := {}
+	for i in lives.size():
+		blocks.get_or_add(Vector2i((b.full_roofs[i].pts[0] / 100.0).floor()), []).append(lives[i])
+	var means: Array = blocks.values().filter(func(l): return l.size() >= 8).map(func(l): return l.reduce(func(x, y): return x + y) / l.size())
+	means.sort()
+	t._check(means.size() > 20 and means[int(means.size() * 0.9)] > means[int(means.size() * 0.1)] * 1.4, "and blocks from one another (%.2f to %.2f)" % [means[int(means.size() * 0.1)], means[int(means.size() * 0.9)]])
+
+## In several parts of the city: no wash and no cable on a tower or a school, no cable across a window, and
+## a room behind every open one.
+static func _kinds(t: SceneTree) -> void:
+	var b = t.les().builder
+	var d: Node3D = Dressing.new()
+	d.setup(b, Signs.shop_fronts(b.roads, b.shop_edges, [], b.in_building), [])
+	var walls := []
+	for p in PARTS:
+		walls.append_array(_of(b.upper_walls, p, NEAR))
+	for what in [Fuller.TOWER, Fuller.CIVIC]:  # wherever they are
+		walls.append_array(b.upper_walls.filter(func(w): return w.house.what == what).slice(0, 120))
+	var count := [0, 0, 0]
+	var wrong := []
+	var across := []
+	var holes := []
+	var cables := 0
+	for w in walls:
+		var out := {}
+		Fuller._one_wall(out, w, d)
+		var what: int = w.house.what
+		count[what] += 1
+		if what != Fuller.TENEMENT:
+			for kind in out:
+				if kind in ["sheet", "winpoles", "junction"] or what == Fuller.CIVIC and kind in ["windowbox", "rug", "leaner0", "leaner1", "leaner2", "leaner3", "openwin", "openwin2", "shutwin"]:
+					wrong.append([kind, w.a.round()])
+		var rooms: Array = out.get("room", [[]])[0]
+		for kind in ["openwin", "openwin2", "shutwin"]:
+			for at: Transform3D in out.get(kind, [[]])[0]:
+				if not rooms.any(func(r): return r.origin.distance_to(at.origin) < 0.3):
+					holes.append(at.origin.round())
+		var win := Fuller.windows(w)
+		if out.has("wire"):
+			for i in out.wire[0].size():
+				var at: Transform3D = out.wire[0][i]
+				var to: Vector2 = Vector2(at.origin.x, at.origin.z) - w.a
+				if out.wire[1][i] != Fuller.CABLE or to.dot(w.n) > 0.25:  # a clothesline, or what goes to another house
+					continue
+				cables += 1
+				for k in 5:  # along the piece
+					var q: Vector3 = at * Vector3(k * 0.25 - 0.5, 0, 0)
+					var x: float = (Vector2(q.x, q.z) - w.a).dot(w.along)
+					var y := fposmod(q.y, Fuller.FLOOR)
+					if q.y > Fuller.FLOOR and x > 0.0 and x < w.l and absf(fposmod(x, win.wide) - win.wide * 0.5) < win.half - 0.02 and y > 0.95 and y < 2.6:
+						across.append(q.round())
+						break
+	d.free()
+	t._check(count.min() >= 40 and wrong.is_empty(), "no wash and no cables on a tower or a school (%s walls; %s)" % [count, wrong.slice(0, 5)])
+	t._check(cables > 100 and across.is_empty(), "no cable runs across a window (%d pieces, %d do: %s)" % [cables, across.size(), across.slice(0, 4)])
+	t._check(holes.is_empty(), "there is a room behind every open window (%s)" % [holes.slice(0, 4)])
 
 ## What the shops put out is against the wall and leaves everybody room.
 static func _sidewalk(t: SceneTree, b, d: Node3D, fronts: Array) -> void:
@@ -222,23 +309,6 @@ static func _sidewalk(t: SceneTree, b, d: Node3D, fronts: Array) -> void:
 static func _shops(t: SceneTree) -> void:
 	var b = t.les().builder
 	var more: Texture2D = load("res://assets/tex/shop_goods2.webp")
-	t._check(more != null and more.get_size() == Vector2(1024, 1024) and b.facade_material.get_shader_parameter("goods_more") == more, "there are more goods for the shops of the block")
-	var plain := 0
-	var marked := 0
-	var off := []
-	for tile in b.tiles:
-		var mi: MeshInstance3D = b.tiles[tile].get_node_or_null("Buildings")
-		if mi == null:
-			continue
-		var a := mi.mesh.surface_get_arrays(0)
-		for i in range(0, a[Mesh.ARRAY_COLOR].size(), 3):
-			if a[Mesh.ARRAY_COLOR][i].a > 0.75:
-				plain += 1
-				continue
-			marked += 1
-			var p: Vector3 = a[Mesh.ARRAY_VERTEX][i]
-			if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), PackedVector2Array(Fuller.BLOCK)):
-				off.append(p.round())
+	t._check(more != null and more.get_size() == Vector2(1024, 1024) and b.facade_material.get_shader_parameter("goods_more") == more, "there are more goods for the shops")
 	var code := FileAccess.get_file_as_string("res://shaders/facade.gdshader")
 	t._check(code.contains("vec4 candles(") and code.contains("trade_light(kind"), "a botanica has its candles, and each trade a light of its own")
-	t._check(marked > 200 and plain > marked * 20 and off.is_empty(), "only the houses of the block are drawn that way (%d triangles, %d not)" % [marked, plain])

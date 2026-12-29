@@ -28,12 +28,14 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 
 ### Buildings
 
-- The block between Ludlow and Essex, from Rivington to Delancey, is the first with fuller houses.
+- The houses all over the neighborhood look lived in, some blocks more than others.
 - Laundry hangs across the yards, on the fire escapes and on poles out of the windows, and bedding airs over the sills. There are drooping cables, flower boxes with vines, fans, big kitchen vents and ducts, downspouts and TV antennas. Some houses are crowded with it, others nearly bare.
-- Curtains blow out of open windows, and here and there somebody leans on the sill and watches the street.
+- Curtains blow out of open windows, with a room behind them that is dim by day and lamplit at night, and here and there somebody leans on the sill and watches the street.
+- Tall towers, public housing, schools and churches are plainer: no laundry lines and no loose cables there.
 - The roofs have low walls round them, tar paper with patches and puddles, and ducts, skylights, pigeon coops and folding chairs.
 - The shops have paint, floors and lamps of their own, more shelves, and goods that go with the sign: bread and cakes at the bakery, jars at the candy store, fish on hooks, clothes on a rail, rows of candles at the botanica. Each trade has its own light, so you can tell them apart from across the street.
 - Some shops put goods out on the sidewalk where there is room: a fruit stand, a table of shoes, a bin of records, brooms and luggage.
+- Graffiti no longer stops halfway at the edge of a house, and the roof no longer cuts through the top row of windows.
 
 ### Names
 

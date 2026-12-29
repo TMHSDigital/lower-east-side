@@ -149,7 +149,7 @@ static func _gates(t: SceneTree, b, fronts: Array, bare: Array) -> void:
 	var odd := bare.filter(func(f): return told.call(f.xz) & Signs.SHUT == 0)
 	t._check(odd.size() <= bare.size() * 0.02, "a store without a shop has its gate down (%d of %d haven't)" % [odd.size(), bare.size()])
 	# A name painted on a gate and a big piece of graffiti on the same one can't be read, either of them.
-	t._check(code.contains("EMPTY = %d" % Signs.EMPTY) and code.contains("bool named = down && empty;") and code.contains("if (r < 0.55 && !named) {") and Signs.NAMED < Signs.OPEN, "the wall keeps big pieces off the gates that are named")
+	t._check(code.contains("EMPTY = %d" % Signs.EMPTY) and code.contains("bool named = down && empty;") and code.contains("if (r < 0.55 && !named ") and Signs.NAMED < Signs.OPEN, "the wall keeps big pieces off the gates that are named")
 	var named := func(p: Vector2) -> bool: return told.call(p) < Signs.OPEN and told.call(p) & Signs.NAMED == Signs.NAMED
 	var painted := fronts.filter(func(f): return f.shut and f.look.how == "paint")
 	var plain := bare + fronts.filter(func(f): return f.shut and f.look.how != "paint")

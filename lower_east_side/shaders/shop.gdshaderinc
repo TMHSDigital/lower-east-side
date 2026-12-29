@@ -82,7 +82,7 @@ vec4 goods(int kind, float a, float y, float size, float seed, float px) {
 	float edge = 0.5 * exp2(lod) / 128.0;  // not into the next picture
 #ifdef MORE_GOODS
 	float row = more_row(kind);
-	if (MORE_GOODS && row >= 0.0) {
+	if (row >= 0.0) {
 		// A shop has nine of what there is for its kind, and the next one others.
 		float all = kind == 17 ? 24.0 : 16.0;
 		float it = mod(floor(SHOP_OWN * all) + floor(three * 8.999) * (kind == 17 ? 5.0 : 3.0), all);

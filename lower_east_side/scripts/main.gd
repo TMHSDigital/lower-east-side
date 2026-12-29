@@ -990,7 +990,7 @@ func begin_play() -> void:
 	_tiles.watch(_player)
 	dressing.player = _player
 	knocks.player = _player
-	dressing.finish(Vector2(_player.global_position.x, _player.global_position.z))  # behind the cut from the menus
+	dressing.arrive(Vector2(_player.global_position.x, _player.global_position.z))  # behind the cut from the menus
 	if title != null:
 		title.dismiss()
 		title = null

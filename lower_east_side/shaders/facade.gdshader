@@ -4,8 +4,7 @@ render_mode cull_disabled;
 // each wall, cornices, storefronts with rooms behind the glass, roll-down gates and graffiti.
 // city_builder.gd gives every wall its measures: UV = (meters along the wall, its length),
 // UV2 = (the building's height, a number of its own from 0 to 1). The storefronts go by a grid of
-// 6 m along the world's axes instead, which signs.gd and graffiti.gd share. COLOR's alpha is under 1 on
-// the houses of world/fuller.gd, which have tar paper on their roofs and shops that differ more.
+// 6 m along the world's axes instead, which signs.gd and graffiti.gd share.
 
 uniform sampler2D brick_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D brick_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -21,7 +20,6 @@ uniform float night = 0.0;  // 0 by day, 1 at night (day_night.gd): lights some 
 
 varying vec3 wpos;
 varying vec3 wnrm;
-varying flat float fuller;  // 1 on those houses, or 0
 varying flat vec4 wall_of;  // wall length, height, seed, 1 or -1: the way UV.x runs along the storefronts
 
 // Hash without sin(): the sin() version loses precision on GPUs and turns tiny
@@ -64,7 +62,6 @@ uniform vec2 open_shops[5];  // where main.gd put doors to shops (catalog/shops.
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	fuller = step(COLOR.a, 0.75);
 	wall_of = vec4(abs(UV.y), UV2.x, UV2.y, UV.y < 0.0 ? -1.0 : 1.0);
 }
 
@@ -83,7 +80,7 @@ vec4 spray(float n, vec2 at) {
 // floor move with parallax instead of being painted flat on the pane.
 // Which shop of its street this is, for more goods in some and not the same as next door.
 #define SHOP_OWN hash(vec2(floor(dot(wpos.xz, normalize(vec2(-wnrm.z, wnrm.x))) / 6.0) * 1.7, wall_of.z * 60.0 + 77.0))
-#define MORE_GOODS (fuller > 0.5)
+#define MORE_GOODS
 #include "res://shaders/shop.gdshaderinc"
 #include "res://shaders/shop_people.gdshaderinc"
 
@@ -175,8 +172,8 @@ vec4 candles(float x, float y, float own, float px, out float flame) {
 	return vec4(mix(c * (0.8 + 0.9 * smoothstep(0.0, 0.25, y)), vec3(0.62, 0.56, 0.42), label * 0.8), in_);
 }
 
-// The light in a shop of the houses of world/fuller.gd, by its trade: cold tubes over fish and drugs,
-// bulbs over bread and shoes, pink at the nail salon. Its own shade and strength on top of that.
+// The light in a shop, by its trade: cold tubes over fish and drugs, bulbs over bread and shoes, pink
+// at the nail salon. Its own shade and strength on top of that.
 vec3 trade_light(int kind, float own, float own2) {
 	vec3 c = kind == 16 || kind == 18 || kind == 5 || kind == 27 ? vec3(0.78, 1.0, 1.06) : kind == 1 || kind == 11 || kind == 3 ? vec3(0.95, 1.05, 0.92)
 		: kind == 13 || kind == 22 ? vec3(0.80, 1.10, 0.74) : kind == 10 || kind == 12 || kind == 15 || kind == 4 ? vec3(1.25, 0.86, 0.48) : kind == 24 ? vec3(1.20, 0.78, 0.92)
@@ -203,13 +200,12 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	vec3 p = vec3(fract(u / 6.0) * 6.0, v, 0.0);
 	vec3 room = shop_room(kind);
 	int laid = kind;  // the floor
-	if (fuller > 0.5) {  // every shop its own paint, floor and depth
-		float own = hash(vec2(cell * 1.3, seed * 60.0 + 5.0));
-		vec3 paint = own < 0.16 ? vec3(0.62, 0.56, 0.42) : own < 0.32 ? vec3(0.42, 0.55, 0.47) : own < 0.46 ? vec3(0.45, 0.52, 0.60)
-			: own < 0.58 ? vec3(0.62, 0.45, 0.40) : own < 0.72 ? vec3(0.44, 0.30, 0.19) : own < 0.86 ? vec3(0.60, 0.59, 0.55) : vec3(0.60, 0.52, 0.28);
-		room = mix(room, to_lin(paint) * 0.8, cooks(kind) ? 0.35 : 0.8);
-		laid = kind + 30 * int(own * 37.0);
-	}
+	// Every shop its own paint, floor and depth.
+	float whose = hash(vec2(cell * 1.3, seed * 60.0 + 5.0));
+	vec3 paint = whose < 0.16 ? vec3(0.62, 0.56, 0.42) : whose < 0.32 ? vec3(0.42, 0.55, 0.47) : whose < 0.46 ? vec3(0.45, 0.52, 0.60)
+		: whose < 0.58 ? vec3(0.62, 0.45, 0.40) : whose < 0.72 ? vec3(0.44, 0.30, 0.19) : whose < 0.86 ? vec3(0.60, 0.59, 0.55) : vec3(0.60, 0.52, 0.28);
+	room = mix(room, to_lin(paint) * 0.8, cooks(kind) ? 0.35 : 0.8);
+	laid = kind + 30 * int(whose * 37.0);
 	// The ledge behind the glass that the goods stand on comes first: what it hides need not be drawn.
 	float ledge = y0 + 0.24;
 	const float deep = 0.62;
@@ -275,7 +271,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 		}
 	}
 	// Shelves in the middle of the shop, behind the counter, lower than one's eyes.
-	if (fuller > 0.5 && room_seen && has_shelves(kind) && depth > 4.6) {
+	if (room_seen && has_shelves(kind) && depth > 4.6) {
 		vec3 n;
 		vec3 half_ = vec3(0.42, 0.68, (depth - 4.3) * 0.5);
 		vec3 mid = vec3(left + 1.1, ground + 0.68, 3.4 + half_.z);
@@ -341,7 +337,7 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 	// The window itself: two rows of goods on a ledge behind the glass, dearest to the front.
 	float big = kind == 3 ? 1.25 : kind == 9 ? 1.05 : kind == 6 ? 0.5 : goods_size(kind) * 1.25;
 	float full = cooks(kind) ? 0.75 : 1.0;
-	if (shows && fuller > 0.5) {
+	if (shows) {
 		// Three steps of them, up to one's chest, under a cloth or bare: the same things side by side.
 		float own = hash(vec2(cell * 2.3, seed * 60.0 + 9.0));
 		vec3 cover = own < 0.25 ? vec3(0.42, 0.03, 0.025) : own < 0.4 ? vec3(0.04, 0.22, 0.08) : own < 0.6 ? vec3(0.50, 0.47, 0.40) : own < 0.75 ? vec3(0.03, 0.09, 0.30) : own < 0.88 ? vec3(0.50, 0.33, 0.05) : room;
@@ -383,13 +379,11 @@ vec3 shop_interior(int kind, float u, float v, vec3 dw, vec2 t, vec2 n2, float s
 			}
 		}
 	}
-	if (fuller > 0.5) {
-		vec3 g3 = p + d * (0.34 / d.z);
-		vec4 g = hung(kind, g3.x, y1 + 0.02 - g3.y, cell + seed * 9.0, px);
-		if (abs(g3.x - door.x) > door.y + 0.1 && g3.x > x0 + 0.1 && g3.x < x1 - 0.1) {
-			c = mix(c, g.rgb, g.a);
-			h.y = mix(h.y, y1, g.a);
-		}
+	vec3 g3 = p + d * (0.34 / d.z);
+	vec4 g = hung(kind, g3.x, y1 + 0.02 - g3.y, cell + seed * 9.0, px);
+	if (abs(g3.x - door.x) > door.y + 0.1 && g3.x > x0 + 0.1 && g3.x < x1 - 0.1) {
+		c = mix(c, g.rgb, g.a);
+		h.y = mix(h.y, y1, g.a);
 	}
 	// Light: dimmer low down.
 	c *= mix(0.62, 1.0, smoothstep(ground, y1, h.y));
@@ -575,15 +569,10 @@ void fragment() {
 	float tall = wall_of.y;
 	float seed = wall_of.z;
 	float fw = max(length(fwidth(wpos)) * 0.6, 0.0005);
-	if (abs(wnrm.y) > 0.6 && fuller > 0.5) {
+	if (abs(wnrm.y) > 0.6) {
 		ALBEDO = tar_roof(UV, seed, wpos.y > tall - 0.1, fw, ROUGHNESS);
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		SPECULAR = 0.35;
-	} else if (abs(wnrm.y) > 0.6) {
-		// Flat tar roofs, patched and ponding.
-		float n = vnoise(wpos.xz * 0.35) * 0.6 + vnoise(wpos.xz * 1.7) * 0.4;
-		ALBEDO = mix(vec3(0.035), vec3(0.09, 0.088, 0.085), n) * mix(0.8, 1.6, step(0.7, hash(floor(wpos.xz / 4.0) + seed)));
-		ROUGHNESS = 0.95;
 	} else {
 		float seed2 = hash(vec2(seed * 91.0, 4.2));
 		float seed3 = hash(vec2(seed * 57.0, 8.8));
@@ -625,6 +614,7 @@ void fragment() {
 		soot *= mix(0.6, 1.25, seed2);
 		soot += 0.45 * smoothstep(tall - 3.0, tall - 0.6, v) * smoothstep(0.3, 0.7, streaks);
 
+		bool corniced = tall < 34.0 && tall > 9.0 && seed3 < 0.75;
 		if (fl < 0.5 && v > 0.0) {
 			// Ground floor storefronts: glass or a gate, a sign band, a kick plate.
 			float fx6 = fract(u / 6.0);
@@ -685,7 +675,9 @@ void fragment() {
 						vec4 g = vec4(0.0);
 						float wide = mix(2.6, 4.4, hash(vec2(id6, 6.6)));
 						vec2 at = vec2(((fx6 - 0.53) * 6.0) / wide + 0.5, (1.35 - v) / wide + 0.5);
-						if (r < 0.55 && !named) {
+						// Nobody paints half a piece: only where all of it is on this house's wall.
+						float lo = (wall_of.w > 0.0 ? u - UV.x : u - len + UV.x) - id6 * 6.0 - 3.18;
+						if (r < 0.55 && !named && lo < -0.42 * wide && lo + len > 0.42 * wide) {
 							g = spray(floor(r / 0.55 * 8.0), at);
 						}
 						vec4 tag = spray(8.0 + floor(hash(vec2(id6, seed + 7.0)) * 8.0), vec2((fx6 - 0.1) * 6.0 / 2.6 - hash(vec2(id6, 3.0)), (2.3 - v) / 2.6));
@@ -713,7 +705,7 @@ void fragment() {
 							kind = 1 + int(hash(vec2(id6, seed + 41.0)) * 23.99);
 						}
 						vec3 inside = shop_interior(kind, u, v, look, t, n2, seed, floor_h, fw, eye, vec2(door.x - cell0, door.y), empty ? -1.0 : float(lit));
-						vec3 light = fuller > 0.5 ? trade_light(kind, hash(vec2(id6, seed * 60.0 + 15.0)), hash(vec2(id6, seed + 19.0))) : shop_lamps(kind);
+						vec3 light = trade_light(kind, hash(vec2(id6, seed * 60.0 + 15.0)), hash(vec2(id6, seed + 19.0)));
 						col = inside * 0.12;
 						glow = inside * (lit ? light * mix(0.8, 1.35, night) : vec3(0.16, 0.18, 0.2) * mix(1.0, 0.35, night));
 						glow = lit ? glow : min(glow, vec3(0.08));  // its tubes are off
@@ -762,7 +754,7 @@ void fragment() {
 		} else if (len < 0.01) {
 			// The inside of the wall round a roof, tarred at its foot.
 			col = mix(col, vec3(0.035) * (0.7 + 0.6 * lum), 1.0 - smoothstep(tall - 0.68, tall - 0.62, v + 0.05 * streaks));
-		} else if (v > tall - 1.0 && tall < 34.0 && tall > 9.0 && seed3 < 0.75) {
+		} else if (v > tall - 1.0 && corniced) {
 			// A pressed tin cornice on brackets.
 			float c = (v - (tall - 1.0));
 			vec3 tin = seed2 < 0.4 ? vec3(0.055, 0.05, 0.045) : seed2 < 0.6 ? vec3(0.06, 0.085, 0.07) : seed2 < 0.8 ? vec3(0.13, 0.055, 0.04) : vec3(0.22, 0.2, 0.165);
@@ -785,15 +777,17 @@ void fragment() {
 			float y1 = mix(2.62, 2.86, seed3);
 			float r = hash(vec2(bay, fl) + seed * 170.0);
 			float r2 = hash(vec2(bay * 3.1, fl) + seed * 90.0);
+			// None that the roof or the cornice would cut off: the wall goes up a little over the last ones.
+			float whole = step(fl * floor_h + y1 + 0.24, tall - (corniced ? 1.0 : 0.35));
+			float win = span(x, -hw, hw, fw) * span(y, y0, y1, fw) * whole;
 			// A stone lintel (or a brick arch) and a sill, each with its shadow.
-			float lintel = span(x, -hw - 0.12, hw + 0.12, fw) * span(y, y1, y1 + 0.24, fw);
-			float sill = span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.13, y0, fw);
-			col *= 1.0 - 0.55 * span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.24, y0 - 0.13, fw);
+			float lintel = span(x, -hw - 0.12, hw + 0.12, fw) * span(y, y1, y1 + 0.24, fw) * whole;
+			float sill = span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.13, y0, fw) * whole;
+			col *= 1.0 - 0.55 * span(x, -hw - 0.09, hw + 0.09, fw) * span(y, y0 - 0.24, y0 - 0.13, fw) * whole;
 			// What the rain washed off the sill.
-			soot += 0.75 * span(abs(x), hw - 0.3, hw + 0.13, 0.12) * smoothstep(y0 - 1.0, y0 - 0.15, y) * step(y, y0) * smoothstep(0.25, 0.6, streaks);
+			soot += 0.75 * span(abs(x), hw - 0.3, hw + 0.13, 0.12) * smoothstep(y0 - 1.0, y0 - 0.15, y) * step(y, y0) * smoothstep(0.25, 0.6, streaks) * whole;
 			col = mix(col, trim * (0.7 + 1.6 * lum), max(lintel, sill));
 			brick *= 1.0 - max(lintel, sill);
-			float win = span(x, -hw, hw, fw) * span(y, y0, y1, fw);
 			if (win > 0.0) {
 				float frame_w = 0.055;
 				float mid = (y0 + y1) * 0.5;

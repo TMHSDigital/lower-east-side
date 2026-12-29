@@ -65,9 +65,9 @@ var street_samples: Array = []
 var streets: Array = []  # what is laid as roadway: [{pts, w, fast, oneway}], for world/ground.gd
 var ground  # world/ground.gd, once built
 var escapes: Array = []  # where fire escapes could hang: [{p on the wall, n, w, floors}], for world/dressing.gd
-var upper_walls: Array = []  # walls with windows over the ground floor: [{a, along, n, l, h, seed}]
+var upper_walls: Array = []  # walls with windows over the ground floor: [{a, along, n, l, h, seed, house (world/fuller.gd)}]
 var roof_things: Array = []  # [{kind (street_kit.gd), p: Vector3, turn, size}]
-var full_roofs: Array = []  # those of world/fuller.gd: [{pts inside the parapet, y, id, stood: [Vector3(x, y, meters round it)]}]
+var full_roofs: Array = []  # those with a wall round them (world/fuller.gd): [{pts inside it, y, id, stood: [Vector3(x, y, meters round it)], house}]
 var tanks: Array = []  # and water tanks stand: [{p: Vector3, turn, size}]
 ## The drivable streets: [{pts: PackedVector2Array, w: float, oneway: bool, fast: bool, foot: bool}].
 ## A oneway one is driven in the order of its points, traffic does TrafficCar.FAST on a fast
@@ -341,18 +341,16 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 	col = col.lightened(rng.randf_range(-0.06, 0.06))
 
 	var own := Vector2(h, rng.randf())
-	var full := base < 0.5 and Fuller.covers(pts)
-	var top := Fuller.roof_of(pts, h) if full else {}
-	if full:
-		col.a = 0.5  # tells shaders/facade.gdshader
+	var house := Fuller.house(pts, h, own.y, tags)
+	var top := Fuller.roof_of(pts, h) if base < 0.5 else {}
 	_note_roof(pts, h, rng)
 	if base < 0.5:
-		var tank: bool = not tanks.is_empty() and tanks[-1].p.y == h and Geometry2D.is_point_in_polygon(Vector2(tanks[-1].p.x, tanks[-1].p.z), pts)
+		var tank: bool = not tanks.is_empty() and is_equal_approx(tanks[-1].p.y, h) and Geometry2D.is_point_in_polygon(Vector2(tanks[-1].p.x, tanks[-1].p.z), pts)
 		if tank and not top.is_empty():
 			tanks[-1].p.y = top.y
 		var stood := _furnish_roof(top.get("inner", pts), h, id, tank, top.get("y", h))
 		if not top.is_empty():
-			full_roofs.append({"pts": top.inner, "y": top.y, "id": id, "stood": stood})
+			full_roofs.append({"pts": top.inner, "y": top.y, "id": id, "stood": stood, "house": house})
 	# Walls. Orientation decides which way is "outside".
 	var ccw := _signed_area(pts) > 0.0
 	var f := _faces_in(_building_faces, _tile_for(pts))
@@ -385,9 +383,7 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 		var l := edge.length()
 		var ll := l if edge.dot(Vector2(-n2.y, n2.x)) > 0.0 else -l
 		if base < 0.5 and l > 3.0 and h > 7.5:
-			upper_walls.append({"a": a, "along": edge / l, "n": n2, "l": l, "h": h, "seed": own.y})
-			if full:
-				upper_walls[-1]["full"] = true
+			upper_walls.append({"a": a, "along": edge / l, "n": n2, "l": l, "h": h, "seed": own.y, "house": house})
 		if base < 0.5 and l >= 7.0 and h > 13.0 and h < 30.0 and rng.randf() < 0.42:
 			# As the shader lays out the windows: between the two in the middle.
 			var bays := maxf(1.0, floorf(l / lerpf(2.0, 2.9, own.y) + 0.35))
@@ -403,12 +399,13 @@ func _add_building(pts: PackedVector2Array, tags: Dictionary, id: int) -> bool:
 	if tris.is_empty():
 		return true  # walls only for broken outlines
 	col = col.darkened(0.35)
+	var way := Fuller.along(pts)
 	for i in tris:
 		f.verts.append(Vector3(pts[i].x, h, pts[i].y))
 		f.normals.append(Vector3.UP)
 		f.colors.append(col)
-		f.uvs.append(Vector2.ZERO)
-		f.uvs2.append(own)
+		f.uvs.append(Vector2((pts[i] - pts[0]).dot(way), (pts[i] - pts[0]).dot(way.orthogonal())))
+		f.uvs2.append(own + Vector2(1, 0))  # under its height: no stone along the edge
 	return true
 
 ## A roof with a low wall round it (world/fuller.gd, roof_of). UV: meters along the building and across

@@ -60,7 +60,22 @@ static func mesh(of: String) -> Mesh:
 				m.surface_set_material(i, look(String(mi.name) in CLOSED) if file != "leaners.glb" else people())
 			_meshes[String(mi.name)] = m
 		all.free()
+	if not _meshes.has("room"):
+		_meshes["room"] = _room()
 	return _meshes.get(of)
+
+## The pane of an open window, a meter wide and high at most, with the room behind it.
+static func _room() -> Mesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.92, 0.92)
+	quad.center_offset = Vector3(0, 0.5, 0.022)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, quad.get_mesh_arrays())
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/room.gdshader")
+	StreetGlow.join(mat)
+	m.surface_set_material(0, mat)
+	return m
 
 static func look(closed := false) -> ShaderMaterial:
 	if not _looks.has(closed):

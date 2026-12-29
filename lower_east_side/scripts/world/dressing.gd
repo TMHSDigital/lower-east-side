@@ -37,6 +37,7 @@ const KIT := 85.0  # and to where a pay phone or a sofa is
 const LOW_KIT := 45.0  # and to where a crate or a chair is: a dozen pixels high there
 const FLAT := 40.0  # and to where the litter on the ground is
 const BLACK_IRON := Color(0.6, 0.6, 0.6, 0.12)
+const AWAY := 24  # things of a tile left behind that are taken down in a frame
 const CELL := 40.0  # meters: what is drawn many at once is drawn by squares of this
 const FADE := 12.0  # and is gone by its distance over so many
 const NEAR_IRON := 62.0  # and within which a fire escape has all its bars
@@ -64,6 +65,7 @@ var _samples := {}  # tile -> [street sample]
 var _hydrants := {}  # tile -> [{p, out}]
 var _fronts := {}  # tile -> [shop front]
 var _escapes := {}  # tile -> [fire escape]
+var _gone: Array[Node3D] = []  # tiles left behind, not yet taken down
 var _tiles := {}  # tile -> its Node3D
 var _jobs: Array = []  # what is still to be dressed: [tile, what to do]
 var _at := Vector2i(99999, 99999)
@@ -243,6 +245,14 @@ func finish(xz: Vector2) -> void:
 	while not _jobs.is_empty():
 		(_jobs.pop_front()[1] as Callable).call()
 
+## Dresses what is close round a point now and the rest in the next seconds: when play begins.
+func arrive(xz: Vector2) -> void:
+	_round(Tiles.tile_of(xz))
+	while not _jobs.is_empty() and Tiles.gap(_jobs[0][0], xz) < AT_ONCE:
+		(_jobs.pop_front()[1] as Callable).call()
+	_hurry = true
+	_was = xz
+
 func _process(_delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
@@ -260,6 +270,18 @@ func _process(_delta: float) -> void:
 		(_jobs.pop_front()[1] as Callable).call()
 	if _jobs.is_empty():
 		_hurry = false
+	_clear_away()
+
+## Takes down the tiles that were left behind, a few things a frame: all at once is a jolt.
+func _clear_away() -> void:
+	if _gone.is_empty():
+		return
+	var tile: Node3D = _gone[-1]
+	for i in mini(AWAY, tile.get_child_count()):
+		tile.get_child(tile.get_child_count() - 1).free()
+	if tile.get_child_count() == 0:
+		tile.queue_free()
+		_gone.pop_back()
 
 func _round(c: Vector2i) -> void:
 	_at = c
@@ -268,7 +290,8 @@ func _round(c: Vector2i) -> void:
 			_jobs = _jobs.filter(func(j): return j[0] != tile)
 			if Knocks.now:
 				Knocks.now.forget(_tiles[tile])
-			_tiles[tile].queue_free()
+			_tiles[tile].visible = false
+			_gone.append(_tiles[tile])
 			for cell in _parked.keys():
 				if Tiles.tile_of(Vector2(cell) * 8.0 + Vector2(4, 4)) == tile:
 					_parked.erase(cell)
@@ -309,8 +332,7 @@ func _dress(tile: Vector2i) -> void:
 	for f in _fronts.get(tile, []):
 		if f.text in FOOD:
 			_jobs.append([tile, _crates.bind(node, f, small)])
-		if Fuller.has(f.xz):
-			_jobs.append([tile, func(): Fuller.goods_out(self, node, f, small)])
+		_jobs.append([tile, func(): Fuller.goods_out(self, node, f, small)])
 	_jobs.append([tile, func():
 		for kind in small:
 			if StreetKit.SOLID.has(kind) or kind in StreetKit.FLAT:

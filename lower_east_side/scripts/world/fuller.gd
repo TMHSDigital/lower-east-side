@@ -1,18 +1,27 @@
 extends RefCounted
-## What makes a block look lived in: roofs with a low wall round them and tar paper, ducts and wash
+## What makes the city look lived in: roofs with a low wall round them and tar paper, ducts and wash
 ## lines on them (#122); pots, window boxes, fans, downspouts, cables, vents and clotheslines on the
 ## walls (#123), with people at some windows; and shops that differ from the next one of their kind
 ## (#120, in facade.gdshader), with goods out on the sidewalk.
-## For now one block has it, the one the game starts at: BLOCK.
+## How much of it a house has goes by what it is (house, quiet), by the house and by the block (life).
 ##
-## city_builder.gd asks covers() for each building and roof_of() for its roof; dressing.gd calls
-## roofs() once and walls() for each tile. The pieces are in assets/street/upstairs.glb.
+## city_builder.gd asks house() for each building and roof_of() for its roof; dressing.gd calls
+## roofs() once and jobs() for each tile. The pieces are in assets/street/upstairs.glb.
 
 const StreetKit := preload("res://scripts/world/street_kit.gd")
 const Tiles := preload("res://scripts/world/tiles.gd")
 
-## Between Ludlow and Essex Street, Rivington and Delancey, in map meters.
-const BLOCK: Array[Vector2] = [Vector2(-90, -112), Vector2(-36, -91), Vector2(-81.5, 26.5), Vector2(-136, 5)]
+## What a building is. Nobody hangs the wash out of a school; and in a tower or the city's own housing
+## there is an air conditioner here and a flower box there, but no line, no cable and no kitchen's duct.
+enum { TENEMENT, TOWER, CIVIC }
+const CIVIC_TAGS := ["school", "church", "synagogue", "hospital", "office", "commercial", "warehouse", "industrial", "train_station", "fire_station",
+	"sports_centre", "parking", "garage", "bank", "transportation", "shed", "service", "toilets"]
+const CIVIC_NAMES := ["church", "synagogue", "congregation", "school", "p.s. ", "temple", "library", "museum", "center", "settlement", "fdny", "hospital", "power house",
+	"substation", "bridge arch", "memorial", "shul", "pier ", "dsny", "bmcr"]
+const TALL := 27.0  # meters: from here up it is a tower
+const ESTATE := Vector2(350.0, 13.0)  # square meters and height from which a house that stands by itself is one of a row of them on a lawn...
+const CORNERS := 12  # ...if it has as many: crosses and zigzags
+const BLOCKS := 95.0  # meters: how far it is from a crowded corner of the city to a quiet one, about
 
 const DEEP := 0.95  # meters from the top of a parapet down to the roof
 const THICK := 0.3  # how thick it is
@@ -20,6 +29,7 @@ const LOWEST := 6.0  # buildings this high have one, up to HIGHEST
 const HIGHEST := 45.0
 const FLOOR := 3.3  # meters from one story to the next (facade.gdshader)
 const OVER_SHOPS := 4.02  # the lowest anything hangs on a wall, but for the cables: over the signs and the course above them
+const UNDER_SILL := 3.8  # meters over a floor: under the sills of the next, with the lintels 0.7 below
 const LINE_FROM := 7.5  # and a clothesline
 const REACH := Vector2(3.5, 16.0)  # from wall to wall, for one
 const FRIED := ["PIZZA", "DUMPLINGS", "CHINESE FOOD", "TAQUERIA", "COFFEE SHOP", "BAGELS", "BAKERY"]  # shops with a kitchen
@@ -28,12 +38,13 @@ const WIDTH := {"shirt": 0.95, "trousers": 0.5, "sheet": 1.65, "sheet2": 1.4, "t
 const DYES: Array[Color] = [Color(1, 1, 1), Color(0.93, 0.86, 0.68), Color(0.22, 0.38, 0.75), Color(0.62, 0.10, 0.09), Color(0.13, 0.16, 0.30),
 	Color(0.88, 0.62, 0.14), Color(0.20, 0.46, 0.30), Color(0.82, 0.38, 0.45), Color(0.12, 0.12, 0.13), Color(0.9, 0.9, 0.95)]
 ## How far off they are drawn, in meters: less than the 160 to the next tile that may be bare.
-const SEEN := {"wire": 65.0, "socks": 60.0, "geranium": 60.0, "snake": 55.0, "can": 55.0, "hood": 60.0, "ventbox": 70.0, "junction": 50.0, "boxfan": 65.0,
-	"windowbox": 70.0, "ac": 110.0, "ac2": 110.0, "downspout": 90.0, "spouthead": 70.0, "duct": 115.0, "ductfoot": 110.0, "ducthead": 130.0,
-	"coop": 135.0, "roofduct": 130.0, "rooffan": 130.0, "skylight": 130.0, "condenser": 115.0,
-	"vine": 60.0, "openwin": 80.0, "openwin2": 80.0, "shutwin": 80.0, "pillow": 60.0, "leaner0": 75.0, "leaner1": 75.0, "leaner2": 75.0, "leaner3": 75.0,
-	"rug": 100.0, "winpoles": 65.0, "tubplant": 80.0, "aerial": 120.0, "bigdish": 135.0, "bigvent": 120.0}
+const SEEN := {"wire": 52.0, "socks": 48.0, "geranium": 48.0, "snake": 42.0, "can": 42.0, "hood": 45.0, "ventbox": 45.0, "junction": 35.0, "boxfan": 50.0,
+	"windowbox": 55.0, "ac": 95.0, "ac2": 95.0, "downspout": 75.0, "spouthead": 50.0, "duct": 100.0, "ductfoot": 75.0, "ducthead": 100.0,
+	"coop": 85.0, "roofduct": 85.0, "rooffan": 85.0, "skylight": 80.0, "condenser": 75.0,
+	"vine": 50.0, "openwin": 65.0, "openwin2": 65.0, "shutwin": 60.0, "pillow": 42.0, "leaner0": 60.0, "leaner1": 60.0, "leaner2": 60.0, "leaner3": 60.0,
+	"rug": 85.0, "winpoles": 55.0, "tubplant": 60.0, "room": 60.0, "aerial": 105.0, "bigdish": 90.0, "bigvent": 90.0, "pipes": 60.0, "tarstuff": 60.0, "folding": 60.0, "linepost": 70.0, "milk": 60.0, "plasticchair": 60.0}
 const SQUARE := 32.0  # meters: walls and fronts are looked up by squares of this
+const STRIP := 40.0  # meters, dressing.gd's CELL
 const LEANERS := 4  # people in assets/street/leaners.glb
 ## What a shop puts out before its window, first to last.
 const OUT := {"GROCERY": ["fruitstand", "vegstand", "flowers"], "DELI": ["flowers", "fruitstand"], "FISH MARKET": ["fishbox", "fishbox"], "99c STORE": ["bargain", "brooms", "luggage"],
@@ -44,22 +55,56 @@ const CURTAINS: Array[Color] = [Color(1, 1, 1), Color(0.75, 0.85, 1.0), Color(1.
 const CABLE := Color(0.05, 0.05, 0.05, 0.0)
 const ROPE := Color(0.75, 0.72, 0.66, 0.0)
 
-## Whether the building with this outline is on the block.
-static func covers(pts: PackedVector2Array) -> bool:
-	var block := PackedVector2Array(BLOCK)
-	for p in pts:
-		if not Geometry2D.is_point_in_polygon(p, block):
-			return false
-	return true
+## What all walls and the roof of a building know of it: {pts, h, seed, what}, from the map's own words.
+static func house(pts: PackedVector2Array, h: float, own: float, tags: Dictionary) -> Dictionary:
+	var called := String(tags.get("name", "")).to_lower()
+	var what := TENEMENT
+	if String(tags.get("building", "")) in CIVIC_TAGS or tags.get("building") != "apartments" and CIVIC_NAMES.any(func(n): return called.contains(n)):
+		what = CIVIC
+	elif h >= TALL or String(tags.get("building", "")) == "hotel" or called.contains("hotel"):
+		what = TOWER
+	return {"pts": pts, "h": h, "seed": own, "what": what}
 
-## Whether a point is on it.
-static func has(p: Vector2) -> bool:
-	return Geometry2D.is_point_in_polygon(p, PackedVector2Array(BLOCK))
+## What it is, once the city stands: one of many corners with nothing against its walls is the city's own housing, as a
+## tower is, however low.
+static func sort_of(house_: Dictionary, d: Node3D) -> int:
+	if house_.what == TENEMENT and not house_.has("alone"):
+		house_["alone"] = house_.h >= ESTATE.y and house_.pts.size() >= CORNERS and area(house_.pts) >= ESTATE.x and _alone(house_.pts, d)
+		if house_.alone:
+			house_.what = TOWER
+	return house_.what
 
-## How much people have put out of a house, from 0.1, nearly nothing, to 1.9: the same all round it.
+static func _alone(pts: PackedVector2Array, d: Node3D) -> bool:
+	var round_ := 0.0
+	var shared := 0.0
+	for i in pts.size():
+		var e := pts[(i + 1) % pts.size()] - pts[i]
+		if e.length() < 1.0:
+			continue
+		var n := e.orthogonal().normalized()
+		var mid := pts[i] + e * 0.5
+		if Geometry2D.is_point_in_polygon(mid + n * 0.05, pts):
+			n = -n
+		round_ += e.length()
+		shared += e.length() if d._b.in_building(mid + n * 1.5) else 0.0
+	return shared < round_ * 0.1
+
+## How much people have put out of a house, from 0.1, nearly nothing, to 1.9: the same all round it. Some
+## blocks have more of it than others.
 static func life(w: Dictionary) -> float:
-	var r := hash21(Vector2(w.seed * 37.0, 9.1))
-	return 0.12 if r < 0.2 else lerpf(0.7, 1.1, (r - 0.2) / 0.3) if r < 0.5 else lerpf(1.3, 1.9, (r - 0.5) / 0.5)
+	var h: Dictionary = w.house
+	if not h.has("life"):
+		var r := hash21(Vector2(h.seed * 37.0, 9.1))
+		var some := 0.12 if r < 0.2 else lerpf(0.7, 1.1, (r - 0.2) / 0.3) if r < 0.5 else lerpf(1.3, 1.9, (r - 0.5) / 0.5)
+		h["life"] = clampf(some * lerpf(0.55, 1.25, busy(h.pts[0])), 0.08, 1.9)
+	return h.life
+
+## 0 to 1, how crowded the city is round p.
+static func busy(p: Vector2) -> float:
+	var q := p / BLOCKS + Vector2(3.4, 7.9)
+	var c := q.floor()
+	var t := (q - c) * (q - c) * (Vector2(3, 3) - (q - c) * 2.0)
+	return lerpf(lerpf(hash21(c), hash21(c + Vector2(1, 0)), t.x), lerpf(hash21(c + Vector2(0, 1)), hash21(c + Vector2.ONE), t.x), t.y)
 
 # ---------------------------------------------------------------- roofs
 
@@ -181,16 +226,17 @@ static func _one_roof(out: Dictionary, r: Dictionary, kitchens: int) -> void:
 		if p != Vector2.INF:
 			var turn := -way.angle() + (rng.randf() * TAU if loose else rng.randi() % 4 * PI / 2)
 			_add(out, kind, Transform3D(Basis(Vector3.UP, turn), Vector3(p.x, r.y, p.y)), StreetKit.color(kind, p))
+	var homes: bool = r.house.what == TENEMENT  # where people go up on the roof
 	for i in mini(kitchens, 2):
 		stand.call("rooffan", 1.2)
 		stand.call("roofduct", 1.75)
-	if rng.randf() < 0.42 and size > 90.0:
+	if homes and rng.randf() < 0.42 and size > 90.0:
 		_wash(out, r, way, rng, stood, find)
 	for i in clampi(roundi(size / 260.0), 1, 6):
-		for w in [["skylight", 0.55, 1.15], ["pipes", 0.8, 0.5], ["condenser", 0.35, 0.75], ["pipes", 0.4, 0.5], ["bigdish", 0.14 if size > 90.0 and i == 0 else 0.0, 1.35], ["coop", 0.16 if size > 120.0 and i == 0 else 0.0, 1.7], ["tarstuff", 0.3, 0.9], ["roofduct", 0.2, 1.75]]:
+		for w in [["skylight", 0.55, 1.15], ["pipes", 0.8, 0.5], ["condenser", 0.35, 0.75], ["pipes", 0.4, 0.5], ["bigdish", 0.1 if size > 90.0 and i == 0 else 0.0, 1.35], ["coop", 0.16 if homes and size > 120.0 and i == 0 else 0.0, 1.7], ["tarstuff", 0.3, 0.9], ["roofduct", 0.2, 1.75]]:
 			if rng.randf() < w[1]:
 				stand.call(w[0], w[2])
-	if rng.randf() < 0.5:  # where people sit on a warm night
+	if homes and rng.randf() < 0.5:  # where people sit on a warm night
 		var p: Vector2 = find.call(1.3, 14)
 		if p != Vector2.INF:
 			var a := rng.randf() * TAU
@@ -199,7 +245,7 @@ static func _one_roof(out: Dictionary, r: Dictionary, kitchens: int) -> void:
 				var kind: String = ["folding", "plasticchair", "folding"][i - 1]
 				_add(out, kind, Transform3D(Basis(Vector3.UP, atan2(p.x - at.x, p.y - at.y) + rng.randf_range(-0.3, 0.3)), Vector3(at.x, r.y, at.y)), StreetKit.color(kind, at))
 			_add(out, "milk", Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * 0.62), Vector3(p.x, r.y, p.y)), StreetKit.color("milk", p))
-	if rng.randf() < 0.4:  # somebody's garden, by the wall
+	if homes and rng.randf() < 0.4:  # somebody's garden, by the wall
 		var p: Vector2 = find.call(0.7, 14)
 		if p != Vector2.INF:
 			for i in rng.randi_range(2, 4):
@@ -286,7 +332,7 @@ static func boarded(w: Dictionary, bay: int, story: int) -> bool:
 ## Everything on the walls and roofs of a tile, in small pieces: one for each of them and then one for each kind of
 ## thing on them, so that no frame has to wait for a whole tile of it. `d`: dressing.gd.
 static func jobs(d: Node3D, node: Node3D, tile: Vector2i) -> Array:
-	var mine: Array = d._walls.get(tile, []).filter(func(w): return w.has("full"))
+	var mine: Array = d._walls.get(tile, [])
 	var tops: Array = d.get_meta("fuller_roofs", {}).get(tile, [])
 	if mine.is_empty() and tops.is_empty():
 		return []
@@ -297,7 +343,8 @@ static func jobs(d: Node3D, node: Node3D, tile: Vector2i) -> Array:
 		all.append(func(): _one_roof(up, t[0], t[1]))
 	all.append(func():
 		for kind in out:
-			d._jobs.push_front([tile, func(): _hang(node, {kind: out[kind]}, "Up_")])
+			for some in _parts(out[kind]):
+				d._jobs.push_front([tile, func(): _hang(node, {kind: some}, "Up_")])
 		for kind in up:
 			d._jobs.push_front([tile, func(): _hang(node, {kind: up[kind]}, "Roof_")]))
 	return all
@@ -354,6 +401,8 @@ static func _one_wall(out: Dictionary, w: Dictionary, d: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([Vector2i(((w.a + w.along * w.l * 0.5) * 8.0).round()), "upstairs"])
 	_sorted(d)
+	w["ducts"] = []
+	var kind := sort_of(w.house, d)
 	var near := _near_walls(d, w.box.grow(REACH.y + 1.0))
 	var escapes: Array = _near(d, "escapes", w.box.grow(1.0)).filter(func(e): return e.n.dot(w.n) > 0.9 and absf((e.p - w.a).dot(w.n)) < 0.3 and d.has_escape(e) and (e.p - w.a).dot(w.along) > 0.0 and (e.p - w.a).dot(w.along) < w.l)
 	var signs := _near(d, "fronts", w.box.grow(3.0)).filter(func(f): return absf((f.xz - w.a).dot(w.n)) < 0.8 and f.n.dot(w.n) > 0.9 and (f.xz - w.a).dot(w.along) > -3.0 and (f.xz - w.a).dot(w.along) < w.l + 3.0)
@@ -370,10 +419,12 @@ static func _one_wall(out: Dictionary, w: Dictionary, d: Node3D) -> void:
 	_duct(out, w, signs, used, d)
 	var taken := {}  # windows with something in them: Vector2i(story, bay)
 	_street_kitchen(out, w, signs, used, taken, escapes, rng, d)
-	_in_windows(out, w, escapes, taken, rng, d)
-	_between(out, w, signs, used, rng)
-	_droop(out, w, near, escapes, rng)
-	_lines(out, w, near, rng, d)
+	if kind != CIVIC:
+		_in_windows(out, w, escapes, taken, rng, d)
+	if kind == TENEMENT:
+		_between(out, w, signs, used, rng)
+		_droop(out, w, near, escapes, rng)
+		_lines(out, w, near, rng, d)
 
 static func _turn(w: Dictionary) -> Basis:
 	return Basis(Vector3.UP, atan2(w.n.x, w.n.y))
@@ -391,12 +442,13 @@ static func behind(w: Dictionary, x: float, escapes: Array) -> bool:
 ## conditioners toward the street are dressing.gd's, as everywhere; those of a yard are from here.
 static func _in_windows(out: Dictionary, w: Dictionary, escapes: Array, taken: Dictionary, rng: RandomNumberGenerator, d: Node3D) -> void:
 	var win := windows(w)
-	var much := life(w)
+	var homes: bool = w.house.what == TENEMENT
+	var much := life(w) if homes else 0.2
 	var cool := 0.0 if d.seen_from_street(w) else rng.randf_range(0.04, 0.16)
 	var green := rng.randf_range(0.03, 0.2)  # some like flowers, some don't
 	var turn := _turn(w)
-	var last := Vector2i(-9, -9)  # no two that lean out side by side
-	for story in range(1, int((w.h - 1.0) / FLOOR)):
+	var last := Vector2i(-9, -9)  # no two that lean out side by side, nor two windows open
+	for story in range(1, mini(int((w.h - 1.0) / FLOOR), 14)):
 		var high := 1.0 if story < 6 else 0.6  # up there one hardly makes it out
 		for bay in win.n:
 			var roll := rng.randf()
@@ -406,7 +458,7 @@ static func _in_windows(out: Dictionary, w: Dictionary, escapes: Array, taken: D
 			var x: float = (bay + 0.5) * win.wide
 			if roll >= cool and roll > cool + (green + 0.5) * much * high:
 				continue  # nothing: most of them
-			if boarded(w, bay, story) or taken.has(at) or w.get("cooled", {}).has(at) or behind(w, x, escapes) or d._b.in_building(w.a + w.along * x + w.n * 0.9):
+			if boarded(w, bay, story) or taken.has(at) or w.get("cooled", {}).has(at) or behind(w, x, escapes) or d._b.in_building(w.a + w.along * x + w.n * 0.9) or d._b.in_building(w.a + w.along * x + w.n * 1.6):
 				continue
 			var p := on(w, x, story * FLOOR + 0.88)
 			var wide := turn.scaled_local(Vector3(win.half * 2.0, 1, 1))
@@ -423,20 +475,23 @@ static func _in_windows(out: Dictionary, w: Dictionary, escapes: Array, taken: D
 				continue
 			roll -= green
 			if roll < 0.09:
-				if dark:
+				if dark and last.distance_to(at) > 2.5:
+					last = at
 					_add(out, "openwin" if which < 0.5 else "openwin2", Transform3D(wide, p), CURTAINS[int(dirt * 5.99)])
+					_add(out, "room", Transform3D(wide, p), _lamp(which * 13.0, dirt))
 			elif roll < 0.14:
 				if dark and story < 5 and last.distance_to(at) > 2.5:
 					last = at
 					_add(out, "shutwin", Transform3D(wide, p), Color.WHITE)
+					_add(out, "room", Transform3D(wide, p), _lamp(which * 13.0, dirt))
 					_add(out, "pillow", Transform3D(turn, p), Color.WHITE)
-					_add(out, "leaner%d" % (int(which * 97.0) % LEANERS), Transform3D(turn, p), Color.WHITE)
-			elif roll < 0.25 and story >= 2:
+					_add(out, "leaner%d" % posmod(floori(Vector2(p.x, p.z).dot(w.along.abs()) / 5.0) + story * 2, LEANERS), Transform3D(turn, p), Color.WHITE)
+			elif roll < 0.25 and story >= 2 and (homes or which < 0.4):
 				var dye := DYES[int(which * 9.99)]
 				dye.a = 0.0
 				_add(out, "rug", Transform3D(turn, p), dye.lightened(0.15))
 			elif roll >= 0.25 and roll < 0.44:
-				if story >= 2 and d._b.ground.to_curb(Vector2(p.x, p.z) + w.n * 0.75) < 0.0:  # poles with the wash, clear of the signs and the roadway
+				if homes and story >= 2 and d._b.ground.to_curb(Vector2(p.x, p.z) + w.n * 0.75) < 0.0:  # poles with the wash, clear of the signs and the roadway
 					_add(out, "winpoles", Transform3D(turn, p), Color.WHITE)
 					var along := -0.6
 					while along < 0.3:
@@ -476,36 +531,44 @@ static func _street_kitchen(out: Dictionary, w: Dictionary, signs: Array, used: 
 			_add(out, "bigvent", Transform3D(_turn(w), on(w, mid, FLOOR + 1.16)), Color.WHITE.darkened(rng.randf() * 0.35))
 			break
 
-## Cables that sag from one house to the next and along the wall, over and between the windows.
+## The light in a room somebody has the window open to: a lamp in the hall, tubes in the kitchen or the television.
+## Its alpha is the room's own number.
+static func _lamp(which: float, own: float) -> Color:
+	var c := [Color(1.0, 0.60, 0.28), Color(1.0, 0.72, 0.42), Color(0.75, 0.90, 0.75), Color(0.38, 0.52, 1.0)][int(which) % 4] as Color
+	c.a = own
+	return c
+
+## Cables that sag from one house to the next and along the wall: from under one row of windows down to over the
+## one below it, never across one.
 static func _droop(out: Dictionary, w: Dictionary, near: Array, escapes: Array, rng: RandomNumberGenerator) -> void:
 	var much := life(w)
 	var stories := int((w.h - 1.0) / FLOOR)
 	if stories < 2 or w.l < 4.0:
 		return
 	var free := func(a: float, b: float) -> bool:
-		return escapes.all(func(e): return maxf(a, b) < (e.p - w.a).dot(w.along) - e.w * 0.5 - 0.1 or minf(a, b) > (e.p - w.a).dot(w.along) + e.w * 0.5 + 0.1)
+		return w.ducts.all(func(at): return maxf(a, b) < at - 0.45 or minf(a, b) > at + 0.45) and escapes.all(func(e): return maxf(a, b) < (e.p - w.a).dot(w.along) - e.w * 0.5 - 0.1 or minf(a, b) > (e.p - w.a).dot(w.along) + e.w * 0.5 + 0.1)
 	if rng.randf() < 0.25 + 0.5 * much:
-		var y: float = rng.randi_range(1, mini(stories - 1, 3)) * FLOOR + 3.12
+		var y: float = rng.randi_range(1, mini(stories - 1, 3)) * FLOOR + UNDER_SILL
 		var x := rng.randf_range(0.2, 1.5)
 		while x < w.l - 2.5:
 			var to := minf(x + rng.randf_range(3.0, 6.0), w.l - 0.2)
 			if free.call(x, to):
 				for k in rng.randi_range(1, 2):
-					_loop(out, on(w, x, y - k * 0.05, 0.05), on(w, to, y - k * 0.05, 0.05), rng.randf_range(0.15, 0.55), rng)
+					_loop(out, on(w, x, y - k * 0.05, 0.05), on(w, to, y - k * 0.05, 0.05), rng.randf_range(0.15, 0.5), rng)
 			x = to
 	for o in near:
 		var gap: float = o.a.distance_to(w.a + w.along * w.l)
 		if o == w or gap > 4.0 or o.n.dot(w.n) < 0.97 or absf((o.a - w.a).dot(w.n)) > 0.5 or o.along.dot(w.along) < 0.9 or o.l < 3.0 or rng.randf() > 0.35 + 0.4 * much:
 			continue
-		var y: float = minf(rng.randi_range(1, 3) * FLOOR + 3.1, minf(w.h, o.h) - 1.3)
+		var y: float = rng.randi_range(1, 3) * FLOOR + UNDER_SILL
 		var x: float = w.l - rng.randf_range(1.0, minf(4.0, w.l - 1.0))
-		if y > LINE_FROM - 1.5 and free.call(x, w.l):
+		if y < minf(w.h, o.h) - 1.0 and o.house.what == TENEMENT and free.call(x, w.l):
 			for k in rng.randi_range(2, 3):
-				_loop(out, on(w, x, y - k * 0.06, 0.07), on(o, rng.randf_range(1.0, minf(3.5, o.l - 0.5)), y + rng.randf_range(-0.3, 0.3), 0.07), rng.randf_range(0.35, 0.8), rng)
+				_loop(out, on(w, x, y - k * 0.06, 0.07), on(o, rng.randf_range(1.0, minf(3.5, o.l - 0.5)), y - k * 0.06, 0.07), rng.randf_range(0.3, 0.5), rng)
 		break
 
 static func _loop(out: Dictionary, from: Vector3, to: Vector3, sag: float, rng: RandomNumberGenerator) -> void:
-	line(out, from, to, sag, CABLE, rng, 0.0, 2.0)
+	line(out, from, to, sag, CABLE, rng, 0.0, 1.35)
 	for p in [from, to]:  # where they go in
 		_add(out, "junction", Transform3D(Basis.from_scale(Vector3(0.6, 0.35, 0.6)) if absf(to.x - from.x) < 0.001 else Basis(Vector3.UP, -Vector2(to.x - from.x, to.z - from.z).angle()).scaled_local(Vector3(0.6, 0.35, 0.6)), p + Vector3.DOWN * 0.12), Color.WHITE.darkened(0.3))
 
@@ -541,12 +604,12 @@ static func _between(out: Dictionary, w: Dictionary, signs: Array, used: Array[V
 		var from: float = rng.randf_range(0.5, w.l * 0.3)
 		var pins := maxi(1, roundi((w.l - 0.4 - from) / 2.6))
 		for i in pins:
-			line(out, on(w, lerpf(from, w.l - 0.4, float(i) / pins), y, 0.03), on(w, lerpf(from, w.l - 0.4, float(i + 1) / pins), y, 0.03), rng.randf_range(0.03, 0.09), CABLE, rng, 0.0, 1.8)
+			line(out, on(w, lerpf(from, w.l - 0.4, float(i) / pins), y, 0.03), on(w, lerpf(from, w.l - 0.4, float(i + 1) / pins), y, 0.03), rng.randf_range(0.03, 0.09), CABLE, rng, 0.0, 1.35)
 		_add(out, "junction", Transform3D(turn, on(w, from, y)), Color.WHITE.darkened(rng.randf() * 0.4))
-		var up: float = roundi(rng.randf_range(0.0, win.n)) * win.wide
-		up = clampf(up, from + 0.1, w.l - 0.4) if up < 0.5 or up > w.l - 0.5 else up
-		if up > from:
-			bar(out, on(w, up, y - 0.02, 0.03), on(w, up, top, 0.03), CABLE, 1.8)
+		var up: float = roundi(rng.randf_range(0.0, win.n)) * win.wide  # between two windows, or at the end of the wall
+		up = w.l - 0.4 if up > w.l - 0.5 else up
+		if up > from and used.all(func(u): return up < u.x or up > u.y):
+			bar(out, on(w, up, y - 0.02, 0.03), on(w, up, top, 0.03), CABLE, 1.35)
 	if w.h < 32.0 and w.l > 5.0 and rng.randf() < 0.3 + 0.35 * life(w):  # for the television
 		for i in rng.randi_range(1, 2):
 			_add(out, "aerial", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), on(w, rng.randf_range(1.0, w.l - 1.0), w.h, -THICK - 0.1)), Color.WHITE.darkened(rng.randf() * 0.4))
@@ -585,6 +648,7 @@ static func _duct(out: Dictionary, w: Dictionary, signs: Array, used: Array[Vect
 
 ## A duct from over the shops to the roof, `at` meters along a wall.
 static func _up(out: Dictionary, w: Dictionary, at: float) -> void:
+	w.ducts.append(at)
 	var turn := _turn(w)
 	var from := OVER_SHOPS + 1.05
 	var top: float = w.h - 0.2
@@ -645,8 +709,12 @@ static func _lines(out: Dictionary, w: Dictionary, near: Array, rng: RandomNumbe
 			var hit := across(a, w.n, y, near)
 			if hit.is_empty() or hit.o.n.dot(w.n) > -0.85 or hit.o.h < y + 1.0 or w.a.x + w.a.y * 0.31 > hit.o.a.x + hit.o.a.y * 0.31:
 				continue
-			var b: Vector2 = a + w.n * hit.far
-			if hit.far < REACH.x or hit.far > REACH.y or y < LINE_FROM or d._b.ground.to_curb((a + b) * 0.5) > -1.0:
+			# To between two windows over there too.
+			var there := windows(hit.o)
+			var b: Vector2 = hit.o.a + hit.o.along * clampf(roundf((a + w.n * hit.far - hit.o.a).dot(hit.o.along) / there.wide), 0, there.n) * there.wide
+			if a.distance_to(b) > hit.far + 0.6 or across(a, (b - a).normalized(), y, near).get("o") != hit.o or sort_of(hit.o.house, d) != TENEMENT:
+				continue
+			if hit.far < REACH.x or hit.far > REACH.y or y < LINE_FROM or range(1, 10).any(func(i): return d._b.ground.to_curb(a.lerp(b, i * 0.1)) > -1.0):  # none over a street
 				continue
 			line(out, Vector3(a.x, y, a.y), Vector3(b.x, y + rng.randf_range(-0.3, 0.3), b.y), hit.far * 0.03, ROPE, rng, 0.0 if rng.randf() < 0.2 else rng.randf_range(0.45, 0.9))
 
@@ -666,7 +734,7 @@ static func across(p: Vector2, dir: Vector2, y: float, near: Array) -> Dictionar
 ## What an open shop puts out before its window: against the wall, off its door and everybody's way,
 ## where the sidewalk is wide enough for it.
 static func goods_out(d: Node3D, node: Node3D, f: Dictionary, small: Dictionary) -> void:
-	if not OUT.has(f.text) or f.get("shut", false):
+	if not OUT.has(f.text) or f.get("shut", false) or hash21(f.xz * 0.37) < 0.15:  # not everybody bothers
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([f.xz.round(), "out"])
@@ -701,6 +769,18 @@ static func _add(out: Dictionary, kind: String, at: Transform3D, tint: Color) ->
 		out[kind] = [[], []]
 	out[kind][0].append(at)
 	out[kind][1].append(tint)
+
+## Many of a kind (the pieces of the cables) in strips as wide as what is drawn together (dressing.gd, _spread), each
+## a job of its own.
+static func _parts(of: Array) -> Array:
+	if of[0].size() < 400:
+		return [of]
+	var by := {}
+	for i in of[0].size():
+		var strip: Array = by.get_or_add(floori(of[0][i].origin.x / STRIP), [[], []])
+		strip[0].append(of[0][i])
+		strip[1].append(of[1][i])
+	return by.values()
 
 static func _hang(node: Node3D, out: Dictionary, as_name: String) -> void:
 	var d = node if node.has_method("_spread") else node.get_parent()
