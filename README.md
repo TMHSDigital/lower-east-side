@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.jpg" alt="A green street sign that says Lower East Side, over a night chase in the rain: a patrol car with its lights on behind a black sedan" width="100%" />
+<img src=".github/assets/banner.jpg" alt="A green street sign that says Lower East Side, over a night chase in the rain: a patrol car with its lights on behind a black sedan, by a lit noodle house with washing on the fire escape above it" width="100%" />
 
 <br />
 <br />
@@ -35,22 +35,32 @@ The streets are real. The shops, the brands and the people are invented.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/chase.gif" alt="Moving picture: on a rainy night, a patrol car with red and blue lights follows a black sedan up Allen Street" width="100%" />
+      <img src=".github/assets/chase.gif" alt="Moving picture: on a rainy night, a patrol car with red and blue lights follows a black sedan up Allen Street, past lit shops and fire escapes with laundry" width="100%" />
       <sub><b>Lights in the mirror.</b> Drive while you are Wanted and the patrol cars come after you. Get out of their sight and stay there.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/smash.gif" alt="Moving picture: a purple pickup truck drives along the sidewalk, sends newspaper boxes and a mattress flying and bends a lamp post" width="100%" />
-      <sub><b>Not a parking spot.</b> Cars knock over what stands on the sidewalk. Newspaper boxes fly, lamps bend, and each hit costs you speed.</sub>
+      <img src=".github/assets/smash.gif" alt="Moving picture: a purple pickup truck drives along the sidewalk past a fish market and a bakery, sends a fruit stand flying and scares up the pigeons" width="100%" />
+      <sub><b>Not a parking spot.</b> Cars knock over what stands on the sidewalk. Fruit stands and newspaper boxes fly, lamps bend, and each hit costs you speed.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/flat.gif" alt="Moving picture: at night, a dark red sedan drives past lit shops on a bare rear rim that throws sparks" width="100%" />
+      <img src=".github/assets/flat.gif" alt="Moving picture: at night, a dark red sedan drives past a pizzeria and other lit shops on a bare rear rim that throws sparks" width="100%" />
       <sub><b>Flat tire.</b> Police bullets, a curb or a hydrant can burst one. Drive on long enough and the bare rim throws sparks.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/corner.jpg" alt="The player in front of a corner store that has no sign; notes in its window say no credit and that the cat is not for sale" width="100%" />
-      <sub><b>No sign needed.</b> About two hundred shops have names of their own, and a few never bothered. The cat is not for sale.</sub>
+      <img src=".github/assets/corner.jpg" alt="At night, the player in front of a grocery that has no name on its sign, with a green fruit stand on the sidewalk and beer and phone card ads in the window" width="100%" />
+      <sub><b>No sign needed.</b> About two hundred shops have names of their own, and a few never bothered. Where there is room, the goods stand out on the sidewalk.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/laundry.jpg" alt="Looking up at a red brick house: washing hangs from every landing of its fire escape, and more dries on a rack at a window" width="100%" />
+      <sub><b>Somebody lives here.</b> Laundry on the fire escapes, flower boxes, air conditioners, and people at the windows. Some blocks are busier than others.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/roof.jpg" alt="Tar roofs with TV antennas and skylights at dusk, with lit shops on the street below and towers behind" width="100%" />
+      <sub><b>Up on the roof.</b> Antennas, vents, chimneys, and here and there the folding chairs somebody carried up.</sub>
     </td>
   </tr>
   <tr>
@@ -69,13 +79,13 @@ The streets are real. The shops, the brands and the people are invented.
       <sub><b>Tres Lunas Grocery.</b> $600 and it is yours, with somebody in an apron behind the counter.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/barber.jpg" alt="A lit barber shop at night: a barber at work on a customer in a cape, seen through the window" width="100%" />
+      <img src=".github/assets/barber.jpg" alt="A lit barber shop at night: a barber at work on a customer in a cape, seen through the window; a flower box above and trash bags at the curb" width="100%" />
       <sub><b>Open late.</b> Every shop has a door that fits its trade, and there are people inside.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/lenny.jpg" alt="The player talks to Lenny Two-Carts, a courier in a plaid shirt with a hand truck full of boxes" width="100%" />
+      <img src=".github/assets/lenny.jpg" alt="The player talks to Lenny Two-Carts, a courier in a plaid shirt with a hand truck full of boxes; laundry hangs on the fire escapes across the avenue" width="100%" />
       <sub><b>Lenny Two-Carts.</b> Your first contact. He has boxes that need to be somewhere else.</sub>
     </td>
     <td width="50%" valign="top">
@@ -85,11 +95,11 @@ The streets are real. The shops, the brands and the people are invented.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/hydrant.jpg" alt="People stand on the sidewalk around an open hydrant that sprays water across the street" width="100%" />
+      <img src=".github/assets/hydrant.jpg" alt="People stand on the sidewalk in front of a bakery and a fish market, around an open hydrant that sprays water across the street" width="100%" />
       <sub><b>Heat wave.</b> On hot days somebody opens a hydrant, and the block comes out to stand around it.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/night.gif" alt="Moving picture: the player walks past a bright discount store on a rainy night, next to somebody under an umbrella" width="100%" />
+      <img src=".github/assets/night.gif" alt="Moving picture: on a rainy night, the player walks past the lit windows of a fish market and a bakery, with a fruit stand behind them" width="100%" />
       <sub><b>After dark.</b> Lamps, neon and lit windows shine on the street, and fewer people see what you do.</sub>
     </td>
   </tr>
@@ -99,7 +109,7 @@ The streets are real. The shops, the brands and the people are invented.
       <sub><b>Putting up a tag.</b> The KRUMB crew wants its name up, and pays by the gate.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src=".github/assets/creator.jpg" alt="The character creator in the thrift shop: the player beside shelves of shirts, jackets and jeans to choose from" width="100%" />
+      <img src=".github/assets/creator.jpg" alt="The character creator: the player on the sidewalk beside a menu of shirts, jackets and jeans to choose from" width="100%" />
       <sub><b>The thrift shop.</b> Face, build, hair, skin and clothes: you make your own character on a real block of the map.</sub>
     </td>
   </tr>
@@ -242,7 +252,7 @@ The run saves every 30 seconds, at each milestone and when you quit, and Continu
 
 There are no hand-built levels. At startup the game reads an OpenStreetMap export of the whole Lower East Side, from East Houston Street and the Bowery down past Chatham Square to the Brooklyn Bridge and east to the river (about 2.4 km by 1.8 km), and builds the neighborhood from it:
 
-- **More than 2,000 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped.
+- **More than 2,000 buildings** are extruded from their real footprints, at their mapped height, or 4 to 6 floors when the height isn't mapped. What makes them look lived in (laundry, cables, antennas, goods in front of the shops) is chosen house by house, and only the part near you is built.
 - **Streets** are laid at their real widths, with lane markings, and a ring of backdrop blocks closes off the edge of the map on land. On the river side there is a promenade with a railing, the East River and its far shore. You can drive the FDR Drive from Houston Street down to South Street; the rest of it runs overhead, like the Williamsburg, Manhattan and Brooklyn Bridges, which are closed.
 - **Gameplay is placed by searching the map**, not by hand. The bodega, laundromat, pizzeria, card table, dice stoop, fence and courier go on open sidewalk at the building line, cars park at the curb, and corner signs go where there's room for the plate.
 - **Shops** have a door that fits the trade, with a card behind the glass that says whether they are open, and people inside: somebody behind the counter, a barber at work, now and then a customer. You see them from the street; the ones you can go into are the barbers and thrift shops described above.
