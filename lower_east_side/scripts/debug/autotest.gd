@@ -1785,17 +1785,20 @@ func _driving() -> void:
 	dt._calm_down()
 	# Carjack: hold a traffic car still, stand by it, take it.
 	var tc = null
-	for c in tcars:
-		if is_instance_valid(c) and c.global_position.distance_to(p.global_position) < 400.0:
+	# One with no other car by the place to stand at, which could be the nearer one to take.
+	var beside := func(c) -> Vector3: return c.global_position + c.global_basis.x * 2.2 + Vector3(0, 0.3, 0)
+	var close := tcars.filter(func(c): return is_instance_valid(c) and c.global_position.distance_to(p.global_position) < 400.0)
+	for c in close if not close.is_empty() else tcars.filter(func(c): return is_instance_valid(c)):
+		if tc == null:
+			tc = c
+		if _room_from_cars(beside.call(c), c) > 8.0:
 			tc = c
 			break
-	if tc == null and not tcars.is_empty():
-		tc = tcars[0]
 	if tc == null:
 		return
 	tc.set_physics_process(false)
 	tc._speed = 0.0
-	await _put_in_street(tc.global_position + tc.global_basis.x * 2.2 + Vector3(0, 0.3, 0), 0.2, tc)
+	await _put_in_street(beside.call(tc), 0.2, tc, EnterExit.REACH + 0.5)
 	var peds0 := _tree.get_nodes_in_group("pedestrians").size()
 	var at: Vector3 = tc.global_position
 	heat0 = GameState.heat
@@ -1803,6 +1806,10 @@ func _driving() -> void:
 	dt._check(p.nearest_car() == tc and p.enter_car(tc), "a stopped traffic car can be carjacked (%s)" % there)
 	var j = p.vehicle
 	dt._check(j != null and j.global_position.distance_to(at) < 0.5, "the player drives the carjacked car from where it stood")
+	if j == null:  # nothing to try the rest with
+		tc.set_physics_process(true)
+		dt._calm_down()
+		return
 	dt._check(GameState.heat >= heat0 + StreetRules.HEAT_EVENTS[&"carjack"].heat * GameState.heat_scale - 0.5, "carjacking adds carjack heat (%.1f -> %.1f)" % [heat0, GameState.heat])
 	dt._check(_tree.get_nodes_in_group("pedestrians").size() == peds0 + 1, "the driver gets out and runs")
 	dt._check(tc.global_position.distance_to(at) > 100.0, "the traffic car re-enters traffic far away")
@@ -1996,10 +2003,10 @@ func _turns_round(r: PackedVector2Array, within: float) -> bool:
 ## Puts the player down at `at`, out in the street, for `secs`: once no traffic car is on that
 ## spot, and with the traffic held still, so that none runs into them there. `but` is a car
 ## already held for the step, which stays held.
-func _put_in_street(at: Vector3, secs: float, but: Node3D = null) -> void:
+func _put_in_street(at: Vector3, secs: float, but: Node3D = null, room := 1.0) -> void:
 	var cars := _tree.get_nodes_in_group("traffic").filter(func(c): return c != but)
 	var steps := 0
-	while steps < 10 * Engine.physics_ticks_per_second and cars.any(func(c): return is_instance_valid(c) and EnterExit.box_distance(c, at) < 1.0):
+	while steps < 10 * Engine.physics_ticks_per_second and cars.any(func(c): return is_instance_valid(c) and EnterExit.box_distance(c, at) < room):
 		await _tree.physics_frame
 		steps += 1
 	var held := cars.filter(func(c): return is_instance_valid(c) and c.is_physics_processing())
@@ -2010,6 +2017,15 @@ func _put_in_street(at: Vector3, secs: float, but: Node3D = null) -> void:
 	for c in held:
 		if is_instance_valid(c):
 			c.set_physics_process(true)
+
+## How far the nearest car but `own` is from `at`: driven, parked or in traffic.
+func _room_from_cars(at: Vector3, own: Node3D) -> float:
+	var room := INF
+	for group in ["drivable", "parked_cars", "traffic"]:
+		for c in _tree.get_nodes_in_group(group):
+			if c != own and c is Node3D and c.is_visible_in_tree():
+				room = minf(room, EnterExit.box_distance(c, at))
+	return room
 
 ## Where the player stands, how near the car `own` is and whether it can be taken, and which car
 ## is the nearest that can be.
