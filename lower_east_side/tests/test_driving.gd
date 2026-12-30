@@ -316,6 +316,36 @@ static func run(t: SceneTree) -> void:
 	t._check(tc.global_position.distance_to(at) >= TrafficCar.RESPAWN_AWAY - 1.0, "the traffic car re-enters traffic far away (%.0f m)" % tc.global_position.distance_to(at))
 	runners[-1].free()
 	jacked.free()
+	# It stays there, on its wheels (#141): driven, after a bust and after stepping out, with the
+	# traffic car driving on elsewhere.
+	for way in ["at the wheel", "after a bust", "after stepping out"]:
+		var moved := 0.0
+		var high := 0.0
+		var flying := 0
+		for i in 10:
+			tc.start(street, 5.0, 0, 1)
+			tc._t = 20.0 * i
+			tc._apply()
+			tc._speed = 0.0
+			tc.set_physics_process(false)
+			await t.physics_frame
+			await t.physics_frame
+			at = tc.global_position
+			driver.global_position = at + tc.global_basis.x * 2.2
+			var own: Node3D = EnterExit.take(tc, driver)
+			tc.set_physics_process(true)
+			if way != "at the wheel":
+				own.vacate(way == "after a bust")
+			for step in 60:
+				await t.physics_frame
+				moved = maxf(moved, Vector2(own.global_position.x - at.x, own.global_position.z - at.z).length())
+				high = maxf(high, own.global_position.y)
+				flying += 1 if step > 20 and not own.is_on_floor() else 0
+			own.free()
+			t.get_nodes_in_group("pedestrians")[-1].free()
+		t._check(moved < 0.05 and high < 0.1 and flying == 0,
+			"a car taken from traffic stays where it stood, %s (10 times: %.2f m off, %.2f m up, %d steps off the ground)" % [way, moved, high, flying])
+	tc.set_physics_process(false)
 
 	# Traffic swerves round a car left standing in its lane.
 	tc.start(street, 5.0, 0, 1)

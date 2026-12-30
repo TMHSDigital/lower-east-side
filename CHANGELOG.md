@@ -18,6 +18,7 @@ New entries go under Unreleased, in plain words: what a player notices, not how 
 - Going down with the stash key held no longer empties your stash into your pockets (#137).
 - Turn signals are the cars' own lamps now, lit amber by day and night, instead of yellow blocks stuck to the corners (#139).
 - The map's controls and credit are on a band of their own, clear of streets and names, and prompts are away while the game is paused (#140).
+- A car taken from traffic stays where it stood. It was thrown into the air and often far down the street, with you in it (#141).
 
 ## [0.3.0] - 2026-12-28
 

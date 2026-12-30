@@ -457,6 +457,16 @@ func start(p: PackedVector2Array, hw: float, seg: int, dir: int) -> void:
 	_reset_moves()
 	_set_signal(0)
 	_apply()
+	_there_at_once()
+
+## The physics only brings a body like this to its new place with its next step, as if it drove there.
+## Put on another street, it would stand in its old place until then, solid and at tens of thousands
+## of m/s, and throw whatever touches it: a car just taken from traffic is right inside it (#141).
+## A body that has just become kinematic is put there at once, and at rest.
+func _there_at_once() -> void:
+	PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_KINEMATIC)
+	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
 
 ## Drops whatever the car was in the middle of among the others: passing one, making room,
 ## backing up, waiting. For one that is put somewhere else, or leaves its lane.
@@ -619,6 +629,7 @@ func _come_back() -> void:
 	_speed = speed_on(street)
 	rotation.y = atan2(spot.way.x, spot.way.y)
 	_apply()
+	_there_at_once()
 
 ## Whether the car may be taken off its street and put on another: nobody is after it, no job
 ## needs it, and the player doesn't see it go. (A carjacked car is never asked: the player drives
